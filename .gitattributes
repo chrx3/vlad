@@ -1,4 +1,6 @@
 * text=auto eol=lf
+*.m linguist-language=Objective-C
+*.h linguist-language=Objective-C
 *.icns binary
 *.png binary
 *.webp binary

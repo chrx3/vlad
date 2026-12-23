@@ -1,145 +1,144 @@
 <p align="center">
-  <img src="docs/assets/portada.png" alt="Vlad abierto bajo el notch, con textos e imágenes copiadas en un mosaico" width="860">
+  <img src="docs/assets/cover.png" alt="Vlad open under the notch, with copied texts and images in a mosaic" width="860">
 </p>
 
 <p align="center">
-  <a href="https://github.com/chrx3/vlad/releases/latest"><img alt="Versión" src="https://img.shields.io/github/v/release/chrx3/vlad?label=versi%C3%B3n&color=b3161f"></a>
-  <img alt="macOS 26 o posterior, Apple Silicon" src="https://img.shields.io/badge/macOS-26%2B%20%C2%B7%20Apple%20Silicon-1f2a37">
-  <a href="LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-1f2a37"></a>
+  <a href="https://github.com/chrx3/vlad/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/chrx3/vlad?label=release&color=b3161f"></a>
+  <img alt="macOS 26 or later, Apple Silicon" src="https://img.shields.io/badge/macOS-26%2B%20%C2%B7%20Apple%20Silicon-1f2a37">
+  <a href="https://github.com/anomalyco/blood"><img alt="Written in Blood" src="https://img.shields.io/badge/written%20in-Blood-b3161f"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1f2a37"></a>
 </p>
 
-<p align="center"><b>Español</b> · <a href="README.en.md">English</a></p>
+<p align="center"><b>English</b> · <a href="README.es.md">Español</a></p>
 
-Vlad guarda cada texto, imagen y archivo que copias, y con un clic lo vuelve a
-copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dejes.
+Vlad keeps every text, image and file you copy, and copies it again with one click. It
+lives in a glass island fused with the notch, or floats wherever you leave it.
 
 <p align="center">
-  <img src="docs/assets/movimiento.webp" alt="La isla se abre desde el notch, se despega como una gota, se abre flotando y vuelve al borde" width="620">
+  <img src="docs/assets/movimiento.webp" alt="The island opens from the notch, comes loose as a drop, opens floating and goes back to the edge" width="620">
 </p>
 
-## Qué hace
+## What it does
 
-- **Historial sin límite** de textos, imágenes, enlaces, colores y archivos, en un mosaico.
-- **Todo con el teclado:** Control + Opción + V, escribes para buscar y Enter lo copia.
-- **Arrastra una tarjeta** a otra app, al Finder o a la terminal.
-- **Vista previa** con la barra espaciadora, y copia el texto que aparece en una imagen.
-- **Fija** lo que usas siempre y **deshaz** lo que borraste sin querer.
-- **Privado:** todo queda en tu Mac. No guarda lo que los gestores de contraseñas marcan
-  como secreto, y puedes ignorar las apps que elijas.
-- **Liviano:** pesa 3 MB, y en reposo casi no usa procesador.
+- **Unlimited history** of texts, images, links, colours and files, in a mosaic.
+- **All from the keyboard:** Control + Option + V, type to search, Enter to copy.
+- **Drag a card** into another app, the Finder or a terminal.
+- **Preview** with the space bar, and copy the text inside an image.
+- **Pin** what you use all the time and **undo** a deletion.
+- **Private:** everything stays on your Mac. What password managers mark as secret is not
+  kept, and you can ignore any app.
+- **Light:** 3 MB, and next to no processor use at rest.
 
-| Flotando | Vista previa |
+| Floating | Preview |
 |---|---|
-| ![Vlad como panel flotante](docs/assets/flotante.png) | ![Una imagen copiada, en grande](docs/assets/vista.png) |
+| ![Vlad as a floating panel](docs/assets/flotante.png) | ![A copied image, enlarged](docs/assets/vista.png) |
 
-## Instalar
+## Install
 
-Necesita **macOS 26 o posterior** y un Mac con **Apple Silicon**. No hay versión para Windows.
+It needs **macOS 26 or later** on **Apple Silicon**. There is no Windows version.
+The interface of 0.1.0 is in Spanish; English comes with the next release.
 
-**Con Homebrew**
+**With Homebrew**
 
 ```sh
 brew tap chrx3/vlad https://github.com/chrx3/vlad
 brew install --cask chrx3/vlad/vlad
 ```
 
-**A mano**
+**By hand**
 
-1. Baja el `.dmg` de la [última versión](https://github.com/chrx3/vlad/releases/latest).
-2. Ábrelo y arrastra Vlad a Aplicaciones.
-3. Abre Vlad. macOS dirá que no pudo verificarlo, porque la app no está notarizada por Apple.
-4. Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta Vlad y elige
-   **Abrir de todos modos**. Es solo la primera vez.
+1. Download the `.dmg` from the [latest release](https://github.com/chrx3/vlad/releases/latest).
+2. Open it and drag Vlad to Applications.
+3. Open Vlad. macOS will say it could not verify it, as the app is not notarized by Apple.
+4. Go to **System Settings → Privacy & Security**, scroll down to Vlad and choose
+   **Open Anyway**. Only the first time.
 
-En vez del paso 4, también puedes quitarle la marca de descarga:
+Instead of step 4 you can also remove the download mark:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Vlad.app
 ```
 
-Vlad no aparece en el Dock: búscalo en el borde superior de la pantalla. Si ya está
-abierto y lo abres otra vez, muestra su panel. Para que parta solo al encender el Mac,
-activa **Abrir al iniciar sesión** en Ajustes (viene apagado).
+Vlad does not show in the Dock: look for it at the top edge of the screen. If it is
+already open and you open it again, it shows its panel. To start it with your Mac, turn on
+**Abrir al iniciar sesión** (open at login) in its settings; it comes turned off.
 
-## Atajos
+## Shortcuts
 
-| Acción | Cómo |
+| Action | How |
 |---|---|
-| Abrir o cerrar | Control + Opción + V (⌃⌥V), o clic en la isla |
-| Copiar de nuevo | Clic en una tarjeta |
-| Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |
-| Fijar o soltar | El alfiler, al pasar el puntero, o clic derecho |
-| No guardar lo de una app | Clic derecho en una tarjeta suya; se quita en Ajustes |
-| Agrandar el panel | Arrastrar sus esquinas o bordes |
-| Ver completa una copia | Clic derecho → Ver |
-| Buscar | Clic en «Buscar» |
-| Despegar del borde o volver | Arrastrar su parte de arriba |
+| Open or close | Control + Option + V (⌃⌥V), or click the island |
+| Copy again | Click a card |
+| Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |
+| Pin or unpin | The pin, when the pointer is over it, or right click |
+| Stop keeping what an app copies | Right click one of its cards; undone in the settings |
+| Resize the panel | Drag its corners or edges |
+| See a whole copy | Right click, first entries of the menu |
+| Search | Click the search field |
+| Take it off the edge, or back | Drag its upper part |
 
-Al abrir con ⌃⌥V, Vlad toma el teclado. Al abrir con el puntero no lo toma hasta
-que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega donde estabas.
+Opened with ⌃⌥V, Vlad takes the keyboard. Opened with the pointer, it does not until you
+click the search field. Closing gives it back, so ⌘V pastes where you were.
 
-| Con el teclado | Tecla |
+| With the keyboard | Key |
 |---|---|
-| Buscar | Escribir, o ⌘F |
-| Elegir una tarjeta | Flechas, Inicio, Fin, RePág y AvPág |
-| Copiar la elegida y cerrar | Enter |
-| Copiar una de las nueve más recientes a la vista | ⌘1 a ⌘9 (con ⌘ apretado se ven los números) |
-| Ver la elegida | Barra espaciadora |
-| Pasar a la anterior o siguiente, en la vista | ← y → |
-| Borrar la elegida | Retroceso (con el buscador vacío) o ⌘⌫ |
-| Copiar la elegida sin cerrar | ⌘C |
-| Fijar o soltar la elegida | ⌘P |
-| Deshacer un borrado | ⌘Z |
-| Cambiar de filtro | Tab y ⇧Tab |
-| Ajustes | ⌘, |
-| Tamaño | ⌘+, ⌘- y ⌘0 |
-| Volver un paso o cerrar | Esc |
-| Cerrar el panel (Vlad sigue abierto) | ⌘W o ⌘Q |
+| Search | Type, or ⌘F |
+| Choose a card | Arrows, Home, End, Page Up and Page Down |
+| Copy the chosen one and close | Enter |
+| Copy one of the nine latest in view | ⌘1 to ⌘9 (hold ⌘ to see the numbers) |
+| Preview the chosen one | Space bar |
+| Previous or next, in the preview | ← and → |
+| Delete the chosen one | Backspace (with an empty search) or ⌘⌫ |
+| Copy the chosen one without closing | ⌘C |
+| Pin or unpin the chosen one | ⌘P |
+| Undo a deletion | ⌘Z |
+| Change the filter | Tab and ⇧Tab |
+| Settings | ⌘, |
+| Size | ⌘+, ⌘- and ⌘0 |
+| One step back, or close | Esc |
+| Close the panel (Vlad stays open) | ⌘W or ⌘Q |
 
-## Bueno saber
+## Good to know
 
-- **Tus datos** están en `~/Library/Application Support/Vlad/`, legibles solo por tu
-  usuario y **sin cifrar**. El registro de errores está en `~/Library/Logs/Vlad.log`
-  (no pasa de 64 KB). Nada sale del Mac.
-- **Contraseñas:** solo se saltan las que su app marca como secretas. Una contraseña
-  copiada desde otro lugar sí queda guardada.
-- **Apps ignoradas:** cuenta la app que está al frente al copiar. Lo que copie una app
-  que trabaja por detrás no se distingue.
-- **Terminal:** al soltar un texto de varias líneas, la terminal puede ejecutarlo, igual
-  que al pegar.
-- **Apps que solo aceptan archivos** no reciben un texto arrastrado: cópialo y pégalo.
-- **El vidrio** usa una opción de macOS que Apple no documenta, porque la pública empaña
-  el fondo. Una actualización del sistema podría cambiar cómo se ve.
-- Vlad está solo en español y es una versión temprana.
+- **Your data** is in `~/Library/Application Support/Vlad/`, readable only by your user and
+  **not encrypted**. The error log is `~/Library/Logs/Vlad.log` (64 KB at most). Nothing
+  leaves your Mac.
+- **Passwords** are skipped only when their app marks them as secret.
+- **Ignored apps:** what counts is the app in front when something is copied. Copies made by
+  an app in the background cannot be told apart.
+- **Terminals** may run a text of several lines when you drop it, just as when you paste it.
+- **Apps that only take files** refuse a dragged text: copy and paste it instead.
+- **The glass** uses a macOS option Apple does not document, so a system update could
+  change how it looks.
+- This is an early version.
 
-## Compilar
+## Build
 
-Está escrito en [Blood](https://github.com/anomalyco/blood), con Objective-C en
-`native/` para el vidrio y lo que es propio de macOS. Con Blood en `~/.blood` y las
-herramientas de Xcode:
+About three quarters of Vlad are [Blood](https://github.com/anomalyco/blood). The rest is
+Objective-C, in `native/`, for the glass and everything specific to macOS. GitHub does not
+know Blood yet, so its language bar leaves it out. With Blood in `~/.blood` and the
+Xcode tools:
 
 ```sh
-sh tools/app.sh          # arma build/Vlad.app, firmado ad hoc
-sh tools/dmg.sh          # y además el .dmg
+sh tools/app.sh          # builds build/Vlad.app, signed ad hoc
+sh tools/dmg.sh          # and the .dmg as well
 blood check && blood test
-sh tools/check.sh        # el lado nativo, con un portapapeles privado
+sh tools/check.sh        # the native side, on a private pasteboard
 ```
 
-Para firmar con una identidad propia:
-`VLAD_SIGN="Apple Development: …" sh tools/app.sh`. Con la firma ad hoc, macOS puede
-volver a pedir permisos después de cada compilación.
+To sign with your own identity: `VLAD_SIGN="Apple Development: …" sh tools/app.sh`. With the
+ad hoc signature, macOS may ask for permissions again after each build.
 
-El ícono ya viene hecho en `tools/Vlad.icns`; si cambias `tools/icon.m`,
-`sh tools/icon.sh` lo dibuja de nuevo. Antes de tocar la interfaz, lee
-[`DESIGN.md`](DESIGN.md).
+The icon is ready in `tools/Vlad.icns`; after changing `tools/icon.m`, `sh tools/icon.sh`
+draws it again. Read [`DESIGN.md`](DESIGN.md) before touching the interface.
 
-| Variable para probar | Efecto |
+| Variable for testing | Effect |
 |---|---|
-| `VLAD_HOME` | Otra carpeta para el historial |
-| `VLAD_BOARD` | Un portapapeles privado con ese nombre |
-| `VLAD_FLOAT` | Parte flotando |
-| `VLAD_SHOTS` | Dibuja PNG en esa carpeta, sin ventana |
+| `VLAD_HOME` | Another folder for the history |
+| `VLAD_BOARD` | A private pasteboard with that name |
+| `VLAD_FLOAT` | Starts floating |
+| `VLAD_SHOTS` | Draws PNGs into that folder, without a window |
 
-## Licencia
+## License
 
 [MIT](LICENSE)

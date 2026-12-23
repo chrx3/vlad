@@ -17,7 +17,7 @@ cask "vlad" do
 
   app "Vlad.app"
 
-  # La app no está notarizada: sin esto Gatekeeper la bloquea al abrirla.
+  # The app is not notarized: without this Gatekeeper blocks it.
   postflight_steps do
     run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/Vlad.app"]
   end
