@@ -1,0 +1,527 @@
+namespace vlad
+
+// The panel at every size, and the ways to change it.
+
+const BIG: Screen = Screen { center_x: 960.0, top: 1200.0, vw: 1920.0, vh: 1175.0 }
+
+fn notched() -> Screen { Screen { center_x: 960.0, top: 1200.0, notch_w: 208.0, notch_h: 37.5, vw: 1920.0, vh: 1160.0 } }
+
+/// Texts of every height, images of every shape, links and colours, by day.
+fn varied(sc: Screen, floating: bool, count: u64) -> State {
+    let s = State { screen: sc, now: 20810u64 * DAY + 60000000u64 }
+    for i in 0u64..count {
+        let at = s.now - (count - i) * 3000000u64
+        let kind = if i % 4u64 == 0u64 { Kind.Image } else { Kind.Text }
+        let look = if i % 9u64 == 2u64 { Look.Color } else if i % 9u64 == 5u64 { Look.Link } else { Look.Plain }
+        let text = if kind == Kind.Image { "" } else { "0123456789012345678901234567890123456789" }
+        let cuts: Vec<u32> = []
+        if kind == Kind.Text && look != Look.Color {
+            for n in 0u64..1u64 + i % 7u64 {
+                cuts.push((n * 5u64).to_u32())
+                cuts.push((n * 5u64 + 4u64).to_u32())
+            }
+        }
+        s.history.clips.push(Clip {
+            id: at, at, kind, bytes: 10u64, w: 100u64 + i % 5u64 * 400u64, h: 90u64 + i % 6u64 * 210u64
+            text: text.clone(), look, cuts: move cuts
+        })
+    }
+    if floating { float_at(mut s, sc.center_x, sc.top - 200.0) }
+    set_open(mut s, true)
+    s
+}
+
+/// Opens fully at the given size, with the pointer on the panel.
+fn opened(mut s: State, w: f32, h: f32) {
+    s.size.want_w = w
+    s.size.want_h = h
+    snap_size(mut s)
+    rearrange(mut s)
+    if s.mode == Mode.Docked { s.edge = Spring { x: 1.0 } } else { s.open = Spring { x: 1.0 } }
+    s.bar = Spring { x: 1.0 }
+    rest(mut s, 1u64)
+}
+
+fn body_of(s: State) -> Pane {
+    let l = layout(s)
+    if on_edge(s) { l.edge } else { l.drop }
+}
+
+/// A point of the body, in screen coordinates.
+fn screen_point(s: State, x: f32, y: f32) -> (f32, f32) {
+    let l = layout(s)
+    (l.frame.x + x, l.frame.y + l.frame.h - y)
+}
+
+/// Where the pointer rests on the panel without pulling anything.
+fn rest(mut s: State, frames: u64) {
+    let b = body_of(s)
+    let (px, py) = screen_point(s, b.x + b.w / 2.0, b.y + b.h / 2.0)
+    run_for(mut s, px, py, false, frames)
+}
+
+fn grab_point(s: State, grip: Grip) -> (f32, f32) {
+    let z = grip_box(grip, body_of(s), head_of(s))
+    screen_point(s, z.x + z.w / 2.0, z.y + z.h / 2.0)
+}
+
+/// Presses a grip, pulls it by (dx, dy) in screen points and leaves it held.
+fn pull_by(mut s: State, grip: Grip, dx: f32, dy: f32) {
+    let (px, py) = grab_point(s, grip)
+    send(mut s, Msg.Hold { grip, clicks: 1u32 })
+    run_for(mut s, px, py, true, 2u64)
+    run_for(mut s, px + dx, py + dy, true, 40u64)
+}
+
+fn drop_grip(mut s: State) {
+    let (px, py) = (s.size.from_x, s.size.from_y)
+    run_for(mut s, px, py, false, 200u64)
+}
+
+fn apart(m: Mosaic) -> bool {
+    for i in 0u64..m.cards.len() {
+        let a = m.cards[i]
+        for j in i + 1u64..m.cards.len() {
+            let b = m.cards[j]
+            let side = a.x + a.w <= b.x || b.x + b.w <= a.x
+            if !side && a.y + a.h > b.y && b.y + b.h > a.y { return false }
+        }
+    }
+    true
+}
+
+/// Cards do not overlap, reach from side to side and stay inside.
+fn fills(s: State) -> bool {
+    let m = s.mosaic
+    let width = panel_w(s)
+    if m.w != width || m.cols != columns(width) || !apart(m) { return false }
+    let left = width
+    let right = 0.0
+    for c in m.cards {
+        if c.x < 0.0 || c.x + c.w > width || c.w < 180.0 || c.w > 275.0 { return false }
+        if c.y + c.h > m.h { return false }
+        if c.x < left { left = c.x }
+        right = most(right, c.x + c.w)
+    }
+    magnitude(left - 15.0) <= 1.0 && magnitude(right - width + 15.0) <= 1.0
+}
+
+/// The panel, its filters and its shoulders are on screen and in the window.
+fn on_the_screen(s: State) -> bool {
+    let l = layout(s)
+    let b = body_of(s)
+    let top = l.frame.y + l.frame.h
+    let shoulder: f32 = if on_edge(s) { l.dock.s } else { 0.0 }
+    b.x - shoulder >= 0.0 && b.x + b.w + shoulder <= l.frame.w
+        && l.frame.x + b.x >= s.screen.vx && l.frame.x + b.x + b.w <= s.screen.vx + s.screen.vw
+        && top - l.bar.y - l.bar.h >= s.screen.vy
+        && l.bar.x >= b.x && l.bar.x + l.bar.w <= b.x + b.w
+}
+
+test "the columns fill every width" {
+    assert columns(460.0) == 2u64
+    assert columns(640.0) == 3u64
+    assert col_w(640.0, 3u64) == COL
+    assert text_w(COL) == TEXT_W
+    assert columns(1240.0) == 6u64
+    for i in 0u64..=39u64 {
+        let width = 460.0 + i.to_f32() * 20.0
+        let n = columns(width)
+        let col = col_w(width, n)
+        assert col >= 180.0 && col < 275.0
+        assert magnitude(30.0 + n.to_f32() * col + (n - 1u64).to_f32() * 8.0 - width) < 0.01
+        assert text_w(col) <= col - 2.0 * INSET
+    }
+}
+
+test "at every width, with and without a notch, everything keeps its place" {
+    for sc in [BIG, notched()] {
+        for floating in [false, true] {
+            let s = varied(sc, floating, 60u64)
+            for i in 0u64..=39u64 {
+                let width = 460.0 + i.to_f32() * 20.0
+                opened(mut s, width, 320.0 + i.to_f32() * 14.0)
+                assert panel_w(s) == width
+                assert fills(s)
+                assert on_the_screen(s)
+                assert fits_window(s)
+                // The search and the buttons show, inside the glass and beside the notch.
+                assert holds_together(s)
+                assert spots(s, body_of(s)).show > 0.5
+                assert view_h(s) == panel_h(s) - FLOAT_HEAD
+            }
+        }
+    }
+}
+
+test "the limits are the smaller of the most and what the screen takes" {
+    let big = limits(BIG, true)
+    assert big.lo_w == MIN_W && big.hi_w == MAX_W && big.lo_h == MIN_H && big.hi_h == MAX_H
+    for docked in [false, true] {
+        let small = Screen { center_x: 640.0, top: 800.0, vw: 1280.0, vh: 775.0 }
+        let s = varied(small, !docked, 20u64)
+        opened(mut s, 5000.0, 5000.0)
+        assert panel_w(s) == limits(small, docked).hi_w && panel_h(s) == limits(small, docked).hi_h
+        assert panel_w(s) <= 1280.0 - 16.0 && panel_h(s) < 775.0
+        assert on_the_screen(s) && fits_window(s)
+        opened(mut s, 10.0, 10.0)
+        assert panel_w(s) == MIN_W && panel_h(s) == MIN_H
+        assert on_the_screen(s) && fits_window(s)
+    }
+    // A wider notch asks for a wider panel, and still gets the controls in.
+    let wide = Screen { center_x: 1028.0, top: 1329.0, notch_w: 240.0, notch_h: 38.0, vw: 2056.0, vh: 1285.0 }
+    let s = varied(wide, false, 8u64)
+    opened(mut s, 100.0, 100.0)
+    assert panel_w(s) > MIN_W && panel_w(s) <= 492.0
+    assert spots(s, body_of(s)).show > 0.5 && holds_together(s)
+}
+
+test "past a limit it gives a little, and springs back" {
+    assert rubber(700.0, 460.0, 1240.0) == 700.0
+    assert rubber(1300.0, 460.0, 1240.0) > 1240.0 && rubber(1300.0, 460.0, 1240.0) < 1240.0 + GIVE
+    assert rubber(100000.0, 460.0, 1240.0) <= 1240.0 + GIVE
+    assert rubber(100.0, 460.0, 1240.0) < 460.0 && rubber(100.0, 460.0, 1240.0) >= 460.0 - GIVE
+    for calm in [false, true] {
+        let s = varied(BIG, false, 30u64)
+        s.calm = calm
+        opened(mut s, 640.0, 460.0)
+        pull_by(mut s, Grip.RightCorner, 900.0, 0.0 - 900.0)
+        if calm {
+            assert panel_w(s) == MAX_W && panel_h(s) == MAX_H
+        } else {
+            assert panel_w(s) > MAX_W && panel_w(s) <= MAX_W + GIVE
+            assert panel_h(s) > MAX_H && panel_h(s) <= MAX_H + GIVE
+        }
+        assert fits_window(s)
+        drop_grip(mut s)
+        assert panel_w(s) == MAX_W && panel_h(s) == MAX_H
+        assert s.size.want_w == MAX_W && s.size.want_h == MAX_H
+        assert !animating(s)
+    }
+}
+
+test "docked, one side pulls both, and the panel rests afterwards" {
+    let s = varied(notched(), false, 60u64)
+    opened(mut s, 640.0, 460.0)
+    let frame = layout(s).frame
+    pull_by(mut s, Grip.Right, 100.0, 50.0)
+    assert panel_w(s) == 840.0 && panel_h(s) == 460.0
+    // The window grew once, for the whole pull.
+    let held = layout(s).frame
+    assert held.w > frame.w
+    let (px, py) = (s.size.from_x, s.size.from_y)
+    run_for(mut s, px + 20.0, py, true, 10u64)
+    assert panel_w(s) == 680.0 && layout(s).frame.w == held.w && layout(s).frame.h == held.h
+    drop_grip(mut s)
+    assert s.size.want_w == 680.0 && s.size.want_h == 460.0
+    assert s.want_open && !animating(s)
+    assert fills(s) && fits_window(s)
+    pull_by(mut s, Grip.Left, 0.0 - 60.0, 0.0)
+    assert panel_w(s) == 800.0
+    drop_grip(mut s)
+    pull_by(mut s, Grip.Bottom, 40.0, 0.0 - 120.0)
+    assert panel_w(s) == 800.0 && panel_h(s) == 580.0
+    drop_grip(mut s)
+    assert s.mode == Mode.Docked && s.want_open && !animating(s)
+}
+
+test "floating, the other side stays where it is" {
+    for grip in [Grip.Right, Grip.LeftCorner, Grip.RightCorner, Grip.Left] {
+        let s = varied(BIG, true, 40u64)
+        opened(mut s, 640.0, 460.0)
+        let was = layout(s)
+        let left = was.frame.x + was.drop.x
+        let right = left + was.drop.w
+        let top = was.frame.y + was.frame.h - was.drop.y
+        let by: f32 = if grip == Grip.Right || grip == Grip.RightCorner { 130.0 } else { 0.0 - 130.0 }
+        pull_by(mut s, grip, by, 0.0)
+        for i in 0u64..2u64 {
+            let l = layout(s)
+            if by > 0.0 { assert l.frame.x + l.drop.x == left } else { assert l.frame.x + l.drop.x + l.drop.w == right }
+            assert l.frame.y + l.frame.h - l.drop.y == top
+            assert l.drop.w == 770.0 && s.mode == Mode.Floating
+            if i == 0u64 { drop_grip(mut s) }
+        }
+        assert s.want_open && !animating(s) && fits_window(s)
+    }
+}
+
+test "a panel pushed in by the screen does not jump when pulled" {
+    let s = State { screen: BIG }
+    float_at(mut s, BIG.vw - 40.0, 700.0)
+    set_open(mut s, true)
+    opened(mut s, 640.0, 460.0)
+    let was = layout(s)
+    let left = was.frame.x + was.drop.x
+    pull_by(mut s, Grip.Left, 4.0, 0.0)
+    let l = layout(s)
+    assert magnitude(l.frame.x + l.drop.x - left - 4.0) <= 1.0
+    assert magnitude(l.frame.x + l.drop.x + l.drop.w - left - was.drop.w) <= 1.0
+}
+
+test "pulling a corner neither tears the island off nor closes it" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    for grip in GRIPS {
+        let s = varied(notched(), false, 30u64)
+        opened(mut s, 640.0, 460.0)
+        let l = layout(s)
+        let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+        scene.invalidate()
+        let _ = scene.step_with(s, mut shell, text, draw)
+        let z = grip_box(grip, l.edge, head_of(s))
+        let x = z.x + z.w / 2.0
+        let y = z.y + z.h / 2.0
+        scene.input_with(mut s, .Move { x, y }, draw, apply)
+        scene.invalidate()
+        let _ = scene.step_with(s, mut shell, text, draw)
+        scene.input_with(mut s, .Down { x, y }, draw, apply)
+        assert s.size.asked == grip
+        assert !s.press_requested && s.copied == 0u64
+        let (px, py) = screen_point(s, x, y)
+        run_for(mut s, px, py, true, 2u64)
+        run_for(mut s, px - 90.0, py - 90.0, true, 30u64)
+        // Held far outside, for longer than it takes to close by itself.
+        run_for(mut s, 5.0, 5.0, true, 200u64)
+        assert s.want_open && s.mode == Mode.Docked && !s.pressed && !s.tied
+        run_for(mut s, 5.0, 5.0, false, 200u64)
+        assert s.want_open && s.size.held == Grip.None && !animating(s)
+    }
+}
+
+test "the grips answer only once the panel is open" {
+    let s = varied(BIG, false, 5u64)
+    assert !grips_ready(s)
+    let (px, py) = grab_point(s, Grip.Right)
+    run_for(mut s, px, py, false, 2u64)
+    assert s.size.over == Grip.None && cursor_of(s) == 0u64
+    opened(mut s, 640.0, 460.0)
+    for grip in GRIPS {
+        let (gx, gy) = grab_point(s, grip)
+        run_for(mut s, gx, gy, false, 1u64)
+        assert s.size.over == grip && cursor_of(s) != 0u64
+    }
+    // The arc shows by the corner the pointer is near, inside its glass.
+    let (cx, cy) = grab_point(s, Grip.RightCorner)
+    run_for(mut s, cx - 25.0, cy + 25.0, false, 1u64)
+    let l = layout(s)
+    let mark = mark_of(s, l)
+    assert s.size.over == Grip.None && mark[4u64] > 0.0 && mark[3u64] == 1.0
+    assert mark[0u64] + mark[2u64] < l.edge.x + l.edge.w && mark[1u64] + mark[2u64] < l.edge.y + l.edge.h
+    rest(mut s, 1u64)
+    assert mark_of(s, layout(s))[4u64] == 0.0 && cursor_of(s) == 0u64
+}
+
+test "keys and a double click change the size, with the spring" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let s = varied(BIG, false, 30u64)
+    opened(mut s, 640.0, 460.0)
+    let l = layout(s)
+    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    let cmd = ui.Mods { cmd: true }
+    scene.input_with(mut s, .Key { key: ui.KeyIn.Char { ch: 43u32 }, mods: cmd }, draw, apply)
+    assert s.size.want_w == 720.0 && s.size.want_h == 516.0
+    assert panel_w(s) == 640.0 && animating(s)
+    rest(mut s, 200u64)
+    assert panel_w(s) == 720.0 && panel_h(s) == 516.0 && !animating(s)
+    assert fills(s)
+    scene.input_with(mut s, .Key { key: ui.KeyIn.Char { ch: 61u32 }, mods: ui.Mods { cmd: true, shift: true } }, draw, apply)
+    assert s.size.want_w == 800.0
+    scene.input_with(mut s, .Key { key: ui.KeyIn.Char { ch: 45u32 }, mods: cmd }, draw, apply)
+    assert s.size.want_w == 720.0
+    scene.input_with(mut s, .Key { key: ui.KeyIn.Char { ch: 48u32 }, mods: cmd }, draw, apply)
+    rest(mut s, 200u64)
+    assert panel_w(s) == PANEL_W && panel_h(s) == PANEL_H && !animating(s)
+    for _i in 0u64..30u64 { send(mut s, Msg.Bigger) }
+    assert s.size.want_w == MAX_W && s.size.want_h == MAX_H
+    send(mut s, Msg.Hold { grip: Grip.LeftCorner, clicks: 2u32 })
+    assert s.size.want_w == PANEL_W && s.size.want_h == PANEL_H
+    // Only a corner: two clicks on a side are just two clicks.
+    send(mut s, Msg.Bigger)
+    send(mut s, Msg.Hold { grip: Grip.Right, clicks: 2u32 })
+    assert s.size.want_w == 720.0
+}
+
+test "a click on a grip changes nothing" {
+    let s = varied(BIG, true, 10u64)
+    opened(mut s, 640.0, 460.0)
+    let was = layout(s)
+    let (px, py) = grab_point(s, Grip.RightCorner)
+    send(mut s, Msg.Hold { grip: Grip.RightCorner, clicks: 1u32 })
+    run_for(mut s, px, py, true, 4u64)
+    run_for(mut s, px, py, false, 300u64)
+    let l = layout(s)
+    assert l.drop.w == was.drop.w && l.drop.h == was.drop.h && l.frame == was.frame
+    assert s.size.want_w == 640.0 && s.visited && !animating(s)
+}
+
+/// How far below the top of the view a card is.
+fn off_of(s: State, id: u64) -> f32 {
+    for c in s.mosaic.cards {
+        if s.history.clips[c.clip].id == id { return c.y - s.scroll.x }
+    }
+    0.0 - 1000000.0
+}
+
+test "what is looked at stays put when the columns change" {
+    let s = varied(BIG, false, 300u64)
+    opened(mut s, 640.0, 460.0)
+    scroll_by(mut s, 2000.0, true)
+    let best = 1000000.0
+    let id = 0u64
+    for c in s.mosaic.cards {
+        let off = c.y - s.scroll.x
+        if off >= 0.0 && off < best {
+            best = off
+            id = s.history.clips[c.clip].id
+        }
+    }
+    for width in [460.0f32, 1240.0, 840.0, 640.0] {
+        s.size.want_w = width
+        for _i in 0u64..120u64 {
+            rest(mut s, 1u64)
+            assert magnitude(off_of(s, id) - best) <= 1.0
+        }
+        assert fills(s) && s.anchor == id
+    }
+    // At the top it stays at the top.
+    scroll_by(mut s, 0.0 - 1000000.0, true)
+    s.size.want_w = 1000.0
+    rest(mut s, 200u64)
+    assert s.scroll.x == 0.0
+}
+
+test "lines are broken again for what is in view first, then the rest" {
+    let s = varied(BIG, false, 900u64)
+    opened(mut s, 1000.0, 600.0)
+    let todo: Vec<u64> = []
+    due(mut s, mut todo)
+    let width = text_w(s.mosaic.col)
+    assert width != TEXT_W && s.fit_for == width
+    assert !todo.is_empty() && todo.len() < 400u64
+    let shown = todo.len()
+    // Stands in for keeper's "fit_lines".
+    let rounds = 0u64
+    while !todo.is_empty() {
+        for i in todo {
+            s.history.clips[i].fit = [0u32, 4u32]
+            s.history.clips[i].fit_w = width
+        }
+        reflow(mut s, s.mosaic.w)
+        due(mut s, mut todo)
+        assert todo.len() <= 120u64
+        rounds += 1u64
+        assert rounds < 30u64
+    }
+    assert rounds >= 2u64 && shown > 0u64 && !fit_pending(s)
+    // Back at the default width, the lines of the log serve again.
+    let clip = s.history.clips[s.mosaic.cards[1u64].clip]
+    assert clip.kind != Kind.Image && line_count(clip) == 1u64 && wrapped_w(clip) == width
+    assert clip.cuts.len() > 0u64
+}
+
+test "while it is pulled only what is in view is broken again" {
+    let s = varied(BIG, false, 900u64)
+    opened(mut s, 640.0, 460.0)
+    pull_by(mut s, Grip.Right, 140.0, 0.0)
+    let todo: Vec<u64> = []
+    due(mut s, mut todo)
+    assert !todo.is_empty() && todo.len() < 80u64
+    assert s.fit_at == 0u64
+}
+
+fn says(p: Prefs, key: str, value: f32) -> bool {
+    let .Some(n) = pref_num(p, key) else { return false }
+    n == value
+}
+
+fn dropped_at(p: Prefs, x: f32, y: f32) -> bool {
+    let .Some((a, b)) = saved_drop(p) else { return false }
+    a == x && b == y
+}
+
+test "settings go and come back, and garbage is kept as it was" {
+    let p = parse_prefs("ancho=900\nbasura sin igual\nfuturo=sí=no\nalto=abc\n\nancho=820\n")
+    assert says(p, "ancho", 820.0)
+    assert pref_num(p, "alto") is .None
+    assert pref(p, "modo") is .None
+    let s = State { screen: BIG }
+    restore_size(mut s, p)
+    assert s.size.want_w == 820.0 && s.size.want_h == PANEL_H && panel_w(s) == 820.0
+    float_at(mut s, 500.0, 300.0)
+    s.size.want_h = 700.0
+    keep(mut p, kept_of(s))
+    let back = parse_prefs(prefs_text(p))
+    let text = prefs_text(back)
+    // Whole numbers, as a person would write them.
+    assert text.contains("alto=700\n") && text.contains("gota_x=500\n")
+    assert text.contains("basura sin igual\n") && text.contains("futuro=sí=no\n") && text.contains("\n\n")
+    assert says(back, "ancho", 820.0)
+    assert says(back, "alto", 700.0)
+    assert saved_floating(back)
+    assert dropped_at(back, 500.0, 300.0)
+    // One line for each key.
+    assert text.split("ancho=").len() == 2u64
+    // Docking keeps the place it floated at.
+    s.mode = Mode.Docked
+    keep(mut back, kept_of(s))
+    assert !saved_floating(back) && dropped_at(back, 500.0, 300.0)
+    assert prefs_text(parse_prefs("")) == ""
+}
+
+test "what was saved is checked against the screen" {
+    let p = parse_prefs("ancho=99999\nalto=-4\ngota_x=nan\ngota_y=20")
+    let s = State { screen: BIG }
+    restore_size(mut s, p)
+    assert s.size.want_w == MAX_W && s.size.want_h == MIN_H
+    assert saved_drop(p) is .None
+    assert on_screen(BIG, 500.0, 300.0)
+    assert !on_screen(BIG, 0.0 - 500.0, 300.0) && !on_screen(BIG, 500.0, 5000.0)
+}
+
+test "through the view: two clicks on a corner, and ⌘+ while searching" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let s = varied(BIG, false, 12u64)
+    opened(mut s, 900.0, 600.0)
+    let l = layout(s)
+    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    let z = grip_box(Grip.RightCorner, l.edge, head_of(s))
+    let x = z.x + 10.0
+    let y = z.y + 10.0
+    scene.input_with(mut s, .Move { x, y }, draw, apply)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    scene.input_with(mut s, .Down { x, y }, draw, apply)
+    scene.input_with(mut s, .Up { x, y }, draw, apply)
+    assert s.size.want_w == 900.0
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    scene.input_with(mut s, .Down { x, y }, draw, apply)
+    scene.input_with(mut s, .Up { x, y }, draw, apply)
+    assert s.size.want_w == PANEL_W && s.size.want_h == PANEL_H
+    send(mut s, Msg.Search)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    scene.input_with(mut s, .Focus { id: search_id() }, draw, apply)
+    scene.input_with(mut s, .Key { key: ui.KeyIn.Char { ch: 43u32 }, mods: ui.Mods { cmd: true } }, draw, apply)
+    assert s.size.want_w == 720.0 && s.typing
+}
+
+test "the log keeps the lines of the default card, and old ones read the same" {
+    let old = "+\t7\t7\t1\t4\t0\t0\t9\t0\t0,4\tNotas\thola"
+    let h = History {}
+    replay(mut h, old)
+    let c = h.clips[0u64]
+    assert wrapped_w(c) == TEXT_W && line_count(c) == 1u64
+    h.clips[0u64].fit = [0u32, 2u32, 2u32, 4u32]
+    h.clips[0u64].fit_w = 228.0
+    assert line_count(h.clips[0u64]) == 2u64
+    // Lines made for another width are never written.
+    assert rewrite(h) == "${old}\n"
+}

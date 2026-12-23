@@ -1,0 +1,85 @@
+namespace vlad
+
+// What was chosen by hand and is remembered in "ajustes": the apps whose copies
+// are not kept, the beat and whether the welcome was shown. Pure.
+
+pub struct Ignored {
+    bundle: str
+    /// To show in the settings.
+    name: str
+}
+
+pub fn ignores(s: State, bundle: str) -> bool {
+    for a in s.ignored { if a.bundle == bundle { return true } }
+    false
+}
+
+/// Stops keeping what the app of a copy puts on the clipboard. False if the
+/// copy does not say which app it was.
+pub fn ignore_app(mut s: State, id: u64) -> bool {
+    let .Some(i) = find(s.history, id) else { return false }
+    let bundle = s.history.clips[i].bundle.clone()
+    if bundle.is_empty() { return false }
+    if !ignores(s, bundle) {
+        let app = s.history.clips[i].app.clone()
+        let name = if app.is_empty() { bundle.clone() } else { app }
+        s.ignored.push(Ignored { bundle: move bundle, name: move name })
+        s.choices += 1u64
+        s.orders.push(Order.Ignore)
+    }
+    true
+}
+
+pub fn unignore(mut s: State, at: u64) {
+    if at >= s.ignored.len() { return }
+    let _ = try { let _gone = s.ignored.remove(at)?; true } catch { _ => false }
+    s.choices += 1u64
+    s.orders.push(Order.Ignore)
+}
+
+/// The list as the native side reads it: one bundle per line.
+pub fn ignore_lines(s: State) -> str {
+    let out = ""
+    for a in s.ignored { out.push("${a.bundle}\n") }
+    out
+}
+
+/// One "ignorar.<bundle>=<name>" line per app.
+pub fn restore_choices(mut s: State, p: Prefs) {
+    s.ignored.clear()
+    for line in p.lines {
+        if !line.starts_with("ignorar.") { continue }
+        let part = line.split("=")
+        let bundle = part[0u64].replace("ignorar.", "")
+        if bundle.is_empty() || ignores(s, bundle) { continue }
+        let name = pref(p, part[0u64]) ?? ""
+        let shown = if name.is_empty() { bundle.clone() } else { name }
+        s.ignored.push(Ignored { bundle: move bundle, name: move shown })
+    }
+    s.no_beat = (pref(p, "latido") ?? "") == "no"
+    s.welcomed = pref(p, "bienvenida") is .Some(_)
+}
+
+pub fn keep_choices(mut p: Prefs, s: State) {
+    let rest: Vec<str> = [line.clone() for line in p.lines if !line.starts_with("ignorar.")]
+    p.lines = move rest
+    for a in s.ignored { set_pref(mut p, "ignorar.${a.bundle}", a.name.replace("\n", " ")) }
+    // What is as it came is not written down.
+    if s.no_beat || pref(p, "latido") is .Some(_) { set_pref(mut p, "latido", if s.no_beat { "no" } else { "si" }) }
+    if s.welcomed { set_pref(mut p, "bienvenida", "vista") }
+}
+
+/// Nothing copied and nothing chosen: Vlad has never run here.
+pub fn first_time(h: History, p: Prefs) -> bool { h.clips.is_empty() && p.lines.is_empty() }
+
+/// A copy made now is the first step of the welcome, which gives way; what was
+/// on the clipboard before Vlad started is not.
+pub fn first_step(mut s: State, at: u64) { if at > s.before { s.welcome = false } }
+
+/// Opens the panel on the welcome. It does not come back another day.
+pub fn greet(mut s: State) {
+    s.welcome = true
+    s.welcomed = true
+    s.choices += 1u64
+    set_open(mut s, true)
+}

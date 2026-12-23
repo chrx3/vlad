@@ -1,0 +1,97 @@
+namespace vlad
+
+fn text_clip(id: u64, at: u64, text: str) -> Clip {
+    Clip { id, at, kind: Kind.Text, bytes: text.len(), app: "Notas", text: text.clone(), look: look_of(text), cuts: [0u32, text.len().to_u32()] }
+}
+
+fn replay_all(log: str) -> History {
+    let h = History {}
+    for line in log.split("\n") { replay(mut h, line) }
+    h
+}
+
+test "the log gives back what went in" {
+    let h = History {}
+    h.clips.push(text_clip(5u64, 5u64, "uno\tdos\nbarra \\n y ñandú"))
+    h.clips.push(Clip { id: 9u64, at: 9u64, kind: Kind.Image, bytes: 1200u64, w: 800u64, h: 600u64, hash: 77u64, app: "Fotos" })
+    let back = replay_all(rewrite(h))
+    assert back.clips.len() == 2u64
+    assert back.clips[0u64].text == "uno\tdos\nbarra \\n y ñandú"
+    assert back.clips[1u64].w == 800u64
+    assert back.clips[1u64].hash == 77u64
+}
+
+test "copies can be deleted, raised and paused, and a broken line is skipped" {
+    let log = rewrite(History { clips: [text_clip(1u64, 1u64, "a"), text_clip(2u64, 2u64, "b"), text_clip(3u64, 3u64, "c")] })
+    let h = replay_all("${log}-\t2\n^\t1\t50\np\t1\n+\t9\t9\t1\t1")
+    assert h.clips.len() == 2u64
+    assert h.clips[1u64].id == 1u64
+    assert h.clips[1u64].at == 50u64
+    assert h.paused
+}
+
+test "a line whose cuts do not fit its text is refused" {
+    assert replay_all("+\t1\t1\t1\t2\t0\t0\t0\t0\t0,1\tApp\tñ").clips.len() == 0u64
+    assert replay_all("+\t1\t1\t1\t2\t0\t0\t0\t0\t0,9\tApp\tñ").clips.len() == 0u64
+    assert replay_all("+\t1\t1\t1\t2\t0\t0\t0\t0\t0,2\tApp\tñ").clips.len() == 1u64
+}
+
+test "the same thing copied twice is recognised" {
+    let h = History { clips: [text_clip(1u64, 1u64, "hola")] }
+    assert twin(h, text_clip(2u64, 2u64, "hola")) is .Some(1u64)
+    assert twin(h, text_clip(2u64, 2u64, "halo")) is .None
+}
+
+test "texts are told apart" {
+    assert look_of(" https://ejemplo.cl/ruta ") == Look.Link
+    assert look_of("mira https://ejemplo.cl") == Look.Plain
+    assert look_of("#D9114B") == Look.Color
+    assert look_of("fn main() -> u8 {\n    0u8\n}") == Look.Code
+    assert look_of("Hola, ¿cómo estás?") == Look.Plain
+}
+
+test "a search ignores case and accents" {
+    let c = text_clip(1u64, 1u64, "La Canción del Ñandú")
+    assert matches(c, Filter.All, fold("CANCION"))
+    assert matches(c, Filter.Texts, fold("ñandu"))
+    assert !matches(c, Filter.Images, "")
+    assert !matches(c, Filter.All, "gato")
+}
+
+test "days have their names" {
+    // Wednesday, 23 December 2026.
+    let today = 20810u64
+    assert day_name(today, today) == "Hoy"
+    assert day_name(today - 1u64, today) == "Ayer"
+    assert day_name(today - 2u64, today) == "Lunes, 21 de diciembre"
+    assert day_name(today - 365u64, today) == "Martes, 23 de diciembre de 2025"
+    assert hour(20810u64 * DAY + 59280000u64) == "16:28"
+    assert size_name(1200u64) == "2 KB"
+    assert size_name(3450000u64) == "3,4 MB"
+}
+
+test "searching without folding the text first finds what folding it would" {
+    // Letters with and without accents, others that share their first byte
+    // ("×", "Ã", "ß"), one of three bytes and one of four.
+    let bits = ["a", "A", "á", "Á", "n", "Ñ", "ü", "×", "Ã", "ß", "€", "🎉", " ", "Z"]
+    let texts: Vec<str> = [""]
+    for x in bits {
+        for y in bits {
+            for z in bits { texts.push("${x}${y}${z}") }
+        }
+    }
+    let queries: Vec<str> = [""]
+    for x in bits {
+        queries.push(fold(x))
+        for y in bits { queries.push(fold("${x}${y}")) }
+    }
+    let wrong = 0u64
+    for t in texts {
+        let folded = fold(t)
+        for q in queries {
+            if folded_contains(t, q) != folded.contains(q) { wrong += 1u64 }
+        }
+    }
+    assert wrong == 0u64
+    assert folded_contains("La CANCIÓN del año", "cancion del ano")
+}

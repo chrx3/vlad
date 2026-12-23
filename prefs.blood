@@ -1,0 +1,147 @@
+namespace vlad
+
+// What is remembered between runs, in "ajustes" inside the history's folder: one
+// "key=value" per line. Lines that are not understood are kept as they are.
+//
+// A new setting is a key read with "pref" and written with "set_pref".
+
+pub struct Prefs {
+    lines: Vec<str> = []
+}
+
+// ---- pure ----
+
+pub fn parse_prefs(text: str) -> Prefs {
+    let p = Prefs {}
+    for line in text.split("\n") { p.lines.push(line.clone()) }
+    // The end of the last line is not a line.
+    while !p.lines.is_empty() && p.lines[p.lines.len() - 1u64].is_empty() {
+        p.lines.truncate(p.lines.len() - 1u64)
+    }
+    p
+}
+
+pub fn prefs_text(p: Prefs) -> str {
+    let out = ""
+    for line in p.lines {
+        out.push(line)
+        out.push("\n")
+    }
+    out
+}
+
+fn sets(line: str, key: str) -> bool {
+    line.len() > key.len() && line.starts_with(key) && line.byte(key.len()) == 61u8
+}
+
+/// What a key says. The last line wins.
+pub fn pref(p: Prefs, key: str) -> Option<str> {
+    let found: Option<str> = .None
+    for line in p.lines {
+        if sets(line, key) { found = .Some(line[key.len() + 1u64..line.len()].trim().clone()) }
+    }
+    found
+}
+
+/// A number within reason; anything else is as if it were not there.
+pub fn pref_num(p: Prefs, key: str) -> Option<f32> {
+    let .Some(text) = pref(p, key) else { return .None }
+    let n = try { std.num.parse_f64(text)? } catch { _ => return .None }
+    if !(n > 0.0 - 1000000.0 && n < 1000000.0) { return .None }
+    .Some(n.to_f32())
+}
+
+pub fn set_pref(mut p: Prefs, key: str, value: str) {
+    let line = "${key}=${value}"
+    let next: Vec<str> = []
+    let done = false
+    for old in p.lines {
+        if !sets(old, key) {
+            next.push(old.clone())
+        } else if !done {
+            next.push(line.clone())
+            done = true
+        }
+    }
+    if !done { next.push(move line) }
+    p.lines = move next
+}
+
+/// What Vlad remembers of itself.
+@derive(Copy, Eq)
+pub struct Kept {
+    w: f32
+    h: f32
+    floating: bool
+    /// Where the drop floats. It means nothing while docked.
+    x: f32
+    y: f32
+    /// Counts the changes to what "keep_choices" writes.
+    choices: u64
+}
+
+pub fn kept_of(s: State) -> Kept {
+    let floating = s.mode == Mode.Floating
+    Kept {
+        w: s.size.want_w
+        h: s.size.want_h
+        floating
+        x: if floating { whole(s.x.x) } else { 0.0 }
+        y: if floating { whole(s.y.x) } else { 0.0 }
+        choices: s.choices
+    }
+}
+
+pub fn keep(mut p: Prefs, k: Kept) {
+    set_pref(mut p, "ancho", "${k.w.to_i64()}")
+    set_pref(mut p, "alto", "${k.h.to_i64()}")
+    set_pref(mut p, "modo", if k.floating { "flotante" } else { "acoplado" })
+    // The last place it floated at stays while it is docked.
+    if k.floating {
+        set_pref(mut p, "gota_x", "${k.x.to_i64()}")
+        set_pref(mut p, "gota_y", "${k.y.to_i64()}")
+    }
+}
+
+/// Takes the size asked for last time.
+pub fn restore_size(mut s: State, p: Prefs) {
+    if pref_num(p, "ancho") is .Some(w) { s.size.want_w = whole(clamp(w, MIN_W, MAX_W)) }
+    if pref_num(p, "alto") is .Some(h) { s.size.want_h = whole(clamp(h, MIN_H, MAX_H)) }
+    snap_size(mut s)
+}
+
+pub fn saved_floating(p: Prefs) -> bool {
+    let .Some(mode) = pref(p, "modo") else { return false }
+    mode == "flotante"
+}
+
+pub fn saved_drop(p: Prefs) -> Option<(f32, f32)> {
+    let .Some(x) = pref_num(p, "gota_x") else { return .None }
+    let .Some(y) = pref_num(p, "gota_y") else { return .None }
+    .Some((x, y))
+}
+
+/// Whether a drop there can be seen on this screen.
+pub fn on_screen(sc: Screen, x: f32, y: f32) -> bool {
+    x >= sc.vx + 8.0 && x <= sc.vx + sc.vw - 8.0 && y >= sc.vy + 8.0 && y <= sc.top - 8.0
+}
+
+// ---- files ----
+
+pub fn load_prefs(home: str) -> Prefs needs { std.sys.Fs } {
+    if home.is_empty() { return Prefs {} }
+    let raw: Vec<u8> = try { std.sys.Fs.read("${home}/ajustes")? } catch { _ => [] }
+    parse_prefs(std.text.from_utf8_lossy(raw.view_of()))
+}
+
+/// Writes it whole beside the old one and swaps them, so that it is never half
+/// written. False if it could not.
+pub fn save_prefs(home: str, p: Prefs) -> bool needs { std.sys.Fs } {
+    if home.is_empty() { return true }
+    try {
+        let fresh = "${home}/ajustes.nuevo"
+        std.sys.Fs.write(fresh, std.bytes.of_str(prefs_text(p)))?
+        std.sys.Fs.rename(fresh, "${home}/ajustes")?
+        true
+    } catch { _ => false }
+}

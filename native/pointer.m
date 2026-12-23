@@ -1,0 +1,581 @@
+// What pkg/ui does not expose yet: the pointer on the whole desktop (needed to
+// drag the window), the shape of each screen, and glass smaller than its window.
+#import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
+#include <dlfcn.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#import "vlad.h"
+
+// out: pointer x, pointer y, left button held (1 or 0), and whether the system
+// asks for less motion and less transparency.
+uint64_t vlad_pointer(float *out, size_t cap) {
+    if (!out || cap < 5) return 0;
+    @autoreleasepool {
+        NSPoint p = [NSEvent mouseLocation];
+        out[0] = (float)p.x;
+        out[1] = (float)p.y;
+        out[2] = ([NSEvent pressedMouseButtons] & 1) ? 1.0f : 0.0f;
+        NSWorkspace *space = [NSWorkspace sharedWorkspace];
+        out[3] = space.accessibilityDisplayShouldReduceMotion;
+        out[4] = space.accessibilityDisplayShouldReduceTransparency;
+    }
+    return 1;
+}
+
+// The screen with a notch (want_notch = 1) or the one holding (x, y).
+// out: center x, top, notch width, notch height, visible x, y, width, height.
+uint64_t vlad_screen(float x, float y, uint64_t want_notch, float *out, size_t cap) {
+    if (!out || cap < 8) return 0;
+    @autoreleasepool {
+        NSScreen *found = nil;
+        for (NSScreen *s in [NSScreen screens]) {
+            if (want_notch ? s.safeAreaInsets.top > 0 : NSPointInRect(NSMakePoint(x, y), s.frame)) {
+                found = s;
+                break;
+            }
+        }
+        if (!found) found = [NSScreen mainScreen];
+        if (!found) return 0;
+        NSRect f = found.frame, v = found.visibleFrame;
+        CGFloat notch_h = found.safeAreaInsets.top;
+        CGFloat notch_w = 0;
+        if (notch_h > 0) {
+            notch_w = f.size.width - found.auxiliaryTopLeftArea.size.width - found.auxiliaryTopRightArea.size.width;
+        }
+        out[0] = (float)NSMidX(f);
+        out[1] = (float)NSMaxY(f);
+        out[2] = (float)notch_w;
+        out[3] = (float)notch_h;
+        out[4] = (float)v.origin.x;
+        out[5] = (float)v.origin.y;
+        out[6] = (float)v.size.width;
+        out[7] = (float)v.size.height;
+    }
+    return 1;
+}
+
+// Remembered: menus, the save panel and a drag image are panels of the app too.
+NSPanel *vlad_panel(void) {
+    static __weak NSPanel *mine;
+    if (mine) return mine;
+    for (NSWindow *window in NSApp.windows) {
+        if ([window isKindOfClass:[NSPanel class]] && ![window isKindOfClass:NSSavePanel.class]) return mine = (NSPanel *)window;
+    }
+    return nil;
+}
+
+// Moves the panel. Blood's own call refuses places that only cover the menu
+// bar, which is where the island rests.
+uint64_t vlad_move(float x, float y) {
+    NSPanel *panel = vlad_panel();
+    if (!panel) return 0;
+    [panel setFrameOrigin:NSMakePoint(x, y)];
+    return 1;
+}
+
+// Blood's frames and these layers reach the screen on their own schedules. From
+// hold(1) to hold(0) every change waits, so that what moved here and what Blood
+// draws next appear in the same frame.
+uint64_t vlad_hold(uint64_t on) {
+    static BOOL held;
+    if (held) [CATransaction commit];
+    held = on != 0;
+    if (held) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+    }
+    return 1;
+}
+
+enum { PANES = 3, PANE = 7, PADS = 5, PAD = 5 };
+
+// The panes on screen, as last given to vlad_glass.
+static float vlad_panes[PANES * PANE];
+
+// Whether a point of the screen is on a pane that takes clicks, or this close.
+BOOL vlad_over(NSPoint p, CGFloat margin) {
+    NSRect f = vlad_panel().frame;
+    CGFloat x = p.x - f.origin.x, y = NSMaxY(f) - p.y;
+    for (int i = 0; i < PANES; i++) {
+        float *g = vlad_panes + i * PANE;
+        if (g[6] < 0.5f) continue;
+        if (x >= g[0] - margin && x <= g[0] + g[2] + margin && y >= g[1] - margin && y <= g[1] + g[3] + margin) return YES;
+    }
+    return NO;
+}
+
+// The pointer's shape over the edges of the panel: see "cursor_of". 0 leaves it
+// to whoever is under it.
+static uint64_t vlad_shape;
+
+static NSCursor *vlad_shape_cursor(uint64_t kind) {
+    if (kind == 1) return NSCursor.resizeLeftRightCursor;
+    if (kind == 2) return NSCursor.resizeUpDownCursor;
+    if (@available(macOS 15.0, *)) {
+        return [NSCursor frameResizeCursorFromPosition:
+            kind == 3 ? NSCursorFrameResizePositionBottomLeft : NSCursorFrameResizePositionBottomRight
+            inDirections:NSCursorFrameResizeDirectionsAll];
+    }
+    return NSCursor.crosshairCursor;
+}
+
+// Vlad is never the app in front, and macOS only lets that one change the
+// pointer. There is no public way around it: should this private call go away,
+// the pointer just stays as it is.
+static void vlad_allow_cursor(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        int (*connection)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, "_CGSDefaultConnection");
+        int (*set)(int, int, CFStringRef, CFTypeRef) =
+            (int (*)(int, int, CFStringRef, CFTypeRef))dlsym(RTLD_DEFAULT, "CGSSetConnectionProperty");
+        if (connection && set) set(connection(), connection(), CFSTR("SetsCursorInBackground"), kCFBooleanTrue);
+    });
+}
+
+uint64_t vlad_cursor(uint64_t kind) {
+    if (!kind && !vlad_shape) return 1;
+    vlad_allow_cursor();
+    vlad_shape = kind;
+    [(kind ? vlad_shape_cursor(kind) : NSCursor.arrowCursor) set];
+    return 1;
+}
+
+// The window is larger than what it shows, so that it never has to resize
+// while something moves. Its empty part must let clicks through.
+static void vlad_aim(void) {
+    // Whatever is behind sets its own pointer as it moves.
+    if (vlad_shape) [vlad_shape_cursor(vlad_shape) set];
+    NSPanel *panel = vlad_panel();
+    // A drag keeps going to whoever got its first click.
+    if (!panel || ([NSEvent pressedMouseButtons] & 1)) return;
+    BOOL inside = vlad_over([NSEvent mouseLocation], 1);
+    if (panel.ignoresMouseEvents == inside) panel.ignoresMouseEvents = !inside;
+}
+
+// Every native view sits below Blood's, in the order they are added.
+static NSView *vlad_layer(NSView *view, NSView *root, NSView *above) {
+    if (view.superview != root) {
+        view.frame = root.bounds;
+        view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [root addSubview:view positioned:above ? NSWindowAbove : NSWindowBelow relativeTo:above];
+    }
+    return view;
+}
+
+static NSView *vlad_glasses, *vlad_back, *vlad_colour, *vlad_frost;
+
+static void vlad_watch(void) {
+    static id outside, within;
+    if (outside) return;
+    NSEventMask moves = NSEventMaskMouseMoved | NSEventMaskLeftMouseUp;
+    outside = [NSEvent addGlobalMonitorForEventsMatchingMask:moves handler:^(NSEvent *e) {
+        vlad_aim();
+    }];
+    within = [NSEvent addLocalMonitorForEventsMatchingMask:moves handler:^NSEvent *(NSEvent *e) {
+        vlad_aim();
+        return e;
+    }];
+    // Should a move go unreported, it must not stay out of reach.
+    NSTimer *again = [NSTimer timerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *t) {
+        vlad_aim();
+    }];
+    again.tolerance = 0.1;
+    [NSRunLoop.mainRunLoop addTimer:again forMode:NSRunLoopCommonModes];
+}
+
+// Clear glass: the edge, the drop and the tab bar. They live in one container,
+// so the system melts them together while they are closer than `spacing`.
+// in: x, y, width, height, corner radius, opacity and whether it takes clicks,
+// for each, from the top left; then the spacing and whether to use plain glass.
+uint64_t vlad_glass(float *in, size_t cap) {
+    if (!in || cap < PANES * PANE + 2) return 0;
+    NSView *root = vlad_panel().contentView;
+    if (!root) return 0;
+    memcpy(vlad_panes, in, sizeof vlad_panes);
+    vlad_watch();
+    vlad_aim();
+    if (@available(macOS 26.0, *)) {
+        static NSGlassEffectContainerView *box;
+        static NSGlassEffectView *glass[PANES];
+        BOOL plain = in[PANES * PANE + 1] > 0.5f;
+        static int was = -1;
+        [CATransaction setDisableActions:YES];
+        if (!box) {
+            box = [[NSGlassEffectContainerView alloc] initWithFrame:root.bounds];
+            box.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+            box.contentView = [[NSView alloc] initWithFrame:root.bounds];
+            for (int i = 0; i < PANES; i++) {
+                glass[i] = [[NSGlassEffectView alloc] initWithFrame:NSZeroRect];
+                [box.contentView addSubview:glass[i]];
+            }
+        }
+        vlad_glasses = vlad_layer(box, root, nil);
+        // Blood keeps a glass of its own behind the whole window. It cannot be
+        // seen, but it costs more than half of the GPU time.
+        for (NSView *view in root.subviews) {
+            if ([view isKindOfClass:NSGlassEffectView.class] && !view.hidden) view.hidden = YES;
+        }
+        if (was != plain) {
+            was = plain;
+            for (int i = 0; i < PANES; i++) {
+                glass[i].style = plain ? NSGlassEffectViewStyleRegular : NSGlassEffectViewStyleClear;
+                if (plain) continue;
+                // The public clear style still frosts what is behind. This one
+                // only bends it, but it is not documented: if a macOS update
+                // drops it, the clear style above is what remains.
+                @try {
+                    [glass[i] setValue:@11 forKey:@"_variant"];
+                } @catch (NSException *e) {
+                    (void)e;
+                }
+            }
+        }
+        box.spacing = in[PANES * PANE];
+        CGFloat height = root.bounds.size.height;
+        for (int i = 0; i < PANES; i++) {
+            float *g = in + i * PANE;
+            glass[i].hidden = g[5] <= 0.01f || g[2] < 2 || g[3] < 2;
+            if (glass[i].hidden) continue;
+            glass[i].frame = NSMakeRect(g[0], height - g[1] - g[3], g[2], g[3]);
+            glass[i].cornerRadius = g[4];
+            glass[i].alphaValue = MIN(g[5], 1);
+        }
+        return 1;
+    }
+    return 0;
+}
+
+// The colour that falls over a body, clipped to its outline: 0 the edge, 1 the
+// drop. It is drawn here because it must match the glass exactly.
+// pts: x, y of each corner from the top left; empty hides it.
+// f: top of the shape, end of the black, end of the colour, heat (0 is all
+// black), how much colour is left at the end, and strength.
+uint64_t vlad_fall(uint64_t which, const float *pts, size_t n, const float *f, size_t m) {
+    static CAGradientLayer *fills[2];
+    static CAShapeLayer *shapes[2];
+    NSPanel *panel = vlad_panel();
+    NSView *root = panel.contentView;
+    if (!root || which > 1 || !f || m < 6) return 0;
+    [CATransaction setDisableActions:YES];
+    if (!vlad_colour) {
+        vlad_colour = [[NSView alloc] initWithFrame:root.bounds];
+        vlad_colour.wantsLayer = YES;
+        // The drop goes in from below: the edge covers it.
+        for (int i = 1; i >= 0; i--) {
+            fills[i] = [CAGradientLayer layer];
+            fills[i].startPoint = CGPointMake(0.5, 1);
+            fills[i].endPoint = CGPointMake(0.5, 0);
+            shapes[i] = [CAShapeLayer layer];
+            fills[i].mask = shapes[i];
+            [vlad_colour.layer addSublayer:fills[i]];
+        }
+    }
+    vlad_layer(vlad_colour, root, vlad_back ?: vlad_glasses ?: root.subviews.firstObject);
+    CAGradientLayer *fill = fills[which];
+    CAShapeLayer *shape = shapes[which];
+    fill.hidden = !pts || n < 6 || f[5] <= 0.004f;
+    if (fill.hidden) return 1;
+
+    CGFloat height = root.bounds.size.height;
+    fill.frame = shape.frame = root.bounds;
+    fill.contentsScale = shape.contentsScale = panel.backingScaleFactor;
+    CGMutablePathRef path = CGPathCreateMutable();
+    for (size_t i = 0; i + 1 < n; i += 2) {
+        if (i == 0) CGPathMoveToPoint(path, NULL, pts[0], height - pts[1]);
+        else CGPathAddLineToPoint(path, NULL, pts[i], height - pts[i + 1]);
+    }
+    CGPathCloseSubpath(path);
+    shape.path = path;
+    CGPathRelease(path);
+
+    enum { STOPS = 16 };
+    BOOL notch = f[1] > f[0];
+    CGFloat span = MAX(f[2] - f[1], 1);
+    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:STOPS];
+    NSMutableArray *places = [NSMutableArray arrayWithCapacity:STOPS];
+    for (int i = 0; i < STOPS; i++) {
+        CGFloat t = i / (CGFloat)(STOPS - 1);
+        CGFloat warm = MIN(t / 0.7, 1), fade = MAX((t - 0.22) / 0.78, 0);
+        warm = warm * warm * (3 - 2 * warm);
+        fade = fade * fade * (3 - 2 * fade);
+        // It starts black under a notch and dark red elsewhere, and glows as it thins.
+        CGFloat red = pow(notch ? warm : 0.3 + 0.7 * warm, 1 / 2.2) * f[3];
+        CGFloat clear = 1 - fade + fade * f[4];
+        [colors addObject:(id)[NSColor colorWithSRGBRed:0.85 * red green:0.05 * red blue:0.13 * red
+                                                  alpha:1 - f[3] + f[3] * clear].CGColor];
+        [places addObject:@(MIN(MAX((f[1] + span * t) / height, 0), 1))];
+    }
+    fill.colors = colors;
+    fill.locations = places;
+    fill.opacity = f[5];
+    return 1;
+}
+
+// How much the backs that carry words are darkened. With "Increase contrast"
+// enough for the faintest text to reach 4.5:1 over a mid grey.
+static CGFloat vlad_dimmed(void) {
+    return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast ? 0.8 : 0.42;
+}
+
+// A square whose alpha grows from its border inwards; its middle stretches.
+static NSImage *vlad_feather(CGFloat edge) {
+    CGFloat side = 2 * edge + 2;
+    return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect all) {
+        CGContextRef to = NSGraphicsContext.currentContext.CGContext;
+        for (int y = 0; y < side; y++) {
+            for (int x = 0; x < side; x++) {
+                CGFloat a = MIN(MIN(x, side - 1 - x) / edge, 1), b = MIN(MIN(y, side - 1 - y) / edge, 1);
+                a = a * a * (3 - 2 * a) * b * b * (3 - 2 * b);
+                CGContextSetRGBFillColor(to, 0, 0, 0, a);
+                CGContextFillRect(to, CGRectMake(x, y, 1, 1));
+            }
+        }
+        return YES;
+    }];
+}
+
+// What makes the history readable: a frosted and dimmed area whose border melts
+// into the clear glass. It sits under the colour. Blood's view gets a mask, so
+// that the cards fade out instead of being cut.
+// in: x, y, width, height and strength; top and bottom of the cards.
+uint64_t vlad_shade(const float *in, size_t cap) {
+    static NSVisualEffectView *frost;
+    static CALayer *dim;
+    static CAGradientLayer *mask;
+    enum { EDGE = 26 };
+    NSView *root = vlad_panel().contentView;
+    if (!root || !in || cap < 7) return 0;
+    [CATransaction setDisableActions:YES];
+    if (!vlad_back) {
+        vlad_back = [[NSView alloc] initWithFrame:root.bounds];
+        vlad_back.wantsLayer = YES;
+        NSImage *feather = vlad_feather(EDGE);
+        feather.capInsets = NSEdgeInsetsMake(EDGE, EDGE, EDGE, EDGE);
+        feather.resizingMode = NSImageResizingModeStretch;
+        frost = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
+        frost.material = NSVisualEffectMaterialHUDWindow;
+        frost.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+        frost.state = NSVisualEffectStateActive;
+        frost.appearance = [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
+        frost.maskImage = feather;
+        [vlad_back addSubview:frost];
+        dim = [CALayer layer];
+        dim.contents = (__bridge id)[feather CGImageForProposedRect:NULL context:nil hints:nil];
+        // Without this the system puts it below the frost.
+        dim.zPosition = 0.5;
+        CGFloat side = 2 * EDGE + 2;
+        dim.contentsCenter = CGRectMake(EDGE / side, EDGE / side, 2 / side, 2 / side);
+        [vlad_back.layer addSublayer:dim];
+        mask = [CAGradientLayer layer];
+        id on = (id)NSColor.whiteColor.CGColor, off = (id)NSColor.clearColor.CGColor;
+        mask.colors = @[on, on, off, on, on, off, on, on];
+        // Blood's layer counts from the top.
+        mask.startPoint = CGPointMake(0.5, 0);
+        mask.endPoint = CGPointMake(0.5, 1);
+    }
+    vlad_layer(vlad_back, root, vlad_glasses ?: root.subviews.firstObject);
+    CGFloat height = root.bounds.size.height;
+    BOOL off = in[4] <= 0.01f || in[2] < 2 * EDGE + 2 || in[3] < 2 * EDGE + 2;
+    vlad_back.hidden = off;
+    CALayer *blood = nil;
+    for (NSView *view in root.subviews) {
+        if ([view.layer isKindOfClass:NSClassFromString(@"CAMetalLayer")]) { blood = view.layer; break; }
+    }
+    if (off) {
+        if (blood.mask) blood.mask = nil;
+        return 1;
+    }
+    NSRect r = NSMakeRect(in[0], height - in[1] - in[3], in[2], in[3]);
+    frost.frame = r;
+    frost.alphaValue = in[4];
+    dim.frame = r;
+    dim.opacity = vlad_dimmed() * in[4];
+    mask.frame = root.bounds;
+    CGFloat top = in[5] / height, low = in[6] / height, soft = 14 / height, last = 26 / height;
+    mask.locations = @[@0, @(top), @(top), @(top + soft), @(low - last), @(low), @(low), @1];
+    if (blood && blood.mask != mask) blood.mask = mask;
+    return 1;
+}
+
+// What keeps the controls readable over clear glass: dimming inside the tab
+// bar, and a frosted pad with a light fill behind each button and the chosen tab.
+// in: x, y, width, height and strength of each pad, from the top left.
+uint64_t vlad_pads(const float *in, size_t cap) {
+    static CALayer *dim;
+    // One more for the whole bar: its words sit over whatever is behind.
+    static NSVisualEffectView *frost[PADS + 1];
+    static CALayer *fill[PADS];
+    NSView *root = vlad_panel().contentView;
+    if (!root || !in || cap < PADS * PAD) return 0;
+    [CATransaction setDisableActions:YES];
+    if (!vlad_frost) {
+        vlad_frost = [[NSView alloc] initWithFrame:root.bounds];
+        vlad_frost.wantsLayer = YES;
+        for (int n = 0; n <= PADS; n++) {
+            int i = n ? n - 1 : PADS;
+            NSVisualEffectView *v = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
+            v.material = NSVisualEffectMaterialHUDWindow;
+            v.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+            v.state = NSVisualEffectStateActive;
+            v.appearance = [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
+            v.wantsLayer = YES;
+            v.layer.masksToBounds = YES;
+            frost[i] = v;
+            if (i == PADS) {
+                [vlad_frost addSubview:v];
+                dim = [CALayer layer];
+                dim.backgroundColor = [NSColor colorWithWhite:0 alpha:1].CGColor;
+                dim.zPosition = 0.4;
+                [vlad_frost.layer addSublayer:dim];
+                continue;
+            }
+            fill[i] = [CALayer layer];
+            fill[i].zPosition = 0.5;
+            // The chosen filter sits on glass that is already frosted.
+            fill[i].backgroundColor = [NSColor colorWithWhite:1 alpha:i == PADS - 1 ? 0.34 : 0.2].CGColor;
+            [vlad_frost addSubview:v];
+            [vlad_frost.layer addSublayer:fill[i]];
+        }
+    }
+    vlad_layer(vlad_frost, root, vlad_colour ?: root.subviews.firstObject);
+    CGFloat height = root.bounds.size.height;
+    float *bar = vlad_panes + 2 * PANE;
+    // Tucked inside the body it is only glass.
+    CGFloat out = bar[5] * MIN(MAX((bar[2] / MAX(bar[3], 1) - 2) / 3, 0), 1);
+    dim.frame = CGRectMake(bar[0], height - bar[1] - bar[3], bar[2], bar[3]);
+    dim.cornerRadius = bar[4];
+    frost[PADS].hidden = out <= 0.01;
+    frost[PADS].frame = dim.frame;
+    frost[PADS].layer.cornerRadius = bar[4];
+    frost[PADS].alphaValue = 0.8 * out;
+    dim.opacity = vlad_dimmed() * out;
+    for (int i = 0; i < PADS; i++) {
+        const float *p = in + i * PAD;
+        BOOL off = p[4] <= 0.01f || p[2] < 2 || p[3] < 2;
+        frost[i].hidden = off;
+        fill[i].hidden = off;
+        if (off) continue;
+        NSRect r = NSMakeRect(p[0], height - p[1] - p[3], p[2], p[3]);
+        CGFloat round = MIN(p[2], p[3]) / 2;
+        frost[i].frame = r;
+        frost[i].layer.cornerRadius = round;
+        frost[i].alphaValue = 0.7 * p[4];
+        fill[i].frame = r;
+        fill[i].cornerRadius = round;
+        fill[i].opacity = p[4];
+    }
+    return 1;
+}
+
+// Icons are drawn by the system, on whole pixels: small symbols keep their
+// details that way, above all on screens that are not Retina. They live with
+// the pads, below Blood's view, which still takes the clicks.
+// in: symbol, center x, center y, point size and strength of each, from the top left.
+uint64_t vlad_icons(const float *in, size_t cap) {
+    enum { ICONS = 7, ICON = 5 };
+    // In the order of the ICON_* constants of paint.blood.
+    static NSString *const names[] = {
+        @"doc.on.clipboard", @"magnifyingglass", @"gearshape.fill",
+        @"pip.exit", @"arrow.up.to.line", @"power", @"chevron.left", @"doc.on.doc",
+    };
+    static CALayer *layers[ICONS];
+    static float shown[ICONS][3];
+    NSPanel *panel = vlad_panel();
+    if (!panel || !vlad_frost || !in || cap < ICONS * ICON) return 0;
+    CGFloat scale = panel.backingScaleFactor, height = panel.contentView.bounds.size.height;
+    [CATransaction setDisableActions:YES];
+    for (int i = 0; i < ICONS; i++) {
+        const float *p = in + i * ICON;
+        if (!layers[i]) {
+            layers[i] = [CALayer layer];
+            layers[i].zPosition = 1;
+            [vlad_frost.layer addSublayer:layers[i]];
+        }
+        CALayer *layer = layers[i];
+        size_t name = (size_t)p[0];
+        layer.hidden = p[4] <= 0.004f || name >= sizeof names / sizeof *names;
+        if (layer.hidden) continue;
+        if (!layer.contents || shown[i][0] != p[0] || shown[i][1] != p[3] || shown[i][2] != scale) {
+            NSImageSymbolConfiguration *look = [[NSImageSymbolConfiguration
+                configurationWithPointSize:p[3] weight:NSFontWeightSemibold]
+                configurationByApplyingConfiguration:[NSImageSymbolConfiguration
+                    configurationWithPaletteColors:@[NSColor.whiteColor]]];
+            NSImage *image = [[NSImage imageWithSystemSymbolName:names[name] accessibilityDescription:nil]
+                imageWithSymbolConfiguration:look];
+            if (!image) { layer.hidden = YES; continue; }
+            NSSize size = image.size;
+            size_t w = ceil(size.width * scale), h = ceil(size.height * scale);
+            CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            CGContextRef to = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+            CGColorSpaceRelease(space);
+            if (!to) { layer.hidden = YES; continue; }
+            CGContextScaleCTM(to, scale, scale);
+            [NSGraphicsContext saveGraphicsState];
+            NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:to flipped:NO];
+            [image drawInRect:NSMakeRect(0, 0, size.width, size.height)];
+            [NSGraphicsContext restoreGraphicsState];
+            CGImageRef drawn = CGBitmapContextCreateImage(to);
+            layer.contents = (__bridge_transfer id)drawn;
+            layer.contentsScale = scale;
+            layer.bounds = CGRectMake(0, 0, w / scale, h / scale);
+            CGContextRelease(to);
+            shown[i][0] = p[0];
+            shown[i][1] = p[3];
+            shown[i][2] = scale;
+        }
+        CGSize size = layer.bounds.size;
+        CGFloat x = round((p[1] - size.width / 2) * scale) / scale;
+        CGFloat y = round((height - p[2] - size.height / 2) * scale) / scale;
+        layer.position = CGPointMake(x + size.width / 2, y + size.height / 2);
+        layer.opacity = p[4];
+    }
+    return 1;
+}
+
+// The little arc inside a bottom corner of the panel: see "mark_of".
+// in: center x, center y from the top left, radius, corner (0 left, 1 right)
+// and strength.
+uint64_t vlad_mark(const float *in, size_t cap) {
+    static CAShapeLayer *arc;
+    static float shown = 0;
+    NSPanel *panel = vlad_panel();
+    if (!panel || !vlad_frost || !in || cap < 5) return 0;
+    [CATransaction setDisableActions:YES];
+    if (!arc) {
+        arc = [CAShapeLayer layer];
+        arc.fillColor = nil;
+        arc.strokeColor = NSColor.whiteColor.CGColor;
+        arc.lineWidth = 2.5;
+        arc.lineCap = kCALineCapRound;
+        arc.zPosition = 1;
+        arc.opacity = 0;
+        [vlad_frost.layer addSublayer:arc];
+    }
+    float strength = in[4];
+    if (strength > 0) {
+        CGFloat height = panel.contentView.bounds.size.height;
+        CGFloat from = (in[3] > 0.5f ? 1.5 : 1.0) * M_PI;
+        CGMutablePathRef path = CGPathCreateMutable();
+        CGPathAddArc(path, NULL, in[0], height - in[1], MAX(in[2], 1), from + 0.42, from + M_PI / 2 - 0.42, false);
+        arc.path = path;
+        CGPathRelease(path);
+        arc.contentsScale = panel.backingScaleFactor;
+    }
+    if (strength != shown) {
+        // It comes and goes softly without Vlad drawing any frame.
+        CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        fade.fromValue = @([(CAShapeLayer *)(arc.presentationLayer ?: arc) opacity]);
+        fade.toValue = @(strength);
+        fade.duration = 0.16;
+        arc.opacity = strength;
+        [arc addAnimation:fade forKey:@"fade"];
+        shown = strength;
+    }
+    return 1;
+}
+
+// Pixels per point of the screen the panel is on.
+uint64_t vlad_scale(void) { return (uint64_t)MAX(vlad_panel().backingScaleFactor, 1); }

@@ -1,0 +1,50 @@
+namespace vlad
+
+test "emoji are noticed, whatever they are made of" {
+    for text in ["🎉", "Hola 👋", "🇨🇱", "👋🏽", "👨‍👩‍👧", "🏳️‍🌈", "❤️", "✅ listo", "⭐", "1️⃣", "#️⃣", "©️", "⌚", "🫠"] {
+        assert has_emoji(text)
+    }
+}
+
+test "plain text, marks and symbols are not emoji" {
+    for text in ["", "1", "#", "*", "©", "®", "™", "→", "⌘⌥⌃", "✓ ✕ ★", "❤", "☺", "canción ñandú ¿qué? — “así”", "漢字 ελληνικά", "a\u{FE0F}"] {
+        assert !has_emoji(text)
+    }
+}
+
+fn worded(text: str, look: Look) -> Clip {
+    Clip { id: 1u64, at: 1u64, kind: Kind.Text, bytes: text.len(), text: text.clone(), look, cuts: [0u32, text.len().to_u32()] }
+}
+
+test "only what a card shows counts" {
+    assert shows_emoji(worded("hola 🎉", Look.Plain))
+    assert !shows_emoji(worded("hola", Look.Plain))
+    let hidden = "hola\n🎉"
+    let c = worded(hidden, Look.Plain)
+    c.cuts = [0u32, 4u32]
+    assert !shows_emoji(c)
+    assert !shows_emoji(Clip { id: 2u64, at: 1u64, kind: Kind.Image, bytes: 1u64 })
+}
+
+test "a picture holds all the lines of its card, at whole points" {
+    let c = worded("uno 🎉 dos", Look.Plain)
+    c.cuts = [0u32, 3u32, 4u32, 8u32, 9u32, 12u32]
+    c.more = true
+    let lines = text_lines(c)
+    assert lines.len() == 3u64
+    assert lines[2u64].text == "dos…"
+    let (x, y, w, h) = picture_box(lines, COL)
+    assert x == INSET - BLEED && y == lines[0u64].y - BLEED
+    assert x + w == COL
+    assert y + h == lines[2u64].y + LINE + BLEED
+    assert y >= 0.0 && y + h <= card_h(c, COL)
+}
+
+test "a link says its site and then the rest" {
+    let c = worded("https://ejemplo.cl/uno", Look.Link)
+    c.cuts = [18u32, 22u32]
+    let lines = text_lines(c)
+    assert lines.len() == 2u64
+    assert lines[0u64].text == "ejemplo.cl"
+    assert lines[1u64].text == "/uno"
+}

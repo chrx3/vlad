@@ -1,0 +1,775 @@
+namespace vlad
+
+// Everything that moves, as a pure function of state, pointer and time.
+//
+// There are two bodies of glass: the edge, which hangs from the top of the
+// screen or passes for the notch, and the drop. They never swap places: one
+// grows out of the other and melts back into it. See DESIGN.md.
+
+@derive(Copy, Eq) pub enum Mode { Docked, Floating }
+/// Where the drop is going by itself.
+@derive(Copy, Eq) pub enum Trip { None, Dock, Leave }
+
+pub struct State {
+    mode: Mode = Mode.Docked
+    screen: Screen = Screen {}
+    trip: Trip = Trip.None
+    /// The drop is being pulled out of the edge and has not come off yet.
+    tied: bool = false
+
+    /// Center of the drop, and how much of it there is.
+    x: Spring = Spring {}
+    y: Spring = Spring {}
+    mass: Spring = Spring {}
+    stretch_x: Spring = Spring {}
+    stretch_y: Spring = Spring {}
+    /// How open each body is.
+    open: Spring = Spring {}
+    edge: Spring = Spring {}
+    /// How much the edge leans out towards a drop nearby.
+    reach: Spring = Spring {}
+    /// How much of the edge shows on a screen without a notch.
+    stub: Spring = Spring { x: 1.0 }
+    swell: Spring = Spring {}
+    /// How far the tab bar has come out of the body.
+    bar: Spring = Spring {}
+    t: f32 = 0.0
+    /// Time has passed since the last step.
+    ticked: bool = false
+    /// How long ago the last step was: a still window takes few of them.
+    elapsed: f32 = 0.0
+
+    want_open: bool = false
+    /// Go to the screen under the pointer on the next step.
+    follow: bool = false
+    hover: bool = false
+    /// The pointer did something over an idle window.
+    woke: bool = false
+    visited: bool = false
+    away: f32 = 0.0
+
+    press_requested: bool = false
+    press_local_y: f32 = 0.0
+    pressed: bool = false
+    moved: bool = false
+    press_x: f32 = 0.0
+    press_y: f32 = 0.0
+    start_x: f32 = 0.0
+    start_y: f32 = 0.0
+
+    filter: Filter = Filter.All
+    tab_left: Spring = Spring {}
+    tab_right: Spring = Spring { x: 54.0 }
+    /// The settings are showing instead of the history.
+    settings: bool = false
+
+    history: History = History {}
+    mosaic: Mosaic = Mosaic {}
+    /// How far the history is scrolled, and where to.
+    scroll: Spring = Spring {}
+    scroll_goal: f32 = 0.0
+    /// The size of the open panel.
+    size: Sizing = Sizing {}
+    /// The card that stays where it is while the others move, by id, and how
+    /// far below the top of the view it was.
+    anchor: u64 = 0u64
+    anchor_off: f32 = 0.0
+    /// The text width the cards are being broken for, and how far that got.
+    fit_for: f32 = 0.0
+    fit_at: u64 = 0u64
+    query: str = ""
+    /// The panel has the keyboard, and what it keeps meanwhile.
+    typing: bool = false
+    keys: Keys = Keys {}
+    /// The preview of a card.
+    peek: Peek = Peek {}
+    /// The copy just put back on the clipboard, and the one to move up when the
+    /// panel opens again: under the pointer it stays where it is.
+    copied: u64 = 0u64
+    /// What that card says: see "said_words".
+    said: u64 = 0u64
+    rising: u64 = 0u64
+    /// The card under a held button, and whether it was pulled away.
+    held: u64 = 0u64
+    pulled: bool = false
+    /// The system is dragging a copy, or the menu of a card is open.
+    carrying: bool = false
+    menu: bool = false
+    /// The window has to drop its press: the release will go elsewhere.
+    let_go: bool = false
+    /// The button that deletes old images asks once more.
+    sweeping: bool = false
+    now: u64 = 0u64
+    thumbs: Vec<Thumb> = []
+    /// Opening when the Mac starts, as "vlad_login" tells it.
+    login: u64 = 0u64
+    /// The one of the app bundle, empty when there is none.
+    version: str = ""
+    /// Someone asked to see Vlad; "door_fd" says when.
+    knocked: bool = false
+    door_fd: i32 = -1i32
+    /// What the view asked for and main.blood has to do.
+    orders: Vec<Order> = []
+    /// Copies are waiting; "copies_fd" says when.
+    arrived: bool = false
+    copies_fd: i32 = -1i32
+
+    /// Copies just deleted, where each was, and which deletion it is: see
+    /// "trash.blood". "arm" asks the view to start their countdown.
+    trash: Vec<Clip> = []
+    trash_at: Vec<u64> = []
+    trash_seq: u64 = 0u64
+    arm: bool = false
+    /// Apps whose copies are not kept, the beat turned off, the welcome on show
+    /// and ever shown: see "choices.blood".
+    ignored: Vec<Ignored> = []
+    no_beat: bool = false
+    welcome: bool = false
+    welcomed: bool = false
+    /// Copies stamped up to here were on the clipboard when Vlad started.
+    before: u64 = 0u64
+    choices: u64 = 0u64
+    /// The last thing to save could not be saved.
+    unsaved: bool = false
+    /// How far the settings are scrolled, and where to.
+    page: Spring = Spring {}
+    page_goal: f32 = 0.0
+    /// The knobs of the settings' switches: 0 off, 1 on.
+    knob_login: Spring = Spring {}
+    knob_keep: Spring = Spring {}
+    knob_beat: Spring = Spring {}
+
+    /// Accessibility settings: less motion, less transparency.
+    calm: bool = false
+    plain: bool = false
+
+    quit_pressed: bool = false
+}
+
+/// Needs the system: files, the clipboard or the graphics card.
+@derive(Copy)
+pub enum Order {
+    Copy { id: u64 }
+    Delete { id: u64 }
+    Drag { id: u64 }
+    Menu { id: u64 }
+    /// An entry of the menu that needs the system.
+    Act { id: u64, code: u64 }
+    Pause
+    Sweep
+    AskLogin
+    SwitchLogin
+    Pin { id: u64, on: bool }
+    /// The list of ignored apps changed.
+    Ignore
+}
+
+/// An image ready to be drawn: a copied one, or the picture of a text with emoji.
+@derive(Copy)
+pub struct Thumb {
+    id: u64
+    image: ui.ImageId
+    seen: bool
+    /// Size in points and pixels per point it was made for.
+    w: f32
+    h: f32
+    scale: u64
+    /// The text width its lines were broken for.
+    fit: f32
+}
+
+/// What the outside world says this frame.
+@derive(Copy)
+pub struct Input {
+    px: f32
+    py: f32
+    down: bool
+    /// The screen under the pointer.
+    screen: Screen
+}
+
+pub const DROP: f32 = 64.0
+pub const PANEL_W: f32 = 640.0
+pub const PANEL_H: f32 = 460.0
+/// The filters: a capsule of its own, under the body.
+pub const FILTERS: [Filter; 4] = [Filter.All, Filter.Texts, Filter.Images, Filter.Links]
+const TABS: [f32; 4] = [54.0, 66.0, 84.0, 74.0]
+pub const BAR_W: f32 = 286.0
+pub const BAR_H: f32 = 36.0
+pub const BAR_GAP: f32 = 10.0
+/// How far inside the body it hides, or it would bulge.
+const TUCK: f32 = 12.0
+/// The window starts this far above the screen, so no gap can show.
+pub const OVER: f32 = 20.0
+/// Pulling the drop further than this takes it off the edge.
+pub const TEAR: f32 = 84.0
+/// Within this distance the edge and the drop feel each other.
+pub const MAGNET: f32 = 130.0
+
+/// The window has two sizes, and changes just before opening and after closing.
+/// Near the edge it stays still, so both bodies move inside it; further away it
+/// follows the drop.
+const WIN_W: f32 = 652.0
+const WIN_H: f32 = 352.0
+/// For a panel of the default size: see "window_w".
+pub const WIDE_W: f32 = 940.0
+pub const WIDE_H: f32 = 700.0
+const HEAD: f32 = 206.0
+
+/// Where the window goes: bottom-left origin and size.
+@derive(Copy, Eq)
+pub struct Frame {
+    x: f32
+    y: f32
+    w: f32
+    h: f32
+}
+
+/// A piece of glass inside the window, from its top left corner.
+@derive(Copy)
+pub struct Pane {
+    x: f32
+    y: f32
+    w: f32
+    h: f32
+    r: f32
+}
+
+@derive(Copy)
+pub struct Layout {
+    frame: Frame
+    /// The part of the edge below the top of the screen.
+    edge: Pane
+    drop: Pane
+    bar: Pane
+    /// The edge with its shoulders, on whole points.
+    dock: Shape
+}
+
+pub fn filter_index(f: Filter) -> u64 {
+    match f {
+        .All => 0u64
+        .Texts => 1u64
+        .Images => 2u64
+        .Links => 3u64
+    }
+}
+
+/// Where a filter starts and ends inside the bar.
+pub fn tab_at(i: u64) -> (f32, f32) {
+    let x = 4.0
+    for k in 0u64..i { x += TABS[k] }
+    (x, x + TABS[i])
+}
+
+/// The edge is the body in use, and not the drop. Once the drop is out, a last
+/// wobble of the closed edge does not count.
+pub fn on_edge(s: State) -> bool { s.mode == Mode.Docked || s.edge.x > most(s.open.x, 0.1) }
+
+/// How open the body in use is.
+pub fn openness(s: State) -> f32 { if on_edge(s) { s.edge.x } else { s.open.x } }
+
+pub fn whole(v: f32) -> f32 { std.f32.floor(v + 0.5) }
+
+pub fn most(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+/// How much the edge bulges, for the pointer or for a drop nearby.
+pub fn bulge(s: State) -> f32 {
+    most(if s.mode == Mode.Docked { s.swell.x } else { 0.0 }, s.reach.x)
+}
+
+/// The tab bar starts hidden inside the body's lower edge and drops out of it.
+fn bar_pane(s: State, body: Pane) -> Pane {
+    let half = whole(mix(BAR_H, BAR_W, clamp01(s.bar.x)) / 2.0)
+    Pane {
+        x: whole(body.x + body.w / 2.0) - half
+        y: body.y + body.h + whole(mix(0.0 - TUCK, BAR_H + BAR_GAP, s.bar.x)) - BAR_H
+        w: half * 2.0
+        h: BAR_H
+        r: BAR_H / 2.0
+    }
+}
+
+/// There is a panel to show, or what is left of it.
+pub fn roomy(s: State) -> bool { s.want_open || s.edge.x > 0.02 || s.open.x > 0.02 || s.bar.x > 0.02 }
+
+/// Where everything goes. Every edge lands on a whole point: an edge between
+/// pixels flickers as it moves.
+pub fn layout(s: State) -> Layout {
+    let sc = s.screen
+    // The window. `side` is how far it has left the center of the edge.
+    let px = whole(s.x.x)
+    let py = whole(s.y.x)
+    let free = s.mode == Mode.Floating
+    let dx = px - sc.center_x
+    let side = if free { dx - clamp(dx, 0.0 - MAGNET, MAGNET) } else { 0.0 }
+    // An open panel stays fully on screen, filters included.
+    let o = s.open.x
+    let pw = panel_w(s)
+    let ph = panel_h(s)
+    let left = s.x.x - pw / 2.0
+    let up = s.y.x + DROP / 2.0
+    let in_x = whole((clamp(left, sc.vx + 8.0, sc.vx + sc.vw - pw - 8.0) - left) * clamp01(o))
+    let in_y = whole((clamp(up, sc.vy + ph + BAR_GAP + BAR_H + 8.0, sc.vy + sc.vh - 4.0) - up) * clamp01(o))
+    let big = roomy(s)
+    let (goal_w, goal_h) = fitted(s)
+    let win_w = if big { window_w(most(most(pw, goal_w), s.size.room_w)) } else { WIN_W }
+    let win_h = if big { window_h(most(most(ph, goal_h), s.size.room_h)) } else { WIN_H }
+    let high = py + in_y + HEAD
+    let top = if free && high < sc.top + OVER { high } else { sc.top + OVER }
+    let fx = whole(sc.center_x + side + in_x - win_w / 2.0)
+    let frame = Frame { x: fx, y: top - win_h, w: win_w, h: win_h }
+
+    // The edge.
+    let rest = closed_shape(sc)
+    let k = shape_between(sc, open_sized(sc, pw / 2.0, ph - FLOAT_HEAD), s.edge.x, bulge(s))
+    let shown = if sc.notch_h > 0.0 { 1.0 } else { most(s.stub.x, 0.0) }
+    let dock = Shape {
+        hw: rest.hw + whole(k.hw - rest.hw)
+        h: rest.h + whole(k.h * shown - rest.h)
+        r: k.r
+        s: k.s * clamp01(shown)
+    }
+    let edge = Pane { x: sc.center_x - fx - dock.hw, y: top - sc.top, w: dock.hw * 2.0, h: dock.h, r: dock.r }
+
+    // The drop, centered on its position; its panel hangs below it.
+    let d = DROP * most(s.mass.x, 0.0) + if free { s.swell.x * 8.0 } else { 0.0 }
+    let half = whole(mix(d * (1.0 + s.stretch_x.x), pw, o) / 2.0)
+    let tall = mix(d * (1.0 + s.stretch_y.x), ph, o)
+    let h = whole(tall)
+    let smaller = if half * 2.0 < h { half * 2.0 } else { h }
+    let drop = Pane {
+        x: px - fx + in_x - half
+        y: top - py - in_y - whole(mix(tall, DROP, clamp01(o)) / 2.0)
+        w: half * 2.0
+        h
+        r: mix(smaller / 2.0, 34.0, clamp01(o))
+    }
+    Layout { frame, edge, drop, bar: bar_pane(s, if on_edge(s) { edge } else { drop }), dock }
+}
+
+/// 0 while the edge has to pass for the notch, 1 once it is glass.
+pub fn heat_of(s: State) -> f32 {
+    if s.screen.notch_h == 0.0 { return 1.0 }
+    clamp01(most(s.edge.x, bulge(s)))
+}
+
+/// Whether the edge is there at all: a far away drop leaves nothing behind.
+pub fn edge_shows(s: State) -> bool {
+    s.mode == Mode.Docked || s.edge.x > 0.01 || s.reach.x > 0.01 || (s.screen.notch_h == 0.0 && s.stub.x > 0.02)
+}
+
+/// Where the controls at the top of a body go, from its top left corner. They hang
+/// from the body's own edges, so they travel with it and gather as it closes.
+@derive(Copy)
+pub struct Spots {
+    /// Top of the row.
+    y: f32
+    search_x: f32
+    search_w: f32
+    gear: f32
+    mode: f32
+    quit: f32
+    /// They wait until there is room for them beside the notch.
+    show: f32
+}
+
+pub const ACTION: f32 = 28.0
+const MARGIN: f32 = 15.0
+
+pub fn spots(s: State, body: Pane) -> Spots {
+    let taken = if on_edge(s) && s.screen.notch_h > 0.0 { s.screen.notch_w / 2.0 + 8.0 } else { 8.0 }
+    let room = body.w / 2.0 - taken - MARGIN
+    let last = body.w - MARGIN - ACTION
+    Spots {
+        y: whole((head_of(s) - ACTION) / 2.0)
+        search_x: MARGIN
+        search_w: whole(clamp(room, ACTION, 176.0))
+        gear: last - 2.0 * (ACTION + 6.0)
+        mode: last - ACTION - 6.0
+        quit: last
+        // Past 90 the three buttons clear the notch.
+        show: show_of(openness(s)) * smooth((room - 90.0) / 14.0)
+    }
+}
+
+/// Room for the controls, above the history.
+pub fn head_of(s: State) -> f32 { if on_edge(s) { head_room(s.screen) } else { 48.0 } }
+
+/// How visible what a body holds is. It comes and goes with the growth itself.
+pub fn show_of(open: f32) -> f32 { smooth((open - 0.35) / 0.5) }
+
+/// The height of the part that scrolls, once open. The same on both bodies.
+pub fn view_h(s: State) -> f32 { panel_h(s) - FLOAT_HEAD }
+
+/// Moves the history, staying inside it.
+pub fn scroll_by(mut s: State, dy: f32, precise: bool) {
+    let last = most(s.mosaic.h - view_h(s), 0.0)
+    s.scroll_goal = clamp(s.scroll_goal + dy, 0.0, last)
+    // Scrolled by hand: there is something else to keep in place now.
+    if dy != 0.0 { s.anchor = 0u64 }
+    // A trackpad is already smooth; the steps of a wheel are not.
+    if precise || s.calm { s.scroll = Spring { x: s.scroll_goal } }
+}
+
+/// Lays the history out again, after something in it changed.
+pub fn rearrange(mut s: State) {
+    s.mosaic = arrange_at(s.history, s.filter, fold(s.query.trim()), panel_w(s))
+    s.anchor = 0u64
+    s.fit_for = 0.0
+    scroll_by(mut s, 0.0, true)
+    keep_pick(mut s)
+    keep_peek(mut s)
+}
+
+fn pointer_over(s: State, px: f32, py: f32) -> bool {
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let x = px - l.frame.x
+    let y = l.frame.y + l.frame.h - py
+    let low = most(b.y + b.h, l.bar.y + l.bar.h)
+    x >= b.x - 4.0 && x <= b.x + b.w + 4.0 && y >= b.y - 4.0 && y <= low + 4.0
+}
+
+pub fn set_open(mut s: State, open: bool) {
+    if s.want_open == open { return }
+    // Closing is the end of the chance to take back a deletion.
+    if !open { lose(mut s) }
+    s.want_open = open
+    s.visited = false
+    s.away = 0.0
+    // The keyboard goes back at once; who opens decides whether it takes it.
+    s.typing = false
+    s.keys.hands = false
+    s.keys.finding = false
+    s.keys.cmd = false
+    s.sweeping = false
+    s.size.asked = Grip.None
+    s.size.held = Grip.None
+    if open {
+        snap_size(mut s)
+        s.settings = false
+        s.page = Spring {}
+        s.page_goal = 0.0
+        s.copied = 0u64
+        s.keys.picked = 0u64
+        s.keys.show = Spring {}
+        reset_peek(mut s)
+        if s.rising != 0u64 {
+            raise(mut s.history, s.rising, s.now)
+            s.rising = 0u64
+        }
+        s.query = ""
+        s.filter = Filter.All
+        s.scroll_goal = 0.0
+        rearrange(mut s)
+    }
+}
+
+/// Places a free drop at (x, y), with nothing left on the edge.
+pub fn float_at(mut s: State, x: f32, y: f32) {
+    s.mode = Mode.Floating
+    s.trip = Trip.None
+    s.tied = false
+    s.want_open = false
+    s.x = Spring { x }
+    s.y = Spring { x: y }
+    s.mass = Spring { x: 1.0 }
+    s.stub = Spring {}
+}
+
+/// Inside the edge, where drops are born and end.
+fn anchor_y(sc: Screen) -> f32 { sc.top - most(sc.notch_h, 26.0) / 2.0 }
+
+fn gap_to_edge(s: State, x: f32, y: f32) -> f32 {
+    distance(x - s.screen.center_x, y - anchor_y(s.screen))
+}
+
+/// How strongly the edge and a drop at (x, y) feel each other.
+fn nearness(s: State, x: f32, y: f32) -> f32 {
+    // The drop's own radius is not distance.
+    smooth(1.0 - (gap_to_edge(s, x, y) - DROP / 2.0) / MAGNET)
+}
+
+/// Starts a drop inside the edge. The edge keeps closing on its own.
+fn bud(mut s: State) {
+    s.mode = Mode.Floating
+    s.x = Spring { x: s.screen.center_x }
+    s.y = Spring { x: anchor_y(s.screen) }
+    s.mass = Spring {}
+    s.stretch_x = Spring {}
+    s.stretch_y = Spring {}
+    s.open = Spring {}
+    // The bulge under the pointer becomes the one that feeds the drop.
+    s.reach = Spring { x: most(s.reach.x, s.swell.x), v: s.swell.v }
+    s.swell = Spring {}
+    s.hover = false
+}
+
+pub fn leave_edge(mut s: State) {
+    set_open(mut s, false)
+    bud(mut s)
+    s.trip = Trip.Leave
+}
+
+pub fn go_to_edge(mut s: State) {
+    set_open(mut s, false)
+    s.tied = false
+    s.trip = Trip.Dock
+}
+
+/// The edge has swallowed the drop.
+fn arrive(mut s: State) {
+    s.mode = Mode.Docked
+    s.trip = Trip.None
+    s.x = Spring { x: s.screen.center_x }
+    s.y = Spring { x: anchor_y(s.screen) }
+    s.mass = Spring {}
+    s.open = Spring {}
+    s.stretch_x = Spring {}
+    s.stretch_y = Spring {}
+    // The same bulge goes on, with a push from what it swallowed.
+    s.swell = Spring { x: s.reach.x, v: 5.0 }
+    s.reach = Spring {}
+    s.hover = false
+}
+
+fn release(mut s: State) {
+    s.pressed = false
+    if !s.moved {
+        if !s.want_open {
+            set_open(mut s, true)
+            s.visited = true
+        } else {
+            let l = layout(s)
+            let top = if on_edge(s) { l.edge.y } else { l.drop.y }
+            if s.press_local_y < top + head_of(s) { set_open(mut s, false) }
+        }
+    } else if s.mode == Mode.Floating && (s.tied || gap_to_edge(s, s.x.x, s.y.x) < MAGNET) {
+        go_to_edge(mut s)
+    }
+}
+
+/// Follows the pointer while the button is held.
+fn drag(mut s: State, io: Input, dt: f32) {
+    let dx = io.px - s.press_x
+    let dy = io.py - s.press_y
+    if !s.moved && distance(dx, dy) > 5.0 {
+        s.moved = true
+        if s.mode == Mode.Docked {
+            set_open(mut s, false)
+            bud(mut s)
+            s.tied = true
+            s.start_x = s.x.x
+            s.start_y = s.y.x
+        }
+    }
+    if !s.moved { return }
+    if s.tied {
+        // It resists, and stays joined by a neck, until it comes off.
+        let down = if dy < 0.0 { dy } else { 0.0 }
+        let pulled = distance(dx, down)
+        s.x = pull_to(s.x, s.start_x + dx * 0.75, 420.0, 34.0, dt)
+        s.y = pull_to(s.y, s.start_y + down * 0.75, 420.0, 34.0, dt)
+        s.mass = pull_to(s.mass, 0.3 + 0.7 * smooth(pulled / TEAR), 300.0, 28.0, dt)
+        if pulled > TEAR {
+            s.tied = false
+            s.start_x = s.press_x
+            s.start_y = s.press_y
+        }
+    } else {
+        s.screen = io.screen
+        let tx = s.start_x + dx
+        let ty = s.start_y + dy
+        // Near the edge the drop is drawn towards it.
+        let grip = if s.want_open { 0.0 } else { nearness(s, tx, ty) * 0.35 }
+        s.x = pull_to(s.x, mix(tx, s.screen.center_x, grip), 420.0, 34.0, dt)
+        s.y = pull_to(s.y, mix(ty, anchor_y(s.screen), grip), 420.0, 34.0, dt)
+    }
+}
+
+/// A spring that does not bounce when the system asks for less motion.
+fn settle(s: State, v: Spring, target: f32, stiffness: f32, damping: f32, dt: f32) -> Spring {
+    pull_to(v, target, stiffness, if s.calm { 2.0 * stiffness.sqrt() } else { damping }, dt)
+}
+
+/// Opens a free drop on "here", the screen that holds it. If its screen is gone
+/// it comes to "there", where the pointer is.
+pub fn find_drop(mut s: State, here: Screen, there: Screen) {
+    if on_screen(here, s.x.x, s.y.x) {
+        s.screen = here
+        return
+    }
+    s.screen = there
+    s.x = Spring { x: there.center_x }
+    s.y = Spring { x: there.top - 260.0 }
+}
+
+/// Advances every spring by `dt` seconds.
+pub fn step(mut s: State, io: Input, dt: f32) {
+    s.t += dt
+    s.woke = false
+    if s.follow {
+        s.follow = false
+        // A drop stays where it is while a screen shows it: see "find_drop".
+        if s.mode == Mode.Docked { s.screen = io.screen }
+        // Another screen may take another size.
+        if s.want_open {
+            snap_size(mut s)
+            refit(mut s)
+        }
+    }
+    if s.press_requested {
+        s.press_requested = false
+        s.pressed = true
+        // Taken by the hand: no side stays put any more.
+        s.size.pin = 0.0
+        s.moved = false
+        // Any trip can be caught halfway.
+        s.trip = Trip.None
+        s.press_x = io.px
+        s.press_y = io.py
+        s.start_x = s.x.x
+        s.start_y = s.y.x
+    }
+    if s.pressed {
+        if io.down { drag(mut s, io, dt) } else { release(mut s) }
+    }
+
+    let gap = gap_to_edge(s, s.x.x, s.y.x)
+    if s.mode == Mode.Floating {
+        match s.trip {
+            .Dock => {
+                s.x = pull_to(s.x, s.screen.center_x, 170.0, 24.0, dt)
+                s.y = pull_to(s.y, anchor_y(s.screen), 170.0, 24.0, dt)
+                // Swallowed as it goes in, never in the open.
+                s.mass = pull_to(s.mass, smooth((gap - 8.0) / 60.0), 260.0, 30.0, dt)
+            }
+            .Leave => {
+                let ty = s.screen.top - 190.0
+                s.x = pull_to(s.x, s.screen.center_x, 90.0, 16.0, dt)
+                s.y = pull_to(s.y, ty, 90.0, 16.0, dt)
+                s.mass = pull_to(s.mass, 1.0, 150.0, 20.0, dt)
+                if resting(s.x, s.screen.center_x, 1.0) && resting(s.y, ty, 1.0) { s.trip = Trip.None }
+            }
+            .None => {
+                if !s.pressed {
+                    // Let go: whatever speed is left dies out softly.
+                    s.x = pull_to(s.x, s.x.x, 0.0, 14.0, dt)
+                    s.y = pull_to(s.y, s.y.x, 0.0, 14.0, dt)
+                }
+                if !s.tied { s.mass = settle(s, s.mass, 1.0, 260.0, 20.0, dt) }
+            }
+        }
+    }
+
+    // The edge leans out while there is a drop to meet.
+    let near = if s.mode == Mode.Docked { 0.0 }
+        else if s.tied || s.trip == Trip.Dock { most(nearness(s, s.x.x, s.y.x), if gap < MAGNET { 0.6 } else { 0.0 }) }
+        else { nearness(s, s.x.x, s.y.x) }
+    s.reach = settle(s, s.reach, near, 240.0, 22.0, dt)
+    s.stub = settle(s, s.stub, if s.mode == Mode.Docked { 1.0 } else { clamp01(near * 1.8) }, 220.0, 24.0, dt)
+
+    // Squash and stretch follow speed, and wobble when it stops.
+    let loose = s.mode == Mode.Floating && !s.calm
+    let fast_x = clamp(magnitude(s.x.v) / 2000.0, 0.0, 0.5)
+    let fast_y = clamp(magnitude(s.y.v) / 2000.0, 0.0, 0.5)
+    s.stretch_x = pull_to(s.stretch_x, if loose { fast_x - fast_y * 0.55 } else { 0.0 }, 320.0, 13.0, dt)
+    s.stretch_y = pull_to(s.stretch_y, if loose { fast_y - fast_x * 0.55 } else { 0.0 }, 320.0, 13.0, dt)
+
+    resize_step(mut s, io, dt)
+
+    s.hover = pointer_over(s, io.px, io.py)
+    if s.hover && s.want_open { s.visited = true }
+    keys_pointer(mut s, io.px, io.py)
+    feel_grips(mut s, io)
+    s.swell = settle(s, s.swell, swell_goal(s), 340.0, 17.0, dt)
+
+    // Only the body in use opens; the other one finishes closing.
+    let docked = s.mode == Mode.Docked
+    s.edge = settle(s, s.edge, if s.want_open && docked { 1.0 } else { 0.0 }, 230.0, 20.0, dt)
+    s.open = settle(s, s.open, if s.want_open && !docked { 1.0 } else { 0.0 }, 230.0, 20.0, dt)
+    let out: f32 = if s.want_open && openness(s) > 0.55 { 1.0 } else { 0.0 }
+    s.bar = settle(s, s.bar, out, if out > 0.5 { 200.0 } else { 480.0 }, if out > 0.5 { 17.0 } else { 42.0 }, dt)
+
+    // The tab highlight: its leading edge is quicker than its trailing one.
+    let (left, right) = tab_at(filter_index(s.filter))
+    let forward = left > s.tab_left.x
+    s.tab_left = pull_to(s.tab_left, left, if forward { 180.0 } else { 420.0 }, if forward { 25.0 } else { 38.0 }, dt)
+    s.tab_right = pull_to(s.tab_right, right, if forward { 420.0 } else { 180.0 }, if forward { 38.0 } else { 25.0 }, dt)
+
+    s.scroll = pull_to(s.scroll, s.scroll_goal, 320.0, 36.0, dt)
+    s.page = pull_to(s.page, s.page_goal, 320.0, 36.0, dt)
+    if s.settings && s.want_open {
+        let (login, on, beat) = knob_goals(s)
+        s.knob_login = settle(s, s.knob_login, login, 420.0, 27.0, dt)
+        s.knob_keep = settle(s, s.knob_keep, on, 420.0, 27.0, dt)
+        s.knob_beat = settle(s, s.knob_beat, beat, 420.0, 27.0, dt)
+    }
+    mark_step(mut s, dt)
+    peek_step(mut s, dt)
+
+    if s.trip == Trip.Dock && s.mass.x < 0.12 && gap < 8.0 { arrive(mut s) }
+
+    // Close by itself once the pointer has visited and then left, unless the
+    // keyboard is in use (see "keys_hold"), a copy is on its way out or a menu
+    // is open.
+    if s.want_open && s.visited && !s.hover && !s.pressed && !keys_hold(s) && !s.carrying && !s.menu && s.size.held == Grip.None {
+        s.away += most(dt, s.elapsed)
+        if s.away > 1.2 { set_open(mut s, false) }
+    } else {
+        s.away = 0.0
+    }
+}
+
+/// Where the knobs of the switches go: opening at login, keeping, beating.
+pub fn knob_goals(s: State) -> (f32, f32, f32) {
+    (if s.login == 2u64 { 1.0 } else { 0.0 }, if s.history.paused { 0.0 } else { 1.0 }, if s.no_beat { 0.0 } else { 1.0 })
+}
+
+/// Puts the knobs where they belong, without sliding: they are not in sight.
+pub fn snap_knobs(mut s: State) {
+    let (login, on, beat) = knob_goals(s)
+    s.knob_login = Spring { x: login }
+    s.knob_keep = Spring { x: on }
+    s.knob_beat = Spring { x: beat }
+}
+
+fn knobs_still(s: State) -> bool {
+    let (login, on, beat) = knob_goals(s)
+    resting(s.knob_login, login, 0.02) && resting(s.knob_keep, on, 0.02) && resting(s.knob_beat, beat, 0.02)
+}
+
+/// How hard a new copy pushes the closed island: it peeks out about halfway.
+const BEAT: f32 = 14.0
+
+/// The island says a copy was kept, when there is no panel to show it.
+pub fn pulse(mut s: State) {
+    if s.no_beat || s.calm || s.want_open || s.pressed || s.tied || s.trip != Trip.None { return }
+    if s.edge.x > 0.05 || s.open.x > 0.05 { return }
+    // Already showing itself, as when it starts: one push is enough.
+    if s.swell.x > 0.2 { return }
+    s.swell.v += BEAT
+}
+
+fn swell_goal(s: State) -> f32 {
+    if s.hover && !s.want_open && s.trip == Trip.None && !s.tied { 1.0 } else { 0.0 }
+}
+
+/// False once everything is still: then there is no timer and no redraw.
+pub fn animating(s: State) -> bool {
+    let docked = s.mode == Mode.Docked
+    let wide: f32 = if s.want_open { 1.0 } else { 0.0 }
+    let (left, right) = tab_at(filter_index(s.filter))
+    s.press_requested || s.woke || s.pressed || s.follow || s.trip != Trip.None
+        || s.size.asked != Grip.None || s.size.held != Grip.None || (s.want_open && !size_settled(s))
+        || !resting(s.open, if docked { 0.0 } else { wide }, 0.001) || !resting(s.edge, if docked { wide } else { 0.0 }, 0.001)
+        || !resting(s.bar, wide, 0.004)
+        || !resting(s.tab_left, left, 0.2) || !resting(s.tab_right, right, 0.2) || !resting(s.scroll, s.scroll_goal, 0.3)
+        || !resting(s.page, s.page_goal, 0.3) || (s.settings && s.want_open && !knobs_still(s))
+        || !resting(s.swell, swell_goal(s), 0.01) || !resting(s.mass, if docked { 0.0 } else { 1.0 }, 0.004)
+        || !resting(s.stretch_x, 0.0, 0.004) || !resting(s.stretch_y, 0.0, 0.004)
+        || magnitude(s.reach.v) > 0.05 || magnitude(s.stub.v) > 0.05
+        || magnitude(s.x.v) > 2.0 || magnitude(s.y.v) > 2.0
+        || mark_moving(s) || peek_moving(s)
+}

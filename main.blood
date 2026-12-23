@@ -1,0 +1,322 @@
+namespace vlad
+
+// Window setup and the loop that moves it.
+
+const HOTKEY_V: u32 = 9u32
+
+extern service Native {
+    fn pointer(mut out: [f32]) -> u64 = "vlad_pointer";
+    fn screen(x: f32, y: f32, want_notch: u64, mut out: [f32]) -> u64 = "vlad_screen";
+    fn glass(mut panes: [f32]) -> u64 = "vlad_glass";
+    fn fall(which: u64, pts: [f32], look: [f32]) -> u64 = "vlad_fall";
+    fn pads(pads: [f32]) -> u64 = "vlad_pads";
+    fn icons(icons: [f32]) -> u64 = "vlad_icons";
+    fn shade(at: [f32]) -> u64 = "vlad_shade";
+    fn scale() -> u64 = "vlad_scale";
+    fn now() -> u64 = "vlad_now";
+    fn home(mut out: [u8]) -> u64 = "vlad_home";
+    fn watch() -> i32 = "vlad_watch";
+    fn pause(on: u64) -> u64 = "vlad_pause";
+    fn next(mut info: [u64], mut app: [u8]) -> u64 = "vlad_next";
+    fn text(mut out: [u8]) -> u64 = "vlad_text";
+    fn put(kind: u64, text: [u8]) -> u64 = "vlad_put";
+    fn wrap(text: [u8], width: f32, size: f32, mono: u64, mut cuts: [u32]) -> u64 = "vlad_wrap";
+    fn thumb(path: [u8], w: u64, h: u64, scale: f32, mut rgba: [u8]) -> u64 = "vlad_thumb";
+    fn keys(on: u64) -> u64 = "vlad_keys";
+    fn letters(text: [u8], lines: [f32], w: u64, h: u64, scale: f32, mut rgba: [u8]) -> u64 = "vlad_letters";
+    fn log() -> u64 = "vlad_log";
+    fn door(home: [u8]) -> i32 = "vlad_door";
+    fn answer() -> u64 = "vlad_answer";
+    fn login(want: u64) -> u64 = "vlad_login";
+    fn version(mut out: [u8]) -> u64 = "vlad_version";
+    fn hold(on: u64) -> u64 = "vlad_hold";
+    fn move_to(x: f32, y: f32) -> u64 = "vlad_move";
+    fn drag_ready(folder: [u8]) -> u64 = "vlad_drag_ready";
+    fn drag(kind: u64, what: [u8], named: [u8], preview: [u8]) -> u64 = "vlad_drag";
+    fn heard(mut out: [u64]) -> u64 = "vlad_heard";
+    fn menu(id: u64, items: [u8]) -> u64 = "vlad_menu";
+    fn open(url: [u8]) -> u64 = "vlad_open";
+    fn reveal(what: [u8], named: [u8]) -> u64 = "vlad_reveal";
+    fn save(from: [u8], name: [u8]) -> u64 = "vlad_save";
+    fn read_text(id: u64, path: [u8]) -> u64 = "vlad_read_text";
+    fn cursor(kind: u64) -> u64 = "vlad_cursor";
+    fn mark(at: [f32]) -> u64 = "vlad_mark";
+    fn pixels(path: [u8]) -> u64 = "vlad_pixels";
+    fn ignore(list: [u8]) -> u64 = "vlad_ignore";
+    fn since(id: u64) -> u64 = "vlad_since";
+    fn flow(text: [u8], width: f32, size: f32, mono: u64, mut cuts: [u32]) -> u64 = "vlad_flow";
+    fn cmd() -> u64 = "vlad_cmd";
+}
+
+fn screen_at(x: f32, y: f32, want_notch: u64, fallback: Screen) -> Screen needs { Native } {
+    let o: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    if Native.screen(x, y, want_notch, mut o) != 1u64 { return fallback }
+    Screen { center_x: o[0u64], top: o[1u64], notch_w: o[2u64], notch_h: o[3u64], vx: o[4u64], vy: o[5u64], vw: o[6u64], vh: o[7u64] }
+}
+
+fn read_input(mut s: State) -> Input needs { Native } {
+    let p: [f32; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    let _ = Native.pointer(mut p)
+    let px = p[0u64]
+    let py = p[1u64]
+    s.calm = p[3u64] > 0.5
+    s.plain = p[4u64] > 0.5
+    Input { px, py, down: p[2u64] > 0.5, screen: screen_at(px, py, 0u64, s.screen) }
+}
+
+fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+    let f = layout(s).frame
+    sh.window_with(ui.app.MAIN, "vlad", ui.app.WindowSpec {
+        kind: .OverlayHud { size: ui.app.Size { w: f.w, h: f.h } }
+        capacity: 1024u64
+    })
+    if s.copies_fd >= 0i32 { sh.fd(s.copies_fd, Msg.Arrived) }
+    if s.door_fd >= 0i32 { sh.fd(s.door_fd, Msg.Knock) }
+    if animating(s) {
+        sh.every("frame", std.time.millis(8), Msg.Tick)
+    } else if s.hover || s.want_open {
+        // Notices the pointer leaving even if the window is not told, and
+        // closes the panel after a while.
+        sh.every("hover", std.time.millis(200), Msg.Wake)
+    }
+}
+
+fn view(_id: ui.app.Main, s: State, mut v: ui.View<Msg>) { draw(s, mut v) }
+
+/// Keeps the window itself clear: with this off it would paint an opaque
+/// backing. The glass that shows is the one from `Native.glass`.
+fn clear_window() -> ui.GlassKnobs {
+    ui.GlassKnobs {
+        glass_opacity: 0.003
+        frost_opacity: 0.0
+        tint_alpha: 0.0
+        corner_radius: 0.0
+        tint_rgb: 0u32
+        style: ui.GlassStyle.Clear
+        appearance: ui.GlassAppearance.Dark
+    }
+}
+
+fn place(mut r: ui.app.Runner<ui.app.Main, Msg>, s: State) needs { ui.WindowHost, Native } {
+    let l = layout(s)
+    let f = l.frame
+    let _ = r.with_window(ui.app.MAIN) { mut w =>
+        w.set_logical_size(f.w.to_u32_sat(), f.h.to_u32_sat())
+        let _ = w.set_glass(clear_window())
+    }
+    let _ = Native.move_to(f.x, f.y)
+    let edge: f32 = if edge_shows(s) { heat_of(s) } else { 0.0 }
+    let bar: f32 = if s.bar.x > 0.02 { 1.0 } else { 0.0 }
+    let takes_edge: f32 = if s.mode == Mode.Docked { 1.0 } else { 0.0 }
+    // Loose glass melts from further away than glass that is meant to stay apart.
+    let spacing = mix(BAR_GAP - 2.0, 44.0, clamp01(s.reach.x * 4.0))
+    let plain: f32 = if s.plain { 1.0 } else { 0.0 }
+    let panes: [f32; 23] = [
+        // Its upper corners stay out of sight above the screen.
+        l.edge.x, l.edge.y - 60.0, l.edge.w, l.edge.h + 60.0, l.edge.r, edge, takes_edge,
+        l.drop.x, l.drop.y, l.drop.w, l.drop.h, l.drop.r, clamp01(s.mass.x * 4.0), 1.0 - takes_edge,
+        l.bar.x, l.bar.y, l.bar.w, l.bar.h, l.bar.r, bar, bar,
+        spacing, plain
+    ]
+    let _ = Native.glass(mut panes)
+    let pts: Vec<f32> = []
+    if edge_shows(s) { edge_outline(l, mut pts) }
+    let _ = Native.fall(0u64, pts.view_of(), edge_fall(s, l))
+    pts.clear()
+    if s.mode == Mode.Floating { drop_outline(l.drop, mut pts) }
+    let _ = Native.fall(1u64, pts.view_of(), drop_fall(s, l))
+    let _ = Native.shade(back_of(s, l))
+    let _ = Native.pads(pads_of(s, l))
+    let _ = Native.icons(icons_of(s, l))
+    let _ = Native.mark(mark_of(s, l))
+    let _ = Native.cursor(cursor_of(s))
+}
+
+/// Puts back what was chosen last time. VLAD_FLOAT still has the last word.
+fn restore(mut s: State, prefs: Prefs, floating: bool) needs { Native } {
+    restore_size(mut s, prefs)
+    if !floating && !saved_floating(prefs) { return }
+    // The remembered place, if a screen still shows it.
+    if saved_drop(prefs) is .Some((x, y)) {
+        let sc = screen_at(x, y, 0u64, s.screen)
+        if on_screen(sc, x, y) {
+            s.screen = sc
+            float_at(mut s, x, y)
+            snap_size(mut s)
+            return
+        }
+    }
+    float_at(mut s, s.screen.center_x, s.screen.top - 260.0)
+    snap_size(mut s)
+}
+
+fn version_name() -> str needs { Native } {
+    let buf: Vec<u8> = []
+    for _i in 0u64..32u64 { buf.push(0u8) }
+    let n = Native.version(mut buf.items.slice_mut(0u64, 32u64))
+    std.text.from_utf8_lossy(buf.view_of()[0u64..n])
+}
+
+/// Passes on what the native side has to say. Says whether there was anything.
+fn hear_native(mut r: ui.app.Runner<ui.app.Main, Msg>, mut s: State) -> bool needs { ui.WindowHost, Native } {
+    let any = false
+    loop {
+        let news: [u64; 3] = [0u64, 0u64, 0u64]
+        if Native.heard(mut news) != 1u64 { break }
+        let _ = r.send(mut s, ui.app.MAIN, Msg.Heard { what: news[0u64], a: news[1u64], b: news[2u64] }, update)
+        any = true
+    }
+    any
+}
+
+/// Starts docked on the screen under the pointer and runs until "Salir".
+pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
+    let r = ui.app.Runner.open<ui.app.Main, Msg>()
+    defer r.close()
+    let s = State {}
+    s.screen = read_input(mut s).screen
+    // Shows itself for a moment: at rest it looks just like the notch.
+    s.swell = Spring { x: 1.0, v: 9.0 }
+    let .Some(home) = find_home() else {
+        // The one that is open has been asked to show itself: see "vlad_home".
+        complain("it is already open")
+        return 0u8
+    }
+    if home.is_empty() { complain("there is no folder for the history: it will not be saved") }
+    s.now = Native.now()
+    s.history = load(home)
+    let prefs = load_prefs(home)
+    restore(mut s, prefs, floating)
+    restore_choices(mut s, prefs)
+    let kept = kept_of(s)
+    if home.is_empty() { s.unsaved = true }
+    // No copy takes the name of one already there, even if the clock went back.
+    let _ = Native.since(newest(s.history))
+    // Before watching: what is on the clipboard now is filtered too.
+    let _ = Native.ignore(std.bytes.of_str(ignore_lines(s)))
+    if !home.is_empty() && first_time(s.history, prefs) { greet(mut s) }
+    if s.history.paused { let _ = Native.pause(1u64) }
+    s.copies_fd = Native.watch()
+    s.before = Native.now()
+    s.login = Native.login(0u64)
+    s.version = version_name()
+
+    shell(s, mut r.sh)
+    r.reconcile_windows()
+    let hotkey = false
+    let opened = r.with_window(ui.app.MAIN) { mut w =>
+        hotkey = w.register_hotkey(1u32, HOTKEY_V, ui.Mods { ctrl: true, opt: true })
+        let _ = w.set_dock_icon_visible(false)
+    }
+    if !opened { return 2u8 }
+    // Only now: opening the window sets up the app and its own handlers.
+    s.door_fd = Native.door(std.bytes.of_str(home))
+    let _ = Native.drag_ready(std.bytes.of_str(if home.is_empty() { "" } else { "${home}/arrastre" }))
+    if !hotkey { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+V shortcut is taken") }
+    place(mut r, s)
+
+    let moving = false
+    let last = r.now_ns()
+    let told = Told {}
+    while r.next(mut s, shell, view, update) {
+        let _ = Native.hold(0u64)
+        // One step per drawn frame: an extra one would move the glass ahead of
+        // what is drawn on it.
+        if s.ticked || (!moving && animating(s)) {
+            s.ticked = false
+            r.sample_clock()
+            let now = r.now_ns()
+            // The first frame after an idle stretch gets an ordinary step.
+            let dt = if moving { clamp(now.saturating_sub(last).to_f32() / 1000000000.0, 0.0, 0.033) } else { 0.008 }
+            s.now = Native.now()
+            s.elapsed = clamp(now.saturating_sub(last).to_f32() / 1000000000.0, 0.0, 0.3)
+            last = now
+            let input = read_input(mut s)
+            if s.follow && s.mode == Mode.Floating { find_drop(mut s, screen_at(s.x.x, s.y.x, 0u64, s.screen), input.screen) }
+            step(mut s, input, dt)
+            let still = animating(s)
+            // Never while going to sleep: nothing would let go of it.
+            if still { let _ = Native.hold(1u64) }
+            place(mut r, s)
+            r.invalidate(ui.app.MAIN)
+            moving = still
+        }
+        if s.knocked {
+            s.knocked = false
+            let _ = Native.answer()
+        }
+        if s.arrived {
+            s.arrived = false
+            take_copies(mut s, home)
+            // Placed again: news can close the panel without any movement.
+            if hear_native(mut r, mut s) { place(mut r, s) }
+            r.invalidate(ui.app.MAIN)
+        }
+        if !s.orders.is_empty() {
+            obey(mut s, home)
+            r.invalidate(ui.app.MAIN)
+        }
+        // To Blood this is what losing the window is: it cancels the press.
+        if s.let_go {
+            s.let_go = false
+            let _ = r.with_window(ui.app.MAIN) { mut w => let _ = w.post_event(ui.engine.EV_BLUR, 0u32, 0i32, 0i32) }
+        }
+        // A click in another app takes the keyboard away: the panel goes with it.
+        if Native.keys(if s.typing { 1u64 } else { 0u64 }) == 2u64 {
+            let _ = r.send(mut s, ui.app.MAIN, Msg.LostKeys, update)
+            place(mut r, s)
+        }
+        let cmd = s.typing && Native.cmd() == 1u64
+        if cmd != s.keys.cmd {
+            s.keys.cmd = cmd
+            r.invalidate(ui.app.MAIN)
+        }
+        if read_sheet(mut s, home) { r.invalidate(ui.app.MAIN) }
+        let fitted = fit_text(mut s)
+        let more = false
+        let scale = Native.scale()
+        let _ = r.with_window(ui.app.MAIN) { mut w =>
+            more = load_images(mut s, home, scale, mut w)
+            if load_peek(mut s, home, scale, mut w) { more = true }
+        }
+        if more || fitted { r.invalidate(ui.app.MAIN) }
+        // What VoiceOver is told without its focus moving.
+        let news = news_of(s, mut told)
+        if !news.is_empty() {
+            let _ = r.with_window(ui.app.MAIN) { mut w => let _ = w.a11y_announce(news, true) }
+        }
+        // Written once a change is over, never while it moves.
+        if !animating(s) && !s.pressed && s.size.held == Grip.None { remember(s, home, mut prefs, mut kept) }
+    }
+    // Quitting ends the chance to take back a deletion.
+    lose(mut s)
+    obey(mut s, home)
+    remember(s, home, mut prefs, mut kept)
+    let why = if s.quit_pressed { "Salir button" } else { "the window or the app was closed" }
+    std.sys.Stdio.eprintln("vlad: exit, ${why}")
+    0u8
+}
+
+fn remember(s: State, home: str, mut prefs: Prefs, mut kept: Kept) needs { std.sys.Fs, std.sys.Stdio } {
+    let now = kept_of(s)
+    if now == kept { return }
+    keep(mut prefs, now)
+    keep_choices(mut prefs, s)
+    if !save_prefs(home, prefs) { std.sys.Stdio.eprintln("vlad: could not save the settings") }
+    kept = now
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let shots = std.sys.Env.var("VLAD_SHOTS")
+    let floating = std.sys.Env.var("VLAD_FLOAT") is .Some(_)
+    provide { ui.WindowHost, Native } {
+        // Opened from the Finder there is no terminal to complain to.
+        let _ = Native.log()
+        if shots is .Some(dir) {
+            render_shots(dir)
+            0u8
+        } else {
+            run(floating)
+        }
+    }
+}

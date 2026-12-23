@@ -1,0 +1,362 @@
+namespace vlad
+
+// Using Vlad with the keyboard. The shortcut takes it, the pointer does not until
+// the search is clicked, and closing always gives it back (see "vlad_keys"). The
+// search field holds the focus all along, so that the first letter typed is not
+// lost and dead keys compose; the bindings here are looked at before it.
+
+/// Where an arrow or a jump key goes.
+@derive(Copy, Eq) pub enum Way { Up, Down, Left, Right, Home, End, PageUp, PageDown }
+
+/// What the keyboard keeps while the panel has it.
+pub struct Keys {
+    /// The keyboard is what is being used: the panel does not close by itself.
+    hands: bool = false
+    /// The keys are for the text of the search, not for the results.
+    finding: bool = false
+    /// The chosen card, by id, and its place among those shown, for when it goes.
+    picked: u64 = 0u64
+    place: u64 = 0u64
+    /// Command is held: the first nine cards show their numbers.
+    cmd: bool = false
+    /// Where the pointer rested at the last key, taken at the next step.
+    rest_x: f32 = 0.0
+    rest_y: f32 = 0.0
+    sample: bool = false
+    /// The mark over the chosen card, edge by edge in the mosaic, and how much
+    /// of it shows. Each edge has its spring: it flows from card to card.
+    left: Spring = Spring {}
+    top: Spring = Spring {}
+    right: Spring = Spring {}
+    bottom: Spring = Spring {}
+    show: Spring = Spring {}
+}
+
+/// The most the pointer may tremble inside the panel without taking over.
+const STILL: f32 = 3.0
+/// Room left above and below a card the history scrolls to.
+const ABOVE: f32 = 30.0
+const BELOW: f32 = 30.0
+/// Cards that get a number with Command held.
+const NUMBERED: u64 = 9u64
+
+/// Takes the keyboard, as the shortcut does.
+pub fn take_keys(mut s: State) {
+    s.typing = true
+    by_hand(mut s)
+}
+
+/// Lets go of it: the chosen card has no use without it.
+pub fn drop_keys(mut s: State) {
+    s.typing = false
+    s.keys.hands = false
+    s.keys.finding = false
+    s.keys.picked = 0u64
+    s.keys.cmd = false
+}
+
+/// A key was used: the panel stays until the pointer is moved inside it again.
+pub fn by_hand(mut s: State) {
+    s.keys.hands = true
+    s.keys.sample = true
+}
+
+/// Moving the pointer inside the panel takes over from the keyboard. Resting
+/// where the panel happens to open does not.
+pub fn keys_pointer(mut s: State, px: f32, py: f32) {
+    if s.keys.sample {
+        s.keys.sample = false
+        s.keys.rest_x = px
+        s.keys.rest_y = py
+    }
+    if s.hover && s.want_open && distance(px - s.keys.rest_x, py - s.keys.rest_y) > STILL { s.keys.hands = false }
+}
+
+/// The panel stays open for the keyboard.
+pub fn keys_hold(s: State) -> bool {
+    s.typing && (s.keys.hands || s.keys.finding || !s.query.is_empty())
+}
+
+// ---- the chosen card ----
+
+fn id_of(s: State, i: u64) -> u64 { s.history.clips[s.mosaic.cards[i].clip].id }
+
+fn place_of(s: State, id: u64) -> Option<u64> {
+    if id == 0u64 { return .None }
+    for i in 0u64..s.mosaic.cards.len() {
+        if id_of(s, i) == id { return .Some(i) }
+    }
+    .None
+}
+
+/// After what is shown changed: the chosen card stays chosen, and if it is gone
+/// the one now in its place is.
+pub fn keep_pick(mut s: State) {
+    if s.keys.picked == 0u64 { return }
+    if place_of(s, s.keys.picked) is .Some(i) {
+        s.keys.place = i
+        return
+    }
+    let n = s.mosaic.cards.len()
+    if n == 0u64 {
+        s.keys.picked = 0u64
+        return
+    }
+    let i = if s.keys.place < n { s.keys.place } else { n - 1u64 }
+    s.keys.picked = id_of(s, i)
+    s.keys.place = i
+}
+
+fn choose_at(mut s: State, i: u64) {
+    s.keys.picked = id_of(s, i)
+    s.keys.place = i
+}
+
+fn same_column(a: Card, b: Card) -> bool { magnitude(a.x - b.x) < 1.0 }
+
+/// How much of the height two cards share; below zero, the gap between them.
+fn shared(a: Card, b: Card) -> f32 {
+    let low = if a.y + a.h < b.y + b.h { a.y + a.h } else { b.y + b.h }
+    low - most(a.y, b.y)
+}
+
+/// The card above or below in the same column.
+fn along(m: Mosaic, at: u64, down: bool) -> u64 {
+    let from = m.cards[at]
+    let best = at
+    let near = 100000000.0
+    for i in 0u64..m.cards.len() {
+        let c = m.cards[i]
+        if !same_column(c, from) { continue }
+        let gap = if down { c.y - from.y } else { from.y - c.y }
+        if gap > 0.5 && gap < near {
+            near = gap
+            best = i
+        }
+    }
+    best
+}
+
+/// The card of the column beside that lines up best: of those level with this
+/// one, the closest top; with none level, the nearest.
+fn across(m: Mosaic, at: u64, right: bool) -> u64 {
+    let from = m.cards[at]
+    // The nearest column that way.
+    let column = 0.0
+    let near = 100000000.0
+    for c in m.cards {
+        let gap = if right { c.x - from.x } else { from.x - c.x }
+        if gap > 0.5 && gap < near {
+            near = gap
+            column = c.x
+        }
+    }
+    if near == 100000000.0 { return at }
+    let best = at
+    let off = 1000000000.0
+    for i in 0u64..m.cards.len() {
+        let c = m.cards[i]
+        if magnitude(c.x - column) >= 1.0 { continue }
+        let both = shared(from, c)
+        let apart = if both > 0.0 { magnitude(c.y - from.y) } else { 10000000.0 - both }
+        if apart < off {
+            best = i
+            off = apart
+        }
+    }
+    best
+}
+
+/// A screen of the history up or down the same column.
+fn page(m: Mosaic, at: u64, down: bool, room: f32) -> u64 {
+    let from = m.cards[at]
+    let goal = from.y + if down { room } else { 0.0 - room }
+    let best = along(m, at, down)
+    let off = magnitude(m.cards[best].y - goal)
+    for i in 0u64..m.cards.len() {
+        let c = m.cards[i]
+        let ahead = if down { c.y > from.y + 0.5 } else { c.y < from.y - 0.5 }
+        if same_column(c, from) && ahead && magnitude(c.y - goal) < off {
+            best = i
+            off = magnitude(c.y - goal)
+        }
+    }
+    best
+}
+
+pub fn follow_pick(mut s: State) { follow_card(mut s, s.keys.picked) }
+
+/// Scrolls just enough for a card to be seen, smoothly.
+pub fn follow_card(mut s: State, id: u64) {
+    let .Some(i) = place_of(s, id) else { return }
+    let c = s.mosaic.cards[i]
+    let room = view_h(s)
+    let last = most(s.mosaic.h - room, 0.0)
+    let to = s.scroll_goal
+    if c.y + c.h + BELOW > to + room { to = c.y + c.h + BELOW - room }
+    // Of a card taller than the view, its start.
+    if c.y - ABOVE < to { to = c.y - ABOVE }
+    s.scroll_goal = clamp(to, 0.0, last)
+    s.anchor = 0u64
+}
+
+/// Moves the choice. The first key chooses the first card.
+pub fn move_pick(mut s: State, way: Way) {
+    // Nothing is chosen, so nothing deleted or copied, among cards out of sight.
+    if s.settings || s.welcome { return }
+    s.keys.finding = false
+    let n = s.mosaic.cards.len()
+    if n == 0u64 { return }
+    let had = place_of(s, s.keys.picked)
+    let i = match way {
+        .Home => 0u64
+        .End => n - 1u64
+        _ => match had {
+            .Some(at) => match way {
+                .Up => along(s.mosaic, at, false)
+                .Down => along(s.mosaic, at, true)
+                .Left => across(s.mosaic, at, false)
+                .Right => across(s.mosaic, at, true)
+                .PageUp => page(s.mosaic, at, false, view_h(s))
+                .PageDown => page(s.mosaic, at, true, view_h(s))
+                .Home | .End => at
+            }
+            .None => 0u64
+        }
+    }
+    choose_at(mut s, i)
+    follow_pick(mut s)
+}
+
+/// Down from the search: into the results, on the card that was chosen.
+pub fn leave_search(mut s: State) {
+    if s.keys.finding && place_of(s, s.keys.picked) is .Some(_) {
+        s.keys.finding = false
+        follow_pick(mut s)
+    } else {
+        move_pick(mut s, .Down)
+    }
+}
+
+/// What Enter copies: the chosen card, or the first one while searching.
+pub fn taken(s: State) -> u64 {
+    if s.settings || s.welcome { return 0u64 }
+    if place_of(s, s.keys.picked) is .Some(_) { return s.keys.picked }
+    if (s.keys.finding || !s.query.is_empty()) && !s.mosaic.cards.is_empty() { return id_of(s, 0u64) }
+    0u64
+}
+
+/// The cards that take the numbers 1 to 9: of those in view, the latest first.
+pub fn numbered(s: State) -> Vec<u64> {
+    if s.welcome { return [] }
+    let from = s.scroll_goal
+    let to = from + view_h(s)
+    let seen: Vec<u64> = []
+    for c in s.mosaic.cards {
+        // Most of it, or its top part, has to be in sight.
+        let mid = c.y + if c.h < 80.0 { c.h / 2.0 } else { 40.0 }
+        if mid >= from && mid < to { seen.push(c.clip) }
+    }
+    // The history runs from the oldest to the latest.
+    seen.sort()
+    let out: Vec<u64> = []
+    let i = seen.len()
+    while i > 0u64 && out.len() < NUMBERED {
+        i -= 1u64
+        out.push(s.history.clips[seen[i]].id)
+    }
+    out
+}
+
+/// The next filter, or the one before.
+pub fn filter_beside(f: Filter, back: bool) -> Filter {
+    let i = filter_index(f) + if back { 3u64 } else { 1u64 }
+    FILTERS[i % 4u64]
+}
+
+// ---- the mark ----
+
+/// Where the mark should be, edge by edge: left, top, right, bottom.
+fn mark_goal(s: State) -> Option<(f32, f32, f32, f32)> {
+    if place_of(s, s.keys.picked) is .Some(i) {
+        let c = s.mosaic.cards[i]
+        return .Some((c.x, c.y, c.x + c.w, c.y + c.h))
+    }
+    .None
+}
+
+/// One edge: quicker when it is the one in front.
+fn edge_to(s: State, v: Spring, to: f32, leads: bool, dt: f32) -> Spring {
+    if s.calm { return Spring { x: to } }
+    pull_to(v, to, if leads { 520.0 } else { 260.0 }, if leads { 42.0 } else { 30.0 }, dt)
+}
+
+pub fn mark_step(mut s: State, dt: f32) {
+    let goal = mark_goal(s)
+    let on: f32 = if goal is .Some(_) { 1.0 } else { 0.0 }
+    s.keys.show = if s.calm { Spring { x: on } } else { pull_to(s.keys.show, on, 500.0, 45.0, dt) }
+    let .Some((l, t, r, b)) = goal else { return }
+    // It appears where it is, and a long jump is not stretched across the screens.
+    if s.keys.show.x < 0.05 || magnitude(t - s.keys.top.x) > view_h(s) {
+        s.keys.left = Spring { x: l }
+        s.keys.top = Spring { x: t }
+        s.keys.right = Spring { x: r }
+        s.keys.bottom = Spring { x: b }
+        return
+    }
+    let right = l > s.keys.left.x
+    let down = t > s.keys.top.x
+    s.keys.left = edge_to(s, s.keys.left, l, !right, dt)
+    s.keys.right = edge_to(s, s.keys.right, r, right, dt)
+    s.keys.top = edge_to(s, s.keys.top, t, !down, dt)
+    s.keys.bottom = edge_to(s, s.keys.bottom, b, down, dt)
+}
+
+pub fn mark_moving(s: State) -> bool {
+    let goal = mark_goal(s)
+    let on: f32 = if goal is .Some(_) { 1.0 } else { 0.0 }
+    if !resting(s.keys.show, on, 0.004) { return true }
+    let .Some((l, t, r, b)) = goal else { return false }
+    !resting(s.keys.left, l, 0.3) || !resting(s.keys.top, t, 0.3) || !resting(s.keys.right, r, 0.3) || !resting(s.keys.bottom, b, 0.3)
+}
+
+// ---- the bindings ----
+
+/// The keys of the panel while it has the keyboard. Those not bound here go to
+/// the search field.
+pub fn key_bindings(s: State, mut v: ui.View<Msg>) {
+    let none = ui.Mods {}
+    let cmd = ui.Mods { cmd: true }
+    v.key(ui.KeyIn.Enter, none, Msg.Take)
+    v.key(ui.KeyIn.Tab, none, Msg.NextFilter { back: false })
+    v.key(ui.KeyIn.Tab, ui.Mods { shift: true }, Msg.NextFilter { back: true })
+    v.key(ui.KeyIn.Char { ch: 44u32 }, cmd, Msg.Settings)
+    v.key(ui.KeyIn.Char { ch: 102u32 }, cmd, Msg.Find)
+    v.key(ui.KeyIn.Char { ch: 112u32 }, cmd, Msg.PinChosen)
+    v.key(ui.KeyIn.Char { ch: 119u32 }, cmd, Msg.Toggle)
+    // The panel goes and Vlad stays: quitting for good is the button's.
+    v.key(ui.KeyIn.Char { ch: 113u32 }, cmd, Msg.Toggle)
+    // In the text of a search these two are the field's.
+    if s.query.is_empty() || !s.keys.finding {
+        v.key(ui.KeyIn.Char { ch: 122u32 }, cmd, Msg.Undo)
+        v.key(ui.KeyIn.Char { ch: 99u32 }, cmd, Msg.CopyChosen)
+    }
+    for n in 1u32..=9u32 {
+        v.key(ui.KeyIn.Char { ch: 48u32 + n }, cmd, Msg.Nth { n: n.to_u64() })
+    }
+    v.key(ui.KeyIn.Down, none, Msg.Nav(Way.Down))
+    v.key(ui.KeyIn.PageUp, none, Msg.Nav(Way.PageUp))
+    v.key(ui.KeyIn.PageDown, none, Msg.Nav(Way.PageDown))
+    // In the text of a search these move the caret.
+    let results = !s.keys.finding || s.peek.on
+    if results {
+        v.key(ui.KeyIn.Up, none, Msg.Nav(Way.Up))
+        v.key(ui.KeyIn.Left, none, Msg.Nav(Way.Left))
+        v.key(ui.KeyIn.Right, none, Msg.Nav(Way.Right))
+        v.key(ui.KeyIn.Home, none, Msg.Nav(Way.Home))
+        v.key(ui.KeyIn.End, none, Msg.Nav(Way.End))
+        v.key(ui.KeyIn.Space, none, Msg.Look)
+    }
+    if s.query.is_empty() || s.peek.on { v.key(ui.KeyIn.Backspace, none, Msg.Erase) }
+    if s.keys.picked != 0u64 || s.peek.on { v.key(ui.KeyIn.Backspace, cmd, Msg.Erase) }
+}

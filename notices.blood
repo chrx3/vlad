@@ -1,0 +1,118 @@
+namespace vlad
+
+// What the panel says on top of its content: the pill to undo, that something
+// could not be saved, the welcome, and the thumbtack of pinned cards.
+
+const PILL_H: f32 = 32.0
+/// The last points of the body fade out: the pill sits above them.
+const PILL_UP: f32 = 30.0
+
+/// Where the pill goes, from the top left of what is under the controls.
+pub fn pill_box(s: State, b: Pane) -> Pane {
+    let want: f32 = if s.trash.is_empty() { 330.0 } else if s.trash.len() == 1u64 { 176.0 } else { 270.0 }
+    let w = if want > b.w - 24.0 { b.w - 24.0 } else { want }
+    Pane { x: whole((b.w - w) / 2.0), y: b.h - head_of(s) - PILL_UP - PILL_H, w: whole(w), h: PILL_H, r: PILL_H / 2.0 }
+}
+
+/// «Borrado · Deshacer», or that the last copy could not be saved.
+fn notices(s: State, mut v: ui.View<Msg>, b: Pane) {
+    if s.trash.is_empty() && !s.unsaved { return }
+    let undo = !s.trash.is_empty()
+    let p = pill_box(s, b)
+    let face = ui.Style {
+        // Solid: the lightest see-through here still reads the text below.
+        bg: .Some(shade(1.0)), hover_bg: .Some(if undo { ui.Color.from_rgb(0x2A2A2Au32, 1.0) } else { shade(1.0) }), corners: .Capsule
+        border_w: 1.0, border: .Some(veil(0.18))
+    }
+    let fades = v.style(ui.Style { fade_enter: true, fade_exit: true })
+    let dim = v.style(ui.Style { color: .Some(white(0.7)), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
+    let bold = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    v.col("pill-at", place_at(p.x, p.y)) { mut v =>
+        v.stack("pill", ui.Box { style: fades, w: .Fixed(p.w), h: .Fixed(p.h) }) { mut v =>
+            if undo {
+                // All of it undoes: a bigger thing to hit.
+                named(mut v, "press", "${trash_words(s)}. Deshacer", p.w, p.h, face, Msg.Undo)
+            } else {
+                let plate = v.style(face)
+                v.col("press", ui.Box { style: plate, w: .Fixed(p.w), h: .Fixed(p.h) }) { mut v => v.decorative() }
+            }
+            v.row("words", ui.Box { w: .Fixed(p.w), h: .Fixed(p.h), align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
+                if undo {
+                    v.decorative()
+                    v.text("what", "${trash_words(s)} ·", dim)
+                    v.text("undo", "Deshacer", bold)
+                } else {
+                    v.text("what", "No se pudo guardar. Revisa el disco.", bold)
+                }
+            }
+        }
+    }
+}
+
+/// A small thumbtack, drawn here: native icons cannot scroll with the cards.
+/// It takes 10 by 13 points from (x, y).
+fn tack(mut v: ui.View<Msg>, key: str, x: f32, y: f32, ink: ui.StyleId) {
+    let left: [f32; 4] = [1.0, 3.0, 0.0, 4.0]
+    let top: [f32; 4] = [0.0, 2.0, 7.0, 8.0]
+    let wide: [f32; 4] = [8.0, 4.0, 10.0, 2.0]
+    let tall: [f32; 4] = [3.0, 6.0, 2.0, 5.0]
+    v.col("${key}-at", place_at(x, y)) { mut v =>
+        v.stack(key, ui.Box { w: .Fixed(10.0), h: .Fixed(13.0) }) { mut v =>
+            for i in 0u64..4u64 {
+                v.col("p${i}-at", place_at(left[i], top[i])) { mut v =>
+                    v.col("p${i}", ui.Box { style: ink, w: .Fixed(wide[i]), h: .Fixed(tall[i]) }) { mut v => v.decorative() }
+                }
+            }
+        }
+    }
+}
+
+/// The first steps: what each one is called.
+pub fn step_names() -> [str; 3] { ["Copia algo", "Ábreme cuando quieras", "Arrastra"] }
+
+/// And what each one says.
+pub fn step_words() -> [str; 3] {
+    ["Un texto o una imagen: aparece aquí solo.", "Con Control + Opción + V, desde cualquier app.", "Una tarjeta para sacarla; desde arriba, para despegarme."]
+}
+
+const WELCOME_W: f32 = 360.0
+const WELCOME_ROW: f32 = 46.0
+
+/// Shown once, the first time Vlad runs.
+fn welcome(mut v: ui.View<Msg>, b: Pane, room: f32) {
+    let w = if WELCOME_W > b.w - 40.0 { b.w - 40.0 } else { WELCOME_W }
+    let x = whole((b.w - w) / 2.0)
+    let tall = 22.0 + 16.0 + 3.0 * WELCOME_ROW + 10.0 + 32.0
+    let top = whole(most((room - tall) / 2.0 - 4.0, 4.0))
+    let title = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(16.0, ui.FACE_SEMIBOLD, .Center) })
+    let disc = v.style(ui.Style { bg: .Some(veil(0.18)), corners: .Circle })
+    let digit = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(12.0, ui.FACE_SEMIBOLD, .Center) })
+    let ok = ui.Style { bg: .Some(veil(0.9)), hover_bg: .Some(veil(1.0)), corners: .Capsule }
+    let ink = v.style(ui.Style { color: .Some(shade(1.0)), font: ui.Font.aligned(13.0, ui.FACE_SEMIBOLD, .Center) })
+    v.stack("welcome", ui.Box { w: .Fixed(b.w), h: .Fixed(room) }) { mut v =>
+        v.col("title-at", place_at(0.0, top)) { mut v =>
+            v.col("title", ui.Box { w: .Fixed(b.w), h: .Fixed(22.0) }) { mut v => v.text_box("t", "Hola, soy Vlad", .Fill, .Hug, title) }
+        }
+        let names = step_names()
+        let about = step_words()
+        for i in 0u64..3u64 {
+            let y = top + 38.0 + i.to_f32() * WELCOME_ROW
+            v.col("n${i}-at", place_at(x, y + 6.0)) { mut v =>
+                v.col("n${i}", ui.Box { style: disc, w: .Fixed(24.0), h: .Fixed(24.0), justify: .Center }) { mut v =>
+                    v.text_box("t", "${i + 1u64}", .Fill, .Hug, digit)
+                }
+            }
+            line_at(mut v, "s${i}-name", x + 36.0, y + 2.0, names[i], 13.0, ui.FACE_SEMIBOLD, 1.0)
+            line_at(mut v, "s${i}-about", x + 36.0, y + 20.0, about[i], 12.0, ui.FACE_REGULAR, 0.76)
+        }
+        v.col("ok-at", place_at(whole(b.w / 2.0) - 60.0, top + 38.0 + 3.0 * WELCOME_ROW + 10.0)) { mut v =>
+            v.stack("ok", ui.Box { w: .Fixed(120.0), h: .Fixed(32.0) }) { mut v =>
+                named(mut v, "press", "Entendido", 120.0, 32.0, ok, Msg.Welcome)
+                v.col("words", ui.Box { w: .Fixed(120.0), h: .Fixed(32.0), justify: .Center }) { mut v =>
+                    v.decorative()
+                    v.text_box("t", "Entendido", .Fill, .Hug, ink)
+                }
+            }
+        }
+    }
+}

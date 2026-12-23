@@ -1,0 +1,332 @@
+namespace vlad
+
+fn at(s: State, px: f32, py: f32, down: bool) -> Input { Input { px, py, down, screen: s.screen } }
+
+fn run_for(mut s: State, px: f32, py: f32, down: bool, frames: u64) {
+    for _i in 0u64..frames {
+        let io = at(s, px, py, down)
+        step(mut s, io, 0.0083)
+    }
+}
+
+fn send(mut s: State, move msg: Msg) {
+    let cmds = ui.Cmds<Msg>.new()
+    update(mut s, move msg, mut cmds)
+}
+
+test "a click opens it" {
+    let s = State {}
+    send(mut s, Msg.Press { y: 10.0 })
+    run_for(mut s, 720.0, 890.0, true, 2u64)
+    run_for(mut s, 720.0, 890.0, false, 200u64)
+    assert s.want_open
+    assert magnitude(s.edge.x - 1.0) < 0.02
+}
+
+test "dragging down tears off a floating drop" {
+    let s = State {}
+    send(mut s, Msg.Press { y: 10.0 })
+    run_for(mut s, 720.0, 890.0, true, 2u64)
+    run_for(mut s, 720.0, 850.0, true, 30u64)
+    // Pulled a little, it is still joined to the edge.
+    assert s.tied
+    assert s.reach.x > 0.4
+    run_for(mut s, 720.0, 700.0, true, 60u64)
+    assert s.mode == Mode.Floating
+    run_for(mut s, 400.0, 500.0, true, 120u64)
+    run_for(mut s, 400.0, 500.0, false, 400u64)
+    assert s.mode == Mode.Floating
+    assert magnitude(s.x.x - 400.0) < 12.0
+    assert !s.want_open
+    assert !animating(s)
+}
+
+test "releasing near the top center docks again" {
+    let s = State {}
+    float_at(mut s, 300.0, 400.0)
+    send(mut s, Msg.Press { y: 30.0 })
+    run_for(mut s, 300.0, 400.0, true, 2u64)
+    run_for(mut s, 725.0, 860.0, true, 120u64)
+    run_for(mut s, 725.0, 860.0, false, 300u64)
+    assert s.mode == Mode.Docked
+}
+
+test "a moving drop stretches along its path and settles round" {
+    let s = State {}
+    float_at(mut s, 200.0, 400.0)
+    run_for(mut s, 0.0, 0.0, false, 300u64)
+    send(mut s, Msg.Press { y: 30.0 })
+    run_for(mut s, 200.0, 400.0, true, 2u64)
+    run_for(mut s, 900.0, 400.0, true, 10u64)
+    assert layout(s).drop.w > layout(s).drop.h + 8.0
+    run_for(mut s, 900.0, 400.0, false, 500u64)
+    assert magnitude(layout(s).drop.w - DROP) <= 1.0
+    assert magnitude(layout(s).drop.h - DROP) <= 1.0
+}
+
+test "it closes by itself after the pointer leaves" {
+    let s = State {}
+    send(mut s, Msg.Toggle)
+    run_for(mut s, 720.0, 820.0, false, 60u64)
+    // Opened with the shortcut, only moving inside hands it over to the pointer.
+    run_for(mut s, 740.0, 815.0, false, 5u64)
+    run_for(mut s, 100.0, 100.0, false, 500u64)
+    assert !s.want_open
+    assert !animating(s)
+}
+
+test "the shortcut opens it on the screen under the pointer" {
+    let s = State {}
+    send(mut s, Msg.Toggle)
+    let other = Screen { center_x: 3000.0 }
+    step(mut s, Input { px: 3000.0, py: 500.0, down: false, screen: other }, 0.0083)
+    assert s.want_open
+    assert s.screen.center_x == 3000.0
+}
+
+test "at rest it is exactly the notch, with no gap above" {
+    let sc = Screen { notch_w: 185.0, notch_h: 32.0 }
+    let s = State { screen: sc }
+    let l = layout(s)
+    assert l.edge.w == sc.notch_w
+    assert l.edge.y + l.edge.h == OVER + sc.notch_h
+    assert l.frame.y + l.frame.h > sc.top
+    assert heat_of(s) == 0.0
+}
+
+test "the outline never goes back on x" {
+    let k = dock_shape(Screen {}, 0.5, 0.4)
+    let pts: Vec<Point> = []
+    outline(k, mut pts)
+    for i in 1u64..pts.len() {
+        assert pts[i].x >= pts[i - 1u64].x - 0.001
+        assert pts[i].y >= 0.0 - 0.001
+    }
+}
+
+// The rules of DESIGN.md that can be checked without looking.
+
+fn inside(b: Pane, x: f32, y: f32, w: f32, h: f32) -> bool {
+    x >= b.x - 1.0 && y >= b.y - 1.0 && x + w <= b.x + b.w + 1.0 && y + h <= b.y + b.h + 1.0
+}
+
+/// Whatever shows is inside its glass.
+fn holds_together(s: State) -> bool {
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let pads = pads_of(s, l)
+    for i in 0u64..4u64 {
+        let k = i * 5u64
+        if pads[k + 4u64] > 0.02 && !inside(b, pads[k], pads[k + 1u64], pads[k + 2u64], pads[k + 3u64]) { return false }
+    }
+    // Nor under the notch, where nothing can be seen.
+    if on_edge(s) && s.screen.notch_h > 0.0 && pads[4u64] > 0.02 {
+        let mid = b.x + b.w / 2.0
+        if pads[0u64] + pads[2u64] > mid - s.screen.notch_w / 2.0 || pads[5u64] < mid + s.screen.notch_w / 2.0 { return false }
+    }
+    pads[24u64] <= 0.02 || inside(l.bar, pads[20u64], pads[21u64], pads[22u64], pads[23u64])
+}
+
+test "opening and closing, the controls never leave the glass" {
+    for floating in [false, true] {
+        let s = State { screen: Screen { notch_w: 208.0, notch_h: 37.5 } }
+        if floating { float_at(mut s, 600.0, 500.0) }
+        for want in [true, false] {
+            set_open(mut s, want)
+            for _i in 0u64..200u64 {
+                step(mut s, Input { px: 0.0, py: 0.0, down: false, screen: s.screen }, 0.0083)
+                assert holds_together(s)
+            }
+        }
+        assert !animating(s)
+    }
+}
+
+test "fusing and coming off are one continuous movement" {
+    let s = State { screen: Screen { notch_w: 208.0, notch_h: 37.5 } }
+    float_at(mut s, 900.0, 600.0)
+    run_for(mut s, 0.0, 0.0, false, 100u64)
+    for docking in [true, false] {
+        if docking { go_to_edge(mut s) } else { leave_edge(mut s) }
+        let was = layout(s)
+        for _i in 0u64..500u64 {
+            run_for(mut s, 0.0, 0.0, false, 1u64)
+            let l = layout(s)
+            // On screen, neither body jumps, not even when one becomes the other.
+            assert magnitude(l.edge.w - was.edge.w) < 12.0
+            assert magnitude(l.edge.h - was.edge.h) < 12.0
+            assert magnitude(l.drop.w - was.drop.w) < 14.0
+            if s.mass.x > 0.12 {
+                assert magnitude(l.drop.x + l.drop.w / 2.0 + l.frame.x - was.drop.x - was.drop.w / 2.0 - was.frame.x) < 24.0
+            }
+            was = l
+        }
+        assert (s.mode == Mode.Docked) == docking
+        assert !animating(s)
+    }
+}
+
+test "a trip to the edge can be caught halfway" {
+    let s = State {}
+    float_at(mut s, 900.0, 600.0)
+    go_to_edge(mut s)
+    run_for(mut s, 0.0, 0.0, false, 12u64)
+    send(mut s, Msg.Press { y: 30.0 })
+    run_for(mut s, s.x.x, s.y.x, true, 2u64)
+    assert s.trip == Trip.None
+    assert s.mode == Mode.Floating
+}
+
+test "the drop's icon does not blink once it is out" {
+    let s = State {}
+    set_open(mut s, true)
+    run_for(mut s, 0.0, 0.0, false, 200u64)
+    leave_edge(mut s)
+    // First the panel's icon leaves with the panel.
+    run_for(mut s, 0.0, 0.0, false, 45u64)
+    let seen = 0.0
+    for _i in 0u64..400u64 {
+        run_for(mut s, 0.0, 0.0, false, 1u64)
+        let strength = icons_of(s, layout(s))[4u64]
+        assert strength > seen - 0.05
+        seen = strength
+    }
+    assert seen > 0.99
+}
+
+test "an open panel rests, and still closes when the pointer leaves" {
+    let s = State {}
+    send(mut s, Msg.Toggle)
+    run_for(mut s, 720.0, 860.0, false, 400u64)
+    run_for(mut s, 730.0, 850.0, false, 5u64)
+    assert s.want_open
+    assert !animating(s)
+    // From here on it only looks around a few times per second.
+    s.elapsed = 0.2
+    for _i in 0u64..8u64 {
+        send(mut s, Msg.Wake)
+        assert animating(s)
+        run_for(mut s, 100.0, 100.0, false, 1u64)
+    }
+    assert !s.want_open
+}
+
+/// Everything that shows is inside the window, or it would be cut.
+fn fits_window(s: State) -> bool {
+    let l = layout(s)
+    let all = Pane { x: 0.0, y: 0.0, w: l.frame.w, h: l.frame.h, r: 0.0 }
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    inside(all, b.x, b.y, b.w, b.h) && (s.bar.x < 0.05 || inside(all, l.bar.x, l.bar.y, l.bar.w, l.bar.h))
+}
+
+test "the open panel fits its window and the screen, wherever the drop is" {
+    let sc = Screen {}
+    for px in [sc.vx + 20.0, sc.center_x - 250.0, sc.center_x, sc.vx + sc.vw - 20.0] {
+        for py in [sc.vy + 20.0, 400.0, sc.top - 60.0] {
+            let s = State { screen: sc }
+            float_at(mut s, px, py)
+            set_open(mut s, true)
+            for _i in 0u64..300u64 {
+                run_for(mut s, 0.0 - 5000.0, 0.0, false, 1u64)
+                assert fits_window(s)
+            }
+            let l = layout(s)
+            assert l.frame.x + l.drop.x >= sc.vx
+            assert l.frame.x + l.drop.x + l.drop.w <= sc.vx + sc.vw
+        }
+    }
+}
+
+fn filled(count: u64) -> State {
+    let s = State { now: 20810u64 * DAY + 60000000u64 }
+    for i in 0u64..count {
+        let at = s.now - (count - i) * 5000000u64
+        let image = i % 3u64 == 0u64
+        s.history.clips.push(Clip {
+            id: at, at, kind: if image { Kind.Image } else { Kind.Text }, bytes: 10u64, w: 800u64, h: 200u64 + i % 7u64 * 100u64
+            text: if image { "" } else { "texto ${i}" }, cuts: if image { [] } else { [0u32, 7u32] }
+        })
+    }
+    set_open(mut s, true)
+    s
+}
+
+test "cards never overlap and start with the latest" {
+    let s = filled(120u64)
+    let m = arrange(s.history, Filter.All, "")
+    assert m.cards.len() == 120u64
+    assert m.cards[0u64].clip == 119u64
+    assert m.days.len() > 3u64
+    for i in 0u64..m.cards.len() {
+        let a = m.cards[i]
+        assert a.x >= 0.0 && a.x + COL <= PANEL_W
+        assert a.y + a.h < m.h
+        for j in i + 1u64..m.cards.len() {
+            let b = m.cards[j]
+            assert a.x != b.x || a.y + a.h <= b.y || b.y + b.h <= a.y
+        }
+    }
+    assert arrange(s.history, Filter.Images, "").cards.len() == 40u64
+    assert arrange(s.history, Filter.All, "texto 100").cards.len() == 1u64
+}
+
+test "scrolling stays inside the history" {
+    let s = filled(60u64)
+    scroll_by(mut s, 0.0 - 500.0, true)
+    assert s.scroll.x == 0.0
+    scroll_by(mut s, 1000000.0, false)
+    // A wheel moves it little by little.
+    assert s.scroll.x == 0.0
+    run_for(mut s, 720.0, 860.0, false, 300u64)
+    assert magnitude(s.scroll.x + view_h(s) - s.mosaic.h) < 1.0
+}
+
+test "a search keeps the panel open, and escape leaves it first" {
+    let s = filled(9u64)
+    send(mut s, Msg.Search)
+    send(mut s, Msg.Query("texto 4"))
+    assert s.mosaic.cards.len() == 1u64
+    run_for(mut s, 720.0, 860.0, false, 100u64)
+    run_for(mut s, 0.0, 0.0, false, 600u64)
+    assert s.want_open
+    send(mut s, Msg.Escape)
+    assert s.want_open && s.mosaic.cards.len() == 9u64
+    send(mut s, Msg.Escape)
+    assert !s.want_open && !s.typing
+}
+
+test "old images are only deleted after asking" {
+    let s = filled(3u64)
+    send(mut s, Msg.Sweep)
+    assert s.orders.is_empty() && s.sweeping
+    send(mut s, Msg.Sweep)
+    assert s.orders.len() == 1u64
+}
+
+test "what was copied again moves up, but only when the panel reopens" {
+    let s = filled(5u64)
+    let id = s.history.clips[1u64].id
+    s.rising = id
+    assert s.mosaic.cards[0u64].clip == 4u64
+    set_open(mut s, false)
+    s.now += 1000u64
+    set_open(mut s, true)
+    assert s.history.clips[s.mosaic.cards[0u64].clip].id == id
+    assert s.rising == 0u64
+}
+
+test "being opened again shows the panel, and never closes it" {
+    let s = State {}
+    send(mut s, Msg.Knock)
+    assert s.want_open && s.knocked
+    send(mut s, Msg.Knock)
+    assert s.want_open
+}
+
+test "the settings look again at whether it opens at login" {
+    let s = State {}
+    send(mut s, Msg.Settings)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .AskLogin
+    send(mut s, Msg.Settings)
+    assert s.orders.len() == 1u64
+}

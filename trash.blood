@@ -1,0 +1,66 @@
+namespace vlad
+
+// Deleting, with a moment to take it back. A copy leaves the history at once,
+// but its files and its line in the log only go when the chance is lost: cut
+// short in between, it is still there. Pure.
+
+/// How long the chance lasts.
+pub const UNDO_MS: i64 = 6000i64
+
+/// The chance is over for what was deleted: it can go from disk.
+pub fn lose(mut s: State) {
+    for c in s.trash { s.orders.push(Order.Delete { id: c.id }) }
+    s.trash.clear()
+    s.trash_at.clear()
+    s.trash_seq += 1u64
+}
+
+/// Takes the i-th copy out of the history, keeping it at hand.
+pub fn bin(mut s: State, i: u64) {
+    let _ = try {
+        let c = s.history.clips.remove(i)?
+        s.trash.push(move c)
+        s.trash_at.push(i)
+        true
+    } catch { _ => false }
+}
+
+/// Where a copy goes back: where it was, unless what is around it has moved.
+fn slot_for(h: History, at: u64, was: u64) -> u64 {
+    let i = if was < h.clips.len() { was } else { h.clips.len() }
+    while i > 0u64 && h.clips[i - 1u64].at > at { i -= 1u64 }
+    while i < h.clips.len() && h.clips[i].at < at { i += 1u64 }
+    i
+}
+
+/// Puts back what was just deleted.
+pub fn undelete(mut s: State) {
+    if s.trash.is_empty() { return }
+    // Last out, first back: each place counts from the ones before it.
+    while !s.trash.is_empty() {
+        let back = try {
+            let c = s.trash.pop()?
+            let was = s.trash_at.pop()?
+            let i = slot_for(s.history, c.at, was)
+            s.history.clips.insert(i, move c)?
+            true
+        } catch { _ => false }
+        if !back { break }
+    }
+    s.trash_seq += 1u64
+    rearrange(mut s)
+}
+
+/// Takes out every image older than "before" that is not pinned.
+pub fn sweep(mut s: State, before: u64) {
+    let i = 0u64
+    while i < s.history.clips.len() {
+        if sweepable(s.history.clips[i], before) { bin(mut s, i) } else { i += 1u64 }
+    }
+    rearrange(mut s)
+}
+
+/// What the pill says next to "Deshacer".
+pub fn trash_words(s: State) -> str {
+    if s.trash.len() == 1u64 { "Borrado" } else { "${s.trash.len()} imágenes borradas" }
+}

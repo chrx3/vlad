@@ -1,0 +1,161 @@
+namespace vlad
+
+// What the native layers need: outlines, how the colour falls, the frosted pads
+// behind the controls, and the icons.
+
+/// The closed outline of the edge, with its shoulders, as x, y pairs.
+pub fn edge_outline(l: Layout, mut out: Vec<f32>) {
+    out.clear()
+    if l.dock.h < 1.0 { return }
+    let cx = l.edge.x + l.edge.w / 2.0
+    let pts: Vec<Point> = []
+    outline(fit(l.dock), mut pts)
+    let last = pts[pts.len() - 1u64]
+    // Up past the edge of the screen, so no gap can show.
+    for p in [Point { x: last.x, y: 0.0 - OVER }, Point { x: 0.0 - last.x, y: 0.0 - OVER }] {
+        out.push(cx + p.x)
+        out.push(l.edge.y + p.y)
+    }
+    for p in pts {
+        out.push(cx + p.x)
+        out.push(l.edge.y + p.y)
+    }
+}
+
+/// Keeps the corners inside a shape that is only starting to come out.
+fn fit(k: Shape) -> Shape {
+    Shape { hw: k.hw, h: k.h, r: if k.r > k.h { k.h } else { k.r }, s: if k.s > k.h { k.h } else { k.s } }
+}
+
+pub fn drop_outline(b: Pane, mut out: Vec<f32>) {
+    out.clear()
+    if b.w < 1.0 || b.h < 1.0 { return }
+    corner(mut out, b.x + b.w - b.r, b.y + b.h - b.r, b.r, 0.0)
+    corner(mut out, b.x + b.r, b.y + b.h - b.r, b.r, PI / 2.0)
+    corner(mut out, b.x + b.r, b.y + b.r, b.r, PI)
+    corner(mut out, b.x + b.w - b.r, b.y + b.r, b.r, PI * 1.5)
+}
+
+/// A quarter circle from angle `from`, clockwise on screen.
+fn corner(mut out: Vec<f32>, cx: f32, cy: f32, r: f32, from: f32) {
+    let steps = 24u64
+    for i in 0u64..=steps {
+        let a = from + i.to_f32() / steps.to_f32() * PI / 2.0
+        out.push(cx + r * a.cos())
+        out.push(cy + r * a.sin())
+    }
+}
+
+/// In a tall body the colour ends long before the bottom.
+fn falls(h: f32) -> f32 { if h < FALL { h } else { FALL } }
+const FALL: f32 = 200.0
+
+/// Top of the shape, end of the black, end of the colour, heat, how much colour
+/// is left at the end, and strength. See `vlad_fall`.
+pub fn edge_fall(s: State, l: Layout) -> [f32; 6] {
+    // While small it keeps some colour down to its edge, or its round corners
+    // would dissolve and it would look cut off. Next to a drop it lets go of
+    // it: the neck between them is clear glass.
+    let small = 0.6 * (1.0 - smooth(s.edge.x * 1.6)) * (1.0 - clamp01(s.reach.x * 1.4))
+    [l.edge.y, l.edge.y + s.screen.notch_h, l.edge.y + falls(l.edge.h), heat_of(s), if s.plain { 0.92 } else { small }, 1.0]
+}
+
+/// Near the edge the drop's colour drains, so that both can become one.
+pub fn drop_fall(s: State, l: Layout) -> [f32; 6] {
+    let b = l.drop
+    let kept = 1.0 - smooth(s.reach.x * 1.2)
+    [b.y, b.y, b.y + falls(b.h * 0.92), 1.0, if s.plain { 0.92 } else { 0.0 }, most(kept, clamp01(s.open.x))]
+}
+
+/// The pads: search, settings, float or dock, quit, and the lens over the chosen
+/// filter. Each is x, y, width, height and strength.
+pub fn pads_of(s: State, l: Layout) -> [f32; 25] {
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let at = spots(s, b)
+    let y = b.y + at.y
+    let k = clamp01(s.bar.x)
+    let mid = l.bar.x + l.bar.w / 2.0
+    let from = mid + (s.tab_left.x - BAR_W / 2.0) * k
+    let to = mid + (s.tab_right.x - BAR_W / 2.0) * k
+    [
+        b.x + at.search_x, y, at.search_w, ACTION, at.show,
+        b.x + at.gear, y, ACTION, ACTION, at.show,
+        b.x + at.mode, y, ACTION, ACTION, at.show,
+        b.x + at.quit, y, ACTION, ACTION, at.show,
+        from, l.bar.y + 4.0, to - from, BAR_H - 8.0, if s.settings { 0.0 } else { tabs_show(s) }
+    ]
+}
+
+pub fn tabs_show(s: State) -> f32 { smooth((s.bar.x - 0.35) / 0.5) }
+
+/// What makes the history readable: the glass is frosted and dimmed behind it, and
+/// only there. x, y, width, height and strength; then where the cards fade out,
+/// from the top of the window: the line under the controls and the lower edge.
+pub fn back_of(s: State, l: Layout) -> [f32; 7] {
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let head = head_of(s)
+    [b.x, b.y + head - 8.0, b.w, b.h - head + 8.0, show_of(openness(s)), b.y + head, b.y + b.h]
+}
+
+// The symbols `vlad_icons` knows.
+const ICON_CLIPS: f32 = 0.0
+const ICON_SEARCH: f32 = 1.0
+const ICON_GEAR: f32 = 2.0
+const ICON_FLOAT: f32 = 3.0
+const ICON_DOCK: f32 = 4.0
+const ICON_QUIT: f32 = 5.0
+const ICON_BACK: f32 = 6.0
+const ICON_COPY: f32 = 7.0
+
+/// The icons: the one of the closed drop, search, settings, float or dock, quit,
+/// and the back and copy of the preview. Each is symbol, center, point size and
+/// strength.
+pub fn icons_of(s: State, l: Layout) -> [f32; 35] {
+    let edge = on_edge(s)
+    let b = if edge { l.edge } else { l.drop }
+    let at = spots(s, b)
+    // It dissolves as the drop becomes a panel.
+    let alone = if edge { 0.0 } else { smooth((s.mass.x - 0.4) / 0.5) * (1.0 - smooth(s.reach.x * 1.6)) * (1.0 - smooth(s.open.x * 3.0)) }
+    let row = b.y + at.y + ACTION / 2.0
+    let half = ACTION / 2.0
+    // At the foot of the preview, wherever it is on its way.
+    let box = peek_box(s, b)
+    let seen = peek_buttons(s, box)
+    let foot = b.y + head_of(s) + box.y + box.h - 36.0 + half
+    let back = b.x + box.x + 8.0 + half
+    let copy = b.x + box.x + box.w - 8.0 - half
+    [
+        ICON_CLIPS, b.x + b.w / 2.0, b.y + b.h / 2.0, 18.0, alone,
+        ICON_SEARCH, b.x + at.search_x + 15.0, row, 12.0, at.show,
+        ICON_GEAR, b.x + at.gear + half, row, 13.0, at.show,
+        if s.mode == Mode.Docked { ICON_FLOAT } else { ICON_DOCK }, b.x + at.mode + half, row, 13.0, at.show,
+        ICON_QUIT, b.x + at.quit + half, row, 13.0, at.show,
+        ICON_BACK, back, foot, 13.0, seen,
+        ICON_COPY, copy, foot, 12.0, seen
+    ]
+}
+
+/// The little arc that says a corner can be pulled: its center, its radius,
+/// which corner (0 left, 1 right) and how much it shows.
+pub fn mark_of(s: State, l: Layout) -> [f32; 5] {
+    let held = is_corner(s.size.held)
+    let at = if held { s.size.held } else { s.size.near }
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let right = at == Grip.RightCorner
+    let strength: f32 = if held { 0.85 } else if is_corner(at) && s.want_open { if is_corner(s.size.over) { 0.75 } else { 0.45 } } else { 0.0 }
+    // Inside the glass corner, and parallel to it.
+    [if right { b.x + b.w - b.r } else { b.x + b.r }, b.y + b.h - b.r, b.r - 7.0, if right { 1.0 } else { 0.0 }, strength]
+}
+
+/// The pointer's shape: 0 the usual one, 1 sideways, 2 up and down, then the two
+/// diagonals of the left and right corners.
+pub fn cursor_of(s: State) -> u64 {
+    let g = if s.size.held != Grip.None { s.size.held } else { s.size.over }
+    match g {
+        .None => 0u64
+        .Left | .Right => 1u64
+        .Bottom => 2u64
+        .LeftCorner => 3u64
+        .RightCorner => 4u64
+    }
+}

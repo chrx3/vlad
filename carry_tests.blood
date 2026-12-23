@@ -1,0 +1,222 @@
+namespace vlad
+
+// Dragging a card out, and its menu. Real pointer events through the view,
+// without a window.
+
+/// An open panel with a text, a link, some files and an image; the latest first.
+fn four() -> State {
+    let s = State { now: 20810u64 * DAY + 60000000u64 }
+    let at = s.now - 100000u64
+    s.history.clips.push(Clip { id: 1u64, at, kind: Kind.Image, bytes: 9u64, w: 800u64, h: 600u64 })
+    s.history.clips.push(Clip { id: 2u64, at, kind: Kind.Files, bytes: 9u64, text: "/tmp/a b.txt", cuts: [5u32, 12u32] })
+    s.history.clips.push(Clip { id: 3u64, at, kind: Kind.Text, bytes: 19u64, text: "https://example.com", look: Look.Link })
+    s.history.clips.push(Clip { id: 4u64, at, kind: Kind.Text, bytes: 4u64, text: "hola", cuts: [0u32, 4u32] })
+    set_open(mut s, true)
+    s.edge = Spring { x: 1.0 }
+    s.bar = Spring { x: 1.0 }
+    s
+}
+
+/// The middle of the top part of a card, away from its cross.
+fn on_card(s: State, i: u64) -> (f32, f32) {
+    let l = layout(s)
+    let c = s.mosaic.cards[i]
+    (l.edge.x + c.x + 60.0, l.edge.y + head_of(s) + c.y + 20.0)
+}
+
+fn told(mut s: State, what: u64, a: u64, b: u64) {
+    let cmds = ui.Cmds<Msg>.new()
+    hear(mut s, what, a, b, mut cmds)
+}
+
+fn scene_of(mut s: State) -> ui.Scene<Msg> {
+    let l = layout(s)
+    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+    redraw(mut scene, mut s)
+    scene
+}
+
+fn redraw(mut scene: ui.Scene<Msg>, mut s: State) {
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText {}
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+}
+
+fn feed(mut scene: ui.Scene<Msg>, mut s: State, move e: ui.Input) {
+    scene.input_with(mut s, e, draw, apply)
+    redraw(mut scene, mut s)
+}
+
+test "pressing and letting go copies, even if the pointer trembles" {
+    let s = four()
+    let scene = scene_of(mut s)
+    let (x, y) = on_card(s, 0u64)
+    feed(mut scene, mut s, .Move { x, y })
+    feed(mut scene, mut s, .Down { x, y })
+    assert s.orders.is_empty()
+    feed(mut scene, mut s, .Move { x: x + 3.0, y: y + 3.0 })
+    feed(mut scene, mut s, .Up { x: x + 3.0, y: y + 3.0 })
+    assert s.copied == 4u64
+    assert s.orders.len() == 1u64
+    assert !s.press_requested && !s.carrying && s.held == 0u64
+}
+
+test "pressing, moving and letting go asks for one drag and nothing else" {
+    let s = four()
+    let scene = scene_of(mut s)
+    let (x, y) = on_card(s, 0u64)
+    feed(mut scene, mut s, .Move { x, y })
+    feed(mut scene, mut s, .Down { x, y })
+    feed(mut scene, mut s, .Move { x: x + 20.0, y })
+    feed(mut scene, mut s, .Move { x: x + 90.0, y: y + 200.0 })
+    feed(mut scene, mut s, .Move { x, y })
+    assert s.carrying && s.let_go
+    assert s.orders.len() == 1u64
+    assert s.orders[0u64] is .Drag { id: 4u64 }
+    feed(mut scene, mut s, .Up { x, y })
+    assert s.copied == 0u64 && s.orders.len() == 1u64
+    assert !s.press_requested && s.mode == Mode.Docked && s.want_open
+}
+
+test "after a drag, whose release never arrives, clicks work as before" {
+    let s = four()
+    let scene = scene_of(mut s)
+    let (x, y) = on_card(s, 0u64)
+    feed(mut scene, mut s, .Move { x, y })
+    feed(mut scene, mut s, .Down { x, y })
+    feed(mut scene, mut s, .Move { x: x + 30.0, y })
+    // What main.blood posts, since the system keeps the release.
+    feed(mut scene, mut s, .Cancel)
+    assert s.held == 0u64
+    told(mut s, HEARD_DRAG_DONE, 0u64, 0u64)
+    assert !s.carrying && s.want_open
+    s.orders.clear()
+    let (x2, y2) = on_card(s, 1u64)
+    feed(mut scene, mut s, .Move { x: x2, y: y2 })
+    feed(mut scene, mut s, .Down { x: x2, y: y2 })
+    feed(mut scene, mut s, .Up { x: x2, y: y2 })
+    assert s.copied == 3u64 && s.orders.len() == 1u64
+}
+
+test "a press let go outside its card copies nothing" {
+    let s = four()
+    let scene = scene_of(mut s)
+    let (x, y) = on_card(s, 0u64)
+    feed(mut scene, mut s, .Move { x, y })
+    feed(mut scene, mut s, .Down { x, y })
+    feed(mut scene, mut s, .Up { x, y: y - 300.0 })
+    assert s.copied == 0u64 && s.orders.is_empty()
+}
+
+test "while carrying or in a menu the panel stays open" {
+    for menu in [false, true] {
+        let s = four()
+        s.visited = true
+        s.carrying = !menu
+        s.menu = menu
+        run_for(mut s, 0.0, 0.0, false, 500u64)
+        assert s.want_open
+        s.carrying = false
+        s.menu = false
+        run_for(mut s, 0.0, 0.0, false, 500u64)
+        assert !s.want_open
+    }
+}
+
+test "a drag that left the panel closes it at once" {
+    let s = four()
+    s.carrying = true
+    send(mut s, Msg.Heard { what: HEARD_DRAG_DONE, a: 1u64, b: 0u64 })
+    assert !s.want_open && !s.carrying
+    assert s.edge.x == 0.0 && s.bar.x == 0.0
+    assert !roomy(s)
+}
+
+test "each kind of copy has its own menu" {
+    let s = four()
+    assert codes(s.history.clips[0u64]) == "1 9 3 4 5 7 0 6"
+    assert codes(s.history.clips[1u64]) == "1 9 3 7 0 6"
+    assert codes(s.history.clips[2u64]) == "1 9 2 7 0 6"
+    assert codes(s.history.clips[3u64]) == "1 9 7 0 6"
+    assert codes(Clip { id: 9u64, at: 0u64, kind: Kind.Text, bytes: 20u64, text: " mailto:a@example.com\n" }) == "1 9 2 7 0 6"
+    // Nothing that could run something, and no text that only mentions a page.
+    for text in ["file:///etc/hosts", "javascript:alert(1)", "ver https://example.com", "https://"] {
+        assert codes(Clip { id: 9u64, at: 0u64, kind: Kind.Text, bytes: 20u64, text: text.clone() }) == "1 9 7 0 6"
+    }
+    assert menu_lines(s.history.clips[3u64]) == "1\tCopiar\n9\tVer\n7\tFijar\n0\t\n6\tBorrar\n"
+}
+
+fn codes(c: Clip) -> str {
+    let out = ""
+    for it in menu_of(c) {
+        if !out.is_empty() { out.push(" ") }
+        out.push("${it.code}")
+    }
+    out
+}
+
+test "a right click opens the menu of the card under it" {
+    let s = four()
+    for i in 0u64..4u64 {
+        let (x, y) = on_card(s, i)
+        assert card_at(s, x, y) == 4u64 - i
+    }
+    // Scrolled, what is under the pointer is what shows there.
+    let (x, y) = on_card(s, 0u64)
+    s.scroll = Spring { x: 40.0 }
+    assert card_at(s, x, y - 40.0) == 4u64
+    s.scroll = Spring {}
+    // Over the controls or outside there is no card.
+    assert card_at(s, x, layout(s).edge.y + 5.0) == 0u64
+    assert card_at(s, 2.0, y) == 0u64
+    told(mut s, HEARD_MENU_AT, x.to_u64(), y.to_u64())
+    assert s.menu && s.let_go
+    assert s.orders.len() == 1u64
+    assert s.orders[0u64] is .Menu { id: 4u64 }
+}
+
+test "a control click does not copy when it is let go" {
+    let s = four()
+    let scene = scene_of(mut s)
+    let (x, y) = on_card(s, 0u64)
+    feed(mut scene, mut s, .Move { x, y })
+    feed(mut scene, mut s, .Down { x, y })
+    told(mut s, HEARD_MENU_AT, x.to_u64(), y.to_u64())
+    feed(mut scene, mut s, .Up { x, y })
+    assert s.copied == 0u64
+    assert s.orders.len() == 1u64
+}
+
+test "what is picked in the menu is done" {
+    let s = four()
+    s.menu = true
+    told(mut s, HEARD_MENU_DONE, 1u64, 0u64)
+    assert !s.menu && s.orders.is_empty()
+
+    told(mut s, HEARD_MENU_DONE, 4u64, ACT_COPY)
+    assert s.copied == 4u64 && s.said == SAID_COPIED
+    assert s.orders[0u64] is .Copy { id: 4u64 }
+
+    s.orders.clear()
+    told(mut s, HEARD_MENU_DONE, 1u64, ACT_READ)
+    assert s.copied == 1u64 && s.said == SAID_READING
+    assert s.orders[0u64] is .Act { .. }
+    told(mut s, HEARD_READ, 1u64, 0u64)
+    assert said_words(s.said) == "Sin texto"
+    told(mut s, HEARD_READ, 1u64, 2u64)
+    assert said_words(s.said) == "No se pudo leer"
+
+    s.orders.clear()
+    told(mut s, HEARD_MENU_DONE, 3u64, ACT_DELETE)
+    assert s.history.clips.len() == 3u64 && s.mosaic.cards.len() == 3u64
+    // Nothing goes from disk while it can still be taken back.
+    assert s.orders.is_empty() && s.trash.len() == 1u64
+
+    told(mut s, HEARD_MENU_DONE, 1u64, ACT_SAVE)
+    assert !s.want_open
+}
+
+test "an image leaves with a readable name" {
+    assert image_name(20810u64 * DAY + 62640000u64) == "Imagen 2026-12-23 17.24.png"
+}

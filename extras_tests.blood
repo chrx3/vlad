@@ -1,0 +1,615 @@
+namespace vlad
+
+// Taking a deletion back, pinned cards, ignored apps, the settings page, the
+// beat and the welcome.
+
+/// An open panel with five texts from two apps, the latest first.
+fn five() -> State {
+    let s = State { now: 20810u64 * DAY + 60000000u64 }
+    for i in 1u64..=5u64 {
+        let app = if i % 2u64 == 0u64 { "Notas" } else { "Claves" }
+        let bundle = if i % 2u64 == 0u64 { "com.apple.Notes" } else { "com.example.Keys" }
+        s.history.clips.push(Clip {
+            id: i, at: s.now - 100000u64 + i, kind: Kind.Text, bytes: 6u64, app: app.clone(), bundle: bundle.clone()
+            text: "nota ${i}", cuts: [0u32, 6u32]
+        })
+    }
+    set_open(mut s, true)
+    s.edge = Spring { x: 1.0 }
+    s.bar = Spring { x: 1.0 }
+    s
+}
+
+fn ids(s: State) -> str {
+    let out = ""
+    for c in s.history.clips { out.push("${c.id}") }
+    out
+}
+
+fn shown(s: State) -> str {
+    let out = ""
+    for c in s.mosaic.cards { out.push("${s.history.clips[c.clip].id}") }
+    out
+}
+
+fn deletes(s: State) -> str {
+    let out = ""
+    for o in s.orders {
+        if o is .Delete { id } { out.push("${id}") }
+    }
+    out
+}
+
+// ---- undo ----
+
+test "undo puts a card back exactly where it was" {
+    let s = five()
+    send(mut s, Msg.Delete { id: 3u64 })
+    assert ids(s) == "1245" && s.orders.is_empty()
+    send(mut s, Msg.Undo)
+    assert ids(s) == "12345" && shown(s) == "54321"
+    assert s.orders.is_empty() && s.trash.is_empty()
+    // The first and the last too.
+    for id in [1u64, 5u64] {
+        send(mut s, Msg.Delete { id })
+        send(mut s, Msg.Undo)
+        assert ids(s) == "12345"
+    }
+}
+
+test "undo keeps the order when cards share a time, and after a newer copy" {
+    let s = five()
+    for i in 0u64..5u64 { s.history.clips[i].at = 100u64 }
+    send(mut s, Msg.Delete { id: 2u64 })
+    send(mut s, Msg.Undo)
+    assert ids(s) == "12345"
+    send(mut s, Msg.Delete { id: 5u64 })
+    s.history.clips.push(Clip { id: 9u64, at: 200u64, kind: Kind.Text, bytes: 1u64, text: "x" })
+    send(mut s, Msg.Undo)
+    assert ids(s) == "123459"
+}
+
+test "the chance ends after its time, and an older countdown does not end it" {
+    let s = five()
+    send(mut s, Msg.Delete { id: 3u64 })
+    let first = s.trash_seq
+    send(mut s, Msg.Undo)
+    send(mut s, Msg.Delete { id: 3u64 })
+    send(mut s, Msg.Expire { seq: first })
+    assert s.trash.len() == 1u64 && s.orders.is_empty()
+    send(mut s, Msg.Expire { seq: s.trash_seq })
+    assert s.trash.is_empty() && deletes(s) == "3"
+    send(mut s, Msg.Undo)
+    assert ids(s) == "1245"
+}
+
+test "deleting another card ends the chance for the first" {
+    let s = five()
+    send(mut s, Msg.Delete { id: 2u64 })
+    send(mut s, Msg.Delete { id: 4u64 })
+    assert deletes(s) == "2" && s.trash.len() == 1u64
+    send(mut s, Msg.Undo)
+    assert ids(s) == "1345"
+}
+
+test "closing the panel or quitting ends it too" {
+    for quit in [false, true] {
+        let s = five()
+        send(mut s, Msg.Delete { id: 2u64 })
+        if quit { send(mut s, Msg.Quit) } else { send(mut s, Msg.Escape) }
+        assert deletes(s) == "2" && s.trash.is_empty()
+    }
+    // Closing by itself, after the pointer left.
+    let s = five()
+    send(mut s, Msg.Delete { id: 2u64 })
+    s.visited = true
+    run_for(mut s, 0.0, 0.0, false, 300u64)
+    assert !s.want_open && deletes(s) == "2"
+}
+
+test "the pill takes the click, not the card under it" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let s = five()
+    for i in 6u64..=40u64 { s.history.clips.push(Clip { id: i, at: s.now - 50000u64 + i, kind: Kind.Text, bytes: 4u64, text: "hola", cuts: [0u32, 4u32] }) }
+    rearrange(mut s)
+    send(mut s, Msg.Delete { id: 40u64 })
+    let l = layout(s)
+    let p = pill_box(s, l.edge)
+    let x = l.edge.x + p.x + p.w / 2.0
+    let y = l.edge.y + head_of(s) + p.y + p.h / 2.0
+    assert p.y + p.h + head_of(s) <= l.edge.h - 26.0
+    assert card_at(s, x, y) == 0u64
+    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    click(mut scene, mut s, x, y)
+    assert s.history.clips.len() == 40u64 && s.trash.is_empty()
+    assert s.copied == 0u64 && s.orders.is_empty()
+
+    // With the pill up, the cards around it still answer.
+    send(mut s, Msg.Delete { id: 39u64 })
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    let c = s.mosaic.cards[0u64]
+    click(mut scene, mut s, l.edge.x + c.x + 60.0, l.edge.y + head_of(s) + c.y + 20.0)
+    assert s.copied == 40u64
+}
+
+test "a sweep can be taken back, and leaves the pinned ones" {
+    let s = State { now: 20810u64 * DAY }
+    for i in 1u64..=6u64 {
+        let old = i <= 4u64
+        s.history.clips.push(Clip {
+            id: i, at: if old { DAY + i } else { s.now - i }, kind: if i == 3u64 { Kind.Text } else { Kind.Image }
+            bytes: 10u64, pinned: i == 2u64
+        })
+    }
+    set_open(mut s, true)
+    let (_all, _old, count) = weigh(s.history, s.now - 30u64 * DAY)
+    assert count == 2u64
+    sweep(mut s, s.now - 30u64 * DAY)
+    assert ids(s) == "2356" && s.orders.is_empty()
+    assert trash_words(s) == "2 imágenes borradas"
+    undelete(mut s)
+    assert ids(s) == "123456"
+    sweep(mut s, s.now - 30u64 * DAY)
+    lose(mut s)
+    assert deletes(s) == "14"
+}
+
+// ---- pinned ----
+
+fn apart_and_inside(m: Mosaic) -> bool {
+    for i in 0u64..m.cards.len() {
+        let a = m.cards[i]
+        if a.y + a.h > m.h { return false }
+        for j in i + 1u64..m.cards.len() {
+            let b = m.cards[j]
+            if a.x == b.x && a.y + a.h > b.y && b.y + b.h > a.y { return false }
+        }
+    }
+    true
+}
+
+test "pinned cards go on top, in a group of their own" {
+    let s = five()
+    s.history.clips[0u64].at = DAY
+    rearrange(mut s)
+    send(mut s, Msg.Pin { id: 1u64 })
+    send(mut s, Msg.Pin { id: 3u64 })
+    assert shown(s) == "31542"
+    assert s.mosaic.days[0u64].day == PINNED && s.mosaic.days[1u64].day == 20810u64
+    assert s.mosaic.days.len() == 2u64
+    assert apart_and_inside(s.mosaic)
+    // The second group starts under the first.
+    assert s.mosaic.days[1u64].y >= s.mosaic.cards[0u64].y + s.mosaic.cards[0u64].h
+    assert s.orders.len() == 2u64 && s.orders[1u64] is .Pin { id: 3u64, on: true }
+    send(mut s, Msg.Query("nota 3"))
+    assert shown(s) == "3" && s.mosaic.days[0u64].day == PINNED
+    send(mut s, Msg.Pick(Filter.Images))
+    assert s.mosaic.cards.is_empty() && s.mosaic.days.is_empty()
+    send(mut s, Msg.Pick(Filter.All))
+    send(mut s, Msg.Query(""))
+    send(mut s, Msg.Pin { id: 3u64 })
+    assert shown(s) == "15432"
+}
+
+test "the button beside the cross pins, and copies nothing" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let s = five()
+    let l = layout(s)
+    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    let c = s.mosaic.cards[0u64]
+    click(mut scene, mut s, l.edge.x + c.x + c.w - 46.0, l.edge.y + head_of(s) + c.y + 18.0)
+    assert s.history.clips[4u64].pinned && s.history.clips.len() == 5u64
+    assert s.copied == 0u64 && !s.press_requested
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    click(mut scene, mut s, l.edge.x + c.x + c.w - 46.0, l.edge.y + head_of(s) + s.mosaic.cards[0u64].y + 18.0)
+    assert !s.history.clips[4u64].pinned
+}
+
+test "the menu pins and lets go" {
+    let s = five()
+    let cmds = ui.Cmds<Msg>.new()
+    hear(mut s, HEARD_MENU_DONE, 2u64, ACT_PIN, mut cmds)
+    assert s.history.clips[1u64].pinned
+    assert menu_lines(s.history.clips[1u64]).contains("7\tSoltar")
+}
+
+// ---- the log ----
+
+test "pins and bundles survive a reload and a compaction, old readers skip them" {
+    let h = History { clips: [
+        Clip { id: 1u64, at: 1u64, kind: Kind.Text, bytes: 1u64, text: "a", app: "Notas", bundle: "com.apple.Notes", pinned: true }
+        Clip { id: 2u64, at: 2u64, kind: Kind.Text, bytes: 1u64, text: "b" }
+    ] }
+    let log = rewrite(h)
+    let back = read(log)
+    assert back.clips[0u64].pinned && back.clips[0u64].bundle == "com.apple.Notes"
+    assert !back.clips[1u64].pinned
+    // Unpinned by a later line, and once more after compacting.
+    let later = read("${log}*\t1\t0\n*\t2\t1\n^\t2\t9\n")
+    assert !later.clips[0u64].pinned && later.clips[1u64].pinned && later.clips[1u64].at == 9u64
+    let again = read(rewrite(later))
+    assert again.clips[1u64].pinned && !again.clips[0u64].pinned
+    // What an older version knows is every line but the new kinds.
+    for line in log.split("\n") {
+        let f = line.split("\t")
+        if f[0u64] == "*" || f[0u64] == "@" { assert f.len() == 3u64 }
+        if f[0u64] == "+" { assert f.len() == 12u64 }
+    }
+}
+
+fn read(log: str) -> History {
+    let h = History {}
+    for line in log.split("\n") { replay(mut h, line) }
+    h
+}
+
+test "a sealed half line means nothing, whatever it was" {
+    let base = rewrite(History { clips: [Clip { id: 5u64, at: 5u64, kind: Kind.Text, bytes: 1u64, text: "a" }] })
+    for half in ["+\t9\t9\t1\t1\t0\t0\t0\t0\t\tNotas\tho", "+\t9\t9\t2\t1\t0\t0\t0\t0\t\tFotos\t", "-\t5", "^\t5\t1", "*\t5\t1", "p\t1", "@\t5\tcom"] {
+        let h = read("${base}${half}${SEAL}")
+        assert h.clips.len() == 1u64 && h.clips[0u64].at == 5u64 && !h.paused && !h.clips[0u64].pinned
+        assert h.clips[0u64].bundle.is_empty()
+    }
+}
+
+// ---- files ----
+
+fn text_in(id: u64) -> Clip { Clip { id, at: id, kind: Kind.Text, bytes: 0u64, app: "Notas", bundle: "com.apple.Notes" } }
+
+fn take(mut s: State, home: str, id: u64, text: str) -> bool needs { Native, std.sys.Fs, std.sys.Stdio } {
+    take_in(mut s, home, text_in(id), std.bytes.of_str(text))
+}
+
+/// Makes what a history folder holds.
+fn prepare(home: str) needs { std.sys.Fs } {
+    let _ = try { std.sys.Fs.make_dir_all("${home}/texts")?; true } catch { _ => false }
+}
+
+fn there(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.exists(path)? } catch { _ => false } }
+
+fn log_of(home: str) -> str needs { std.sys.Fs } {
+    try { std.sys.Fs.read_text("${home}/historial.log")? } catch { _ => "" }
+}
+
+test "a log cut short loads, and what comes next is not glued to it" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        assert take(mut s, home, 1u64, "uno")
+        let cut = "${log_of(home)}+\t2\t2\t1\t3\t0\t0\t0\t0\t\tNotas\tdo"
+        let _ = try { std.sys.Fs.write("${home}/historial.log", std.bytes.of_str(cut))?; true } catch { _ => false }
+        let back = State { history: load(home) }
+        assert back.history.clips.len() == 1u64 && !back.history.torn
+        assert take(mut back, home, 3u64, "tres")
+        let again = load(home)
+        assert again.clips.len() == 2u64 && again.clips[1u64].text == "tres"
+        assert again.clips[1u64].bundle == "com.apple.Notes"
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+test "a folder that cannot be written says so and goes on" {
+    provide { std.sys.Host } { provide { Native } {
+        let s = State {}
+        let home = "/nonexistent-vlad/history"
+        assert take(mut s, home, 1u64, "uno")
+        assert s.unsaved && s.history.torn && s.history.clips.len() == 1u64
+        // A long text would come back cut: it is not kept.
+        let long = "x".repeat(HELD + 10u64)
+        assert !take(mut s, home, 2u64, long)
+        assert s.history.clips.len() == 1u64
+        // A deletion that could not be written leaves the files alone.
+        send(mut s, Msg.Delete { id: 1u64 })
+        lose(mut s)
+        obey(mut s, home)
+        assert s.unsaved
+    } }
+}
+
+test "a deletion goes to disk only once it is certain" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        let long = "larga ".repeat(2000u64)
+        assert take(mut s, home, 1u64, long)
+        let text = "${home}/texts/1.txt"
+        send(mut s, Msg.Delete { id: 1u64 })
+        obey(mut s, home)
+        assert there(text) && load(home).clips.len() == 1u64
+        send(mut s, Msg.Expire { seq: s.trash_seq })
+        obey(mut s, home)
+        assert !there(text) && load(home).clips.is_empty()
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+test "copying again what was just deleted does not leave it twice" {
+    provide { std.sys.Host } { provide { Native } {
+        let s = State {}
+        assert take(mut s, "", 1u64, "uno")
+        send(mut s, Msg.Delete { id: 1u64 })
+        assert take(mut s, "", 2u64, "uno")
+        assert deletes(s) == "1" && s.trash.is_empty()
+        send(mut s, Msg.Undo)
+        assert ids(s) == "2"
+    } }
+}
+
+test "nothing but blanks is not kept" {
+    provide { std.sys.Host } { provide { Native } {
+        let s = State {}
+        for blank in ["", "   ", "\n\t \n"] { assert !take(mut s, "", 1u64, blank) }
+        assert s.history.clips.is_empty()
+    } }
+}
+
+test "a text of 50 MB is kept whole on disk and cut in memory" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        let size = 50u64 * 1000u64 * 1000u64
+        let huge = "abcd ".repeat(size / 5u64)
+        assert take(mut s, home, 1u64, huge)
+        assert s.history.clips[0u64].text.len() == HELD && s.history.clips[0u64].bytes == size
+        assert content_of(s.history.clips[0u64], home).len() == size
+        assert log_of(home).len() < 2u64 * HELD
+        assert load(home).clips[0u64].bytes == size
+        // Without its file there is nothing to copy, rather than a part of it.
+        let _ = try { std.sys.Fs.remove("${home}/texts/1.txt")?; true } catch { _ => false }
+        assert content_of(s.history.clips[0u64], home).is_empty()
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+test "200 copies in a row are all there after a reload, repeated ones once" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        for i in 1u64..=200u64 { assert take(mut s, home, i, "copia ${i}") }
+        assert take(mut s, home, 201u64, "copia 7")
+        let h = load(home)
+        assert h.clips.len() == 200u64 && h.clips[199u64].id == 7u64
+        assert newest(h) == 200u64
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+test "the log is shortened beside the old one, keeping pins" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        assert take(mut s, home, 1u64, "uno")
+        send(mut s, Msg.Pin { id: 1u64 })
+        obey(mut s, home)
+        let log = log_of(home)
+        for i in 0u64..500u64 { log.push("^\t1\t${i + 2u64}\n") }
+        let _ = try { std.sys.Fs.write("${home}/historial.log", std.bytes.of_str(log))?; true } catch { _ => false }
+        let h = load(home)
+        assert h.clips[0u64].pinned && h.dead == 0u64
+        assert log_of(home) == rewrite(h) && !there("${home}/historial.nuevo")
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+// ---- ignored apps ----
+
+test "an app is ignored by its bundle, listed, remembered and taken off" {
+    let s = five()
+    let cmds = ui.Cmds<Msg>.new()
+    assert menu_text(s, 0u64).contains("8\tNo guardar lo de Claves")
+    hear(mut s, HEARD_MENU_DONE, 1u64, ACT_IGNORE, mut cmds)
+    assert ignore_lines(s) == "com.example.Keys\n" && s.said == SAID_IGNORED
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Ignore
+    // The copies already kept stay, and the entry is not offered twice.
+    assert s.history.clips.len() == 5u64 && !menu_text(s, 0u64).contains("No guardar")
+    send(mut s, Msg.Ignore { id: 2u64 })
+    let p = parse_prefs("ancho=700\nfuturo=1\n")
+    keep_choices(mut p, s)
+    assert prefs_text(p) == "ancho=700\nfuturo=1\nignorar.com.example.Keys=Claves\nignorar.com.apple.Notes=Notas\n"
+    let back = State {}
+    restore_choices(mut back, p)
+    assert back.ignored.len() == 2u64 && back.ignored[0u64].name == "Claves"
+    send(mut back, Msg.Unignore { at: 0u64 })
+    keep_choices(mut p, back)
+    assert prefs_text(p) == "ancho=700\nfuturo=1\nignorar.com.apple.Notes=Notas\n"
+    assert kept_of(back) != kept_of(State {})
+}
+
+test "copies kept before bundles were noted learn theirs from the app's name" {
+    let h = History { clips: [
+        Clip { id: 1u64, at: 1u64, kind: Kind.Text, bytes: 1u64, app: "Notas", text: "a" }
+        Clip { id: 2u64, at: 2u64, kind: Kind.Text, bytes: 1u64, app: "Notas", bundle: "com.apple.Notes", text: "b" }
+        Clip { id: 3u64, at: 3u64, kind: Kind.Text, bytes: 1u64, app: "Correo", text: "c" }
+    ] }
+    learn_all(mut h)
+    assert h.clips[0u64].bundle == "com.apple.Notes" && h.clips[2u64].bundle.is_empty()
+}
+
+// ---- settings ----
+
+test "the settings reach their end on the smallest panel, by wheel" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let s = five()
+    s.size.want_w = MIN_W
+    s.size.want_h = MIN_H
+    snap_size(mut s)
+    s.ignored.push(Ignored { bundle: "com.example.Keys", name: "Claves" })
+    s.ignored.push(Ignored { bundle: "com.apple.Notes", name: "Notas" })
+    send(mut s, Msg.Settings)
+    assert page_h(s) > view_h(s)
+    let l = layout(s)
+    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    scene.input_with(mut s, .Wheel { x: l.edge.x + 200.0, y: l.edge.y + 150.0, dy: 5000.0, precise: false }, draw, apply)
+    // A wheel moves it little by little, and the history stays put.
+    assert s.page.x == 0.0 && s.page_goal == page_h(s) - view_h(s) && s.scroll_goal == 0.0
+    assert animating(s)
+    // It gets there on its spring, not at once.
+    run_for(mut s, l.frame.x + l.edge.x + 200.0, l.frame.y + l.frame.h - l.edge.y - 150.0, false, 3u64)
+    assert s.page.x > 0.0 && s.page.x < s.page_goal * 0.5
+    run_for(mut s, l.frame.x + l.edge.x + 200.0, l.frame.y + l.frame.h - l.edge.y - 150.0, false, 300u64)
+    assert magnitude(s.page.x + view_h(s) - page_h(s)) < 1.0 && !animating(s)
+
+    // Back up: the second app's button, scrolled into view, answers.
+    page_by(mut s, 200.0 - s.page_goal, true)
+    s.orders.clear()
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    let top = l.edge.y + head_of(s) - paged(s, l.edge)
+    click(mut scene, mut s, l.edge.x + l.edge.w - 70.0, top + 350.0 + APP_ROW + 20.0)
+    assert s.ignored.len() == 1u64 && s.ignored[0u64].name == "Claves"
+
+    // A taller panel leaves nothing to scroll.
+    s.size.want_h = MAX_H
+    run_for(mut s, l.frame.x + l.edge.x + 200.0, l.frame.y + l.frame.h - l.edge.y - 150.0, false, 300u64)
+    assert s.page_goal == most(page_h(s) - view_h(s), 0.0)
+    send(mut s, Msg.Settings)
+    send(mut s, Msg.Settings)
+    assert s.page.x == 0.0 && s.page_goal == 0.0
+}
+
+/// One line at this size, in this width.
+fn fits(text: str, size: f32, width: f32) -> bool needs { Native } {
+    let cuts: [u32; 4] = [0u32, 0u32, 0u32, 0u32]
+    Native.wrap(std.bytes.of_str(text), width, size, 0u64, mut cuts) == 1u64
+}
+
+test "at 460 wide no text of the settings or the welcome reaches a control" {
+    provide { std.sys.Host } { provide { Native } {
+        // Inside a card of the settings, and beside a switch or a button.
+        let row = MIN_W - 2.0 * (GROUP_X + INSET)
+        let by_switch = row - SWITCH_W - 8.0
+        let by_button = row - BUTTON_W - 8.0
+        for login in [0u64, 1u64, 3u64] { assert fits(login_words(login), 12.0, by_switch) }
+        for (paused, unsaved) in [(false, false), (true, false), (false, true)] { assert fits(keep_words(paused, unsaved), 12.0, by_switch) }
+        for asking in [false, true] { assert fits(old_words(9999u64, 999000000000u64, asking), 12.0, by_button) }
+        assert fits("Imágenes de hace más de 30 días", 13.0, by_button)
+        assert fits("El borde se asoma cuando entra una copia.", 12.0, by_switch)
+        assert fits("Agrégalas con clic derecho en una tarjeta.", 12.0, row)
+        for (key, does) in shortcuts() {
+            assert fits(key, 12.0, DOES_X - 8.0) && fits(does, 12.0, row - DOES_X)
+        }
+        let names = step_names()
+        let about = step_words()
+        for i in 0u64..3u64 { assert fits(names[i], 13.0, WELCOME_W - 36.0) && fits(about[i], 12.0, WELCOME_W - 36.0) }
+        for said in 0u64..=6u64 { assert fits(said_words(said), 13.0, 180.0) }
+    } }
+}
+
+test "the knob of a switch slides there with a spring" {
+    let s = five()
+    send(mut s, Msg.Settings)
+    assert s.knob_keep.x == 1.0 && s.knob_beat.x == 1.0 && s.knob_login.x == 0.0
+    send(mut s, Msg.Beat)
+    assert animating(s)
+    run_for(mut s, 720.0, 800.0, false, 6u64)
+    assert s.knob_beat.x > 0.05 && s.knob_beat.x < 0.95
+    run_for(mut s, 720.0, 800.0, false, 300u64)
+    assert magnitude(s.knob_beat.x) < 0.02 && !animating(s)
+}
+
+// ---- the beat ----
+
+test "a kept copy makes the closed island peek out, and it goes back to sleep" {
+    for floating in [false, true] {
+        let s = State { screen: Screen { notch_w: 208.0, notch_h: 37.5 } }
+        if floating {
+            float_at(mut s, 600.0, 500.0)
+        }
+        run_for(mut s, 0.0, 0.0, false, 300u64)
+        assert !animating(s)
+        let rest = layout(s)
+        pulse(mut s)
+        assert animating(s)
+        let most_h = 0.0
+        let most_w = 0.0
+        let frames = 0u64
+        while animating(s) && frames < 200u64 {
+            run_for(mut s, 0.0, 0.0, false, 1u64)
+            let l = layout(s)
+            most_h = most(most_h, l.edge.h - rest.edge.h)
+            most_w = most(most_w, l.drop.w - rest.drop.w)
+            frames += 1u64
+        }
+        // Brief: well under a second.
+        assert !animating(s) && frames < 100u64
+        assert layout(s).edge.h == rest.edge.h && layout(s).drop.w == rest.drop.w
+        if floating { assert most_w >= 1.0 && most_w <= 6.0 } else { assert most_h >= 1.0 && most_h <= 16.0 }
+    }
+}
+
+test "no beat with less motion, turned off or with the panel open" {
+    let calm = State { calm: true }
+    let off = State { no_beat: true }
+    let open = five()
+    pulse(mut calm)
+    pulse(mut off)
+    pulse(mut open)
+    assert calm.swell.v == 0.0 && off.swell.v == 0.0 && open.swell.v == 0.0
+    let p = parse_prefs("")
+    keep_choices(mut p, off)
+    assert prefs_text(p) == "latido=no\n"
+    let back = State {}
+    restore_choices(mut back, p)
+    assert back.no_beat
+}
+
+// ---- the welcome ----
+
+test "the welcome shows the first time and never again" {
+    let prefs = parse_prefs("")
+    let s = State {}
+    assert first_time(s.history, prefs)
+    let before = kept_of(s)
+    greet(mut s)
+    assert s.want_open && s.welcome && kept_of(s) != before
+    keep(mut prefs, kept_of(s))
+    keep_choices(mut prefs, s)
+    assert !first_time(History {}, prefs)
+    let next = State {}
+    restore_choices(mut next, prefs)
+    assert next.welcomed && !next.welcome
+    // With a history it is not the first time either.
+    assert !first_time(five().history, parse_prefs(""))
+}
+
+test "the welcome stays until it is read, and hides no card from a click" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let s = State {}
+    greet(mut s)
+    run_for(mut s, 720.0, 860.0, false, 300u64)
+    assert s.want_open && !animating(s)
+    set_open(mut s, false)
+    set_open(mut s, true)
+    s.edge = Spring { x: 1.0 }
+    assert s.welcome
+    let l = layout(s)
+    let room = l.edge.h - head_of(s)
+    let top = whole(most((room - (22.0 + 16.0 + 3.0 * WELCOME_ROW + 42.0)) / 2.0 - 4.0, 4.0))
+    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    click(mut scene, mut s, l.edge.x + l.edge.w / 2.0, l.edge.y + head_of(s) + top + 48.0 + 3.0 * WELCOME_ROW + 16.0)
+    assert !s.welcome
+}

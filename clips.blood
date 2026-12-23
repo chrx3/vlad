@@ -1,0 +1,426 @@
+namespace vlad
+
+// The clipboard history: what is kept, and the log it is kept in.
+//
+// The log only grows: one line per copy, per copy brought back to the top and per
+// copy deleted. Everything here is pure; main.blood reads and writes the files.
+
+@derive(Copy, Eq) pub enum Kind { Text, Image, Files }
+@derive(Copy, Eq) pub enum Filter { All, Texts, Images, Links }
+/// How a text is shown.
+@derive(Copy, Eq) pub enum Look { Plain, Link, Code, Color }
+
+pub struct Clip {
+    /// Names its files, and never changes.
+    id: u64
+    /// When it was last copied: milliseconds of the clock on the wall.
+    at: u64
+    kind: Kind
+    /// What it takes on disk.
+    bytes: u64
+    /// Size of an image in pixels.
+    w: u64 = 0u64
+    h: u64 = 0u64
+    hash: u64 = 0u64
+    app: str = ""
+    /// The text, or the start of a long one: see "HELD".
+    text: str = ""
+    look: Look = Look.Plain
+    /// Where each line on its card starts and ends, and whether it goes on.
+    cuts: Vec<u32> = []
+    more: bool = false
+    /// The lines again, for a card of another width, and the text width they are
+    /// for: 0 while "cuts" serves. Never written: the log keeps the default card's.
+    fit: Vec<u32> = []
+    fit_more: bool = false
+    fit_w: f32 = 0.0
+    /// The bundle of the app it came from, empty when unknown.
+    bundle: str = ""
+    /// Kept on top, and never swept away.
+    pinned: bool = false
+}
+
+/// The text width the lines of a card are broken for.
+pub fn wrapped_w(c: Clip) -> f32 { if c.fit_w > 0.0 { c.fit_w } else { TEXT_W } }
+pub fn line_count(c: Clip) -> u64 { (if c.fit_w > 0.0 { c.fit.len() } else { c.cuts.len() }) / 2u64 }
+/// The i-th place where a line starts or ends.
+pub fn cut_at(c: Clip, i: u64) -> u64 { if c.fit_w > 0.0 { c.fit[i].to_u64() } else { c.cuts[i].to_u64() } }
+pub fn goes_on(c: Clip) -> bool { if c.fit_w > 0.0 { c.fit_more } else { c.more } }
+
+pub struct History {
+    /// From the oldest to the latest.
+    clips: Vec<Clip> = []
+    /// Lines of the log that no longer matter.
+    dead: u64 = 0u64
+    paused: bool = false
+    /// The log may end in half a line: it is sealed before writing again.
+    torn: bool = false
+    /// The log could not be read: it is added to, never written afresh.
+    blind: bool = false
+    /// What was deleted is still written in the log.
+    scrub: bool = false
+}
+
+/// Longer texts go to a file of their own; the log keeps this much of them.
+pub const HELD: u64 = 4000u64
+
+pub fn kind_code(k: Kind) -> u64 {
+    match k {
+        .Text => 1u64
+        .Image => 2u64
+        .Files => 3u64
+    }
+}
+
+pub fn kind_of(code: u64) -> Option<Kind> {
+    match code {
+        1u64 => .Some(Kind.Text)
+        2u64 => .Some(Kind.Image)
+        3u64 => .Some(Kind.Files)
+        _ => .None
+    }
+}
+
+fn is_hex(s: str) -> bool {
+    if s.len() != 4u64 && s.len() != 7u64 && s.len() != 9u64 { return false }
+    if s.byte(0u64) != 35u8 { return false }
+    for i in 1u64..s.len() {
+        let c = s.byte(i)
+        if !((c >= 48u8 && c <= 57u8) || (c >= 65u8 && c <= 70u8) || (c >= 97u8 && c <= 102u8)) { return false }
+    }
+    true
+}
+
+/// Guesses how to show a text from the text alone.
+pub fn look_of(text: str) -> Look {
+    let bare = text.trim()
+    if is_hex(bare) { return Look.Color }
+    let one_word = !bare.contains(" ") && !bare.contains("\n") && !bare.contains("\t")
+    if one_word && (bare.starts_with("https://") || bare.starts_with("http://")) && bare.len() > 10u64 { return Look.Link }
+    let marks = 0u64
+    for mark in ["{", "}", "();", "=>", "->", "</", "= ", "#!/", "&& ", "$ "] {
+        if bare.contains(mark) { marks += 1u64 }
+    }
+    if marks >= 3u64 || (marks >= 2u64 && bare.contains("\n")) { Look.Code } else { Look.Plain }
+}
+
+/// One character in lower case and without its accent.
+fn fold_char(ch: u32) -> u32 {
+    match ch {
+        0xC1u32 | 0xC0u32 | 0xC4u32 | 0xE1u32 | 0xE0u32 | 0xE4u32 => 97u32
+        0xC9u32 | 0xC8u32 | 0xCBu32 | 0xE9u32 | 0xE8u32 | 0xEBu32 => 101u32
+        0xCDu32 | 0xCCu32 | 0xCFu32 | 0xEDu32 | 0xECu32 | 0xEFu32 => 105u32
+        0xD3u32 | 0xD2u32 | 0xD6u32 | 0xF3u32 | 0xF2u32 | 0xF6u32 => 111u32
+        0xDAu32 | 0xD9u32 | 0xDCu32 | 0xFAu32 | 0xF9u32 | 0xFCu32 => 117u32
+        0xD1u32 | 0xF1u32 => 110u32
+        _ => if ch >= 65u32 && ch <= 90u32 { ch + 32u32 } else { ch }
+    }
+}
+
+/// Lower case and without accents, so that a search finds "canción" in "Cancion".
+pub fn fold(text: str) -> str {
+    let out = ""
+    for ch in text.chars() { std.text.push_scalar(mut out, fold_char(ch)) }
+    out
+}
+
+/// The byte "fold" writes for what starts at "i", and how many bytes of the
+/// text it stands for. Every accented letter it knows is 0xC3 and one more.
+@inline
+fn folded_byte(b: [u8], i: u64) -> (u8, u64) {
+    let c = b[i]
+    if c == 0xC3u8 && i + 1u64 < b.len {
+        let plain = fold_char(b[i + 1u64].to_u32() + 0x40u32)
+        if plain < 128u32 { return (plain.to_u8(), 2u64) }
+    }
+    if c >= 65u8 && c <= 90u8 { (c + 32u8, 1u64) } else { (c, 1u64) }
+}
+
+/// The same as "fold(text).contains(query)" without writing the folded text:
+/// this runs for every copy on every key. "query" is already folded.
+pub fn folded_contains(text: str, query: str) -> bool {
+    let b: [u8] = text
+    let q: [u8] = query
+    if q.len == 0u64 { return true }
+    let first = q[0u64]
+    let capital: u8 = if first >= 97u8 && first <= 122u8 { first - 32u8 } else { first }
+    for start in 0u64..b.len {
+        let c = b[start]
+        // Nothing else can turn into the first byte.
+        if c != first && c != capital && c != 0xC3u8 { continue }
+        let i = start
+        let k = 0u64
+        while k < q.len && i < b.len {
+            let (got, took) = folded_byte(b, i)
+            if got != q[k] { break }
+            i += took
+            k += 1u64
+        }
+        if k == q.len { return true }
+    }
+    false
+}
+
+/// "query" is already folded.
+pub fn matches(c: Clip, filter: Filter, query: str) -> bool {
+    let kept = match filter {
+        .All => true
+        .Texts => c.kind != Kind.Image && c.look != Look.Link
+        .Images => c.kind == Kind.Image
+        .Links => c.look == Look.Link
+    }
+    if !kept { return false }
+    query.is_empty() || folded_contains(c.text, query) || folded_contains(c.app, query)
+}
+
+pub fn find(h: History, id: u64) -> Option<u64> {
+    let i = h.clips.len()
+    while i > 0u64 {
+        i -= 1u64
+        if h.clips[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn same_copy(o: Clip, c: Clip) -> bool {
+    if o.kind != c.kind || o.bytes != c.bytes || o.hash != c.hash { return false }
+    c.kind == Kind.Image || o.text == c.text
+}
+
+/// The copy that already holds the same thing.
+pub fn twin(h: History, c: Clip) -> Option<u64> {
+    let i = h.clips.len()
+    while i > 0u64 {
+        i -= 1u64
+        if same_copy(h.clips[i], c) { return .Some(h.clips[i].id) }
+    }
+    .None
+}
+
+/// The newest name in use, so that no later copy takes it again.
+pub fn newest(h: History) -> u64 {
+    let top = 0u64
+    for c in h.clips { if c.id > top { top = c.id } }
+    top
+}
+
+/// Copies kept before the bundle was noted take it from their app's name.
+pub fn learn(mut h: History, app: str, bundle: str) {
+    if app.is_empty() || bundle.is_empty() { return }
+    for i in 0u64..h.clips.len() {
+        if h.clips[i].bundle.is_empty() && h.clips[i].app == app { h.clips[i].bundle = bundle.clone() }
+    }
+}
+
+/// "learn" for every app that some copy knows the bundle of, once each.
+pub fn learn_all(mut h: History) {
+    let apps: Vec<str> = []
+    let bundles: Vec<str> = []
+    for c in h.clips {
+        if c.bundle.is_empty() || apps.contains(c.app) { continue }
+        apps.push(c.app.clone())
+        bundles.push(c.bundle.clone())
+    }
+    for i in 0u64..apps.len() { learn(mut h, apps[i], bundles[i]) }
+}
+
+/// An image a sweep takes: pinned ones stay.
+pub fn sweepable(c: Clip, before: u64) -> bool { c.kind == Kind.Image && c.at < before && !c.pinned }
+
+/// Bytes on disk, and how many of them are images older than "before".
+pub fn weigh(h: History, before: u64) -> (u64, u64, u64) {
+    let all = 0u64
+    let old = 0u64
+    let count = 0u64
+    for c in h.clips {
+        all += c.bytes
+        if sweepable(c, before) {
+            old += c.bytes
+            count += 1u64
+        }
+    }
+    (all, old, count)
+}
+
+// ---- the log ----
+
+fn escape(text: str, mut out: str) {
+    for ch in text.chars() {
+        match ch {
+            '\\' => out.push("\\\\")
+            '\t' => out.push("\\t")
+            '\n' => out.push("\\n")
+            '\r' => out.push("\\r")
+            _ => std.text.push_scalar(mut out, ch)
+        }
+    }
+}
+
+fn unescape(text: str) -> str {
+    // Most lines have nothing escaped, and the whole log is read at start.
+    if !text.contains("\\") { return text.clone() }
+    let out = ""
+    let after = false
+    for ch in text.chars() {
+        if after {
+            after = false
+            match ch {
+                't' => out.push("\t")
+                'n' => out.push("\n")
+                'r' => out.push("\r")
+                _ => std.text.push_scalar(mut out, ch)
+            }
+        } else if ch == '\\' {
+            after = true
+        } else {
+            std.text.push_scalar(mut out, ch)
+        }
+    }
+    out
+}
+
+/// The line that adds a copy.
+pub fn line_of(c: Clip, mut out: str) {
+    let more: u64 = if c.more { 1u64 } else { 0u64 }
+    out.push("+\t${c.id}\t${c.at}\t${kind_code(c.kind)}\t${c.bytes}\t${c.w}\t${c.h}\t${c.hash}\t${more}\t")
+    for i in 0u64..c.cuts.len() {
+        if i > 0u64 { out.push(",") }
+        out.push("${c.cuts[i]}")
+    }
+    out.push("\t")
+    escape(c.app, mut out)
+    out.push("\t")
+    escape(c.text, mut out)
+    out.push("\n")
+}
+
+fn number(s: str) -> u64 { try { std.num.parse_u64(s)? } catch { _ => 0u64 } }
+
+/// Written after half a line: with this many fields no line means anything.
+pub const SEAL: str = "\t\t\t\t\t\t\t\t\t\t\t\t\t\n"
+
+/// What the line of a copy cannot say. Older versions skip these lines.
+pub fn extras_of(c: Clip, mut out: str) {
+    if !c.bundle.is_empty() {
+        out.push("@\t${c.id}\t")
+        escape(c.bundle, mut out)
+        out.push("\n")
+    }
+    if c.pinned { out.push("*\t${c.id}\t1\n") }
+}
+
+/// Does what one line of the log says. A line cut short by a crash is ignored.
+pub fn replay(mut h: History, line: str) {
+    let f = line.split("\t")
+    if f.len() < 2u64 { return }
+    let id = number(f[1u64])
+    if f[0u64] == "p" && f.len() == 2u64 {
+        h.paused = id == 1u64
+        h.dead += 1u64
+    } else if f[0u64] == "-" && f.len() == 2u64 {
+        remove(mut h, id)
+        h.dead += 2u64
+        h.scrub = true
+    } else if f[0u64] == "^" && f.len() == 3u64 {
+        raise(mut h, id, number(f[2u64]))
+        h.dead += 1u64
+    } else if f[0u64] == "*" && f.len() == 3u64 {
+        let on = f[2u64] == "1"
+        if find(h, id) is .Some(i) { h.clips[i].pinned = on }
+        if !on { h.dead += 2u64 }
+    } else if f[0u64] == "@" && f.len() == 3u64 {
+        if find(h, id) is .Some(i) { h.clips[i].bundle = unescape(f[2u64]) }
+    } else if f[0u64] == "+" && f.len() == 12u64 && id > 0u64 {
+        let kind = kind_of(number(f[3u64]))
+        let .Some(k) = kind else { return }
+        let text = unescape(f[11u64])
+        let cuts: Vec<u32> = []
+        if !f[9u64].is_empty() {
+            for n in f[9u64].split(",") { cuts.push(number(n).to_u32()) }
+        }
+        // Lines that do not fit their text would be cut in the wrong place.
+        for i in 0u64..cuts.len() {
+            let at = cuts[i].to_u64()
+            if at > text.len() || !text.is_char_boundary(at) || (i > 0u64 && at < cuts[i - 1u64].to_u64()) { return }
+        }
+        let look = if k == Kind.Text { look_of(text) } else { Look.Plain }
+        h.clips.push(Clip {
+            id, at: number(f[2u64]), kind: k, bytes: number(f[4u64]), w: number(f[5u64]), h: number(f[6u64])
+            hash: number(f[7u64]), more: number(f[8u64]) == 1u64, cuts: move cuts
+            app: unescape(f[10u64]), text: move text, look
+        })
+    }
+}
+
+pub fn remove(mut h: History, id: u64) {
+    if find(h, id) is .Some(i) {
+        let _ = try { let _gone = h.clips.remove(i)?; true } catch { _ => false }
+    }
+}
+
+/// Brings a copy back to the top.
+pub fn raise(mut h: History, id: u64, at: u64) {
+    if find(h, id) is .Some(i) {
+        let _ = try {
+            let c = h.clips.remove(i)?
+            c.at = at
+            h.clips.push(move c)
+            true
+        } catch { _ => false }
+    }
+}
+
+/// The whole history as a new log, without what is dead.
+pub fn rewrite(h: History) -> str {
+    let out = ""
+    if h.paused { out.push("p\t1\n") }
+    for c in h.clips {
+        line_of(c, mut out)
+        extras_of(c, mut out)
+    }
+    out
+}
+
+// ---- dates ----
+
+pub const DAY: u64 = 86400000u64
+
+/// Year, month and day of a number of days since 1970.
+fn civil(days: u64) -> (u64, u64, u64) {
+    let z = days + 719468u64
+    let era = z / 146097u64
+    let doe = z - era * 146097u64
+    let yoe = (doe - doe / 1460u64 + doe / 36524u64 - doe / 146096u64) / 365u64
+    let doy = doe - (365u64 * yoe + yoe / 4u64 - yoe / 100u64)
+    let mp = (5u64 * doy + 2u64) / 153u64
+    let d = doy - (153u64 * mp + 2u64) / 5u64 + 1u64
+    let m = if mp < 10u64 { mp + 3u64 } else { mp - 9u64 }
+    (yoe + era * 400u64 + if m <= 2u64 { 1u64 } else { 0u64 }, m, d)
+}
+
+/// "Hoy", "Ayer", "Lunes, 21 de diciembre", and the year if it is another one.
+pub fn day_name(day: u64, today: u64) -> str {
+    if day >= today { return "Hoy" }
+    if day + 1u64 == today { return "Ayer" }
+    let names = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+    let months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+    let (y, m, d) = civil(day)
+    let (this, _m, _d) = civil(today)
+    let name = names[(day + 4u64) % 7u64]
+    let month = months[m - 1u64]
+    if y == this { "${name}, ${d} de ${month}" } else { "${name}, ${d} de ${month} de ${y}" }
+}
+
+fn two(n: u64) -> str { if n < 10u64 { "0${n}" } else { "${n}" } }
+
+pub fn hour(at: u64) -> str {
+    let m = at / 60000u64
+    "${two(m / 60u64 % 24u64)}:${two(m % 60u64)}"
+}
+
+pub fn size_name(bytes: u64) -> str {
+    if bytes < 1000000u64 { return "${(bytes + 999u64) / 1000u64} KB" }
+    let tenths = if bytes < 1000000000u64 { bytes / 100000u64 } else { bytes / 100000000u64 }
+    let unit = if bytes < 1000000000u64 { "MB" } else { "GB" }
+    "${tenths / 10u64},${tenths % 10u64} ${unit}"
+}

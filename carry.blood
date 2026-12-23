@@ -1,0 +1,224 @@
+namespace vlad
+
+// Taking a card out: by dragging it, or from its menu. Everything here is pure;
+// native/drag.m and native/menu.m do what needs the system.
+
+/// What the native side tells, as in native/vlad.h.
+pub const HEARD_MENU_AT: u64 = 1u64
+pub const HEARD_MENU_DONE: u64 = 2u64
+pub const HEARD_DRAG_DONE: u64 = 3u64
+pub const HEARD_READ: u64 = 4u64
+pub const HEARD_UNSAVED: u64 = 5u64
+
+/// The entries of the menu of a card. Zero is a separator.
+pub const ACT_COPY: u64 = 1u64
+pub const ACT_OPEN: u64 = 2u64
+pub const ACT_REVEAL: u64 = 3u64
+pub const ACT_SAVE: u64 = 4u64
+pub const ACT_READ: u64 = 5u64
+pub const ACT_DELETE: u64 = 6u64
+pub const ACT_PIN: u64 = 7u64
+pub const ACT_IGNORE: u64 = 8u64
+pub const ACT_VIEW: u64 = 9u64
+
+/// What the card says on top after something was done with it.
+pub const SAID_COPIED: u64 = 0u64
+pub const SAID_TEXT_READ: u64 = 1u64
+pub const SAID_NO_TEXT: u64 = 2u64
+pub const SAID_READING: u64 = 3u64
+pub const SAID_UNREADABLE: u64 = 4u64
+pub const SAID_PREPARING: u64 = 5u64
+pub const SAID_IGNORED: u64 = 6u64
+
+/// A reading this slow is the first one, which readies the model.
+pub const SLOW_MS: i64 = 2000i64
+
+pub fn said_words(said: u64) -> str {
+    if said == SAID_TEXT_READ { "Texto copiado" }
+    else if said == SAID_NO_TEXT { "Sin texto" }
+    else if said == SAID_READING { "Leyendo…" }
+    else if said == SAID_UNREADABLE { "No se pudo leer" }
+    else if said == SAID_PREPARING { "Preparando la lectura…" }
+    else if said == SAID_IGNORED { "Desde ahora no se guarda" }
+    else { "Copiado" }
+}
+
+/// Further than this with the button held, a card is carried and not clicked.
+const PULL: f32 = 5.0
+
+/// What a gesture on a card asks for. None while it could still be a click.
+pub fn drag_msg(id: u64, e: ui.DragEvent) -> Option<Msg> {
+    match e.kind {
+        .Start => .Some(Msg.Grab { id })
+        .Move => if distance(e.dx, e.dy) > PULL { .Some(Msg.Pull) } else { .None }
+        .End => {
+            let r = e.rect
+            .Some(Msg.Release { inside: e.x >= r.x && e.y >= r.y && e.x < r.x + r.w && e.y < r.y + r.h })
+        }
+        .Cancel => .Some(Msg.LetGo)
+    }
+}
+
+/// The address a copy is, if it is nothing but one that can be opened.
+pub fn link_of(c: Clip) -> Option<str> {
+    if c.kind != Kind.Text || c.bytes > HELD { return .None }
+    let bare = c.text.trim()
+    if bare.contains(" ") || bare.contains("\n") || bare.contains("\t") { return .None }
+    let web = (bare.starts_with("https://") && bare.len() > 8u64) || (bare.starts_with("http://") && bare.len() > 7u64)
+    let mail = bare.starts_with("mailto:") && bare.len() > 7u64
+    if web || mail { .Some(bare.clone()) } else { .None }
+}
+
+pub struct Choice {
+    code: u64
+    label: str
+}
+
+/// What the menu of a copy offers.
+pub fn menu_of(c: Clip) -> Vec<Choice> {
+    let items: Vec<Choice> = [Choice { code: ACT_COPY, label: "Copiar" }, Choice { code: ACT_VIEW, label: "Ver" }]
+    if link_of(c) is .Some(_) { items.push(Choice { code: ACT_OPEN, label: "Abrir enlace" }) }
+    if c.kind != Kind.Text { items.push(Choice { code: ACT_REVEAL, label: "Mostrar en el Finder" }) }
+    if c.kind == Kind.Image {
+        items.push(Choice { code: ACT_SAVE, label: "Guardar imagen como…" })
+        items.push(Choice { code: ACT_READ, label: "Copiar el texto de la imagen" })
+    }
+    items.push(Choice { code: ACT_PIN, label: if c.pinned { "Soltar" } else { "Fijar" } })
+    items.push(Choice { code: 0u64, label: "" })
+    if !c.bundle.is_empty() {
+        // A tab or a line break would be read as another entry.
+        let app = if c.app.is_empty() { c.bundle.clone() } else { c.app.replace("\t", " ").replace("\n", " ") }
+        items.push(Choice { code: ACT_IGNORE, label: "No guardar lo de ${app}" })
+    }
+    items.push(Choice { code: ACT_DELETE, label: "Borrar" })
+    items
+}
+
+/// The menu of the i-th copy: an app already ignored is not offered again.
+pub fn menu_text(s: State, i: u64) -> str {
+    let out = ""
+    for it in menu_of(s.history.clips[i]) {
+        if it.code == ACT_IGNORE && ignores(s, s.history.clips[i].bundle) { continue }
+        out.push("${it.code}\t${it.label}\n")
+    }
+    out
+}
+
+/// The menu as the native side reads it: one "code<tab>label" per line.
+pub fn menu_lines(c: Clip) -> str {
+    let out = ""
+    for it in menu_of(c) { out.push("${it.code}\t${it.label}\n") }
+    out
+}
+
+/// The name an image leaves with: "Imagen 2026-12-23 17.24.png". A dot, as
+/// the Finder does not take colons in names.
+pub fn image_name(at: u64) -> str {
+    let (y, m, d) = civil(at / DAY)
+    let minute = at / 60000u64
+    "Imagen ${y}-${two(m)}-${two(d)} ${two(minute / 60u64 % 24u64)}.${two(minute % 60u64)}.png"
+}
+
+/// The card under a point of the window, from its top left. Zero if none.
+pub fn card_at(s: State, x: f32, y: f32) -> u64 {
+    if !s.want_open || s.settings || s.welcome { return 0u64 }
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let head = head_of(s)
+    if x < b.x || x >= b.x + b.w || y < b.y + head || y >= b.y + b.h { return 0u64 }
+    // The pill to undo lies over the cards.
+    if !s.trash.is_empty() {
+        let p = pill_box(s, b)
+        if x >= b.x + p.x && x < b.x + p.x + p.w && y >= b.y + head + p.y && y < b.y + head + p.y + p.h { return 0u64 }
+    }
+    // The preview covers the cards: its menu is the one of what it shows.
+    if s.peek.on && peeking(s) {
+        let p = peek_box(s, b)
+        let inside = x >= b.x + p.x && x < b.x + p.x + p.w && y >= b.y + head + p.y && y < b.y + head + p.y + p.h
+        return if inside { s.peek.id } else { 0u64 }
+    }
+    let k = b.w / s.mosaic.w
+    let in_x = x - b.x
+    let in_y = y - b.y - head + scrolled(s, b)
+    for c in s.mosaic.cards {
+        let left = whole(c.x * k)
+        if in_x >= left && in_x < whole((c.x + c.w) * k) && in_y >= c.y && in_y < c.y + c.h {
+            return s.history.clips[c.clip].id
+        }
+    }
+    0u64
+}
+
+/// While a body is shorter than it will be, what it holds comes from above.
+fn slide(s: State, b: Pane) -> f32 { if b.h < view_h(s) { whole((b.h - view_h(s)) * 0.3) } else { 0.0 } }
+
+/// How far down the history is what shows at the top of a body.
+pub fn scrolled(s: State, b: Pane) -> f32 { whole(s.scroll.x) - slide(s, b) }
+
+/// The same for the settings.
+pub fn paged(s: State, b: Pane) -> f32 { whole(s.page.x) - slide(s, b) }
+
+/// Closes the panel at once: it was already taken off the screen, and it must
+/// not be seen closing again when it comes back.
+fn vanish(mut s: State) {
+    set_open(mut s, false)
+    s.edge = Spring {}
+    s.open = Spring {}
+    s.bar = Spring {}
+    s.swell = Spring {}
+    s.hover = false
+}
+
+/// Takes in the news from the native side.
+pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
+    if what == HEARD_MENU_AT {
+        let id = card_at(s, a.to_f32(), b.to_f32())
+        if id == 0u64 || s.menu || s.carrying { return }
+        s.menu = true
+        // Whatever was held is no longer a click: the menu takes the release.
+        s.held = 0u64
+        s.let_go = true
+        s.orders.push(Order.Menu { id })
+    } else if what == HEARD_MENU_DONE {
+        s.menu = false
+        s.away = 0.0
+        choose(mut s, a, b, mut cmds)
+        // The right click left the focus on the card.
+        if s.typing { cmds.focus(search_id()) }
+    } else if what == HEARD_DRAG_DONE {
+        s.carrying = false
+        s.away = 0.0
+        if a == 1u64 { vanish(mut s) }
+    } else if what == HEARD_READ {
+        s.copied = a
+        s.said = if b == 1u64 { SAID_TEXT_READ } else if b == 0u64 { SAID_NO_TEXT } else { SAID_UNREADABLE }
+        cmds.after(std.time.millis(1400), Msg.Forget)
+    } else if what == HEARD_UNSAVED {
+        s.unsaved = true
+    }
+}
+
+/// The entry picked in the menu of a card; zero is none.
+fn choose(mut s: State, id: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
+    if code == 0u64 || find(s.history, id) is .None { return }
+    if code == ACT_COPY {
+        take_back(mut s, id, mut cmds)
+    } else if code == ACT_DELETE {
+        drop_card(mut s, id)
+    } else if code == ACT_PIN {
+        pin_card(mut s, id)
+    } else if code == ACT_IGNORE {
+        ignore_card(mut s, id, mut cmds)
+    } else if code == ACT_VIEW {
+        open_peek(mut s, id)
+    } else {
+        s.orders.push(Order.Act { id, code })
+        // The panel would cover the one that asks where to save.
+        if code == ACT_SAVE { set_open(mut s, false) }
+        if code == ACT_READ {
+            s.copied = id
+            s.said = SAID_READING
+            cmds.after(std.time.millis(SLOW_MS), Msg.Slow { id })
+        }
+    }
+}

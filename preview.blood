@@ -1,0 +1,450 @@
+namespace vlad
+
+// The preview: the chosen card grows from its place until it takes the whole
+// history, and shows all it holds. What it says is laid out here; keeper.blood
+// reads long texts and makes the pictures.
+
+/// Air between the preview and the edges of the body; the lower one clears the
+/// fade of the history.
+const EDGE: f32 = 10.0
+const LOW: f32 = 28.0
+/// Between the preview and its text, and the strip with the buttons.
+const PAD: f32 = 16.0
+pub const FOOT: f32 = 44.0
+/// The most of a text that is shown: more would make the app wait. It copies whole.
+pub const PEEK_BYTES: u64 = 200000u64
+pub const PEEK_LINES: u64 = 3000u64
+/// Lines that share one picture when there are emoji among them.
+pub const CHUNK: u64 = 16u64
+const TEXT: f32 = 13.0
+const CODE: f32 = 12.0
+const SWATCH: f32 = 72.0
+
+pub struct Peek {
+    on: bool = false
+    /// The copy shown; it stays while the preview shrinks back.
+    id: u64 = 0u64
+    /// From its card (0) to the whole history (1).
+    grow: Spring = Spring {}
+    scroll: Spring = Spring {}
+    goal: f32 = 0.0
+    sheet: Sheet = Sheet {}
+    pics: Vec<Pic> = []
+}
+
+/// What a copy says in the preview, top to bottom.
+pub struct Sheet {
+    id: u64 = 0u64
+    /// The width its lines were broken for.
+    w: f32 = 0.0
+    lines: Vec<Line> = []
+    h: f32 = 0.0
+    /// The groups of CHUNK lines that have emoji, and so need a picture.
+    emoji: Vec<u64> = []
+}
+
+/// A picture of the preview: the image itself (key 0) or some lines (their
+/// group plus one).
+@derive(Copy)
+pub struct Pic {
+    id: u64
+    key: u64
+    image: ui.ImageId
+    /// The width it was made for, in points, and pixels per point.
+    wide: f32
+    scale: u64
+}
+
+// ---- where ----
+
+/// The preview once grown, from the top left of the history.
+fn full_box(bw: f32, room: f32) -> Pane {
+    Pane { x: EDGE, y: EDGE, w: most(bw - 2.0 * EDGE, 0.0), h: most(room - EDGE - LOW, 0.0), r: 16.0 }
+}
+
+/// The width its text is broken at, the panel at its full size.
+pub fn peek_text_w(s: State) -> f32 { std.f32.floor(panel_w(s) - 2.0 * (EDGE + PAD)) }
+
+/// The height its content can use, and its width, once grown.
+pub fn peek_room(s: State) -> (f32, f32) {
+    let full = full_box(panel_w(s), view_h(s))
+    (full.w, most(full.h - FOOT, 0.0))
+}
+
+fn shown_clip(s: State) -> Option<u64> { find(s.history, s.peek.id) }
+
+/// There is a preview to draw, or what is left of it.
+pub fn peeking(s: State) -> bool { (s.peek.on || s.peek.grow.x > 0.01) && shown_clip(s) is .Some(_) && !s.settings }
+
+/// Where the card it came from is now, from the top left of the history.
+fn card_box(s: State, b: Pane, room: f32) -> Pane {
+    let k = b.w / s.mosaic.w
+    // The icons ask on every frame: without a preview the cards are not searched.
+    if s.peek.on || s.peek.grow.x > 0.01 {
+        for c in s.mosaic.cards {
+            if s.history.clips[c.clip].id == s.peek.id {
+                let x = whole(c.x * k)
+                return Pane { x, y: c.y - scrolled(s, b), w: whole((c.x + c.w) * k) - x, h: c.h, r: 14.0 }
+            }
+        }
+    }
+    Pane { x: b.w * 0.25, y: room * 0.25, w: b.w * 0.5, h: room * 0.5, r: 14.0 }
+}
+
+/// Where the preview is: on its way between its card and the whole history, on
+/// whole points and never out of the body.
+pub fn peek_box(s: State, b: Pane) -> Pane {
+    let room = most(b.h - head_of(s), 0.0)
+    let from = card_box(s, b, room)
+    let to = full_box(b.w, room)
+    let t = s.peek.grow.x
+    let x = mix(from.x, to.x, t)
+    let y = mix(from.y, to.y, t)
+    let right = whole(clamp(x + mix(from.w, to.w, t), 0.0, b.w))
+    let low = whole(clamp(y + mix(from.h, to.h, t), 0.0, room))
+    let left = whole(clamp(x, 0.0, right))
+    let top = whole(clamp(y, 0.0, low))
+    Pane { x: left, y: top, w: right - left, h: low - top, r: mix(14.0, 16.0, clamp01(t)) }
+}
+
+/// How much its buttons show.
+pub fn peek_buttons(s: State, box: Pane) -> f32 {
+    if !peeking(s) || box.w < 120.0 || box.h < FOOT { return 0.0 }
+    show_of(openness(s)) * smooth((s.peek.grow.x - 0.55) / 0.4)
+}
+
+/// The size of an image in the preview: all of it, as large as fits, never past
+/// a point for each of its pixels.
+pub fn fit_image(c: Clip, w: f32, h: f32) -> (f32, f32) {
+    if c.w == 0u64 || c.h == 0u64 || w <= 0.0 || h <= 0.0 { return (0.0, 0.0) }
+    let iw = c.w.to_f32()
+    let ih = c.h.to_f32()
+    let k = if w / iw < h / ih { w / iw } else { h / ih }
+    let k2 = if k > 1.0 { 1.0 } else { k }
+    (whole(iw * k2), whole(ih * k2))
+}
+
+// ---- opening and moving ----
+
+pub fn open_peek(mut s: State, id: u64) {
+    if s.settings || find(s.history, id) is .None { return }
+    if !s.peek.on && s.peek.grow.x <= 0.01 { s.peek.grow = Spring {} }
+    s.peek.on = true
+    show_in_peek(mut s, id)
+}
+
+fn show_in_peek(mut s: State, id: u64) {
+    if s.peek.id != id {
+        s.peek.scroll = Spring {}
+        s.peek.goal = 0.0
+        s.peek.sheet = Sheet {}
+        s.peek.id = id
+    }
+    // With the keyboard, the preview and the chosen card are the same one.
+    if s.typing {
+        s.keys.picked = id
+        keep_pick(mut s)
+    }
+    follow_card(mut s, id)
+}
+
+pub fn close_peek(mut s: State) { s.peek.on = false }
+
+/// The copy before or after the one shown, in the order of the history.
+pub fn turn_peek(mut s: State, forward: bool) {
+    let n = s.mosaic.cards.len()
+    for i in 0u64..n {
+        if s.history.clips[s.mosaic.cards[i].clip].id != s.peek.id { continue }
+        let to = if forward && i + 1u64 < n { i + 1u64 } else if !forward && i > 0u64 { i - 1u64 } else { i }
+        show_in_peek(mut s, s.history.clips[s.mosaic.cards[to].clip].id)
+        return
+    }
+}
+
+/// Once what is shown changed: a copy that is gone gives way to the chosen one.
+pub fn keep_peek(mut s: State) {
+    if !s.peek.on { return }
+    for c in s.mosaic.cards {
+        if s.history.clips[c.clip].id == s.peek.id { return }
+    }
+    if s.keys.picked != 0u64 {
+        show_in_peek(mut s, s.keys.picked)
+    } else {
+        s.peek.on = false
+        s.peek.grow = Spring {}
+    }
+}
+
+/// Forgets it, for a panel that opens anew. Its pictures go in "load_peek".
+pub fn reset_peek(mut s: State) {
+    s.peek.on = false
+    s.peek.id = 0u64
+    s.peek.grow = Spring {}
+    s.peek.scroll = Spring {}
+    s.peek.goal = 0.0
+    s.peek.sheet = Sheet {}
+}
+
+fn peek_last(s: State) -> f32 {
+    let (_w, h) = peek_room(s)
+    most(s.peek.sheet.h - h, 0.0)
+}
+
+pub fn peek_scroll(mut s: State, dy: f32, precise: bool) {
+    s.peek.goal = clamp(s.peek.goal + dy, 0.0, peek_last(s))
+    if precise || s.calm { s.peek.scroll = Spring { x: s.peek.goal } }
+}
+
+/// The keys while the preview is open.
+pub fn peek_key(mut s: State, way: Way) {
+    let (_w, h) = peek_room(s)
+    match way {
+        .Left => turn_peek(mut s, false)
+        .Right => turn_peek(mut s, true)
+        .Up => peek_scroll(mut s, 0.0 - 3.0 * LINE, false)
+        .Down => peek_scroll(mut s, 3.0 * LINE, false)
+        .PageUp => peek_scroll(mut s, LINE - h, false)
+        .PageDown => peek_scroll(mut s, h - LINE, false)
+        .Home => peek_scroll(mut s, 0.0 - 1000000.0, false)
+        .End => peek_scroll(mut s, 1000000.0, false)
+    }
+}
+
+pub fn peek_step(mut s: State, dt: f32) {
+    let on: f32 = if s.peek.on { 1.0 } else { 0.0 }
+    s.peek.grow = pull_to(s.peek.grow, on, 300.0, if s.calm { 34.7 } else { 29.0 }, dt)
+    s.peek.scroll = pull_to(s.peek.scroll, s.peek.goal, 320.0, 36.0, dt)
+    // Landed: exactly there, on whole points.
+    if resting(s.peek.grow, on, 0.001) { s.peek.grow = Spring { x: on } }
+    if resting(s.peek.scroll, s.peek.goal, 0.3) { s.peek.scroll = Spring { x: s.peek.goal } }
+}
+
+pub fn peek_moving(s: State) -> bool {
+    let on: f32 = if s.peek.on { 1.0 } else { 0.0 }
+    !resting(s.peek.grow, on, 0.001) || !resting(s.peek.scroll, s.peek.goal, 0.3)
+}
+
+// ---- what it says ----
+
+/// Breaks a whole text into lines of this width, as pairs of byte offsets. Says
+/// whether there was more than "most" lines.
+fn flow(text: str, width: f32, size: f32, mono: bool, most_lines: u64, mut out: Vec<u32>) -> bool needs { Native } {
+    out.clear()
+    if text.is_empty() { return false }
+    if most_lines == 0u64 { return true }
+    // A line holds one byte at least, and an empty one is its own newline.
+    let room = if text.len() < most_lines { text.len() } else { most_lines }
+    for _i in 0u64..room * 2u64 { out.push(0u32) }
+    let got = Native.flow(std.bytes.of_str(text), width, size, if mono { 1u64 } else { 0u64 }, mut out.items.slice_mut(0u64, room * 2u64))
+    let count = got / 2u64
+    out.truncate(count * 2u64)
+    got % 2u64 == 1u64
+}
+
+/// Adds a text to the sheet from "y". Returns where it ends, and whether some of
+/// it was left out.
+fn say(mut sheet: Sheet, text: str, y: f32, size: f32, face: u8, alpha: f32) -> (f32, bool) needs { Native } {
+    let cuts: Vec<u32> = []
+    let left = if sheet.lines.len() < PEEK_LINES { PEEK_LINES - sheet.lines.len() } else { 0u64 }
+    let more = flow(text, sheet.w, size, face == ui.FACE_MONO, left, mut cuts)
+    let at = y
+    for i in 0u64..cuts.len() / 2u64 {
+        let from = cuts[i * 2u64].to_u64()
+        let to = cuts[i * 2u64 + 1u64].to_u64()
+        sheet.lines.push(Line { y: at, size, face, alpha, text: text[from..to].clone() })
+        at += LINE
+    }
+    (at, more)
+}
+
+/// Tabs and the line endings of other systems, as the lines can show them.
+fn tidy(text: str) -> str { text.replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ") }
+
+/// Lays out what a copy says. "text" is all of it, or its start if "cut".
+pub fn sheet_of(c: Clip, text: str, width: f32, cut: bool) -> Sheet needs { Native } {
+    let sheet = Sheet { id: c.id, w: width }
+    if c.kind == Kind.Image { return sheet }
+    let y = 14.0
+    let short = cut
+    if c.look == Look.Color {
+        let (end, _more) = say(mut sheet, c.text.trim(), y + SWATCH + 16.0, 15.0, ui.FACE_MONO, 1.0)
+        y = end
+    } else if c.look == Look.Link {
+        let (from, to) = host_of(text)
+        let (under, _m) = say(mut sheet, text[from..to].clone(), y, 15.0, ui.FACE_SEMIBOLD, 1.0)
+        let (end, more) = say(mut sheet, text.trim(), under + 8.0, TEXT, ui.FACE_REGULAR, 0.82)
+        y = end
+        short = short || more
+    } else if c.kind == Kind.Files {
+        for path in text.split("\n") {
+            if path.is_empty() { continue }
+            let from = 0u64
+            for i in 0u64..path.len() {
+                if path.byte(i) == 47u8 && i + 1u64 < path.len() { from = i + 1u64 }
+            }
+            let (under, _m) = say(mut sheet, path[from..path.len()].clone(), y, TEXT, ui.FACE_SEMIBOLD, 1.0)
+            let (end, more) = say(mut sheet, path, under, 12.0, ui.FACE_REGULAR, 0.66)
+            y = end + 10.0
+            if more {
+                short = true
+                break
+            }
+        }
+    } else {
+        let code = c.look == Look.Code
+        let (end, more) = say(mut sheet, tidy(text), y, if code { CODE } else { TEXT }, if code { ui.FACE_MONO } else { ui.FACE_REGULAR }, 0.97)
+        y = end
+        short = short || more
+    }
+    if short {
+        let note = "Se muestra solo el comienzo. Al copiar va completo (${size_name(c.bytes)})."
+        sheet.lines.push(Line { y: y + 10.0, size: 12.0, face: ui.FACE_SEMIBOLD, alpha: 0.7, text: note })
+        y += 10.0 + LINE
+    }
+    sheet.h = y + 10.0
+    for i in 0u64..sheet.lines.len() {
+        let group = i / CHUNK
+        if !sheet.emoji.contains(group) && has_emoji(sheet.lines[i].text) { sheet.emoji.push(group) }
+    }
+    sheet
+}
+
+/// Where the picture of a group of lines goes, from the top left of the sheet:
+/// x, y, width and height.
+pub fn group_box(sheet: Sheet, group: u64) -> (f32, f32, f32, f32) {
+    let first = group * CHUNK
+    let last = if first + CHUNK < sheet.lines.len() { first + CHUNK } else { sheet.lines.len() }
+    if first >= last { return (0.0, 0.0, 0.0, 0.0) }
+    let y = sheet.lines[first].y - BLEED
+    (PAD - BLEED, y, std.f32.floor(sheet.w) + 2.0 * BLEED + 6.0, sheet.lines[last - 1u64].y + LINE + BLEED - y)
+}
+
+/// The picture of the preview with this key, if it is there.
+pub fn pic_of(s: State, key: u64) -> Option<Pic> {
+    for p in s.peek.pics {
+        if p.id == s.peek.id && p.key == key && !p.image.is_none() { return .Some(p) }
+    }
+    .None
+}
+
+/// What the foot says about a copy.
+pub fn about(c: Clip) -> str {
+    let said = if c.app.is_empty() { hour(c.at) } else { "${hour(c.at)} · ${c.app}" }
+    if c.kind == Kind.Image && c.w > 0u64 { return "${said} · ${c.w} × ${c.h} px · ${size_name(c.bytes)}" }
+    "${said} · ${size_name(c.bytes)}"
+}
+
+// ---- the view ----
+
+fn peek_image(s: State, c: Clip, mut v: ui.View<Msg>, w: f32, h: f32) {
+    let (iw, ih) = fit_image(c, w - 2.0 * EDGE, h - EDGE)
+    if iw < 1.0 || ih < 1.0 { return }
+    let at = place_at(whole((w - iw) / 2.0), whole((h + EDGE - ih) / 2.0))
+    let picture: Option<ui.ImageId> = match pic_of(s, 0u64) {
+        .Some(p) => .Some(p.image)
+        // Until the large one is made, the one of the card, if it is not cut.
+        .None => match thumb_of(s, c.id) {
+            .Some(t) => if magnitude(t.w / t.h - iw / ih) < 0.03 { .Some(t.image) } else { .None }
+            .None => .None
+        }
+    }
+    if picture is .Some(image) {
+        let round = v.style(ui.Style { radius: 8.0 })
+        v.col("picture-at", at) { mut v => v.image_styled("picture", ui.Size { w: iw, h: ih }, image, round) }
+        say_over(mut v, "picture-name", at, iw, ih, card_name(c, false))
+    }
+}
+
+/// A picture says nothing to a screen reader: this lays over it, with no ink,
+/// what it shows.
+fn say_over(mut v: ui.View<Msg>, key: str, at: ui.Box, w: f32, h: f32, words: str) {
+    let style = v.style(ui.Style { color: .Some(white(0.0)), font: ui.Font.sized(11.0, ui.FACE_REGULAR), skip_text_measure: true })
+    v.col(key, at) { mut v => v.text_box("t", words, .Fixed(w), .Fixed(h), style) }
+}
+
+/// The lines that share a picture, as one text.
+fn group_words(sheet: Sheet, group: u64) -> str {
+    let out = ""
+    let i = group * CHUNK
+    while i < (group + 1u64) * CHUNK && i < sheet.lines.len() {
+        if !out.is_empty() { out.push(" ") }
+        out.push(sheet.lines[i].text)
+        i += 1u64
+    }
+    out
+}
+
+/// The lines, in a list of one tall row, as the history does: only a list can
+/// start above its box. Only what is in view is declared.
+fn peek_lines(s: State, c: Clip, mut v: ui.View<Msg>, w: f32, h: f32) {
+    if s.peek.sheet.id != c.id || h <= 0.0 { return }
+    let top = whole(s.peek.scroll.x)
+    let at = ui.ListAt { first: 0u64, end: 1u64, anchor: 0u64, top: 0.0 - top, ..ui.ListAt.none() }
+    let list = v.open_list("sheet", ui.Box { w: .Fixed(w), h: .Fixed(h) }, ui.ListAt { count: 1u64, ..at })
+    v.stack("rows", ui.Box { w: .Fixed(w), h: .Fixed(most(s.peek.sheet.h, h)) }) { mut v =>
+        if c.look == Look.Color {
+            let swatch = v.style(ui.Style { bg: .Some(colour_of(c.text)), radius: 14.0, border_w: 1.0, border: .Some(veil(0.25)) })
+            v.col("swatch-at", place_at(PAD, 14.0)) { mut v =>
+                v.col("swatch", ui.Box { style: swatch, w: .Fixed(SWATCH), h: .Fixed(SWATCH) }) { mut v => v.decorative() }
+            }
+        }
+        let drawn = 1000000000u64
+        for i in 0u64..s.peek.sheet.lines.len() {
+            let y = s.peek.sheet.lines[i].y
+            if y + LINE < top { continue }
+            if y > top + h { break }
+            let group = i / CHUNK
+            let picture: Option<Pic> = if s.peek.sheet.emoji.contains(group) { pic_of(s, group + 1u64) } else { .None }
+            if picture is .Some(p) && p.wide == s.peek.sheet.w {
+                if drawn == group { continue }
+                drawn = group
+                let (x, gy, gw, gh) = group_box(s.peek.sheet, group)
+                v.col("g${group}-at", place_at(x, gy)) { mut v => v.image_styled("g${group}", ui.Size { w: gw, h: gh }, p.image, ui.StyleId.none()) }
+                say_over(mut v, "g${group}-said", place_at(x, gy), gw, gh, group_words(s.peek.sheet, group))
+            } else {
+                let l = s.peek.sheet.lines[i]
+                line_at(mut v, "l${i}", PAD, l.y, l.text, l.size, l.face, l.alpha)
+            }
+        }
+    }
+    v.end(move list)
+}
+
+/// The preview, over the history.
+pub fn peek_view(s: State, mut v: ui.View<Msg>, b: Pane) {
+    if !peeking(s) { return }
+    let .Some(i) = shown_clip(s) else { return }
+    let c = s.history.clips[i]
+    let box = peek_box(s, b)
+    if box.w < 2.0 || box.h < 2.0 { return }
+    let face = v.style(ui.Style { bg: .Some(veil(0.11)), radius: box.r, clip_children: true })
+    let window = v.style(ui.Style { clip_children: true })
+    let high = most(box.h - FOOT, 0.0)
+    v.col("peek-at", place_at(box.x, box.y)) { mut v =>
+        v.stack("peek", ui.Box { style: face, w: .Fixed(box.w), h: .Fixed(box.h) }) { mut v =>
+            v.col("content", ui.Box { style: window, w: .Fixed(box.w), h: .Fixed(high) }) { mut v =>
+                v.stack("all", ui.Box { w: .Fixed(box.w), h: .Fixed(high) }) { mut v =>
+                    if c.kind == Kind.Image { peek_image(s, c, mut v, box.w, high) } else { peek_lines(s, c, mut v, box.w, high) }
+                }
+            }
+            let buttons = peek_buttons(s, box)
+            if buttons > 0.0 {
+                let words = v.style(ui.Style { color: .Some(white(0.72)), font: ui.Font.aligned(11.5, ui.FACE_REGULAR, .Center) })
+                v.col("about-at", place_at(44.0, box.h - 31.0)) { mut v =>
+                    v.col("about", ui.Box { w: .Fixed(box.w - 88.0), h: .Fixed(LINE), style: window }) { mut v =>
+                        v.text_box("t", if s.copied == c.id { said_words(s.said) } else { about(c) }, .Fill, .Hug, words)
+                    }
+                }
+                hit(mut v, "back", "Volver al historial", 8.0, box.h - 36.0, ACTION, ACTION, buttons, false, Msg.Back)
+                hit(mut v, "copy", "Copiar", box.w - 8.0 - ACTION, box.h - 36.0, ACTION, ACTION, buttons, false, Msg.CopyShown)
+            }
+        }
+        // What is under it takes no press through it, nor tears the island off.
+        v.on_input { move e =>
+            match e.kind {
+                .Down { .. } => .Send(Msg.Touch)
+                _ => .Pass
+            }
+        }
+    }
+}

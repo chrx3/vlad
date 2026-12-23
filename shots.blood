@@ -1,0 +1,270 @@
+namespace vlad
+
+// Renders key moments of the island to PNG files without opening a window:
+// `VLAD_SHOTS=DIR blood run`. Only text: the glass, its colour and the icons are
+// native layers of a real window.
+
+fn still_frame(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+    let f = layout(s).frame
+    sh.window_with(ui.app.MAIN, "vlad", ui.app.WindowSpec {
+        kind: .OverlayHud { size: ui.app.Size { w: f.w, h: f.h } }
+    })
+}
+
+/// With "over", the pointer rests there, to see what only shows under it. "home"
+/// is a folder to read pictures from.
+fn shot(move s: State, path: str, over: Option<(f32, f32)> = .None, home: str = "") needs { ui.WindowHost, Native, std.sys.Stdio } {
+    let r = ui.app.Runner.open_headless<ui.app.Main, Msg>()
+    defer r.close()
+    let state = move s
+    for i in 0..8u64 {
+        if i > 0u64 && over is .Some((x, y)) {
+            let _ = r.with_window(ui.app.MAIN) { mut w => let _ = w.post_event(ui.engine.EV_MOVE, 0u32, (x * 16.0).to_i32_sat(), (y * 16.0).to_i32_sat()) }
+        }
+        r.wake_now()
+        let _ = r.next(mut state, still_frame, view, update)
+        // The pictures of texts with emoji. Headless windows are Retina.
+        let more = false
+        let _ = r.with_window(ui.app.MAIN) { mut w =>
+            more = load_images(mut state, home, 2u64, mut w)
+            if load_peek(mut state, home, 2u64, mut w) { more = true }
+        }
+        if more { r.invalidate(ui.app.MAIN) }
+    }
+    let ok = false
+    let _ = r.with_window(ui.app.MAIN) { mut w => ok = w.screenshot(path) }
+    std.sys.Stdio.eprintln("${path}: ${ok}")
+}
+
+/// Copies of every kind, their lines broken as when they are taken in.
+fn samples() -> Vec<Clip> needs { Native } {
+    let texts = [
+        "Hola"
+        "La reunión del jueves pasa a las 11:00 en la sala grande. Traigan los números del trimestre, la lista de pendientes y las dudas sobre el contrato nuevo, que hay que responder antes del viernes sin falta."
+        "fn main() -> u8 {\n    let total = 0u64\n    for i in 0u64..10u64 { total += i }\n    if total > 3u64 { return 1u8 }\n    0u8\n}"
+        "https://developer.apple.com/design/human-interface-guidelines/materials"
+        "#D9114B"
+        "Comprar pan, leche y café"
+        "Av. Providencia 1234, oficina 56, Santiago"
+        "SELECT cliente, SUM(monto) AS total FROM ventas WHERE fecha >= '2026-12-01' GROUP BY cliente ORDER BY total DESC;"
+        "ssh deploy@10.0.0.4 && cd /srv/app && git pull"
+    ]
+    let clips: Vec<Clip> = []
+    for i in 0u64..24u64 {
+        let text = texts[(i * 4u64 + 1u64) % 9u64].clone()
+        let c = Clip { id: i + 1u64, at: DAY + i * 3600000u64, kind: Kind.Text, bytes: text.len(), app: "Notas", text: text.clone(), look: look_of(text) }
+        break_lines(mut c)
+        clips.push(move c)
+    }
+    clips
+}
+
+/// The panel open at a size, under a notch.
+fn sized(w: f32, h: f32) -> State needs { Native } {
+    let screen = Screen { center_x: 960.0, top: 1080.0, notch_w: 185.0, notch_h: 32.0, vw: 1920.0, vh: 1048.0 }
+    let s = State { screen, history: History { clips: samples() }, now: DAY + 90000000u64 }
+    s.size.want_w = w
+    s.size.want_h = h
+    set_open(mut s, true)
+    s.edge = Spring { x: 1.0 }
+    s.bar = Spring { x: 1.0 }
+    while fit_text(mut s) {}
+    s
+}
+
+pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
+    let notch = Screen { notch_w: 185.0, notch_h: 32.0 }
+    let clips: Vec<Clip> = [
+        Clip { id: 1u64, at: DAY, kind: Kind.Text, bytes: 4u64, app: "Notas", text: "Hola", cuts: [0u32, 4u32] }
+        Clip { id: 2u64, at: DAY + 60000u64, kind: Kind.Text, bytes: 7u64, app: "Notas", text: "#D9114B", look: Look.Color }
+    ]
+    let open = State { screen: notch, history: History { clips: move clips }, now: DAY + 90000u64 }
+    set_open(mut open, true)
+    open.edge = Spring { x: 1.0 }
+    open.bar = Spring { x: 1.0 }
+    shot(move open, "${dir}/1-historial.png")
+    let first = State { screen: notch, want_open: true, settings: true, login: 1u64, version: "0.1.0", edge: Spring { x: 1.0 }, bar: Spring { x: 1.0 } }
+    snap_knobs(mut first)
+    shot(move first, "${dir}/2-ajustes.png")
+    let said: Vec<Clip> = [
+        said_clip(1u64, "Hola 🎉 equipo, llegamos 👋🏽 a las 9 ❤️ desde 🇨🇱 con la familia 👨‍👩‍👧 y el gjpq de áéíóúñ", Look.Plain)
+        said_clip(2u64, "const listo = () => { return \"✅\"; } // 🚀", Look.Code)
+        said_clip(3u64, "https://ejemplo.cl/fiesta-🎉-2027", Look.Link)
+    ]
+    let emoji = State { screen: notch, history: History { clips: move said }, now: DAY + 90000u64 }
+    set_open(mut emoji, true)
+    emoji.edge = Spring { x: 1.0 }
+    emoji.bar = Spring { x: 1.0 }
+    shot(move emoji, "${dir}/3-emoji.png")
+    shot(sized(MIN_W, MIN_H), "${dir}/4-minimo.png")
+    shot(sized(PANEL_W, PANEL_H), "${dir}/5-original.png")
+    shot(sized(MAX_W, 780.0), "${dir}/6-ancho.png")
+    let small = sized(MIN_W, MIN_H)
+    ignoring(mut small)
+    shot(move small, "${dir}/7-ajustes-minimo.png")
+    let low = sized(MIN_W, MIN_H)
+    ignoring(mut low)
+    page_by(mut low, 10000.0, true)
+    shot(move low, "${dir}/8-ajustes-minimo-abajo.png")
+    let tall = sized(PANEL_W, MAX_H)
+    ignoring(mut tall)
+    shot(move tall, "${dir}/9-ajustes-alto.png")
+
+    for (w, h, name) in [(MIN_W, MIN_H, "10-deshacer-minimo"), (PANEL_W, PANEL_H, "11-deshacer")] {
+        let gone = sized(w, h)
+        let id = gone.history.clips[gone.history.clips.len() - 1u64].id
+        drop_card(mut gone, id)
+        shot(move gone, "${dir}/${name}.png")
+    }
+    for (w, h, name) in [(MIN_W, MIN_H, "12-fijadas-minimo"), (PANEL_W, PANEL_H, "13-fijadas"), (MAX_W, MAX_H, "14-fijadas-ancho")] {
+        let kept = sized(w, h)
+        for i in [3u64, 9u64, 15u64] {
+            let id = kept.history.clips[i].id
+            pin_card(mut kept, id)
+        }
+        // The pointer on the second pinned card, to see its buttons.
+        let l = layout(kept)
+        let c = kept.mosaic.cards[1u64]
+        let over = (l.edge.x + c.x + 50.0, l.edge.y + head_of(kept) + c.y + 30.0)
+        shot(move kept, "${dir}/${name}.png", .Some(over))
+    }
+    for (w, h, name) in [(MIN_W, MIN_H, "15-bienvenida-minimo"), (PANEL_W, PANEL_H, "16-bienvenida")] {
+        let new = sized(w, h)
+        new.history = History {}
+        rearrange(mut new)
+        new.welcome = true
+        shot(move new, "${dir}/${name}.png")
+    }
+    // Floating, and under a screen without a notch.
+    for (floating, name) in [(true, "18-flotando"), (false, "19-sin-notch")] {
+        let s = State { history: History { clips: samples() }, now: DAY + 90000000u64 }
+        if floating { float_at(mut s, 700.0, 700.0) }
+        set_open(mut s, true)
+        if floating { s.open = Spring { x: 1.0 } } else { s.edge = Spring { x: 1.0 } }
+        s.bar = Spring { x: 1.0 }
+        drop_card(mut s, 24u64)
+        shot(move s, "${dir}/${name}.png")
+    }
+    let said = sized(PANEL_W, PANEL_H)
+    said.copied = said.history.clips[said.history.clips.len() - 3u64].id
+    shot(move said, "${dir}/20-copiado.png")
+    let unsaved = sized(MIN_W, MIN_H)
+    unsaved.unsaved = true
+    shot(move unsaved, "${dir}/17-sin-guardar.png")
+
+    shot(by_keys(PANEL_W, PANEL_H, false), "${dir}/21-seleccion.png")
+    shot(by_keys(PANEL_W, PANEL_H, true), "${dir}/22-numeros.png")
+    shot(by_keys(MIN_W, MIN_H, true), "${dir}/23-numeros-minimo.png")
+
+    let long = "La reunión del jueves 🎉 pasa a las 11:00 en la sala grande. Traigan los números del trimestre, la lista de pendientes y las dudas sobre el contrato nuevo.\n\n"
+    let text = ""
+    for i in 1u64..=12u64 { text.push("${i}. ${long}") }
+    let code = "fn main() -> u8 {\n\tlet total = 0u64\n\tfor i in 0u64..10u64 {\n\t\ttotal += i\n\t}\n\tif total > 3u64 { return 1u8 }\n\t0u8\n}"
+    let files = "/Users/ana/Documentos/Informe trimestral.pdf\n/Users/ana/Fotos/asado 🎉.jpg\n/Users/ana/Proyectos/vlad/README.md"
+    let home = "${dir}/muestra"
+    let made = try {
+        std.sys.Fs.make_dir_all("${home}/images")?
+        std.sys.Fs.make_dir_all("${home}/small")?
+        true
+    } catch { _ => false }
+    if made { sample_picture("${home}/images/90.png") }
+    peek_shot(PANEL_W, PANEL_H, copy_of(text, Look.Plain, Kind.Text), home, "${dir}/24-vista-texto.png")
+    peek_shot(MIN_W, MIN_H, copy_of(text, Look.Plain, Kind.Text), home, "${dir}/25-vista-texto-minimo.png")
+    peek_shot(PANEL_W, PANEL_H, copy_of(code, Look.Code, Kind.Text), home, "${dir}/26-vista-codigo.png")
+    peek_shot(PANEL_W, PANEL_H, Clip { id: 90u64, at: DAY + 89000000u64, kind: Kind.Image, bytes: 1200000u64, w: 1600u64, h: 1000u64, app: "Vista Previa" }, home, "${dir}/27-vista-imagen.png")
+    peek_shot(MAX_W, 780.0, copy_of(files, Look.Plain, Kind.Files), home, "${dir}/28-vista-archivos.png")
+    peek_shot(PANEL_W, PANEL_H, copy_of("https://developer.apple.com/design/human-interface-guidelines/materials?changes=latest_minor&language=objc#standard-materials", Look.Link, Kind.Text), home, "${dir}/29-vista-enlace.png")
+    peek_shot(MIN_W, MIN_H, copy_of("#D9114B", Look.Color, Kind.Text), home, "${dir}/30-vista-color.png")
+
+    // Without a notch, and loose.
+    let flat = by_keys(PANEL_W, PANEL_H, false)
+    flat.screen = Screen { center_x: 960.0, top: 1080.0, vw: 1920.0, vh: 1055.0 }
+    shot(move flat, "${dir}/31-sin-notch.png")
+    let loose = sized(PANEL_W, PANEL_H)
+    float_at(mut loose, 960.0, 700.0)
+    set_open(mut loose, true)
+    take_keys(mut loose)
+    move_pick(mut loose, .Down)
+    open_peek(mut loose, loose.keys.picked)
+    let _ = read_sheet(mut loose, home)
+    loose.open = Spring { x: 1.0 }
+    loose.bar = Spring { x: 1.0 }
+    settle_all(mut loose)
+    shot(move loose, "${dir}/32-flotando-vista.png")
+}
+
+/// The settings, with a couple of apps ignored.
+fn ignoring(mut s: State) {
+    // An image old enough for its button to show.
+    s.history.clips.push(Clip { id: 99u64, at: DAY, kind: Kind.Image, bytes: 3400000u64, w: 800u64, h: 600u64 })
+    s.now = 45u64 * DAY
+    s.ignored.push(Ignored { bundle: "com.apple.Notes", name: "Notas" })
+    s.ignored.push(Ignored { bundle: "com.example.Keys", name: "Llavero de la oficina" })
+    s.settings = true
+    s.login = 3u64
+    s.version = "0.1.0"
+    snap_knobs(mut s)
+}
+
+/// Time goes by until nothing moves, the pointer away.
+fn settle_all(mut s: State) {
+    for _i in 0..600u64 { step(mut s, Input { px: 0.0, py: 0.0, down: false, screen: s.screen }, 0.0083) }
+}
+
+/// The panel used with the keyboard: a card chosen, and Command held or not.
+fn by_keys(w: f32, h: f32, cmd: bool) -> State needs { Native } {
+    let s = sized(w, h)
+    take_keys(mut s)
+    move_pick(mut s, .Down)
+    move_pick(mut s, .Right)
+    settle_all(mut s)
+    s.keys.cmd = cmd
+    s
+}
+
+fn copy_of(text: str, look: Look, kind: Kind) -> Clip needs { Native } {
+    let c = Clip { id: 80u64, at: DAY + 89000000u64, kind, bytes: text.len(), app: "Notas", text: text.clone(), look }
+    break_lines(mut c)
+    c
+}
+
+/// The preview of one copy, fully grown.
+fn peek_shot(w: f32, h: f32, move c: Clip, home: str, path: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
+    let s = sized(w, h)
+    let id = c.id
+    s.history.clips.push(move c)
+    rearrange(mut s)
+    while fit_text(mut s) {}
+    take_keys(mut s)
+    open_peek(mut s, id)
+    let _ = read_sheet(mut s, home)
+    settle_all(mut s)
+    shot(move s, path, .None, home)
+}
+
+/// Something to preview: a picture of 1600 by 1000 pixels.
+fn sample_picture(path: str) needs { ui.WindowHost, std.sys.Stdio } {
+    let r = ui.app.Runner.open_headless<ui.app.Main, Msg>()
+    defer r.close()
+    let state = State {}
+    let _ = r.next(mut state, picture_frame, picture_view, update)
+    let ok = false
+    let _ = r.with_window(ui.app.MAIN) { mut w => ok = w.screenshot(path) }
+    if !ok { std.sys.Stdio.eprintln("${path}: could not be drawn") }
+}
+
+fn picture_frame(_s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+    sh.window_with(ui.app.MAIN, "picture", ui.app.WindowSpec { kind: .OverlayHud { size: ui.app.Size { w: 800.0, h: 500.0 } } })
+}
+
+fn picture_view(_id: ui.app.Main, _s: State, mut v: ui.View<Msg>) {
+    let sky = v.style(ui.Style { gradient: .Some(ui.Gradient { from: ui.Color.from_rgb(0x2B5C8Au32, 1.0), to: ui.Color.from_rgb(0xE8A05Au32, 1.0), vertical: true }) })
+    v.col("sky", ui.Box { style: sky, w: .Fixed(800.0), h: .Fixed(500.0) }) { mut v => v.decorative() }
+}
+
+/// A copied text with its lines broken as when it arrives.
+fn said_clip(id: u64, text: str, look: Look) -> Clip needs { Native } {
+    let c = Clip { id, at: DAY + id * 60000u64, kind: Kind.Text, bytes: text.len(), app: "Notas", text: text.clone(), look }
+    break_lines(mut c)
+    c
+}

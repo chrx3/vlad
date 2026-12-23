@@ -1,0 +1,137 @@
+namespace vlad
+
+// Geometry and springs. No window or widget code here.
+
+pub const PI: f32 = 3.14159265
+
+/// A display, in points (macOS origin is bottom-left).
+@derive(Copy)
+pub struct Screen {
+    center_x: f32 = 720.0
+    top: f32 = 900.0
+    notch_w: f32 = 0.0
+    notch_h: f32 = 0.0
+    vx: f32 = 0.0
+    vy: f32 = 0.0
+    vw: f32 = 1440.0
+    vh: f32 = 875.0
+}
+
+/// A position or amount with its velocity.
+@derive(Copy)
+pub struct Spring {
+    x: f32 = 0.0
+    v: f32 = 0.0
+}
+
+/// Semi-implicit Euler. Low damping overshoots, which reads as liquid.
+pub fn pull_to(s: Spring, target: f32, stiffness: f32, damping: f32, dt: f32) -> Spring {
+    let v = s.v + ((target - s.x) * stiffness - s.v * damping) * dt
+    Spring { x: s.x + v * dt, v }
+}
+
+pub fn resting(s: Spring, target: f32, slack: f32) -> bool {
+    magnitude(s.x - target) < slack && magnitude(s.v) < slack * 20.0
+}
+
+pub fn clamp(x: f32, lo: f32, hi: f32) -> f32 {
+    if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+pub fn clamp01(x: f32) -> f32 { clamp(x, 0.0, 1.0) }
+
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+pub fn smooth(x: f32) -> f32 {
+    let t = clamp01(x)
+    t * t * (3.0 - 2.0 * t)
+}
+
+pub fn magnitude(x: f32) -> f32 { if x < 0.0 { 0.0 - x } else { x } }
+
+pub fn distance(dx: f32, dy: f32) -> f32 { (dx * dx + dy * dy).sqrt() }
+
+/// Half width, height, bottom corner radius and top shoulder radius of the
+/// shape hanging from the top of the screen.
+@derive(Copy)
+pub struct Shape {
+    hw: f32
+    h: f32
+    r: f32
+    s: f32
+}
+
+pub const OPEN_HW: f32 = 320.0
+pub const OPEN_BODY_H: f32 = 412.0
+
+/// The strip beside the notch, or one as tall as the controls need.
+pub fn head_room(sc: Screen) -> f32 { if sc.notch_h > 0.0 { std.f32.floor(sc.notch_h + 1.0) } else { 48.0 } }
+
+pub fn closed_shape(sc: Screen) -> Shape {
+    if sc.notch_h > 0.0 {
+        // Exactly the notch: at rest there is nothing to see.
+        Shape { hw: sc.notch_w / 2.0, h: sc.notch_h, r: 9.0, s: 0.0 }
+    } else {
+        // Short enough to show its round corners inside the menu bar.
+        Shape { hw: 88.0, h: 25.0, r: 12.0, s: 8.0 }
+    }
+}
+
+pub fn open_shape(sc: Screen) -> Shape { open_sized(sc, OPEN_HW, OPEN_BODY_H) }
+
+/// The open edge at a chosen size: half its width, and its height under the head.
+pub fn open_sized(sc: Screen, hw: f32, body_h: f32) -> Shape {
+    Shape { hw, h: body_h + head_room(sc), r: 34.0, s: 16.0 }
+}
+
+/// `swell` is how much the shape reacts to the pointer resting on it.
+pub fn dock_shape(sc: Screen, open: f32, swell: f32) -> Shape { shape_between(sc, open_shape(sc), open, swell) }
+
+/// The edge on its way from closed to `b`.
+pub fn shape_between(sc: Screen, b: Shape, open: f32, swell: f32) -> Shape {
+    let a = closed_shape(sc)
+    let small = 1.0 - clamp01(open)
+    Shape {
+        hw: mix(a.hw, b.hw, open) + swell * 8.0 * small
+        h: mix(a.h, b.h, open) + swell * 14.0 * small
+        r: mix(a.r, b.r, clamp01(open)) + clamp01(swell) * 7.0 * small
+        s: mix(a.s, b.s, clamp01(open)) + if a.s == 0.0 { clamp01(swell) * 8.0 * small } else { 0.0 }
+    }
+}
+
+/// One sample of the outline: the shape covers 0..y in the column at x.
+@derive(Copy)
+pub struct Point {
+    x: f32
+    y: f32
+}
+
+const SHOULDER_STEPS: u64 = 8u64
+const CORNER_STEPS: u64 = 16u64
+
+/// The outline from the left shoulder to the right one, x never decreasing.
+pub fn outline(k: Shape, mut out: Vec<Point>) {
+    out.clear()
+    let r = k.r
+    let s = k.s
+    for i in 0u64..=SHOULDER_STEPS {
+        let a = i.to_f32() / SHOULDER_STEPS.to_f32() * PI / 2.0
+        out.push(Point { x: 0.0 - k.hw - s + s * a.sin(), y: s - s * a.cos() })
+    }
+    for i in 0u64..=CORNER_STEPS {
+        let a = i.to_f32() / CORNER_STEPS.to_f32() * PI / 2.0
+        let x = 0.0 - k.hw + r - r * a.cos()
+        let y = k.h - r + r * a.sin()
+        out.push(Point { x, y })
+    }
+    for i in 0u64..=CORNER_STEPS {
+        let a = (1.0 - i.to_f32() / CORNER_STEPS.to_f32()) * PI / 2.0
+        let x = k.hw - r + r * a.cos()
+        let y = k.h - r + r * a.sin()
+        out.push(Point { x, y })
+    }
+    for i in 0u64..=SHOULDER_STEPS {
+        let a = (1.0 - i.to_f32() / SHOULDER_STEPS.to_f32()) * PI / 2.0
+        out.push(Point { x: k.hw + s - s * a.sin(), y: s - s * a.cos() })
+    }
+}

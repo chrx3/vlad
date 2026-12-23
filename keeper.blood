@@ -1,0 +1,590 @@
+namespace vlad
+
+// Keeps the history on disk and its images on the graphics card. What a copy is
+// and how the log reads are in clips.blood.
+
+/// The folder of the history, empty if there is none to be had. None if another
+/// Vlad is using it.
+pub fn find_home() -> Option<str> needs { Native } {
+    let buf: Vec<u8> = []
+    for _i in 0u64..2048u64 { buf.push(0u8) }
+    let n = Native.home(mut buf.items.slice_mut(0u64, 2048u64))
+    if n > 2048u64 { return .None }
+    .Some(std.text.from_utf8_lossy(buf.view_of()[0u64..n]))
+}
+
+fn log_path(home: str) -> str { "${home}/historial.log" }
+fn image_path(home: str, id: u64) -> str { "${home}/images/${id}.png" }
+fn small_path(home: str, id: u64) -> str { "${home}/small/${id}.png" }
+fn text_path(home: str, id: u64) -> str { "${home}/texts/${id}.txt" }
+
+fn complain(what: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln("vlad: ${what}") }
+
+/// What a copy holds: the path of its image, or its whole text. Nothing if a
+/// long text cannot be read: half of it would pass for all of it.
+pub fn content_of(c: Clip, home: str) -> Vec<u8> needs { std.sys.Fs } {
+    if c.kind == Kind.Image {
+        std.bytes.of_str(image_path(home, c.id))
+    } else if c.bytes > HELD {
+        try { std.sys.Fs.read(text_path(home, c.id))? } catch { _ => [] }
+    } else {
+        std.bytes.of_str(c.text)
+    }
+}
+
+/// Where the copy of an image that leaves Vlad goes. Named after when it was
+/// first copied: its id.
+fn named_path(home: str, id: u64) -> str { "${home}/arrastre/${id}/${image_name(id)}" }
+
+/// Hands a card to the system to be dragged.
+fn carry(c: Clip, home: str) -> bool needs { Native, std.sys.Fs } {
+    let link = link_of(c)
+    let kind: u64 = if link is .Some(_) { 4u64 } else { kind_code(c.kind) }
+    let what: Vec<u8> = if link is .Some(url) { std.bytes.of_str(url) } else { content_of(c, home) }
+    let named = if c.kind == Kind.Image { named_path(home, c.id) } else { "" }
+    let preview = if c.kind == Kind.Image { small_path(home, c.id) } else { "" }
+    Native.drag(kind, what, std.bytes.of_str(named), std.bytes.of_str(preview)) == 1u64
+}
+
+/// An entry of the menu that needs the system.
+fn act(c: Clip, home: str, code: u64) -> bool needs { Native, std.sys.Fs } {
+    if code == ACT_OPEN {
+        let .Some(url) = link_of(c) else { return false }
+        Native.open(std.bytes.of_str(url)) == 1u64
+    } else if code == ACT_REVEAL {
+        let named = if c.kind == Kind.Image { named_path(home, c.id) } else { "" }
+        Native.reveal(content_of(c, home), std.bytes.of_str(named)) == 1u64
+    } else if code == ACT_SAVE {
+        Native.save(std.bytes.of_str(image_path(home, c.id)), std.bytes.of_str(image_name(c.at))) == 1u64
+    } else if code == ACT_READ {
+        Native.read_text(c.id, std.bytes.of_str(image_path(home, c.id))) == 1u64
+    } else {
+        false
+    }
+}
+
+pub fn load(home: str) -> History needs { std.sys.Fs, std.sys.Stdio } {
+    let h = History {}
+    if home.is_empty() { return h }
+    let raw: Vec<u8> = try { std.sys.Fs.read(log_path(home))? } catch { _ => [] }
+    // Nothing read, yet there is something: a history that cannot be opened.
+    if raw.is_empty() && there_is(log_path(home)) {
+        h.blind = !try { std.sys.Fs.read(log_path(home))?.is_empty() } catch { _ => false }
+        if h.blind { complain("could not read the history") }
+    }
+    // A crash or a full disk can leave the last line half written.
+    let torn = !raw.is_empty() && raw[raw.len() - 1u64] != 10u8
+    let text = std.text.from_utf8_lossy(raw.view_of())
+    let lines = text.split("\n")
+    let whole_lines = if torn { lines.len() - 1u64 } else { lines.len() }
+    for i in 0u64..whole_lines { replay(mut h, lines[i]) }
+    // Sealed, so that neither it nor what is written next is misread.
+    if torn { h.torn = !append(log_path(home), SEAL) }
+    learn_all(mut h)
+    // What was deleted or moved piles up: now and then the log starts afresh.
+    // And at once if what was deleted is still written there.
+    if h.scrub || (h.dead > 400u64 && h.dead > h.clips.len()) {
+        if shorten(home, rewrite(h)) {
+            h.dead = 0u64
+            h.scrub = false
+            h.torn = false
+        } else {
+            complain("could not shorten the history")
+        }
+    }
+    h
+}
+
+/// Whether something is there, or may be.
+fn there_is(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { _ => true }
+}
+
+/// Writes the new log beside the old one and swaps them, so that neither a full
+/// disk nor a power cut leaves half a history.
+fn shorten(home: str, text: str) -> bool needs { std.sys.Fs } {
+    let fresh = "${home}/historial.nuevo"
+    let _ = try { std.sys.Fs.remove(fresh)?; true } catch { _ => false }
+    let whole = try {
+        let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(fresh), .Append, 384u32)?
+        let wrote = try {
+            std.sys.Fs.write_all(fd, std.bytes.of_str(text))?
+            std.sys.Fs.sync(fd, std.os.SyncMode.Ordered)?
+            true
+        } catch { _ => false }
+        std.sys.Fs.close(move fd)?
+        wrote
+    } catch { _ => false }
+    if !whole { return false }
+    try { std.sys.Fs.rename(fresh, log_path(home))?; true } catch { _ => false }
+}
+
+/// Takes what was deleted out of the log, once nothing can come back: what
+/// waits to be undone is only in memory and in the old log.
+fn forget(mut s: State, home: str) needs { std.sys.Fs, std.sys.Stdio } {
+    if !s.history.scrub || !s.trash.is_empty() || s.history.blind || home.is_empty() { return }
+    // The latest copied again only takes its place when the panel opens. If it
+    // never does, "load" sees to it.
+    if s.rising != 0u64 { return }
+    s.history.scrub = false
+    if shorten(home, rewrite(s.history)) {
+        s.history.dead = 0u64
+        s.history.torn = false
+    } else {
+        complain("could not take what was deleted out of the history")
+    }
+}
+
+/// Adds to the end of a file only this user can read.
+fn append(path: str, text: str) -> bool needs { std.sys.Fs } {
+    try {
+        let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), .Append, 384u32)?
+        let wrote = try { std.sys.Fs.write_all(fd, std.bytes.of_str(text))?; true } catch { _ => false }
+        std.sys.Fs.close(move fd)?
+        wrote
+    } catch { _ => false }
+}
+
+/// Adds lines to the log. A failure shows on the panel and the app goes on.
+fn note(mut s: State, home: str, text: str) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    if home.is_empty() { return false }
+    let lines = if s.history.torn { "${SEAL}${text}" } else { text.clone() }
+    let done = append(log_path(home), lines)
+    s.history.torn = !done
+    s.unsaved = !done
+    if !done { complain("could not write to the history") }
+    done
+}
+
+fn erase(home: str, id: u64) needs { std.sys.Fs } {
+    for path in [image_path(home, id), small_path(home, id), text_path(home, id), named_path(home, id)] {
+        let _ = try { std.sys.Fs.remove(path)?; true } catch { _ => false }
+    }
+}
+
+/// Finds where the lines of a card break, for a text of this width. Says
+/// whether there is more text than shows.
+fn wrap_at(c: Clip, width: f32, mut out: Vec<u32>) -> bool needs { Native } {
+    out.clear()
+    let max = lines_for(c)
+    if max == 0u64 || c.kind == Kind.Image { return false }
+    let from = body_from(c)
+    let to = if c.text.len() - from > 700u64 { c.text.floor_char_boundary(from + 700u64) } else { c.text.len() }
+    let cuts: [u32; 14] = [0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32]
+    let code = c.look == Look.Code
+    let size = if code { CODE_SIZE } else { TEXT_SIZE }
+    let mono: u64 = if code { 1u64 } else { 0u64 }
+    let got = Native.wrap(std.bytes.of_str(c.text[from..to]), width, size, mono, mut cuts[0u64..max * 2u64])
+    let count = got % 1000u64
+    for i in 0u64..count * 2u64 { out.push(cuts[i] + from.to_u32()) }
+    got >= 1000u64 || (to < c.text.len() && c.kind == Kind.Text)
+}
+
+/// The lines that go in the log: those of a card of the default width.
+fn break_lines(mut c: Clip) needs { Native } {
+    let cuts: Vec<u32> = []
+    let more = wrap_at(c, TEXT_W, mut cuts)
+    c.cuts = move cuts
+    c.more = more
+}
+
+fn fit_lines(mut c: Clip, width: f32) needs { Native } {
+    if width == TEXT_W {
+        c.fit.clear()
+        c.fit_w = 0.0
+        return
+    }
+    let cuts: Vec<u32> = []
+    c.fit_more = wrap_at(c, width, mut cuts)
+    c.fit = move cuts
+    c.fit_w = width
+}
+
+/// Breaks again the lines of the cards that changed width, what is in view
+/// first. Says whether there is something new to draw or more left to do.
+pub fn fit_text(mut s: State) -> bool needs { Native } {
+    if !roomy(s) { return false }
+    let todo: Vec<u64> = []
+    due(mut s, mut todo)
+    let width = s.fit_for
+    for i in todo { fit_lines(mut s.history.clips[i], width) }
+    if !todo.is_empty() { reflow(mut s, s.mosaic.w) }
+    !todo.is_empty() || (fit_pending(s) && !resizing(s))
+}
+
+/// A simple fingerprint, to notice the same long text again.
+@overflow(wrap)
+fn print_of(bytes: [u8]) -> u64 {
+    let h = 14695981039346656037u64
+    for i in 0u64..bytes.len { h = (h ^ bytes[i].to_u64()) * 1099511628211u64 }
+    h
+}
+
+/// Adds one copy to the history and its log. "whole" is all of its text, or of
+/// its paths; an image was already saved by the native side. False if it was
+/// not taken.
+pub fn take_in(mut s: State, home: str, move c: Clip, whole: Vec<u8>) -> bool needs { Native, std.sys.Fs, std.sys.Stdio } {
+    let long = false
+    if c.kind != Kind.Image {
+        c.bytes = whole.len()
+        c.hash = print_of(whole.view_of())
+        c.text = std.text.from_utf8_lossy(whole.view_of())
+        if c.text.len() > HELD {
+            long = true
+            c.text = c.text[0u64..c.text.floor_char_boundary(HELD)].clone()
+        }
+        if !long && c.text.trim().is_empty() { return false }
+        if c.kind == Kind.Text { c.look = look_of(c.text) }
+    }
+    // The same thing was just deleted: that one goes, so that it is not there
+    // twice if the deletion is taken back.
+    for gone in s.trash {
+        if same_copy(gone, c) {
+            lose(mut s)
+            break
+        }
+    }
+    learn(mut s.history, c.app, c.bundle)
+    if twin(s.history, c) is .Some(id) {
+        // Nothing new: it goes back to the top.
+        raise(mut s.history, id, c.at)
+        let _ = note(mut s, home, "^\t${id}\t${c.at}\n")
+        if c.kind == Kind.Image { erase(home, c.id) }
+        return true
+    }
+    if long && !home.is_empty() {
+        let done = try { std.sys.Fs.write(text_path(home, c.id), whole)?; true } catch { _ => false }
+        if !done {
+            // Kept cut, it would come back cut: better not kept at all.
+            erase(home, c.id)
+            s.unsaved = true
+            complain("could not save a long text")
+            return false
+        }
+    }
+    break_lines(mut c)
+    let line = ""
+    line_of(c, mut line)
+    extras_of(c, mut line)
+    let _ = note(mut s, home, line)
+    s.history.clips.push(move c)
+    true
+}
+
+/// Takes in whatever was copied since the last time.
+pub fn take_copies(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio } {
+    let took = false
+    loop {
+        let info: [u64; 7] = [0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64]
+        let name: Vec<u8> = []
+        for _i in 0u64..384u64 { name.push(0u8) }
+        if Native.next(mut info, mut name.items.slice_mut(0u64, 384u64)) != 1u64 { break }
+        let .Some(kind) = kind_of(info[0u64]) else { continue }
+        // The name of the app, a tab and its bundle.
+        let from = std.text.from_utf8_lossy(name.view_of()[0u64..info[6u64]]).split("\t")
+        let now = Native.now()
+        // The id only grows; the time is that of the clock, even if it went back.
+        let c = Clip {
+            id: info[4u64], at: if info[4u64] < now { info[4u64] } else { now }, kind, bytes: info[1u64]
+            w: info[2u64], h: info[3u64], hash: info[5u64]
+            app: from[0u64].clone(), bundle: if from.len() > 1u64 { from[1u64].clone() } else { "" }
+        }
+        let whole: Vec<u8> = []
+        if kind != Kind.Image {
+            whole = std.Vec.with_capacity<u8>(info[1u64])
+            for _i in 0u64..info[1u64] { whole.push(0u8) }
+            let _ = Native.text(mut whole.items.slice_mut(0u64, info[1u64]))
+        }
+        let stamp = info[4u64]
+        if take_in(mut s, home, move c, whole) {
+            took = true
+            first_step(mut s, stamp)
+        }
+    }
+    if took {
+        s.now = Native.now()
+        rearrange(mut s)
+        pulse(mut s)
+    }
+}
+
+/// Does what the view asked for.
+pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio } {
+    let orders = std.mem.replace(mut s.orders, [])
+    for order in orders {
+        match order {
+            .Copy { id } => {
+                let .Some(i) = find(s.history, id) else { continue }
+                let what = content_of(s.history.clips[i], home)
+                if !what.is_empty() && Native.put(kind_code(s.history.clips[i].kind), what) == 1u64 {
+                    s.now = Native.now()
+                    s.rising = id
+                    let _ = note(mut s, home, "^\t${id}\t${s.now}\n")
+                } else {
+                    s.said = SAID_UNREADABLE
+                    complain("could not copy")
+                }
+            }
+            .Delete { id } => {
+                // Its files stay while the log still names it.
+                if note(mut s, home, "-\t${id}\n") {
+                    erase(home, id)
+                    s.history.scrub = true
+                }
+            }
+            .Pin { id, on } => {
+                let mark: u64 = if on { 1u64 } else { 0u64 }
+                let _ = note(mut s, home, "*\t${id}\t${mark}\n")
+            }
+            .Ignore => {
+                let _ = Native.ignore(std.bytes.of_str(ignore_lines(s)))
+            }
+            .Drag { id } => {
+                let .Some(i) = find(s.history, id) else {
+                    s.carrying = false
+                    continue
+                }
+                if !carry(s.history.clips[i], home) {
+                    s.carrying = false
+                    complain("could not drag")
+                }
+            }
+            .Menu { id } => {
+                let .Some(i) = find(s.history, id) else {
+                    s.menu = false
+                    continue
+                }
+                if Native.menu(id, std.bytes.of_str(menu_text(s, i))) != 1u64 {
+                    s.menu = false
+                    complain("could not show the menu")
+                }
+            }
+            .Act { id, code } => {
+                let .Some(i) = find(s.history, id) else { continue }
+                if !act(s.history.clips[i], home, code) {
+                    if code == ACT_READ { s.copied = 0u64 }
+                    complain("could not do that")
+                }
+            }
+            .Pause => {
+                s.history.paused = !s.history.paused
+                let on: u64 = if s.history.paused { 1u64 } else { 0u64 }
+                let _ = Native.pause(on)
+                let _ = note(mut s, home, "p\t${on}\n")
+            }
+            .AskLogin => s.login = Native.login(0u64)
+            .SwitchLogin => s.login = Native.login(if s.login == 2u64 { 2u64 } else { 1u64 })
+            .Sweep => {
+                s.now = Native.now()
+                sweep(mut s, s.now.saturating_sub(30u64 * DAY))
+            }
+        }
+    }
+    forget(mut s, home)
+}
+
+/// The picture of a text with emoji, at "scale" pixels per point.
+fn draw_letters(lines: Vec<Line>, top: f32, w: u64, h: u64, scale: u64, mut rgba: [u8]) -> u64 needs { Native } {
+    let text = ""
+    let each: Vec<f32> = []
+    for i in 0u64..lines.len() {
+        if i > 0u64 { text.push("\n") }
+        text.push(lines[i].text)
+        for v in [BLEED, lines[i].y - top, LINE, lines[i].size, lines[i].face.to_f32(), lines[i].alpha] { each.push(v) }
+    }
+    Native.letters(std.bytes.of_str(text), each.view_of(), w, h, scale.to_f32(), mut rgba)
+}
+
+/// The text of a copy as the preview shows it: all of it up to a limit, and
+/// whether something was left out.
+fn peek_text(c: Clip, home: str) -> (str, bool) needs { std.sys.Fs } {
+    let text = c.text.clone()
+    let cut = false
+    if c.bytes > HELD && c.kind != Kind.Image {
+        let raw: Vec<u8> = try { std.sys.Fs.read(text_path(home, c.id))? } catch { _ => [] }
+        // Without its file, the start the log keeps is all there is.
+        if raw.is_empty() { cut = true } else { text = std.text.from_utf8_lossy(raw.view_of()) }
+    }
+    if text.len() > PEEK_BYTES {
+        cut = true
+        text = text[0u64..text.floor_char_boundary(PEEK_BYTES)].clone()
+    }
+    (text, cut)
+}
+
+/// Lays out what the preview says, when it opens, turns to another copy or the
+/// panel takes another width. Says whether it did.
+pub fn read_sheet(mut s: State, home: str) -> bool needs { Native, std.sys.Fs } {
+    if !s.peek.on { return false }
+    let width = peek_text_w(s)
+    if s.peek.sheet.id == s.peek.id && (s.peek.sheet.w == width || resizing(s)) { return false }
+    let .Some(i) = find(s.history, s.peek.id) else { return false }
+    let c = s.history.clips[i]
+    let (text, cut) = peek_text(c, home)
+    s.peek.sheet = sheet_of(c, text, width, cut)
+    // A narrower or wider text can leave the scroll past the end.
+    peek_scroll(mut s, 0.0, true)
+    true
+}
+
+/// Makes the pictures the preview needs, one each time: the image at its size,
+/// or the groups of lines with emoji in view. Lets go of the rest.
+pub fn load_peek(mut s: State, home: str, scale: u64, mut w: ui.Window) -> bool needs { ui.WindowHost, Native } {
+    let open = roomy(s) && peeking(s)
+    let shown: Option<u64> = if open { find(s.history, s.peek.id) } else { .None }
+    let still = !resizing(s)
+    // The keys wanted, and where each one goes: width and height in points.
+    let want: Vec<(u64, f32, f32)> = []
+    let wide = 0.0
+    if shown is .Some(i) {
+        let c = s.history.clips[i]
+        let (bw, bh) = peek_room(s)
+        if c.kind == Kind.Image {
+            let (iw, ih) = fit_image(c, bw - 20.0, bh - 10.0)
+            wide = iw
+            if iw >= 1.0 && ih >= 1.0 { want.push((0u64, iw, ih)) }
+        } else if s.peek.sheet.id == c.id {
+            wide = s.peek.sheet.w
+            let from = s.peek.scroll.x - 200.0
+            let to = s.peek.scroll.x + bh + 200.0
+            for group in s.peek.sheet.emoji {
+                let (_x, y, gw, gh) = group_box(s.peek.sheet, group)
+                if y + gh >= from && y <= to { want.push((group + 1u64, gw, gh)) }
+            }
+        }
+    }
+    let at = 0u64
+    while at < s.peek.pics.len() {
+        let p = s.peek.pics[at]
+        let kept = open && p.id == s.peek.id && (!still || (p.wide == wide && p.scale == scale))
+            && (s.peek.pics.len() <= 8u64 || for (key, _w, _h) in want { if key == p.key { break true } } else { false })
+        if kept {
+            at += 1u64
+        } else {
+            w.release_image(p.image)
+            let _ = try { let _gone = s.peek.pics.remove(at)?; true } catch { _ => false }
+        }
+    }
+    let .Some(i) = shown else { return false }
+    for (key, width, height) in want {
+        if for p in s.peek.pics { if p.key == key { break true } } else { false } { continue }
+        let c = s.history.clips[i]
+        let pw = width.to_u32_sat().to_u64() * scale
+        let ph = height.to_u32_sat().to_u64() * scale
+        if pw == 0u64 || ph == 0u64 { continue }
+        let rgba = std.Vec.with_capacity<u8>(pw * ph * 4u64)
+        for _i in 0u64..pw * ph * 4u64 { rgba.push(0u8) }
+        let ok = if key == 0u64 {
+            // The small copy when it is enough: it is quicker to read.
+            let path = small_path(home, c.id)
+            if Native.pixels(std.bytes.of_str(path)) < (if pw < c.w { pw } else { c.w }) { path = image_path(home, c.id) }
+            Native.thumb(std.bytes.of_str(path), pw, ph, scale.to_f32(), mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
+        } else {
+            let first = (key - 1u64) * CHUNK
+            let lines: Vec<Line> = []
+            let k = first
+            while k < first + CHUNK && k < s.peek.sheet.lines.len() {
+                let l = s.peek.sheet.lines[k]
+                lines.push(Line { y: l.y, size: l.size, face: l.face, alpha: l.alpha, text: l.text.clone() })
+                k += 1u64
+            }
+            let top = if lines.is_empty() { 0.0 } else { lines[0u64].y - BLEED }
+            draw_letters(lines, top, pw, ph, scale, mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
+        }
+        // One that could not be made is kept as such, or it would be tried forever.
+        let image = if ok == 1u64 { w.upload_image(rgba, pw, ph) } else { ui.ImageId.none() }
+        s.peek.pics.push(Pic { id: s.peek.id, key, image, wide, scale })
+        return true
+    }
+    false
+}
+
+/// Loads the images about to be seen, a few each time, and lets go of the rest.
+/// Says whether it changed what there is to draw.
+pub fn load_images(mut s: State, home: str, scale: u64, mut w: ui.Window) -> bool needs { ui.WindowHost, Native } {
+    let room = view_h(s)
+    let from = s.scroll.x - 400.0
+    let to = s.scroll.x + room + 400.0
+    // While the size moves the ones there are get stretched.
+    let still = !resizing(s)
+    for i in 0u64..s.thumbs.len() { s.thumbs[i].seen = false }
+    let missing: Vec<(u64, f32, f32)> = []
+    if roomy(s) {
+        for c in s.mosaic.cards {
+            if c.y + c.h < from || c.y > to { continue }
+            let clip = s.history.clips[c.clip]
+            let pw: f32 = 0.0
+            let ph: f32 = 0.0
+            if clip.kind == Kind.Image {
+                pw = c.w
+                ph = c.h
+            } else if shows_emoji(clip) {
+                let (_x, _y, bw, bh) = picture_box(text_lines(clip), c.w)
+                pw = bw
+                ph = bh
+            } else {
+                continue
+            }
+            let found = false
+            for i in 0u64..s.thumbs.len() {
+                let t = s.thumbs[i]
+                if t.id == clip.id {
+                    s.thumbs[i].seen = true
+                    // Made again if the card, its lines or the screen changed.
+                    found = !still || (t.w == pw && t.h == ph && t.scale == scale && t.fit == wrapped_w(clip))
+                }
+            }
+            if !found { missing.push((c.clip, pw, ph)) }
+        }
+    }
+    // Some are kept for the way back, none once closed.
+    let keep: u64 = if roomy(s) { 48u64 } else { 0u64 }
+    let i = 0u64
+    while i < s.thumbs.len() && s.thumbs.len() > keep {
+        if s.thumbs[i].seen {
+            i += 1u64
+        } else {
+            w.release_image(s.thumbs[i].image)
+            let _ = try { let _gone = s.thumbs.remove(i)?; true } catch { _ => false }
+        }
+    }
+    let most_now: u64 = if still { 3u64 } else { 1u64 }
+    let done = 0u64
+    for (at, wide, high) in missing {
+        if done == most_now { break }
+        let id = s.history.clips[at].id
+        let pw = wide.to_u32_sat().to_u64() * scale
+        let ph = high.to_u32_sat().to_u64() * scale
+        let rgba = std.Vec.with_capacity<u8>(pw * ph * 4u64)
+        for _i in 0u64..pw * ph * 4u64 { rgba.push(0u8) }
+        let large = false
+        let ok = if s.history.clips[at].kind == Kind.Image {
+            // A small copy may be too small for a wide card: then the image itself.
+            let path = small_path(home, id)
+            let own = s.history.clips[at].w
+            let needed = if pw < own { pw } else { own }
+            large = needed > 400u64 && Native.pixels(std.bytes.of_str(path)) < needed
+            if large { path = image_path(home, id) }
+            Native.thumb(std.bytes.of_str(path), pw, ph, scale.to_f32(), mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
+        } else {
+            let lines = text_lines(s.history.clips[at])
+            let (_x, y, _w, _h) = picture_box(lines, wide)
+            draw_letters(lines, y, pw, ph, scale, mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
+        }
+        let image = if ok == 1u64 { w.upload_image(rgba, pw, ph) } else { ui.ImageId.none() }
+        let made = Thumb { id, image, seen: true, w: wide, h: high, scale, fit: wrapped_w(s.history.clips[at]) }
+        // One made for another size gives way to the new one.
+        let old = false
+        for k in 0u64..s.thumbs.len() {
+            if s.thumbs[k].id == id {
+                w.release_image(s.thumbs[k].image)
+                s.thumbs[k] = made
+                old = true
+            }
+        }
+        if !old { s.thumbs.push(made) }
+        // Reading a whole image takes a while: one is enough for a turn.
+        done += if large { most_now - done } else { 1u64 }
+    }
+    done > 0u64
+}

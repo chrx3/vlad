@@ -1,0 +1,149 @@
+namespace vlad
+
+// Routes real pointer and key events through the view, without a window.
+
+fn apply(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    update(mut s, move msg, mut cmds)
+    move cmds
+}
+
+test "a press and the shortcut reach the app" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let s = State {}
+    let l = layout(s)
+    let scene = ui.Scene<Msg>.open(1024u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+
+    scene.input_with(mut s, .Down { x: l.edge.x + 40.0, y: l.edge.y + 10.0 }, draw, apply)
+    assert s.press_requested
+    scene.input_with(mut s, .Key { key: ui.KeyIn.Hotkey { id: 1u32 } }, draw, apply)
+    assert s.want_open
+}
+
+fn open_state() -> State {
+    let s = State { now: 20810u64 * DAY + 60000000u64 }
+    for i in 1u64..=40u64 {
+        s.history.clips.push(Clip { id: i, at: s.now - 100000u64 + i, kind: Kind.Text, bytes: 4u64, app: "Notas", text: "hola", cuts: [0u32, 4u32] })
+    }
+    set_open(mut s, true)
+    s.edge = Spring { x: 1.0 }
+    s.bar = Spring { x: 1.0 }
+    s
+}
+
+/// The pointer arrives, a frame goes by, and then it clicks.
+fn click(mut scene: ui.Scene<Msg>, mut s: State, x: f32, y: f32) {
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText {}
+    scene.input_with(mut s, .Move { x, y }, draw, apply)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    scene.input_with(mut s, .Down { x, y }, draw, apply)
+    scene.input_with(mut s, .Up { x, y }, draw, apply)
+}
+
+test "filters, cards and buttons answer clicks and do not start a drag" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let s = open_state()
+    let l = layout(s)
+    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+
+    // The latest copy is the first card, under the name of the day.
+    let c = s.mosaic.cards[0u64]
+    let x = l.edge.x + c.x
+    let y = l.edge.y + head_of(s) + c.y
+    click(mut scene, mut s, x + 60.0, y + 20.0)
+    assert s.copied == 40u64
+    assert s.orders.len() == 1u64
+
+    // Its cross deletes it and copies nothing.
+    s.copied = 0u64
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    click(mut scene, mut s, x + COL - 18.0, y + 18.0)
+    assert s.history.clips.len() == 39u64
+    assert s.copied == 0u64
+
+    // The edge of a filter answers too, not only its name.
+    let (from, _to) = tab_at(2u64)
+    click(mut scene, mut s, l.bar.x + from + 3.0, l.bar.y + 8.0)
+    assert s.filter == Filter.Images
+
+    let at = spots(s, l.edge)
+    click(mut scene, mut s, l.edge.x + at.gear + 14.0, l.edge.y + at.y + 14.0)
+    assert s.settings
+    assert !s.press_requested
+}
+
+test "the wheel scrolls the history" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let s = open_state()
+    let l = layout(s)
+    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    let x = l.edge.x + 300.0
+    let y = l.edge.y + 200.0
+    scene.input_with(mut s, .Wheel { x, y, dy: 60.0, precise: true }, draw, apply)
+    assert s.scroll.x == 60.0
+
+    // What was scrolled away does not take clicks through the controls.
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    click(mut scene, mut s, l.edge.x + 230.0, l.edge.y + 10.0)
+    assert s.copied == 0u64
+    assert s.press_requested
+}
+
+test "the search takes what is typed" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let s = open_state()
+    let l = layout(s)
+    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    let at = spots(s, l.edge)
+    click(mut scene, mut s, l.edge.x + at.search_x + 60.0, l.edge.y + at.y + 14.0)
+    assert s.typing
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    scene.input_with(mut s, .Focus { id: search_id() }, draw, apply)
+    scene.input_with(mut s, .Commit { text: "gato" }, draw, apply)
+    assert s.query == "gato"
+    assert s.mosaic.cards.is_empty()
+}
+
+test "the switches answer a click, on the knob too, and a disabled one does not" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let s = open_state()
+    s.settings = true
+    let l = layout(s)
+    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+
+    // The knob of "Guardar lo que copias", on the right while it is on.
+    let x = l.edge.x + l.edge.w - 44.0
+    let top = l.edge.y + head_of(s)
+    click(mut scene, mut s, x, top + 136.0)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Pause
+    s.orders.clear()
+
+    // Not an app: opening at login cannot be turned on.
+    click(mut scene, mut s, x - 16.0, top + 52.0)
+    assert s.orders.is_empty()
+    s.login = 1u64
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    click(mut scene, mut s, x - 16.0, top + 52.0)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .SwitchLogin
+    assert !s.pressed && !s.press_requested
+}

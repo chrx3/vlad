@@ -1,0 +1,333 @@
+namespace vlad
+
+// What the review before publishing found, each with the way to show it, and a
+// long random walk over the panel looking for a trap or a motion that never ends.
+
+test "a text that starts with a byte order mark is shown and comes back whole" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        let text = "\u{FEFF}é áéíóú ñandú áéíóú ñandú áéíóú ñandú áéíóú ñandú áéíóú"
+        assert take(mut s, home, 1u64, text)
+        let c = s.history.clips[0u64]
+        for i in 0u64..c.cuts.len() {
+            assert c.text.is_char_boundary(c.cuts[i].to_u64())
+        }
+        let lines = text_lines(c)
+        assert lines.len() > 1u64 && lines[0u64].text.starts_with("é")
+        let again = load(home)
+        assert again.clips.len() == 1u64 && again.clips[0u64].text == text
+        // The preview breaks the same text its own way.
+        let sheet = sheet_of(c, c.text, 400.0, false)
+        assert sheet.lines.len() > 0u64 && sheet.lines[0u64].text.starts_with("é")
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+test "a click on the search of a panel that is closing does not take the keyboard" {
+    let s = five()
+    send(mut s, Msg.Escape)
+    assert !s.want_open
+    send(mut s, Msg.Search)
+    assert !s.typing
+}
+
+test "what was on the clipboard at the start does not close the welcome" {
+    let s = State {}
+    greet(mut s)
+    s.before = 1000u64
+    first_step(mut s, 1000u64)
+    assert s.welcome
+    first_step(mut s, 1001u64)
+    assert !s.welcome
+}
+
+test "with the welcome on show the keyboard leaves the cards under it alone" {
+    let s = five()
+    s.welcome = true
+    take_keys(mut s)
+    send(mut s, Msg.Nav(Way.Down))
+    send(mut s, Msg.Erase)
+    send(mut s, Msg.Nth { n: 1u64 })
+    send(mut s, Msg.PinChosen)
+    send(mut s, Msg.CopyChosen)
+    assert ids(s) == "12345" && s.orders.is_empty() && s.keys.picked == 0u64 && s.want_open
+}
+
+test "what is deleted for good leaves no text in the log" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        assert take(mut s, home, 1u64, "queda")
+        assert take(mut s, home, 2u64, "secreto uno")
+        assert take(mut s, home, 3u64, "secreto dos")
+        send(mut s, Msg.Pin { id: 1u64 })
+        send(mut s, Msg.Delete { id: 2u64 })
+        obey(mut s, home)
+        assert log_of(home).contains("secreto uno")
+        // Deleting another ends the chance of the first, but the second can
+        // still come back, so the log is not written afresh yet.
+        send(mut s, Msg.Delete { id: 3u64 })
+        obey(mut s, home)
+        send(mut s, Msg.Undo)
+        assert load_ids(home) == "13"
+        send(mut s, Msg.Delete { id: 3u64 })
+        send(mut s, Msg.Expire { seq: s.trash_seq })
+        obey(mut s, home)
+        assert !log_of(home).contains("secreto") && !s.unsaved
+        let back = load(home)
+        assert back.clips.len() == 1u64 && back.clips[0u64].text == "queda" && back.clips[0u64].pinned
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+test "a deletion cut short before the log was cleaned is cleaned at the start" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        assert take(mut s, home, 1u64, "queda")
+        assert take(mut s, home, 2u64, "secreto")
+        assert append(log_path(home), "-\t2\n")
+        let h = load(home)
+        assert h.clips.len() == 1u64 && !h.scrub
+        assert !log_of(home).contains("secreto") && log_of(home).contains("queda")
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+test "a history that cannot be read is never written over" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        // A folder where the log goes: it is there and it cannot be read.
+        let made = try { std.sys.Fs.make_dir_all("${home}/historial.log")?; true } catch { _ => false }
+        assert made
+        let h = load(home)
+        assert h.blind && h.clips.is_empty()
+        let s = State { history: move h }
+        s.history.scrub = true
+        obey(mut s, home)
+        assert there("${home}/historial.log") && !there("${home}/historial.nuevo")
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+fn load_ids(home: str) -> str needs { std.sys.Fs, std.sys.Stdio } {
+    let out = ""
+    for c in load(home).clips { out.push("${c.id}") }
+    out
+}
+
+test "a drop whose screen is gone comes to the pointer, and only then" {
+    let left = Screen { center_x: 0.0 - 960.0, top: 1080.0, vx: 0.0 - 1920.0, vy: 0.0, vw: 1920.0, vh: 1055.0 }
+    let main = Screen { center_x: 756.0, top: 982.0, vx: 0.0, vy: 0.0, vw: 1512.0, vh: 949.0 }
+    let s = State { screen: left }
+    float_at(mut s, 0.0 - 500.0, 600.0)
+    send(mut s, Msg.Toggle)
+    assert s.follow && s.want_open
+    // Its screen is still there: the pointer being elsewhere does not matter.
+    find_drop(mut s, left, main)
+    assert s.x.x == 0.0 - 500.0 && s.screen.top == 1080.0
+    // Unplugged, the system answers with another screen for that place.
+    find_drop(mut s, main, main)
+    assert on_screen(main, s.x.x, s.y.x) && s.screen.top == 982.0
+    step(mut s, Input { px: 0.0, py: 0.0, down: false, screen: left }, 0.008)
+    assert !s.follow && s.screen.top == 982.0
+}
+
+test "Command Q closes the panel and Vlad stays" {
+    let d = at_work(12u64, 640.0)
+    command(mut d, ui.KeyIn.Char { ch: 113u32 })
+    assert !d.s.want_open && !d.s.typing && !d.s.quit_pressed
+}
+
+// ---- the random walk ----
+
+@overflow(wrap)
+fn roll(mut seed: u64, n: u64) -> u64 {
+    seed = seed * 6364136223846793005u64 + 1442695040888963407u64
+    (seed / 4294967296u64) % n
+}
+
+fn sample(mut s: State, id: u64, k: u64) needs { Native, std.sys.Fs, std.sys.Stdio } {
+    let texts = [
+        "hola"
+        "https://example.com/una/ruta/larga?con=cosas#y-mas"
+        "#D9114B"
+        "fn main() -> u8 {\n    let x = 1u64\n    if x > 0u64 { return 1u8 }\n    0u8\n}"
+        "  \n\n   con líneas en blanco antes 🎉 y un emoji\n\ny otra"
+        "palabrasinespaciosquenocabeenunasolalineadeunatarjetaangostapalabrasinespaciosquenocabe"
+        "\u{FEFF}con marca al comienzo, ñandú"
+        "https:// x"
+        "#abc"
+    ]
+    let now = 20810u64 * DAY + id * 1000u64
+    if k % 11u64 == 9u64 {
+        let c = Clip { id, at: now, kind: Kind.Image, bytes: 10u64, w: k % 4u64 * 700u64, h: k % 3u64 * 900u64, hash: id, app: "Vista Previa" }
+        let _ = take_in(mut s, "", move c, [])
+    } else if k % 11u64 == 10u64 {
+        let c = Clip { id, at: now, kind: Kind.Files, bytes: 0u64, app: "Finder", bundle: "com.apple.finder" }
+        let _ = take_in(mut s, "", move c, std.bytes.of_str("/tmp/a ${id}/ \n/tmp/b.png"))
+    } else {
+        let c = Clip { id, at: now, kind: Kind.Text, bytes: 0u64, app: "Notas", bundle: "com.apple.Notes" }
+        let _ = take_in(mut s, "", move c, std.bytes.of_str("${texts[k % 9u64]}${if k % 2u64 == 0u64 { "" } else { " ${id}" }}"))
+    }
+    rearrange(mut s)
+}
+
+fn sound(s: State) {
+    for c in s.mosaic.cards { assert c.clip < s.history.clips.len() }
+    assert s.trash.len() == s.trash_at.len()
+    if s.keys.picked != 0u64 {
+        let there = for c in s.mosaic.cards { if s.history.clips[c.clip].id == s.keys.picked { break true } } else { false }
+        assert there
+    }
+    if s.peek.on && s.want_open { assert find(s.history, s.peek.id) is .Some(_) }
+}
+
+fn some_id(s: State, mut seed: u64) -> u64 {
+    if s.history.clips.is_empty() { return 1u64 }
+    s.history.clips[roll(mut seed, s.history.clips.len())].id
+}
+
+fn walk(start: u64, screen: Screen, count: u64, ops: u64) needs { Native, std.sys.Fs, std.sys.Stdio } {
+    let seed = start
+    let d = desk(State { screen, now: 20810u64 * DAY + 60000000u64 })
+    let next = 1u64
+    for _i in 0u64..count {
+        sample(mut d.s, next, roll(mut seed, 1000u64))
+        next += 1u64
+    }
+    let px = screen.center_x
+    let py = screen.top - 5.0
+    let down = false
+    for _op in 0u64..ops {
+        let what = roll(mut seed, 46u64)
+        let id = some_id(d.s, mut seed)
+        match what {
+            0u64 => send(mut d.s, Msg.Toggle)
+            1u64 => send(mut d.s, Msg.Delete { id })
+            2u64 => send(mut d.s, Msg.Undo)
+            3u64 => send(mut d.s, Msg.Expire { seq: d.s.trash_seq })
+            4u64 => send(mut d.s, Msg.Nav([Way.Up, Way.Down, Way.Left, Way.Right, Way.Home, Way.End, Way.PageUp, Way.PageDown][roll(mut seed, 8u64)]))
+            5u64 => send(mut d.s, Msg.Take)
+            6u64 => send(mut d.s, Msg.Nth { n: roll(mut seed, 11u64) })
+            7u64 => send(mut d.s, Msg.Look)
+            8u64 => send(mut d.s, Msg.Erase)
+            9u64 => send(mut d.s, Msg.Back)
+            10u64 => send(mut d.s, Msg.Settings)
+            11u64 => send(mut d.s, Msg.Sweep)
+            12u64 => send(mut d.s, Msg.Query(["", "a", "hola", "zzz", "ñandu"][roll(mut seed, 5u64)].clone()))
+            13u64 => send(mut d.s, Msg.Escape)
+            14u64 => send(mut d.s, Msg.NextFilter { back: roll(mut seed, 2u64) == 0u64 })
+            15u64 => send(mut d.s, Msg.SwitchMode)
+            16u64 => send(mut d.s, Msg.PinChosen)
+            17u64 => send(mut d.s, Msg.CopyChosen)
+            18u64 => send(mut d.s, Msg.Ignore { id })
+            19u64 => send(mut d.s, Msg.Unignore { at: roll(mut seed, 3u64) })
+            20u64 => send(mut d.s, Msg.Heard { what: HEARD_MENU_DONE, a: id, b: roll(mut seed, 10u64) })
+            21u64 => send(mut d.s, Msg.Heard { what: HEARD_DRAG_DONE, a: roll(mut seed, 2u64), b: 0u64 })
+            22u64 => send(mut d.s, Msg.Heard { what: HEARD_MENU_AT, a: roll(mut seed, 900u64), b: roll(mut seed, 600u64) })
+            23u64 => send(mut d.s, Msg.Scroll { dy: roll(mut seed, 2000u64).to_f32() - 1000.0, precise: roll(mut seed, 2u64) == 0u64 })
+            24u64 => send(mut d.s, Msg.Search)
+            25u64 => send(mut d.s, Msg.Find)
+            26u64 => send(mut d.s, Msg.Bigger)
+            27u64 => send(mut d.s, Msg.Smaller)
+            28u64 => send(mut d.s, Msg.Natural)
+            29u64 => send(mut d.s, Msg.Hold { grip: GRIPS[roll(mut seed, 5u64)], clicks: 1u32 + roll(mut seed, 2u64).to_u32() })
+            30u64 => send(mut d.s, Msg.Welcome)
+            31u64 => { sample(mut d.s, next, roll(mut seed, 1000u64))
+                next += 1u64 }
+            32u64 => d.s.calm = !d.s.calm
+            33u64 => { px = screen.center_x + roll(mut seed, 1600u64).to_f32() - 800.0
+                py = screen.top - roll(mut seed, 900u64).to_f32() }
+            34u64 => { down = true
+                send(mut d.s, Msg.Press { y: roll(mut seed, 300u64).to_f32() }) }
+            35u64 => down = false
+            36u64 => send(mut d.s, Msg.Grab { id })
+            37u64 => send(mut d.s, Msg.Pull)
+            38u64 => send(mut d.s, Msg.Release { inside: true })
+            39u64 => send(mut d.s, Msg.LostKeys)
+            40u64 => send(mut d.s, Msg.Pin { id })
+            41u64 => send(mut d.s, Msg.Pick(FILTERS[roll(mut seed, 4u64)]))
+            42u64 => send(mut d.s, Msg.Knock)
+            43u64 => { let scr = d.s.screen
+                greet(mut d.s)
+                d.s.screen = scr }
+            44u64 => send(mut d.s, Msg.CopyShown)
+            _ => send(mut d.s, Msg.Heard { what: HEARD_READ, a: id, b: roll(mut seed, 3u64) })
+        }
+        d.s.orders.clear()
+        for _f in 0u64..roll(mut seed, 40u64) {
+            step(mut d.s, Input { px, py, down, screen }, 0.0083)
+        }
+        sound(d.s)
+        let _ = read_sheet(mut d.s, "")
+        let _ = fit_text(mut d.s)
+        let _ = card_at(d.s, px, 200.0)
+        if !d.s.peek.on || roll(mut seed, 3u64) == 0u64 { show_it(mut d) }
+        sound(d.s)
+    }
+    // Left alone, the pointer away, everything comes to rest.
+    for _f in 0u64..3000u64 {
+        if !animating(d.s) { break }
+        step(mut d.s, Input { px: -5000.0, py: -5000.0, down: false, screen }, 0.0083)
+    }
+    if animating(d.s) {
+        let s = d.s
+        dbg("seed ${start} never rests: open ${s.want_open} trip ${s.trip is .None} scroll ${s.scroll.x}/${s.scroll_goal} page ${s.page.x}/${s.page_goal} w ${s.size.w.x} x.v ${s.x.v} mass ${s.mass.x} reach.v ${s.reach.v} woke ${s.woke} mark ${mark_moving(s)} peek ${peek_moving(s)}")
+    }
+    assert !animating(d.s)
+}
+
+test "a long random walk neither traps nor keeps moving" {
+    provide { std.sys.Host } { provide { Native } {
+        let screens = [
+            Screen {}
+            Screen { center_x: 960.0, top: 1080.0, notch_w: 185.0, notch_h: 32.0, vw: 1920.0, vh: 1048.0 }
+            Screen { center_x: 320.0, top: 400.0, vw: 640.0, vh: 375.0 }
+        ]
+        for k in 0u64..6u64 {
+            dbg("walk ${k}")
+            walk(k * 7919u64 + 3u64, screens[k % 3u64], [0u64, 1u64, 2u64, 40u64][k % 4u64], 350u64)
+        }
+    } }
+}
+
+// ---- ten thousand copies ----
+
+test "ten thousand copies load, search and lay out" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        let h = History {}
+        for i in 1u64..=10000u64 {
+            let text = "copia número ${i} "
+            while text.len() < 300u64 { text.push("con algo más de texto ") }
+            h.clips.push(Clip { id: i, at: 20000u64 * DAY + i * 600000u64, kind: Kind.Text, bytes: text.len(), app: "Notas", text: move text, cuts: [0u32, 20u32] })
+        }
+        let wrote = try { std.sys.Fs.write("${home}/historial.log", std.bytes.of_str(rewrite(h)))?; true } catch { _ => false }
+        assert wrote
+        let t0 = Native.now()
+        let back = load(home)
+        let t1 = Native.now()
+        assert back.clips.len() == 10000u64
+        let s = State { history: move back, now: 20100u64 * DAY }
+        set_open(mut s, true)
+        let t2 = Native.now()
+        send(mut s, Msg.Query("numero 99"))
+        let t3 = Native.now()
+        std.sys.Stdio.eprintln("load ${t1 - t0} ms, open ${t2 - t1} ms, a search key ${t3 - t2} ms")
+        send(mut s, Msg.Query(""))
+        send(mut s, Msg.Nav(Way.End))
+        for _i in 0u64..300u64 { step(mut s, Input { px: 0.0, py: 0.0, down: false, screen: s.screen }, 0.0083) }
+        assert !animating(s)
+        std.r#test.TempDir.close(move dir)?
+    } }
+}

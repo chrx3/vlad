@@ -1,0 +1,99 @@
+namespace vlad
+
+// What a screen reader hears that no label on the panel says: the name of a
+// card, and the notices, which come and go without the focus moving. Pure.
+
+/// The most of a text that goes in the name of its card.
+const GIST: u64 = 60u64
+
+/// The start of a text on one line.
+fn gist(text: str, from: u64) -> str {
+    let to = if text.len() - from > GIST { text.floor_char_boundary(from + GIST) } else { text.len() }
+    let out = ""
+    let gap = false
+    for ch in text[from..to].chars() {
+        let c: u32 = ch
+        if c == 32u32 || c == 9u32 || c == 10u32 || c == 13u32 {
+            gap = !out.is_empty()
+            continue
+        }
+        if gap { out.push(" ") }
+        gap = false
+        std.text.push_scalar(mut out, c)
+    }
+    if to < text.len() { out.push("…") }
+    out
+}
+
+/// What a card holds, said shortly.
+fn holds(c: Clip, broken: bool) -> str {
+    if c.kind == Kind.Image {
+        if broken { return "Imagen que no se puede mostrar" }
+        if c.w == 0u64 || c.h == 0u64 { return "Imagen" }
+        return "Imagen de ${c.w} por ${c.h} píxeles"
+    }
+    if c.kind == Kind.Files {
+        let count = c.text.split("\n").len()
+        let from = body_from(c)
+        let to = from
+        while to < c.text.len() && c.text.byte(to) != 10u8 { to += 1u64 }
+        let first = c.text[from..to].clone()
+        if count == 1u64 { return "Archivo ${first}" }
+        return "${count} archivos: ${first} y ${count - 1u64} más"
+    }
+    if c.look == Look.Color { return "Color ${c.text.trim()}" }
+    if c.look == Look.Link {
+        let (from, to) = host_of(c.text)
+        return "Enlace: ${c.text[from..to]}"
+    }
+    let start = gist(c.text, body_from(c))
+    if c.look == Look.Code { "Código: ${start}" } else { "Texto: ${start}" }
+}
+
+/// The name of a card: what it holds, when it was copied, from which app and
+/// whether it is pinned.
+pub fn card_name(c: Clip, broken: bool) -> str {
+    let out = holds(c, broken)
+    out.push(", ${hour(c.at)}")
+    if !c.app.is_empty() { out.push(", ${c.app}") }
+    if c.pinned { out.push(", fijada") }
+    out
+}
+
+/// What has been announced already.
+pub struct Told {
+    copied: u64 = 0u64
+    said: u64 = 0u64
+    trash: u64 = 0u64
+    gone: u64 = 0u64
+    unsaved: bool = false
+    picked: u64 = 0u64
+}
+
+fn add(mut out: str, words: str) {
+    if !out.is_empty() { out.push(" ") }
+    out.push(words)
+}
+
+/// What there is to announce since the last look, empty when nothing: a copy
+/// put back, a deletion that can be taken back, a failure to save and the card
+/// the keyboard moved to (its focus stays in the search).
+pub fn news_of(s: State, mut t: Told) -> str {
+    let out = ""
+    if s.unsaved && !t.unsaved { add(mut out, "No se pudo guardar. Revisa el disco.") }
+    t.unsaved = s.unsaved
+    if !s.trash.is_empty() && (t.trash != s.trash_seq || t.gone != s.trash.len()) {
+        add(mut out, "${trash_words(s)}. Se puede deshacer.")
+    }
+    t.trash = s.trash_seq
+    t.gone = s.trash.len()
+    if s.copied != 0u64 && (s.copied != t.copied || s.said != t.said) { add(mut out, "${said_words(s.said)}.") }
+    t.copied = s.copied
+    t.said = s.said
+    let chosen = if s.typing && s.want_open && !s.settings { s.keys.picked } else { 0u64 }
+    if chosen != 0u64 && chosen != t.picked && find(s.history, chosen) is .Some(i) {
+        add(mut out, card_name(s.history.clips[i], false))
+    }
+    t.picked = chosen
+    out
+}

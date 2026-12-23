@@ -1,0 +1,110 @@
+namespace vlad
+
+// Blood keeps only how much of each pixel a glyph covers, so an emoji comes out
+// as a flat white shape. A card with any is drawn by CoreText into a picture
+// instead (native/letters.m): what it says and where is decided here, for both.
+
+/// One line of a card's text, at INSET from its left edge.
+pub struct Line {
+    y: f32
+    size: f32
+    face: u8
+    alpha: f32
+    text: str
+}
+
+/// Air around the lines in their picture: emoji reach past their line.
+pub const BLEED: f32 = 4.0
+
+fn push_cuts(c: Clip, mut out: Vec<Line>, top: f32, size: f32, face: u8, alpha: f32) {
+    let count = line_count(c)
+    for i in 0u64..count {
+        let from = cut_at(c, i * 2u64)
+        let to = cut_at(c, i * 2u64 + 1u64)
+        let cut_off = goes_on(c) && i + 1u64 == count
+        let text = if cut_off { "${c.text[from..to]}…" } else { c.text[from..to].clone() }
+        out.push(Line { y: top + i.to_f32() * LINE, size, face, alpha, text })
+    }
+}
+
+/// What a card says about its text, top to bottom. A colour says it otherwise.
+pub fn text_lines(c: Clip) -> Vec<Line> {
+    let out: Vec<Line> = []
+    if c.look == Look.Link {
+        let (from, to) = host_of(c.text)
+        out.push(Line { y: 10.0, size: 12.5, face: ui.FACE_SEMIBOLD, alpha: 1.0, text: c.text[from..to].clone() })
+        push_cuts(c, mut out, 10.0 + LINE, TEXT_SIZE, ui.FACE_REGULAR, 0.72)
+    } else if c.kind == Kind.Files {
+        push_cuts(c, mut out, 10.0, TEXT_SIZE, ui.FACE_SEMIBOLD, 1.0)
+        let count = c.text.split("\n").len()
+        let what = if count == 1u64 { "Archivo" } else { "y ${count - 1u64} más" }
+        let y = 10.0 + line_count(c).to_f32() * LINE
+        out.push(Line { y, size: 12.0, face: ui.FACE_REGULAR, alpha: 0.72, text: what })
+    } else if c.look == Look.Code {
+        push_cuts(c, mut out, 11.0, CODE_SIZE, ui.FACE_MONO, 0.95)
+    } else if c.look != Look.Color {
+        push_cuts(c, mut out, 10.0, TEXT_SIZE, ui.FACE_REGULAR, 1.0)
+    }
+    out
+}
+
+/// Characters shown as emoji without being asked to (Emoji_Presentation), as
+/// first and last of each run.
+const EMOJI: [u32; 150] = [
+    0x231Au32, 0x231Bu32, 0x23E9u32, 0x23ECu32, 0x23F0u32, 0x23F0u32, 0x23F3u32, 0x23F3u32, 0x25FDu32, 0x25FEu32,
+    0x2614u32, 0x2615u32, 0x2648u32, 0x2653u32, 0x267Fu32, 0x267Fu32, 0x2693u32, 0x2693u32, 0x26A1u32, 0x26A1u32,
+    0x26AAu32, 0x26ABu32, 0x26BDu32, 0x26BEu32, 0x26C4u32, 0x26C5u32, 0x26CEu32, 0x26CEu32, 0x26D4u32, 0x26D4u32,
+    0x26EAu32, 0x26EAu32, 0x26F2u32, 0x26F3u32, 0x26F5u32, 0x26F5u32, 0x26FAu32, 0x26FAu32, 0x26FDu32, 0x26FDu32,
+    0x2705u32, 0x2705u32, 0x270Au32, 0x270Bu32, 0x2728u32, 0x2728u32, 0x274Cu32, 0x274Cu32, 0x274Eu32, 0x274Eu32,
+    0x2753u32, 0x2755u32, 0x2757u32, 0x2757u32, 0x2795u32, 0x2797u32, 0x27B0u32, 0x27B0u32, 0x27BFu32, 0x27BFu32,
+    0x2B1Bu32, 0x2B1Cu32, 0x2B50u32, 0x2B50u32, 0x2B55u32, 0x2B55u32,
+    0x1F004u32, 0x1F004u32, 0x1F0CFu32, 0x1F0CFu32, 0x1F18Eu32, 0x1F18Eu32, 0x1F191u32, 0x1F19Au32, 0x1F1E6u32, 0x1F1FFu32,
+    0x1F201u32, 0x1F201u32, 0x1F21Au32, 0x1F21Au32, 0x1F22Fu32, 0x1F22Fu32, 0x1F232u32, 0x1F236u32, 0x1F238u32, 0x1F23Au32,
+    0x1F250u32, 0x1F251u32, 0x1F300u32, 0x1F320u32, 0x1F32Du32, 0x1F335u32, 0x1F337u32, 0x1F37Cu32, 0x1F37Eu32, 0x1F393u32,
+    0x1F3A0u32, 0x1F3CAu32, 0x1F3CFu32, 0x1F3D3u32, 0x1F3E0u32, 0x1F3F0u32, 0x1F3F4u32, 0x1F3F4u32, 0x1F3F8u32, 0x1F43Eu32,
+    0x1F440u32, 0x1F440u32, 0x1F442u32, 0x1F4FCu32, 0x1F4FFu32, 0x1F53Du32, 0x1F54Bu32, 0x1F54Eu32, 0x1F550u32, 0x1F567u32,
+    0x1F57Au32, 0x1F57Au32, 0x1F595u32, 0x1F596u32, 0x1F5A4u32, 0x1F5A4u32, 0x1F5FBu32, 0x1F64Fu32, 0x1F680u32, 0x1F6C5u32,
+    0x1F6CCu32, 0x1F6CCu32, 0x1F6D0u32, 0x1F6D2u32, 0x1F6D5u32, 0x1F6D8u32, 0x1F6DCu32, 0x1F6DFu32, 0x1F6EBu32, 0x1F6ECu32,
+    0x1F6F4u32, 0x1F6FCu32, 0x1F7E0u32, 0x1F7EBu32, 0x1F7F0u32, 0x1F7F0u32, 0x1F90Cu32, 0x1F93Au32, 0x1F93Cu32, 0x1F945u32,
+    0x1F947u32, 0x1F9FFu32, 0x1FA70u32, 0x1FAFFu32,
+]
+
+/// Whether any of it is shown as a coloured emoji. A digit, "©" or an arrow are
+/// not, unless the selector or the keycap after them asks for it.
+pub fn has_emoji(text: str) -> bool {
+    let before = 0u32
+    for ch in text.chars() {
+        let c: u32 = ch
+        if c == 0x20E3u32 || (c == 0xFE0Fu32 && before >= 0xA9u32) { return true }
+        if c >= 0x231Au32 {
+            for i in 0u64..75u64 {
+                if c < EMOJI[i * 2u64] { break }
+                if c <= EMOJI[i * 2u64 + 1u64] { return true }
+            }
+        }
+        before = c
+    }
+    false
+}
+
+/// Whether what a card shows of its text has emoji. It runs every frame: it
+/// looks at the text without building its lines.
+pub fn shows_emoji(c: Clip) -> bool {
+    if c.kind == Kind.Image || c.look == Look.Color { return false }
+    if c.look == Look.Link {
+        let (from, to) = host_of(c.text)
+        if has_emoji(c.text[from..to]) { return true }
+    }
+    let count = line_count(c)
+    if count == 0u64 { return false }
+    has_emoji(c.text[cut_at(c, 0u64)..cut_at(c, count * 2u64 - 1u64)])
+}
+
+/// Where the picture of some lines goes on a card of this width: x, y, width and
+/// height, in whole points.
+pub fn picture_box(lines: Vec<Line>, card_w: f32) -> (f32, f32, f32, f32) {
+    if lines.is_empty() { return (0.0, 0.0, 0.0, 0.0) }
+    let x = INSET - BLEED
+    let y = lines[0u64].y - BLEED
+    (x, y, card_w - x, lines[lines.len() - 1u64].y + LINE + BLEED - y)
+}

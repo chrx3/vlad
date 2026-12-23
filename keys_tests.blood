@@ -1,0 +1,781 @@
+namespace vlad
+
+// The keyboard and the preview, through the real path of events: what the view
+// binds, what the search field takes, and what "update" does with it.
+
+/// Copies of different heights, the latest last: "n" of them.
+fn many(n: u64) -> History {
+    let h = History {}
+    let at = 20810u64 * DAY + 1000000u64
+    for i in 1u64..=n {
+        let lines = 1u64 + i * 5u64 % 7u64
+        let cuts: Vec<u32> = []
+        for k in 0u64..lines {
+            cuts.push((k * 2u64).to_u32())
+            cuts.push((k * 2u64 + 1u64).to_u32())
+        }
+        h.clips.push(Clip { id: i, at: at + i * 1000u64, kind: Kind.Text, bytes: 20u64, app: "Notas", text: "a b c d e f g ${i}", cuts: move cuts })
+    }
+    h
+}
+
+/// An island with a history and nothing open.
+fn closed(n: u64, width: f32) -> State {
+    let s = State { now: 20810u64 * DAY + 60000000u64, history: many(n) }
+    s.size.want_w = width
+    s
+}
+
+/// The window as the person sees it: a state and its view.
+struct Desk {
+    s: State
+    scene: ui.Scene<Msg>
+}
+
+fn desk(move s: State) -> Desk {
+    let l = layout(s)
+    let scene = ui.Scene<Msg>.open(8192u64, l.frame.w, l.frame.h)
+    let d = Desk { s: move s, scene: move scene }
+    show_it(mut d)
+    d
+}
+
+fn show_it(mut d: Desk) {
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText {}
+    d.scene.invalidate()
+    let _ = d.scene.step_with(d.s, mut shell, text, draw)
+}
+
+fn event(mut d: Desk, e: ui.Input) {
+    d.scene.input_with(mut d.s, e, draw, apply)
+    show_it(mut d)
+}
+
+/// Time goes by until nothing moves.
+fn still(mut d: Desk) {
+    for _i in 0u64..400u64 {
+        if !animating(d.s) { break }
+        step(mut d.s, Input { px: 0.0, py: 0.0, down: false, screen: d.s.screen }, 0.0083)
+    }
+    assert !animating(d.s)
+    show_it(mut d)
+}
+
+fn shortcut(mut d: Desk) { event(mut d, .Key { key: ui.KeyIn.Hotkey { id: 1u32 } }) }
+
+fn press(mut d: Desk, key: ui.KeyIn) { event(mut d, .Key { key }) }
+fn command(mut d: Desk, key: ui.KeyIn) { event(mut d, .Key { key, mods: ui.Mods { cmd: true } }) }
+fn letter(mut d: Desk, ch: u32) { event(mut d, .Key { key: ui.KeyIn.Char { ch } }) }
+fn types(mut d: Desk, text: str) { event(mut d, .Commit { text: text.clone() }) }
+
+/// Opened with the shortcut and grown.
+fn at_work(n: u64, width: f32) -> Desk {
+    let d = desk(closed(n, width))
+    shortcut(mut d)
+    still(mut d)
+    d
+}
+
+fn click_at(mut d: Desk, x: f32, y: f32) {
+    event(mut d, .Move { x, y })
+    event(mut d, .Down { x, y })
+    event(mut d, .Up { x, y })
+}
+
+fn card_of(s: State, id: u64) -> Card {
+    for c in s.mosaic.cards {
+        if s.history.clips[c.clip].id == id { return c }
+    }
+    assert false
+    s.mosaic.cards[0u64]
+}
+
+fn in_sight(s: State) -> bool {
+    let c = card_of(s, s.keys.picked)
+    let top = s.scroll.x
+    let room = view_h(s)
+    // All of it, or its start when it is taller than the view.
+    c.y >= top - 1.0 && (c.y + c.h <= top + room + 1.0 || c.h + 40.0 > room)
+}
+
+// ---- who has the keyboard ----
+
+test "the shortcut takes the keyboard and the pointer does not" {
+    let d = desk(closed(12u64, 640.0))
+    shortcut(mut d)
+    assert d.s.want_open && d.s.typing && d.s.keys.hands
+    shortcut(mut d)
+    assert !d.s.want_open && !d.s.typing
+
+    // A click on the island.
+    let by_pointer = desk(closed(12u64, 640.0))
+    send(mut by_pointer.s, Msg.Press { y: 10.0 })
+    run_for(mut by_pointer.s, 720.0, 890.0, true, 2u64)
+    run_for(mut by_pointer.s, 720.0, 890.0, false, 300u64)
+    assert by_pointer.s.want_open && !by_pointer.s.typing
+    show_it(mut by_pointer)
+    // Nothing is bound: a key that got there would do nothing.
+    press(mut by_pointer, .Down)
+    assert by_pointer.s.keys.picked == 0u64
+    // The search does take it.
+    let l = layout(by_pointer.s)
+    let at = spots(by_pointer.s, l.edge)
+    click_at(mut by_pointer, l.edge.x + at.search_x + 60.0, l.edge.y + at.y + 14.0)
+    assert by_pointer.s.typing && by_pointer.s.keys.finding && !by_pointer.s.keys.hands
+    types(mut by_pointer, "7")
+    assert by_pointer.s.query == "7"
+}
+
+test "the first letter is not lost, not even before the panel is seen" {
+    let d = desk(closed(12u64, 640.0))
+    shortcut(mut d)
+    // Not one frame has gone by: the panel is still the size of the island.
+    assert d.s.edge.x == 0.0
+    types(mut d, "a")
+    assert d.s.query == "a" && d.s.keys.finding
+    // The space bar, which in a search writes one.
+    press(mut d, .Space)
+    letter(mut d, 98u32)
+    assert d.s.query == "a b"
+    assert d.s.mosaic.cards.len() == 12u64
+}
+
+test "a dead key composes its accent" {
+    let d = at_work(12u64, 640.0)
+    event(mut d, .Preedit { text: "´", cursor_start: 2u32, cursor_end: 2u32 })
+    assert d.s.query.is_empty()
+    event(mut d, .Commit { text: "é", composed: true })
+    assert d.s.query == "é"
+}
+
+test "the keyboard holds the panel open until the pointer is moved inside" {
+    let d = desk(closed(12u64, 640.0))
+    shortcut(mut d)
+    // The pointer happens to rest where the panel opens, and then is elsewhere.
+    run_for(mut d.s, 960.0, 800.0, false, 200u64)
+    assert d.s.hover && d.s.keys.hands
+    run_for(mut d.s, 10.0, 10.0, false, 500u64)
+    assert d.s.want_open
+    // Moved inside, it is the pointer's: leaving closes it.
+    run_for(mut d.s, 900.0, 800.0, false, 5u64)
+    assert !d.s.keys.hands
+    run_for(mut d.s, 10.0, 10.0, false, 500u64)
+    assert !d.s.want_open && !d.s.typing
+}
+
+test "a key after the pointer holds it open again" {
+    let d = at_work(12u64, 640.0)
+    run_for(mut d.s, 900.0, 800.0, false, 5u64)
+    run_for(mut d.s, 920.0, 790.0, false, 5u64)
+    assert !d.s.keys.hands
+    press(mut d, .Down)
+    run_for(mut d.s, 10.0, 10.0, false, 500u64)
+    assert d.s.want_open && d.s.keys.hands
+}
+
+test "losing the keyboard to another app closes the panel" {
+    let d = at_work(12u64, 640.0)
+    send(mut d.s, Msg.LostKeys)
+    assert !d.s.want_open && !d.s.typing
+    // With nothing taken, there is nothing to lose.
+    set_open(mut d.s, true)
+    send(mut d.s, Msg.LostKeys)
+    assert d.s.want_open
+}
+
+test "after clicking a filter or the gear, typing still searches" {
+    let d = at_work(12u64, 640.0)
+    let l = layout(d.s)
+    let (from, _to) = tab_at(1u64)
+    click_at(mut d, l.bar.x + from + 3.0, l.bar.y + 8.0)
+    assert d.s.filter == Filter.Texts && d.s.typing
+    types(mut d, "1")
+    assert d.s.query == "1"
+    let at = spots(d.s, l.edge)
+    click_at(mut d, l.edge.x + at.gear + 14.0, l.edge.y + at.y + 14.0)
+    assert d.s.settings && d.s.typing
+    types(mut d, "2")
+    assert d.s.query == "12" && !d.s.settings
+    // A press on the panel between two cards, too.
+    click_at(mut d, l.edge.x + 4.0, l.edge.y + l.edge.h - 6.0)
+    still(mut d)
+    types(mut d, "3")
+    assert d.s.query == "123"
+}
+
+// ---- moving through the cards ----
+
+fn walks(width: f32, cols: u64) {
+    let d = at_work(40u64, width)
+    assert d.s.mosaic.cols == cols
+    let first = d.s.history.clips[d.s.mosaic.cards[0u64].clip].id
+    for key in [ui.KeyIn.Down, ui.KeyIn.Up, ui.KeyIn.Left, ui.KeyIn.Right] {
+        d.s.keys.picked = 0u64
+        show_it(mut d)
+        press(mut d, key)
+        assert d.s.keys.picked == first
+    }
+
+    // Down each column from its top: every card, once, always the one below.
+    let seen: Vec<u64> = []
+    for col in 0u64..cols {
+        press(mut d, .Home)
+        for _i in 0u64..col {
+            let before = card_of(d.s, d.s.keys.picked)
+            press(mut d, .Right)
+            let after = card_of(d.s, d.s.keys.picked)
+            assert after.x > before.x + 1.0 && after.x - before.x < d.s.mosaic.col + 12.0
+            // It lines up: they share some height.
+            assert after.y < before.y + before.h && before.y < after.y + after.h
+        }
+        loop {
+            let at = card_of(d.s, d.s.keys.picked)
+            assert !seen.contains(d.s.keys.picked)
+            seen.push(d.s.keys.picked)
+            still(mut d)
+            assert in_sight(d.s)
+            press(mut d, .Down)
+            let next = card_of(d.s, d.s.keys.picked)
+            if next.y == at.y { break }
+            assert next.y > at.y && magnitude(next.x - at.x) < 1.0
+            // None was skipped on the way.
+            for c in d.s.mosaic.cards {
+                assert !(magnitude(c.x - at.x) < 1.0 && c.y > at.y + 0.5 && c.y < next.y - 0.5)
+            }
+        }
+        press(mut d, .Up)
+        press(mut d, .Down)
+    }
+    assert seen.len() == 40u64
+
+    // The last column has nothing to its right, the first nothing to its left.
+    press(mut d, .Home)
+    press(mut d, .Left)
+    assert d.s.keys.picked == first
+    for _i in 0u64..8u64 { press(mut d, .Right) }
+    let right = d.s.keys.picked
+    press(mut d, .Right)
+    assert d.s.keys.picked == right
+
+    press(mut d, .End)
+    assert d.s.keys.picked == 1u64
+    still(mut d)
+    assert in_sight(d.s) && d.s.scroll.x > 0.0
+    press(mut d, .Home)
+    still(mut d)
+    assert d.s.keys.picked == first && d.s.scroll.x < 0.5
+    press(mut d, .PageDown)
+    let low = card_of(d.s, d.s.keys.picked)
+    assert low.y > view_h(d.s) / 2.0 && magnitude(low.x - card_of(d.s, first).x) < 1.0
+    still(mut d)
+    assert in_sight(d.s)
+    press(mut d, .PageUp)
+    still(mut d)
+    assert d.s.keys.picked == first
+}
+
+test "arrows walk the cards in two columns" { walks(MIN_W, 2u64) }
+test "arrows walk the cards in three columns" { walks(PANEL_W, 3u64) }
+test "arrows walk the cards in six columns" { walks(MAX_W, 6u64) }
+
+test "the mark flows to the chosen card and then rests" {
+    let d = at_work(12u64, 640.0)
+    assert d.s.keys.show.x == 0.0
+    press(mut d, .Down)
+    run_for(mut d.s, 0.0, 0.0, false, 1u64)
+    // It appears on its card: nothing to slide from.
+    let a = card_of(d.s, d.s.keys.picked)
+    assert d.s.keys.left.x == a.x && d.s.keys.top.x == a.y
+    still(mut d)
+    press(mut d, .Right)
+    let b = card_of(d.s, d.s.keys.picked)
+    run_for(mut d.s, 0.0, 0.0, false, 6u64)
+    // On its way, the front edge ahead of the back one: it stretches.
+    assert d.s.keys.left.x > a.x && d.s.keys.left.x < b.x
+    assert d.s.keys.right.x - d.s.keys.left.x > a.w + 4.0
+    assert animating(d.s)
+    still(mut d)
+    assert magnitude(d.s.keys.right.x - b.x - b.w) < 0.5 && magnitude(d.s.keys.top.x - b.y) < 0.5
+
+    // With less motion it is simply there.
+    d.s.calm = true
+    press(mut d, .Left)
+    run_for(mut d.s, 0.0, 0.0, false, 1u64)
+    assert d.s.keys.left.x == card_of(d.s, d.s.keys.picked).x
+
+    // The pointer moving does not take the choice anywhere.
+    let chosen = d.s.keys.picked
+    let l = layout(d.s)
+    event(mut d, .Move { x: l.edge.x + 300.0, y: l.edge.y + 200.0 })
+    assert d.s.keys.picked == chosen
+    // Nor does the frame over it take its clicks.
+    let c = card_of(d.s, chosen)
+    click_at(mut d, l.edge.x + c.x + 40.0, l.edge.y + head_of(d.s) + c.y + 12.0)
+    assert d.s.copied == chosen
+}
+
+// ---- what each key does ----
+
+test "Enter copies the chosen card and closes, giving the keyboard back" {
+    let d = at_work(12u64, 640.0)
+    // Nothing chosen and no search: nothing to copy.
+    press(mut d, .Enter)
+    assert d.s.want_open && d.s.orders.is_empty()
+    press(mut d, .Down)
+    press(mut d, .Down)
+    let id = d.s.keys.picked
+    press(mut d, .Enter)
+    assert !d.s.want_open && !d.s.typing
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Copy { .. }
+    assert d.s.copied == id
+    still(mut d)
+}
+
+test "Enter while searching copies the first one found" {
+    let d = at_work(12u64, 640.0)
+    types(mut d, "g 3")
+    assert d.s.mosaic.cards.len() == 1u64
+    press(mut d, .Enter)
+    assert d.s.copied == 3u64 && !d.s.want_open
+}
+
+test "Command and a number copy the latest in view" {
+    let d = at_work(40u64, 640.0)
+    assert numbered(d.s).len() == 9u64 && numbered(d.s)[0u64] == 40u64 && numbered(d.s)[8u64] == 32u64
+    command(mut d, ui.KeyIn.Char { ch: 51u32 })
+    assert d.s.copied == 38u64 && !d.s.want_open
+
+    // Scrolled down, they are the ones that show there, whatever the order.
+    let far = at_work(40u64, 640.0)
+    press(mut far, .End)
+    still(mut far)
+    let ids = numbered(far.s)
+    assert ids.len() > 0u64 && ids[0u64] < 30u64
+    for id in ids {
+        let c = card_of(far.s, id)
+        assert c.y + c.h > far.s.scroll.x && c.y < far.s.scroll.x + view_h(far.s)
+    }
+    command(mut far, ui.KeyIn.Char { ch: 49u32 })
+    assert far.s.copied == ids[0u64]
+}
+
+test "closing forgets that Command was held" {
+    let d = at_work(12u64, 640.0)
+    d.s.keys.cmd = true
+    show_it(mut d)
+    set_open(mut d.s, false)
+    assert !d.s.keys.cmd
+}
+
+test "Tab goes around the filters, both ways" {
+    let d = at_work(12u64, 640.0)
+    for want in [Filter.Texts, Filter.Images, Filter.Links, Filter.All] {
+        press(mut d, .Tab)
+        assert d.s.filter == want
+    }
+    event(mut d, .Key { key: ui.KeyIn.Tab, mods: ui.Mods { shift: true } })
+    assert d.s.filter == Filter.Links && d.s.mosaic.cards.is_empty()
+    // The field kept the keyboard through it all.
+    types(mut d, "z")
+    assert d.s.query == "z"
+}
+
+test "a choice that is filtered away leaves something chosen" {
+    let d = at_work(12u64, 640.0)
+    d.s.history.clips[4u64].kind = Kind.Image
+    d.s.history.clips[4u64].w = 100u64
+    d.s.history.clips[4u64].h = 100u64
+    press(mut d, .Down)
+    press(mut d, .Down)
+    let had = d.s.keys.picked
+    press(mut d, .Tab)
+    press(mut d, .Tab)
+    assert d.s.filter == Filter.Images && had != 5u64
+    assert d.s.keys.picked == 5u64
+    // Nothing at all to choose.
+    press(mut d, .Tab)
+    assert d.s.keys.picked == 0u64
+    press(mut d, .Down)
+    assert d.s.keys.picked == 0u64
+}
+
+test "Command and comma open and close the settings" {
+    let d = at_work(12u64, 640.0)
+    command(mut d, ui.KeyIn.Char { ch: 44u32 })
+    assert d.s.settings && d.s.typing
+    press(mut d, .Down)
+    press(mut d, .Enter)
+    press(mut d, .Backspace)
+    assert d.s.keys.picked == 0u64 && d.s.orders.len() == 1u64 && d.s.history.clips.len() == 12u64
+    command(mut d, ui.KeyIn.Char { ch: 44u32 })
+    assert !d.s.settings
+}
+
+test "Backspace deletes the chosen card and chooses the next" {
+    let d = at_work(12u64, 640.0)
+    // Nothing chosen: nothing goes.
+    press(mut d, .Backspace)
+    command(mut d, .Backspace)
+    assert d.s.history.clips.len() == 12u64
+    press(mut d, .Down)
+    assert d.s.keys.picked == 12u64
+    press(mut d, .Backspace)
+    assert d.s.keys.picked == 11u64 && d.s.history.clips.len() == 11u64
+    // It can still come back, so nothing goes from disk yet.
+    assert d.s.orders.is_empty() && d.s.trash.len() == 1u64
+    command(mut d, .Backspace)
+    assert d.s.keys.picked == 10u64 && d.s.history.clips.len() == 10u64
+    assert d.s.orders[0u64] is .Delete { id: 12u64 }
+    press(mut d, .End)
+    press(mut d, .Backspace)
+    // The last one leaves the one before it.
+    assert d.s.keys.picked == 2u64
+}
+
+test "in a search, Backspace edits the text and never takes a card by itself" {
+    let d = at_work(12u64, 640.0)
+    types(mut d, "g 1")
+    press(mut d, .Backspace)
+    assert d.s.query == "g " && d.s.history.clips.len() == 12u64
+    press(mut d, .Backspace)
+    press(mut d, .Backspace)
+    // Held down past the end, nothing is chosen, so nothing is deleted.
+    press(mut d, .Backspace)
+    press(mut d, .Backspace)
+    assert d.s.query.is_empty() && d.s.history.clips.len() == 12u64 && d.s.orders.is_empty()
+}
+
+test "in a search the arrows move the caret until Down goes to the results" {
+    let d = at_work(12u64, 640.0)
+    types(mut d, "ab")
+    d.s.query = ""
+    show_from_the_top(mut d.s)
+    show_it(mut d)
+    assert d.s.keys.finding
+    press(mut d, .Left)
+    press(mut d, .Home)
+    assert d.s.keys.picked == 0u64
+    press(mut d, .Down)
+    assert d.s.keys.picked == 12u64 && !d.s.keys.finding
+    press(mut d, .Right)
+    assert d.s.keys.picked != 12u64
+    // ⌘F goes back to the text, and Down returns to the same card.
+    let had = d.s.keys.picked
+    command(mut d, ui.KeyIn.Char { ch: 102u32 })
+    assert d.s.keys.finding
+    press(mut d, .Left)
+    press(mut d, .Down)
+    assert d.s.keys.picked == had && !d.s.keys.finding
+}
+
+test "Escape undoes one thing at a time" {
+    let d = at_work(12u64, 640.0)
+    types(mut d, "g")
+    press(mut d, .Down)
+    command(mut d, ui.KeyIn.Char { ch: 44u32 })
+    d.s.settings = false
+    show_it(mut d)
+    press(mut d, .Space)
+    assert d.s.peek.on
+    d.s.settings = true
+    press(mut d, .Escape)
+    assert !d.s.peek.on && d.s.query == "g" && d.s.settings
+    press(mut d, .Escape)
+    assert d.s.query.is_empty() && d.s.settings && d.s.keys.picked != 0u64
+    press(mut d, .Escape)
+    assert !d.s.settings && d.s.keys.picked != 0u64
+    press(mut d, .Escape)
+    assert d.s.keys.picked == 0u64 && d.s.want_open
+    press(mut d, .Escape)
+    assert !d.s.want_open && !d.s.typing
+}
+
+test "Command plus, minus and zero size the panel" {
+    let d = at_work(12u64, 640.0)
+    command(mut d, ui.KeyIn.Char { ch: 61u32 })
+    assert d.s.size.want_w > PANEL_W
+    command(mut d, ui.KeyIn.Char { ch: 45u32 })
+    command(mut d, ui.KeyIn.Char { ch: 45u32 })
+    assert d.s.size.want_w < PANEL_W
+    command(mut d, ui.KeyIn.Char { ch: 48u32 })
+    assert d.s.size.want_w == PANEL_W
+    still(mut d)
+}
+
+// ---- the preview ----
+
+/// Whether the preview, wherever it is, stays on the glass.
+fn held_in(s: State) -> bool {
+    let b = body_of(s)
+    let p = peek_box(s, b)
+    let room = b.h - head_of(s)
+    let inside = p.x >= 0.0 && p.y >= 0.0 && p.x + p.w <= b.w && p.y + p.h <= most(room, 0.0)
+    let icons = icons_of(s, layout(s))
+    let shown_at = true
+    for i in [5u64, 6u64] {
+        let k = i * 5u64
+        if icons[k + 4u64] > 0.02 {
+            shown_at = shown_at && icons[k + 1u64] > b.x && icons[k + 1u64] < b.x + b.w && icons[k + 2u64] > b.y + head_of(s) && icons[k + 2u64] < b.y + b.h
+        }
+    }
+    inside && shown_at
+}
+
+fn grows(mut s: State) {
+    for _i in 0u64..400u64 {
+        if !animating(s) { break }
+        step(mut s, Input { px: 0.0, py: 0.0, down: false, screen: s.screen }, 0.0083)
+        assert held_in(s)
+    }
+    assert !animating(s)
+}
+
+test "Space opens the preview, which grows from its card and goes back" {
+    for width in [MIN_W, PANEL_W, MAX_W] {
+        let d = at_work(40u64, width)
+        // Nothing chosen: nothing to see, and nothing is typed either.
+        press(mut d, .Space)
+        assert !d.s.peek.on && d.s.query.is_empty()
+        press(mut d, .End)
+        still(mut d)
+        press(mut d, .Space)
+        assert d.s.peek.on && d.s.peek.id == d.s.keys.picked
+        let b = body_of(d.s)
+        let c = card_of(d.s, d.s.peek.id)
+        let from = peek_box(d.s, b)
+        assert magnitude(from.w - c.w) <= 1.0
+        grows(mut d.s)
+        show_it(mut d)
+        let full = peek_box(d.s, b)
+        assert full.w == b.w - 20.0 && full.y == 10.0
+        press(mut d, .Space)
+        assert !d.s.peek.on
+        grows(mut d.s)
+        assert d.s.peek.grow.x < 0.01
+    }
+}
+
+test "in the preview the arrows turn, Enter copies and Escape returns" {
+    let d = at_work(12u64, 640.0)
+    press(mut d, .Down)
+    press(mut d, .Space)
+    grows(mut d.s)
+    show_it(mut d)
+    press(mut d, .Right)
+    assert d.s.peek.id == 11u64 && d.s.keys.picked == 11u64
+    press(mut d, .Right)
+    press(mut d, .Left)
+    assert d.s.peek.id == 11u64
+    press(mut d, .Left)
+    press(mut d, .Left)
+    assert d.s.peek.id == 12u64
+    press(mut d, .Escape)
+    assert !d.s.peek.on && d.s.want_open
+    grows(mut d.s)
+    show_it(mut d)
+    press(mut d, .Space)
+    press(mut d, .Right)
+    press(mut d, .Enter)
+    assert !d.s.want_open && d.s.copied == 11u64 && d.s.orders.len() == 1u64
+    grows(mut d.s)
+}
+
+test "deleting in the preview shows the next one" {
+    let d = at_work(3u64, 640.0)
+    press(mut d, .Down)
+    press(mut d, .Space)
+    command(mut d, .Backspace)
+    assert d.s.peek.on && d.s.peek.id == 2u64
+    press(mut d, .Backspace)
+    press(mut d, .Backspace)
+    assert !d.s.peek.on && d.s.history.clips.is_empty()
+    grows(mut d.s)
+}
+
+test "the preview opens from the menu without the keyboard, and its buttons work" {
+    let s = closed(12u64, 640.0)
+    set_open(mut s, true)
+    s.edge = Spring { x: 1.0 }
+    s.bar = Spring { x: 1.0 }
+    let d = desk(move s)
+    let cmds = ui.Cmds<Msg>.new()
+    hear(mut d.s, HEARD_MENU_DONE, 12u64, ACT_VIEW, mut cmds)
+    assert d.s.peek.on && d.s.peek.id == 12u64 && !d.s.typing && d.s.keys.picked == 0u64
+    grows(mut d.s)
+    show_it(mut d)
+
+    let b = body_of(d.s)
+    let p = peek_box(d.s, b)
+    let top = b.y + head_of(d.s) + p.y
+    // Nothing under it answers: not a card, nor its cross.
+    click_at(mut d, b.x + p.x + 60.0, top + 30.0)
+    click_at(mut d, b.x + p.x + d.s.mosaic.col - 12.0, top + 30.0)
+    assert d.s.orders.is_empty() && d.s.history.clips.len() == 12u64 && !d.s.press_requested
+    // A right click on it is for what it shows.
+    assert card_at(d.s, b.x + p.x + 60.0, top + 30.0) == 12u64
+
+    click_at(mut d, b.x + p.x + p.w - 22.0, top + p.h - 22.0)
+    assert d.s.copied == 12u64 && d.s.orders.len() == 1u64 && d.s.peek.on
+    click_at(mut d, b.x + p.x + 22.0, top + p.h - 22.0)
+    assert !d.s.peek.on
+    grows(mut d.s)
+    assert d.s.want_open && !d.s.press_requested
+}
+
+test "the preview goes when the panel opens anew, and follows the size" {
+    let d = at_work(12u64, 640.0)
+    press(mut d, .Down)
+    press(mut d, .Space)
+    grows(mut d.s)
+    command(mut d, ui.KeyIn.Char { ch: 45u32 })
+    grows(mut d.s)
+    assert d.s.peek.on
+    // Closing takes it along, and it never leaves the glass.
+    set_open(mut d.s, false)
+    grows(mut d.s)
+    set_open(mut d.s, true)
+    assert !d.s.peek.on && d.s.peek.grow.x == 0.0 && d.s.keys.picked == 0u64
+}
+
+test "an image is shown whole, never larger than its pixels" {
+    let c = Clip { id: 1u64, at: 0u64, kind: Kind.Image, bytes: 1200000u64, w: 1920u64, h: 1080u64, app: "Vista Previa" }
+    assert fit_image(c, 600.0, 600.0) == (600.0, 338.0)
+    assert fit_image(c, 3000.0, 540.0) == (960.0, 540.0)
+    assert fit_image(c, 4000.0, 4000.0) == (1920.0, 1080.0)
+    assert about(c) == "00:00 · Vista Previa · 1920 × 1080 px · 1,2 MB"
+}
+
+// ---- long texts ----
+
+fn long_text(line: str, bytes: u64) -> str {
+    let out = ""
+    while out.len() < bytes { out.push(line) }
+    out
+}
+
+test "a long text is cut at a limit, says so, and does not make the app wait" {
+    provide { Native } {
+        // As much as the preview is given: keeper cuts a 1 MB copy to this.
+        for line in ["La reunión del jueves pasa a las once en la sala grande.\n", "{\"a\":1,\"b\":2},", "x\n", "\n"] {
+            let text = long_text(line, PEEK_BYTES)
+            let c = Clip { id: 1u64, at: 0u64, kind: Kind.Text, bytes: 1000000u64, text: "x" }
+            let before = Native.now()
+            let sheet = sheet_of(c, text, 588.0, true)
+            let took = Native.now() - before
+            dbg("${text.len()} bytes, ${sheet.lines.len()} lines, ${took} ms")
+            assert sheet.lines.len() <= PEEK_LINES + 1u64 && sheet.lines.len() > 100u64
+            assert sheet.lines[sheet.lines.len() - 1u64].text.starts_with("Se muestra solo el comienzo")
+            assert sheet.h > 1000.0
+            assert took < 2000u64
+        }
+        // Only what is in view is declared.
+        let d = at_work(1u64, 640.0)
+        let text = long_text("una línea más del texto largo 🎉\n", 60000u64)
+        press(mut d, .Down)
+        press(mut d, .Space)
+        grows(mut d.s)
+        d.s.peek.sheet = sheet_of(d.s.history.clips[0u64], text, peek_text_w(d.s), false)
+        let before = Native.now()
+        show_it(mut d)
+        assert Native.now() - before < 100u64
+        press(mut d, .End)
+        grows(mut d.s)
+        let (_w, h) = peek_room(d.s)
+        assert magnitude(d.s.peek.scroll.x + h - d.s.peek.sheet.h) < 1.0
+        press(mut d, .Home)
+        press(mut d, .Down)
+        grows(mut d.s)
+        assert d.s.peek.scroll.x == 3.0 * LINE
+        press(mut d, .PageDown)
+        grows(mut d.s)
+        assert d.s.peek.scroll.x > h - LINE
+    }
+}
+
+test "a sheet keeps every line of its text" {
+    provide { Native } {
+        let c = Clip { id: 1u64, at: 0u64, kind: Kind.Text, bytes: 30u64, text: "uno\n\n\tdos\r\ntres" }
+        let sheet = sheet_of(c, c.text, 400.0, false)
+        assert sheet.lines.len() == 4u64
+        assert sheet.lines[0u64].text == "uno" && sheet.lines[1u64].text.is_empty()
+        assert sheet.lines[2u64].text == "    dos" && sheet.lines[3u64].text == "tres"
+        assert sheet.emoji.is_empty()
+
+        let files = Clip { id: 2u64, at: 0u64, kind: Kind.Files, bytes: 30u64, text: "/tmp/uno.txt\n/Users/ana/Dos 🎉.pdf" }
+        let list = sheet_of(files, files.text, 400.0, false)
+        assert list.lines[0u64].text == "uno.txt" && list.lines[1u64].text == "/tmp/uno.txt"
+        assert list.lines[2u64].text == "Dos 🎉.pdf" && list.emoji.len() == 1u64
+
+        let url = "https://example.com/a/very/long/path?with=" 
+        let link = Clip { id: 3u64, at: 0u64, kind: Kind.Text, bytes: 60u64, text: long_text(url, 600u64), look: Look.Link }
+        let out = sheet_of(link, link.text, 300.0, false)
+        assert out.lines[0u64].text == "example.com"
+        let whole = ""
+        for i in 1u64..out.lines.len() { whole.push(out.lines[i].text) }
+        assert whole == link.text
+    }
+}
+
+test "the last deleted card comes back with the keyboard" {
+    let d = at_work(12u64, 640.0)
+    press(mut d, .Down)
+    press(mut d, .Backspace)
+    assert d.s.history.clips.len() == 11u64
+    command(mut d, ui.KeyIn.Char { ch: 122u32 })
+    assert d.s.history.clips.len() == 12u64 && d.s.trash.is_empty() && d.s.orders.is_empty()
+    assert d.s.typing && d.s.want_open
+}
+
+test "the chosen card is pinned and copied without closing" {
+    let d = at_work(12u64, 640.0)
+    // With nothing chosen neither does anything.
+    command(mut d, ui.KeyIn.Char { ch: 112u32 })
+    command(mut d, ui.KeyIn.Char { ch: 99u32 })
+    assert d.s.orders.is_empty() && d.s.copied == 0u64
+    press(mut d, .Down)
+    press(mut d, .Down)
+    let id = d.s.keys.picked
+    command(mut d, ui.KeyIn.Char { ch: 99u32 })
+    assert d.s.copied == id && d.s.want_open && d.s.typing && d.s.keys.picked == id
+    command(mut d, ui.KeyIn.Char { ch: 112u32 })
+    assert d.s.history.clips[d.s.mosaic.cards[0u64].clip].id == id
+    assert d.s.history.clips[d.s.mosaic.cards[0u64].clip].pinned
+    // And the keyboard still works.
+    press(mut d, .Down)
+    assert d.s.keys.picked != 0u64
+}
+
+test "Command W closes and gives the keyboard back" {
+    let d = at_work(12u64, 640.0)
+    command(mut d, ui.KeyIn.Char { ch: 119u32 })
+    assert !d.s.want_open && !d.s.typing
+}
+
+test "the settings scroll with the arrows" {
+    let s = closed(12u64, 460.0)
+    s.size.want_h = 320.0
+    let d = desk(move s)
+    shortcut(mut d)
+    still(mut d)
+    command(mut d, ui.KeyIn.Char { ch: 44u32 })
+    still(mut d)
+    press(mut d, .Down)
+    still(mut d)
+    assert d.s.page.x > 0.0
+    press(mut d, .Up)
+    still(mut d)
+    assert d.s.page.x < 0.3
+}
+
+test "Escape and Enter dismiss the welcome before anything else" {
+    for key in [ui.KeyIn.Escape, ui.KeyIn.Enter] {
+        let s = closed(12u64, 640.0)
+        s.welcome = true
+        let d = desk(move s)
+        shortcut(mut d)
+        still(mut d)
+        press(mut d, key)
+        assert !d.s.welcome && d.s.want_open && d.s.copied == 0u64
+    }
+}

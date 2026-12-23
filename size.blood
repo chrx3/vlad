@@ -1,0 +1,299 @@
+namespace vlad
+
+// The size of the open panel: how big it may be, how it gives past that, where
+// it can be pulled and how a pull, a key or a double click changes it. Pure.
+
+pub const MIN_W: f32 = 460.0
+pub const MIN_H: f32 = 320.0
+pub const MAX_W: f32 = 1240.0
+pub const MAX_H: f32 = 900.0
+/// A height is told as if the panel floated, with this head: the same number is
+/// then the same room for the history in both modes.
+pub const FLOAT_HEAD: f32 = 48.0
+/// The most it stretches past a limit.
+pub const GIVE: f32 = 36.0
+/// How wide the sides and the bottom are to pull, and the corners.
+pub const EDGE_GRIP: f32 = 8.0
+pub const CORNER_GRIP: f32 = 20.0
+/// What one press of a key adds.
+const STEP_W: f32 = 80.0
+const STEP_H: f32 = 56.0
+
+@derive(Copy, Eq) pub enum Grip { None, Left, Right, Bottom, LeftCorner, RightCorner }
+
+@derive(Copy)
+pub struct Sizing {
+    /// The size asked for. What shows is held to what the screen takes.
+    want_w: f32 = PANEL_W
+    want_h: f32 = PANEL_H
+    /// The size that shows.
+    w: Spring = Spring { x: PANEL_W }
+    h: Spring = Spring { x: PANEL_H }
+    /// The window holds at least this much while the size moves.
+    room_w: f32 = 0.0
+    room_h: f32 = 0.0
+    /// The grip just pressed, the one held and the one under the pointer.
+    asked: Grip = Grip.None
+    held: Grip = Grip.None
+    over: Grip = Grip.None
+    /// The corner close enough to the pointer to show its mark.
+    near: Grip = Grip.None
+    moved: bool = false
+    from_x: f32 = 0.0
+    from_y: f32 = 0.0
+    from_w: f32 = 0.0
+    from_h: f32 = 0.0
+    /// The side of a floating panel that stays put: 1 its left edge, -1 its
+    /// right one, 0 neither, and where that edge is.
+    pin: f32 = 0.0
+    pin_x: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct Limits {
+    lo_w: f32
+    hi_w: f32
+    lo_h: f32
+    hi_h: f32
+}
+
+fn least(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+/// Between the smallest size that holds everything and the biggest that fits
+/// the screen, filters included.
+pub fn limits(sc: Screen, docked: bool) -> Limits {
+    // Docked it is centered on the screen, not on what the system's Dock leaves.
+    let half = least(sc.center_x - sc.vx, sc.vx + sc.vw - sc.center_x)
+    let across = if !docked { sc.vw - 16.0 } else if half > 0.0 { 2.0 * half - 48.0 } else { sc.vw - 48.0 }
+    let down = if docked { sc.top - sc.vy - head_room(sc) - BAR_GAP - BAR_H - 8.0 + FLOAT_HEAD } else { sc.vh - BAR_GAP - BAR_H - 12.0 }
+    // Even, so that both halves of the panel are whole points.
+    let hi_w = std.f32.floor(clamp(across, BAR_W + 32.0, MAX_W) / 2.0) * 2.0
+    let hi_h = std.f32.floor(clamp(down, 200.0, MAX_H))
+    // Beside a notch the search and the buttons need their room on each side.
+    let beside = if docked && sc.notch_h > 0.0 { std.f32.floor((sc.notch_w + 251.0) / 2.0) * 2.0 } else { 0.0 }
+    Limits { lo_w: least(most(MIN_W, beside), hi_w), hi_w, lo_h: least(MIN_H, hi_h), hi_h }
+}
+
+/// Past a limit it follows less and less, and never further than GIVE.
+pub fn rubber(v: f32, lo: f32, hi: f32) -> f32 {
+    if v > hi { hi + GIVE * (v - hi) / (v - hi + 2.0 * GIVE) }
+    else if v < lo { lo - GIVE * (lo - v) / (lo - v + 2.0 * GIVE) }
+    else { v }
+}
+
+/// What the asked size comes to on this screen.
+pub fn fitted(s: State) -> (f32, f32) {
+    let k = limits(s.screen, s.mode == Mode.Docked)
+    (clamp(s.size.want_w, k.lo_w, k.hi_w), clamp(s.size.want_h, k.lo_h, k.hi_h))
+}
+
+/// The size that shows, on whole points.
+pub fn panel_w(s: State) -> f32 { whole(s.size.w.x / 2.0) * 2.0 }
+pub fn panel_h(s: State) -> f32 { whole(s.size.h.x) }
+
+pub fn size_settled(s: State) -> bool {
+    let (w, h) = fitted(s)
+    resting(s.size.w, w, 0.3) && resting(s.size.h, h, 0.3)
+}
+
+/// The size is being pulled or is on its way.
+pub fn resizing(s: State) -> bool { s.size.held != Grip.None || !size_settled(s) }
+
+/// Goes to the asked size at once: nothing of it is in sight yet.
+pub fn snap_size(mut s: State) {
+    let (w, h) = fitted(s)
+    s.size.w = Spring { x: w }
+    s.size.h = Spring { x: h }
+    s.size.room_w = 0.0
+    s.size.room_h = 0.0
+    s.size.pin = 0.0
+}
+
+fn ceil(x: f32) -> f32 { 0.0 - std.f32.floor(0.0 - x) }
+
+/// The window holds the panel with room to travel beside the edge. It grows in
+/// steps, so that it is not resized on every frame.
+pub fn window_w(panel: f32) -> f32 { WIDE_W + ceil((panel - PANEL_W) / 160.0) * 160.0 }
+pub fn window_h(panel: f32) -> f32 { WIDE_H + ceil((panel - PANEL_H) / 120.0) * 120.0 }
+
+pub fn is_corner(g: Grip) -> bool { g == Grip.LeftCorner || g == Grip.RightCorner }
+
+/// Which way a grip pulls sideways.
+fn sideways(g: Grip) -> f32 {
+    match g {
+        .Left | .LeftCorner => 0.0 - 1.0
+        .Right | .RightCorner => 1.0
+        _ => 0.0
+    }
+}
+
+/// Where a grip is, inside a body. The sides start under the head, which closes
+/// the panel and tears the island off.
+pub fn grip_box(g: Grip, b: Pane, head: f32) -> Pane {
+    let low = b.y + b.h
+    let tall = b.h - head - CORNER_GRIP
+    match g {
+        .None => Pane { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }
+        .Left => Pane { x: b.x, y: b.y + head, w: EDGE_GRIP, h: tall, r: 0.0 }
+        .Right => Pane { x: b.x + b.w - EDGE_GRIP, y: b.y + head, w: EDGE_GRIP, h: tall, r: 0.0 }
+        .Bottom => Pane { x: b.x + CORNER_GRIP, y: low - EDGE_GRIP, w: b.w - 2.0 * CORNER_GRIP, h: EDGE_GRIP, r: 0.0 }
+        .LeftCorner => Pane { x: b.x, y: low - CORNER_GRIP, w: CORNER_GRIP, h: CORNER_GRIP, r: 0.0 }
+        .RightCorner => Pane { x: b.x + b.w - CORNER_GRIP, y: low - CORNER_GRIP, w: CORNER_GRIP, h: CORNER_GRIP, r: 0.0 }
+    }
+}
+
+pub const GRIPS: [Grip; 5] = [Grip.Left, Grip.Right, Grip.Bottom, Grip.LeftCorner, Grip.RightCorner]
+
+pub fn grip_at(b: Pane, head: f32, x: f32, y: f32) -> Grip {
+    for g in GRIPS {
+        let z = grip_box(g, b, head)
+        if x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h { return g }
+    }
+    Grip.None
+}
+
+/// The grips answer once the panel has finished opening.
+pub fn grips_ready(s: State) -> bool { s.want_open && openness(s) > 0.9 && !s.pressed }
+
+/// The corner the pointer is coming to.
+fn corner_near(b: Pane, x: f32, y: f32) -> Grip {
+    let dy = y - (b.y + b.h)
+    if distance(x - b.x, dy) < 64.0 { Grip.LeftCorner }
+    else if distance(x - b.x - b.w, dy) < 64.0 { Grip.RightCorner }
+    else { Grip.None }
+}
+
+/// What is under the pointer and near it.
+pub fn feel_grips(mut s: State, io: Input) {
+    s.size.over = Grip.None
+    s.size.near = Grip.None
+    if !grips_ready(s) { return }
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let x = io.px - l.frame.x
+    let y = l.frame.y + l.frame.h - io.py
+    s.size.over = grip_at(b, head_of(s), x, y)
+    s.size.near = corner_near(b, x, y)
+}
+
+fn take_hold(mut s: State, io: Input, g: Grip) {
+    s.size.held = g
+    s.size.moved = false
+    s.size.from_x = io.px
+    s.size.from_y = io.py
+}
+
+/// The first movement: from here on the size follows the pointer.
+fn start_pull(mut s: State) {
+    s.size.moved = true
+    s.size.from_w = panel_w(s)
+    s.size.from_h = panel_h(s)
+    s.anchor = 0u64
+    if s.mode == Mode.Floating {
+        // The drop goes to where the panel shows, which the screen may have
+        // pushed: from there one side can stay put.
+        let l = layout(s)
+        let mid = l.frame.x + l.drop.x + l.drop.w / 2.0
+        let top = l.frame.y + l.frame.h - l.drop.y
+        s.x = Spring { x: mid }
+        s.y = Spring { x: top - DROP / 2.0 }
+        s.size.pin = sideways(s.size.held)
+        s.size.pin_x = mid - s.size.pin * s.size.from_w / 2.0
+    }
+}
+
+fn pull(mut s: State, io: Input) {
+    let dx = io.px - s.size.from_x
+    let dy = io.py - s.size.from_y
+    if !s.size.moved && distance(dx, dy) > 3.0 { start_pull(mut s) }
+    if !s.size.moved { return }
+    let k = limits(s.screen, s.mode == Mode.Docked)
+    // Docked it is centered: one side drags the other along.
+    let twice: f32 = if s.mode == Mode.Docked { 2.0 } else { 1.0 }
+    let side = sideways(s.size.held)
+    if side != 0.0 {
+        let w = s.size.from_w + side * dx * twice
+        s.size.w = Spring { x: if s.calm { clamp(w, k.lo_w, k.hi_w) } else { rubber(w, k.lo_w, k.hi_w) } }
+    }
+    if s.size.held == Grip.Bottom || is_corner(s.size.held) {
+        // The screen counts upwards.
+        let h = s.size.from_h - dy
+        s.size.h = Spring { x: if s.calm { clamp(h, k.lo_h, k.hi_h) } else { rubber(h, k.lo_h, k.hi_h) } }
+    }
+}
+
+fn release_grip(mut s: State) {
+    let g = s.size.held
+    s.size.held = Grip.None
+    if !s.size.moved { return }
+    s.size.moved = false
+    let k = limits(s.screen, s.mode == Mode.Docked)
+    // Only what was pulled: the other measure may be held back by this screen.
+    if sideways(g) != 0.0 { s.size.want_w = whole(clamp(s.size.w.x, k.lo_w, k.hi_w)) }
+    if g == Grip.Bottom || is_corner(g) { s.size.want_h = whole(clamp(s.size.h.x, k.lo_h, k.hi_h)) }
+    // The pointer may be left outside: that is no reason to close.
+    s.visited = false
+}
+
+/// Asks for another size, which the springs then take to.
+fn ask_size(mut s: State, w: f32, h: f32) {
+    s.size.want_w = w
+    s.size.want_h = h
+    s.size.pin = 0.0
+    s.anchor = 0u64
+    s.visited = false
+}
+
+pub fn step_size(mut s: State, by: f32) {
+    if !s.want_open { return }
+    let k = limits(s.screen, s.mode == Mode.Docked)
+    let (w, h) = fitted(s)
+    ask_size(mut s, clamp(w + by * STEP_W, k.lo_w, k.hi_w), clamp(h + by * STEP_H, k.lo_h, k.hi_h))
+}
+
+pub fn natural_size(mut s: State) {
+    if !s.want_open { return }
+    s.size.asked = Grip.None
+    s.size.held = Grip.None
+    ask_size(mut s, PANEL_W, PANEL_H)
+}
+
+/// One step of the size, by `dt` seconds.
+pub fn resize_step(mut s: State, io: Input, dt: f32) {
+    if s.size.asked != Grip.None {
+        let g = s.size.asked
+        s.size.asked = Grip.None
+        if s.want_open { take_hold(mut s, io, g) }
+    }
+    if s.size.held != Grip.None {
+        if io.down && s.want_open { pull(mut s, io) } else { release_grip(mut s) }
+    }
+    if !s.want_open {
+        s.size.room_w = 0.0
+        s.size.room_h = 0.0
+        s.size.pin = 0.0
+        return
+    }
+    let (w, h) = fitted(s)
+    if s.size.held == Grip.None {
+        s.size.w = settle(s, s.size.w, w, 300.0, 30.0, dt)
+        s.size.h = settle(s, s.size.h, h, 300.0, 30.0, dt)
+        if resting(s.size.w, w, 0.3) { s.size.w = Spring { x: w } }
+        if resting(s.size.h, h, 0.3) { s.size.h = Spring { x: h } }
+    }
+    if s.size.pin != 0.0 && s.mode == Mode.Floating {
+        s.x = Spring { x: s.size.pin_x + s.size.pin * panel_w(s) / 2.0 }
+    }
+    let still = size_settled(s) && s.size.held == Grip.None
+    if still { s.size.pin = 0.0 }
+    if s.size.held != Grip.None && s.size.moved {
+        // Once for the whole pull, at the most it can reach.
+        let k = limits(s.screen, s.mode == Mode.Docked)
+        s.size.room_w = k.hi_w + GIVE
+        s.size.room_h = k.hi_h + GIVE
+    } else {
+        s.size.room_w = if still { 0.0 } else { most(s.size.room_w, s.size.w.x) }
+        s.size.room_h = if still { 0.0 } else { most(s.size.room_h, s.size.h.x) }
+    }
+    refit(mut s)
+}

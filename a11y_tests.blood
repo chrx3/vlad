@@ -1,0 +1,214 @@
+namespace vlad
+
+// What a screen reader finds on the panel, read off Blood's own tree without a
+// window. Blood's test voice writes each byte outside ASCII as "?".
+
+struct Heard {
+    /// Every control on the tree, as said: "Ajustes, button".
+    said: Vec<str> = []
+    /// Controls with no name, or not on the tree at all.
+    mute: u64 = 0u64
+}
+
+fn drawn(s: State) -> ui.Scene<Msg> {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let l = layout(s)
+    let scene = ui.Scene<Msg>.open(8192u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    scene
+}
+
+/// Walks the view: whatever has something to do, and the field.
+fn listen(s: State) -> Heard {
+    let scene = drawn(s)
+    let out = Heard {}
+    let decl = scene.slab.v.decl
+    for i in 0u64..decl.len() {
+        let words = scene.a11y.speak(decl.id[i])
+        let acts = decl.msg[i] is .Some(_)
+        let control = words.contains("button") || words.contains("switch") || words.contains("text field")
+        if acts && (words.is_empty() || words == "button" || words.starts_with("button,") || words == "switch" || words.starts_with("switch,")) {
+            out.mute += 1u64
+        }
+        if control { out.said.push(words) }
+    }
+    out
+}
+
+fn voiced(text: str) -> str {
+    let out = ""
+    for i in 0u64..text.len() {
+        let b = text.byte(i)
+        std.text.push_scalar(mut out, if b < 128u8 { b.to_u32() } else { 63u32 })
+    }
+    out
+}
+
+fn spoke(h: Heard, words: str) -> bool { h.said.contains(voiced(words)) }
+
+/// An open panel with a copy of each kind, all of them in view.
+fn kinds() -> State {
+    let s = State { now: 20810u64 * DAY + 60000000u64 }
+    let at = s.now - 10000u64
+    let link = "https://ejemplo.cl/uno"
+    s.history.clips.push(Clip { id: 1u64, at, kind: Kind.Text, bytes: 6u64, app: "Notas", text: "  una\n\nnota  ", cuts: [0u32, 6u32] })
+    s.history.clips.push(Clip { id: 2u64, at, kind: Kind.Image, bytes: 6u64, w: 800u64, h: 200u64, app: "Vista Previa" })
+    s.history.clips.push(Clip { id: 3u64, at, kind: Kind.Text, bytes: 6u64, text: link, look: Look.Link, cuts: [23u32 - 4u32, 22u32], pinned: true })
+    set_open(mut s, true)
+    s.edge = Spring { x: 1.0 }
+    s.bar = Spring { x: 1.0 }
+    s
+}
+
+test "every control of the history has a name" {
+    let s = kinds()
+    let h = listen(s)
+    let time = hour(s.now - 10000u64)
+    assert h.mute == 0u64
+    for words in [
+        "Ajustes, button"
+        "Despegar del borde, button"
+        "Salir de Vlad, button"
+        "Buscar, button"
+        "Filtro: Todo, button, elegido, selected"
+        "Filtro: Textos, button"
+        "Filtro: Imágenes, button"
+        "Filtro: Enlaces, button"
+        "Texto: una nota, ${time}, Notas, button"
+        "Imagen de 800 por 200 píxeles, ${time}, Vista Previa, button"
+        "Enlace: ejemplo.cl, ${time}, fijada, button"
+        "Borrar, button"
+        "Fijar, button"
+        "Soltar, button"
+    ] {
+        assert spoke(h, words)
+    }
+}
+
+test "floating, the settings open and the empty history keep their names" {
+    let s = kinds()
+    float_at(mut s, 600.0, 500.0)
+    set_open(mut s, true)
+    s.open = Spring { x: 1.0 }
+    s.bar = Spring { x: 1.0 }
+    let h = listen(s)
+    assert h.mute == 0u64 && spoke(h, "Acoplar al borde, button")
+
+    let empty = kinds()
+    empty.history = History {}
+    rearrange(mut empty)
+    let none = listen(empty)
+    assert none.mute == 0u64 && spoke(none, "Ajustes, button")
+}
+
+test "each switch says its name and whether it is on" {
+    let s = kinds()
+    s.settings = true
+    s.login = 2u64
+    s.no_beat = true
+    s.ignored.push(Ignored { bundle: "com.apple.Notes", name: "Notas" })
+    s.history.clips[1u64].at = s.now - 40u64 * DAY
+    snap_knobs(mut s)
+    let h = listen(s)
+    assert h.mute == 0u64
+    assert spoke(h, "Cerrar ajustes, button")
+    assert spoke(h, "Abrir al iniciar sesión, switch, checked")
+    assert spoke(h, "Guardar lo que copias, switch, checked")
+    assert spoke(h, "Latido al guardar, switch")
+    assert spoke(h, "Borrar imágenes antiguas, button")
+    assert spoke(h, "Quitar Notas, button")
+
+    s.history.paused = true
+    s.login = 0u64
+    s.sweeping = true
+    snap_knobs(mut s)
+    let off = listen(s)
+    assert spoke(off, "Abrir al iniciar sesión, switch, dimmed")
+    assert spoke(off, "Guardar lo que copias, switch")
+    assert spoke(off, "Sí, borrar imágenes antiguas, button")
+}
+
+test "a switch still answers a click, and one that is not available does not" {
+    let s = kinds()
+    s.settings = true
+    s.login = 0u64
+    snap_knobs(mut s)
+    let l = layout(s)
+    let scene = drawn(s)
+    let x = l.edge.x + l.edge.w - GROUP_X - INSET - 8.0
+    let y = l.edge.y + head_of(s)
+    click(mut scene, mut s, x, y + 52.0)
+    assert s.orders.is_empty()
+    click(mut scene, mut s, x, y + 136.0)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Pause
+}
+
+test "the welcome, the pill and the preview have their controls named" {
+    let s = kinds()
+    s.welcome = true
+    let first = listen(s)
+    assert first.mute == 0u64 && spoke(first, "Entendido, button")
+
+    let gone = kinds()
+    drop_card(mut gone, 1u64)
+    let pill = listen(gone)
+    assert pill.mute == 0u64 && spoke(pill, "Borrado. Deshacer, button")
+
+    let seen = kinds()
+    open_peek(mut seen, 2u64)
+    seen.peek.grow = Spring { x: 1.0 }
+    let shown = listen(seen)
+    assert shown.mute == 0u64
+    assert spoke(shown, "Volver al historial, button") && spoke(shown, "Copiar, button")
+}
+
+test "with the keyboard, the field is named and the chosen card says so" {
+    let s = kinds()
+    take_keys(mut s)
+    s.keys.picked = 1u64
+    let h = listen(s)
+    assert h.mute == 0u64
+    assert spoke(h, "Buscar, text field")
+    assert spoke(h, "Texto: una nota, ${hour(s.now - 10000u64)}, Notas, button, elegida, selected")
+}
+
+test "the name of a card is short" {
+    let long = ""
+    for _i in 0u64..40u64 { long.push("ñandú ") }
+    let c = Clip { id: 1u64, at: 0u64, kind: Kind.Text, bytes: 1u64, text: long }
+    let name = card_name(c, false)
+    assert name.len() < 90u64 && name.starts_with("Texto: ñandú ñandú") && name.ends_with("…, 00:00")
+    let code = Clip { id: 2u64, at: 3660000u64, kind: Kind.Text, bytes: 1u64, text: "#D9114B", look: Look.Color }
+    assert card_name(code, false) == "Color #D9114B, 01:01"
+    let files = Clip { id: 3u64, at: 0u64, kind: Kind.Files, bytes: 1u64, app: "Finder", text: "/a/b/uno.pdf\n/a/b/dos.pdf" }
+    assert card_name(files, false) == "2 archivos: uno.pdf y 1 más, 00:00, Finder"
+    let image = Clip { id: 4u64, at: 0u64, kind: Kind.Image, bytes: 1u64 }
+    assert card_name(image, true) == "Imagen que no se puede mostrar, 00:00"
+}
+
+test "notices are announced once" {
+    let s = kinds()
+    let told = Told {}
+    assert news_of(s, mut told) == ""
+    send(mut s, Msg.Copy { id: 1u64 })
+    assert news_of(s, mut told) == "Copiado."
+    assert news_of(s, mut told) == ""
+    send(mut s, Msg.Forget)
+    assert news_of(s, mut told) == ""
+    send(mut s, Msg.Delete { id: 1u64 })
+    assert news_of(s, mut told) == "Borrado. Se puede deshacer."
+    assert news_of(s, mut told) == ""
+    send(mut s, Msg.Delete { id: 2u64 })
+    assert news_of(s, mut told) == "Borrado. Se puede deshacer."
+    send(mut s, Msg.Undo)
+    s.unsaved = true
+    assert news_of(s, mut told) == "No se pudo guardar. Revisa el disco."
+    assert news_of(s, mut told) == ""
+    take_keys(mut s)
+    s.keys.picked = 3u64
+    let chosen = find(s.history, 3u64) ?? 0u64
+    assert news_of(s, mut told) == card_name(s.history.clips[chosen], false)
+    assert news_of(s, mut told) == ""
+}
