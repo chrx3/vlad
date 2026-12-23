@@ -4,7 +4,6 @@
 #include <string.h>
 
 #import "convert.h"
-#import "vlad.h"
 
 static NSArray<NSString *> *vlad_chosen;
 // Copied text waiting to be a file, and whether it is Markdown.
@@ -140,7 +139,7 @@ uint64_t vlad_convert_result(uint64_t number, uint8_t *out, size_t cap) {
         VladJob *job = vlad_jobs[@(number)];
         if (!job.finished) return 0;
         NSString *why = job.failures.firstObject ?: @"";
-        if (job.failures.count > 1) why = [why stringByAppendingFormat:@" (y %lu más)", job.failures.count - 1];
+        if (job.failures.count > 1) why = [why stringByAppendingFormat:vlad_say(@" (and %lu more)", @" (y %lu más)"), job.failures.count - 1];
         NSString *text = [NSString stringWithFormat:@"%d\t%lu\t%@\n%@\n", job.moved, job.outputs.count,
             vlad_one_line(job.outputs.firstObject.lastPathComponent ?: @""), vlad_one_line(why)];
         return vlad_give(text, out, cap);

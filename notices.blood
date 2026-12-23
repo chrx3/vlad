@@ -7,14 +7,27 @@ const PILL_H: f32 = 32.0
 /// The last points of the body fade out: the pill sits above them.
 const PILL_UP: f32 = 30.0
 
+/// What the pill says when something could not be saved.
+fn unsaved_words(t: Tongue) -> str { say(t, "Couldn't save. Check your disk.", "No se pudo guardar. Revisa el disco.") }
+
+fn undo_word(t: Tongue) -> str { say(t, "Undo", "Deshacer") }
+
+/// About how wide the pill has to be for what it says, at 12.5 points.
+fn pill_wide(s: State) -> f32 {
+    let said = if s.trash.is_empty() { unsaved_words(s.tongue) } else { "${trash_words(s)} · ${undo_word(s.tongue)}" }
+    let letters = 0u64
+    for _ch in said.chars() { letters += 1u64 }
+    48.0 + letters.to_f32() * 7.2
+}
+
 /// Where the pill goes, from the top left of what is under the controls.
 pub fn pill_box(s: State, b: Pane) -> Pane {
-    let want: f32 = if s.trash.is_empty() { 330.0 } else if s.trash.len() == 1u64 { 176.0 } else { 270.0 }
+    let want = pill_wide(s)
     let w = if want > b.w - 24.0 { b.w - 24.0 } else { want }
     Pane { x: whole((b.w - w) / 2.0), y: b.h - head_of(s) - PILL_UP - PILL_H, w: whole(w), h: PILL_H, r: PILL_H / 2.0 }
 }
 
-/// «Borrado · Deshacer», or that the last copy could not be saved.
+/// «Deleted · Undo», or that the last copy could not be saved.
 fn notices(s: State, mut v: ui.View<Msg>, b: Pane) {
     if s.trash.is_empty() && !s.unsaved { return }
     let undo = !s.trash.is_empty()
@@ -31,7 +44,7 @@ fn notices(s: State, mut v: ui.View<Msg>, b: Pane) {
         v.stack("pill", ui.Box { style: fades, w: .Fixed(p.w), h: .Fixed(p.h) }) { mut v =>
             if undo {
                 // All of it undoes: a bigger thing to hit.
-                named(mut v, "press", "${trash_words(s)}. Deshacer", p.w, p.h, face, Msg.Undo)
+                named(mut v, "press", "${trash_words(s)}. ${undo_word(s.tongue)}", p.w, p.h, face, Msg.Undo)
             } else {
                 let plate = v.style(face)
                 v.col("press", ui.Box { style: plate, w: .Fixed(p.w), h: .Fixed(p.h) }) { mut v => v.decorative() }
@@ -40,9 +53,9 @@ fn notices(s: State, mut v: ui.View<Msg>, b: Pane) {
                 if undo {
                     v.decorative()
                     v.text("what", "${trash_words(s)} ·", dim)
-                    v.text("undo", "Deshacer", bold)
+                    v.text("undo", undo_word(s.tongue), bold)
                 } else {
-                    v.text("what", "No se pudo guardar. Revisa el disco.", bold)
+                    v.text("what", unsaved_words(s.tongue), bold)
                 }
             }
         }
@@ -68,18 +81,24 @@ fn tack(mut v: ui.View<Msg>, key: str, x: f32, y: f32, ink: ui.StyleId) {
 }
 
 /// The first steps: what each one is called.
-pub fn step_names() -> [str; 3] { ["Copia algo", "Ábreme cuando quieras", "Arrastra"] }
+pub fn step_names(t: Tongue) -> [str; 3] {
+    [say(t, "Copy something", "Copia algo"), say(t, "Open me anytime", "Ábreme cuando quieras"), say(t, "Drag", "Arrastra")]
+}
 
 /// And what each one says.
-pub fn step_words() -> [str; 3] {
-    ["Un texto o una imagen: aparece aquí solo.", "Con Control + Opción + V, desde cualquier app.", "Una tarjeta para sacarla; desde arriba, para despegarme."]
+pub fn step_words(t: Tongue) -> [str; 3] {
+    [
+        say(t, "Text or an image: it shows up here by itself.", "Un texto o una imagen: aparece aquí solo.")
+        say(t, "Press Control + Option + V in any app.", "Con Control + Opción + V, desde cualquier app.")
+        say(t, "Pull a card to take it out, or the top to detach me.", "Una tarjeta para sacarla; desde arriba, para despegarme.")
+    ]
 }
 
 const WELCOME_W: f32 = 360.0
 const WELCOME_ROW: f32 = 46.0
 
 /// Shown once, the first time Vlad runs.
-fn welcome(mut v: ui.View<Msg>, b: Pane, room: f32) {
+fn welcome(t: Tongue, mut v: ui.View<Msg>, b: Pane, room: f32) {
     let w = if WELCOME_W > b.w - 40.0 { b.w - 40.0 } else { WELCOME_W }
     let x = whole((b.w - w) / 2.0)
     let tall = 22.0 + 16.0 + 3.0 * WELCOME_ROW + 10.0 + 32.0
@@ -91,10 +110,10 @@ fn welcome(mut v: ui.View<Msg>, b: Pane, room: f32) {
     let ink = v.style(ui.Style { color: .Some(shade(1.0)), font: ui.Font.aligned(13.0, ui.FACE_SEMIBOLD, .Center) })
     v.stack("welcome", ui.Box { w: .Fixed(b.w), h: .Fixed(room) }) { mut v =>
         v.col("title-at", place_at(0.0, top)) { mut v =>
-            v.col("title", ui.Box { w: .Fixed(b.w), h: .Fixed(22.0) }) { mut v => v.text_box("t", "Hola, soy Vlad", .Fill, .Hug, title) }
+            v.col("title", ui.Box { w: .Fixed(b.w), h: .Fixed(22.0) }) { mut v => v.text_box("t", say(t, "Hi, I'm Vlad", "Hola, soy Vlad"), .Fill, .Hug, title) }
         }
-        let names = step_names()
-        let about = step_words()
+        let names = step_names(t)
+        let about = step_words(t)
         for i in 0u64..3u64 {
             let y = top + 38.0 + i.to_f32() * WELCOME_ROW
             v.col("n${i}-at", place_at(x, y + 6.0)) { mut v =>
@@ -107,10 +126,11 @@ fn welcome(mut v: ui.View<Msg>, b: Pane, room: f32) {
         }
         v.col("ok-at", place_at(whole(b.w / 2.0) - 60.0, top + 38.0 + 3.0 * WELCOME_ROW + 10.0)) { mut v =>
             v.stack("ok", ui.Box { w: .Fixed(120.0), h: .Fixed(32.0) }) { mut v =>
-                named(mut v, "press", "Entendido", 120.0, 32.0, ok, Msg.Welcome)
+                let got = say(t, "Got It", "Entendido")
+                named(mut v, "press", got.clone(), 120.0, 32.0, ok, Msg.Welcome)
                 v.col("words", ui.Box { w: .Fixed(120.0), h: .Fixed(32.0), justify: .Center }) { mut v =>
                     v.decorative()
-                    v.text_box("t", "Entendido", .Fill, .Hug, ink)
+                    v.text_box("t", got, .Fill, .Hug, ink)
                 }
             }
         }

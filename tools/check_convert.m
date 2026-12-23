@@ -1002,9 +1002,35 @@ static void check_drop(void) {
     vlad_land_inside = vlad_over;
 }
 
+// English is what Vlad speaks unless told otherwise; what a job said is read in
+// the language of the moment.
+static void check_tongues(void) {
+    printf("\nBOTH LANGUAGES\n");
+    NSString *home = folder(@"idiomas");
+    vlad_tongue(0);
+    NSString *note = [home stringByAppendingPathComponent:@"note.md"];
+    put(note, @"# Hello\n");
+    NSArray *said = [vlad_offers(@[note], 0) valueForKey:@"note"];
+    expect([said containsObject:@"Basic formatting"] && [said containsObject:@"Text only"] && ![said containsObject:@"Solo el texto"],
+        @"the notes of the formats are in English");
+    NSArray *gone = @[[home stringByAppendingPathComponent:@"gone.txt"]];
+    VladJob *missing = convert(gone, @"pdf", nil);
+    expect(says(missing.failures.firstObject, @"The file is gone"), @"why it failed, in English");
+    NSString *empty = [home stringByAppendingPathComponent:@"empty.txt"];
+    put(empty, @"");
+    VladJob *both = convert(@[gone[0], empty], @"pdf", nil);
+    expect(both.failures.count == 2 && [both.failures[1] isEqualToString:@"empty.txt: The file is empty"],
+        @"and with the name of the file when there are several");
+    vlad_tongue(1);
+    expect(says(missing.failures.firstObject, @"ya no está") && [both.failures[1] isEqualToString:@"empty.txt: El archivo está vacío"],
+        @"the same job says it in Spanish after the change");
+}
+
 int main(void) {
     @autoreleasepool {
         disk = NSFileManager.defaultManager;
+        // Its samples and what it looks for are in Spanish: see "check_tongues".
+        vlad_tongue(1);
         work = NSProcessInfo.processInfo.environment[@"VLAD_WORK"];
         downloads = NSProcessInfo.processInfo.environment[@"VLAD_DOWNLOADS"];
         if (!work.length || !downloads.length) {
@@ -1028,6 +1054,7 @@ int main(void) {
         check_disks();
         check_bridge();
         check_drop();
+        check_tongues();
         vlad_convert_quit();
     }
     printf("\n%d checks, %d failed\n", checks, failures);

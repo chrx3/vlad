@@ -402,17 +402,23 @@ fn civil(days: u64) -> (u64, u64, u64) {
     (yoe + era * 400u64 + if m <= 2u64 { 1u64 } else { 0u64 }, m, d)
 }
 
-/// "Hoy", "Ayer", "Lunes, 21 de diciembre", and the year if it is another one.
-pub fn day_name(day: u64, today: u64) -> str {
-    if day >= today { return "Hoy" }
-    if day + 1u64 == today { return "Ayer" }
-    let names = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
-    let months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+/// "Today", "Yesterday", "Monday, December 21", and the year if it is another
+/// one; "Hoy", "Ayer", "Lunes, 21 de diciembre".
+pub fn day_name(t: Tongue, day: u64, today: u64) -> str {
+    if day >= today { return say(t, "Today", "Hoy") }
+    if day + 1u64 == today { return say(t, "Yesterday", "Ayer") }
     let (y, m, d) = civil(day)
     let (this, _m, _d) = civil(today)
-    let name = names[(day + 4u64) % 7u64]
-    let month = months[m - 1u64]
-    if y == this { "${name}, ${d} de ${month}" } else { "${name}, ${d} de ${month} de ${y}" }
+    let week = (day + 4u64) % 7u64
+    if t == Tongue.English {
+        let names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        let date = "${names[week]}, ${months[m - 1u64]} ${d}"
+        return if y == this { date } else { "${date}, ${y}" }
+    }
+    let names = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+    let months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+    if y == this { "${names[week]}, ${d} de ${months[m - 1u64]}" } else { "${names[week]}, ${d} de ${months[m - 1u64]} de ${y}" }
 }
 
 fn two(n: u64) -> str { if n < 10u64 { "0${n}" } else { "${n}" } }
@@ -422,9 +428,9 @@ pub fn hour(at: u64) -> str {
     "${two(m / 60u64 % 24u64)}:${two(m % 60u64)}"
 }
 
-pub fn size_name(bytes: u64) -> str {
+pub fn size_name(t: Tongue, bytes: u64) -> str {
     if bytes < 1000000u64 { return "${(bytes + 999u64) / 1000u64} KB" }
     let tenths = if bytes < 1000000000u64 { bytes / 100000u64 } else { bytes / 100000000u64 }
     let unit = if bytes < 1000000000u64 { "MB" } else { "GB" }
-    "${tenths / 10u64},${tenths % 10u64} ${unit}"
+    say(t, "${tenths / 10u64}.${tenths % 10u64} ${unit}", "${tenths / 10u64},${tenths % 10u64} ${unit}")
 }

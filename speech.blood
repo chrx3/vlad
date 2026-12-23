@@ -26,11 +26,11 @@ fn gist(text: str, from: u64) -> str {
 }
 
 /// What a card holds, said shortly.
-fn holds(c: Clip, broken: bool) -> str {
+fn holds(t: Tongue, c: Clip, broken: bool) -> str {
     if c.kind == Kind.Image {
-        if broken { return "Imagen que no se puede mostrar" }
-        if c.w == 0u64 || c.h == 0u64 { return "Imagen" }
-        return "Imagen de ${c.w} por ${c.h} píxeles"
+        if broken { return say(t, "Image that can't be shown", "Imagen que no se puede mostrar") }
+        if c.w == 0u64 || c.h == 0u64 { return say(t, "Image", "Imagen") }
+        return say(t, "Image, ${c.w} by ${c.h} pixels", "Imagen de ${c.w} por ${c.h} píxeles")
     }
     if c.kind == Kind.Files {
         let count = c.text.split("\n").len()
@@ -38,25 +38,25 @@ fn holds(c: Clip, broken: bool) -> str {
         let to = from
         while to < c.text.len() && c.text.byte(to) != 10u8 { to += 1u64 }
         let first = c.text[from..to].clone()
-        if count == 1u64 { return "Archivo ${first}" }
-        return "${count} archivos: ${first} y ${count - 1u64} más"
+        if count == 1u64 { return say(t, "File ${first}", "Archivo ${first}") }
+        return say(t, "${count} files: ${first} and ${count - 1u64} more", "${count} archivos: ${first} y ${count - 1u64} más")
     }
     if c.look == Look.Color { return "Color ${c.text.trim()}" }
     if c.look == Look.Link {
         let (from, to) = host_of(c.text)
-        return "Enlace: ${c.text[from..to]}"
+        return say(t, "Link: ${c.text[from..to]}", "Enlace: ${c.text[from..to]}")
     }
     let start = gist(c.text, body_from(c))
-    if c.look == Look.Code { "Código: ${start}" } else { "Texto: ${start}" }
+    if c.look == Look.Code { say(t, "Code: ${start}", "Código: ${start}") } else { say(t, "Text: ${start}", "Texto: ${start}") }
 }
 
 /// The name of a card: what it holds, when it was copied, from which app and
 /// whether it is pinned.
-pub fn card_name(c: Clip, broken: bool) -> str {
-    let out = holds(c, broken)
+pub fn card_name(t: Tongue, c: Clip, broken: bool) -> str {
+    let out = holds(t, c, broken)
     out.push(", ${hour(c.at)}")
     if !c.app.is_empty() { out.push(", ${c.app}") }
-    if c.pinned { out.push(", fijada") }
+    if c.pinned { out.push(say(t, ", pinned", ", fijada")) }
     out
 }
 
@@ -70,6 +70,7 @@ pub struct Told {
     picked: u64 = 0u64
     row: u64 = 0u64
     converted: str = ""
+    tongue: Tongue = Tongue.English
 }
 
 fn add(mut out: str, words: str) {
@@ -82,28 +83,30 @@ fn add(mut out: str, words: str) {
 /// the keyboard moved to (its focus stays in the search).
 pub fn news_of(s: State, mut t: Told) -> str {
     let out = ""
-    if s.unsaved && !t.unsaved { add(mut out, "No se pudo guardar. Revisa el disco.") }
+    if s.unsaved && !t.unsaved { add(mut out, unsaved_words(s.tongue)) }
     t.unsaved = s.unsaved
     if !s.trash.is_empty() && (t.trash != s.trash_seq || t.gone != s.trash.len()) {
-        add(mut out, "${trash_words(s)}. Se puede deshacer.")
+        add(mut out, say(s.tongue, "${trash_words(s)}. You can undo.", "${trash_words(s)}. Se puede deshacer."))
     }
     t.trash = s.trash_seq
     t.gone = s.trash.len()
-    if s.copied != 0u64 && (s.copied != t.copied || s.said != t.said) { add(mut out, "${said_words(s.said)}.") }
+    if s.copied != 0u64 && (s.copied != t.copied || s.said != t.said) { add(mut out, "${said_words(s.tongue, s.said)}.") }
     t.copied = s.copied
     t.said = s.said
     let chosen = if s.typing && s.want_open { s.keys.picked } else { 0u64 }
     if chosen != 0u64 && chosen != t.picked && find(s.history, chosen) is .Some(i) {
-        add(mut out, card_name(s.history.clips[i], false))
+        add(mut out, card_name(s.tongue, s.history.clips[i], false))
     }
     t.picked = chosen
     let row = if s.typing && s.want_open && !converting(s) { s.mac.picked } else { 0u64 }
     if row != 0u64 && row != t.row && mac_hit(s, row) is .Some(i) {
-        add(mut out, mac_spoken(s.mac.hits[i], s.mac.home, s.now))
+        add(mut out, mac_spoken(s.tongue, s.mac.hits[i], s.mac.home, s.now))
     }
     t.row = row
     let converted = convert_words(s)
-    if !converted.is_empty() && converted != t.converted { add(mut out, converted) }
+    // The same thing in the other language is not news.
+    if !converted.is_empty() && converted != t.converted && s.tongue == t.tongue { add(mut out, converted) }
+    t.tongue = s.tongue
     t.converted = converted.clone()
     out
 }

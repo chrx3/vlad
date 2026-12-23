@@ -150,6 +150,8 @@ test "a sweep can be taken back, and leaves the pinned ones" {
     assert count == 2u64
     sweep(mut s, s.now - 30u64 * DAY)
     assert ids(s) == "2356" && s.orders.is_empty()
+    assert trash_words(s) == "2 images deleted"
+    s.tongue = Tongue.Spanish
     assert trash_words(s) == "2 imágenes borradas"
     undelete(mut s)
     assert ids(s) == "123456"
@@ -218,7 +220,8 @@ test "the menu pins and lets go" {
     let cmds = ui.Cmds<Msg>.new()
     hear(mut s, HEARD_MENU_DONE, 2u64, ACT_PIN, mut cmds)
     assert s.history.clips[1u64].pinned
-    assert menu_lines(s.history.clips[1u64]).contains("7\tSoltar")
+    assert menu_lines(Tongue.English, s.history.clips[1u64]).contains("7\tUnpin")
+    assert menu_lines(Tongue.Spanish, s.history.clips[1u64]).contains("7\tSoltar")
 }
 
 // ---- the log ----
@@ -414,12 +417,12 @@ test "the log is shortened beside the old one, keeping pins" {
 test "an app is ignored by its bundle, listed, remembered and taken off" {
     let s = five()
     let cmds = ui.Cmds<Msg>.new()
-    assert menu_text(s, 0u64).contains("8\tNo guardar lo de Claves")
+    assert menu_text(s, 0u64).contains("8\tDon't Save from Claves")
     hear(mut s, HEARD_MENU_DONE, 1u64, ACT_IGNORE, mut cmds)
     assert ignore_lines(s) == "com.example.Keys\n" && s.said == SAID_IGNORED
     assert s.orders.len() == 1u64 && s.orders[0u64] is .Ignore
     // The copies already kept stay, and the entry is not offered twice.
-    assert s.history.clips.len() == 5u64 && !menu_text(s, 0u64).contains("No guardar")
+    assert s.history.clips.len() == 5u64 && !menu_text(s, 0u64).contains("Don't Save")
     send(mut s, Msg.Ignore { id: 2u64 })
     let p = parse_prefs("ancho=700\nfuturo=1\n")
     keep_choices(mut p, s)
@@ -452,10 +455,12 @@ fn fits(text: str, size: f32, width: f32) -> bool needs { Native } {
 // The text of the settings wraps in their own window: see tools/check_sheet.m.
 test "at 460 wide no text of the welcome reaches a control" {
     provide { std.sys.Host } { provide { Native } {
-        let names = step_names()
-        let about = step_words()
-        for i in 0u64..3u64 { assert fits(names[i], 13.0, WELCOME_W - 36.0) && fits(about[i], 12.0, WELCOME_W - 36.0) }
-        for said in 0u64..=6u64 { assert fits(said_words(said), 13.0, 180.0) }
+        for t in [Tongue.English, Tongue.Spanish] {
+            let names = step_names(t)
+            let about = step_words(t)
+            for i in 0u64..3u64 { assert fits(names[i], 13.0, WELCOME_W - 36.0) && fits(about[i], 12.0, WELCOME_W - 36.0) }
+            for said in 0u64..=6u64 { assert fits(said_words(t, said), 13.0, 180.0) }
+        }
     } }
 }
 

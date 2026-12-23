@@ -103,6 +103,10 @@ uint64_t vlad_save(const uint8_t *from, size_t n, const uint8_t *name, size_t m)
         vlad_later(^{
             NSRunningApplication *before = NSWorkspace.sharedWorkspace.frontmostApplication;
             NSSavePanel *panel = [NSSavePanel savePanel];
+            // The system's own buttons follow the language of the Mac.
+            panel.title = vlad_say(@"Save Image", @"Guardar imagen");
+            panel.prompt = vlad_say(@"Save", @"Guardar");
+            panel.nameFieldLabel = vlad_say(@"Save As:", @"Guardar como:");
             panel.nameFieldStringValue = suggested;
             panel.allowedContentTypes = @[UTTypePNG];
             panel.level = NSModalPanelWindowLevel;

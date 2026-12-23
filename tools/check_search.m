@@ -191,6 +191,22 @@ static void searching(void) {
     check(!vlad_mac_take(NULL, 0), "an empty question stops and hands over nothing");
 }
 
+// Apps and panes are listed under the name of the language in use, and keep the
+// other one to be found by it.
+static void tongues(void) {
+    double first, end;
+    for (int spanish = 0; spanish < 2; spanish++) {
+        vlad_tongue(spanish);
+        NSString *name = nil, *other = nil;
+        for (NSArray<NSString *> *f in results(answer(spanish ? @"calcu" : @"calc", &first, &end))) {
+            if ([f[6] isEqualToString:@"/System/Applications/Calculator.app"]) { name = f[4]; other = f[5]; }
+        }
+        check(spanish ? [name isEqualToString:@"Calculadora"] : [name isEqualToString:@"Calculator"] && [other isEqualToString:@"Calculadora"],
+            spanish ? "in Spanish, Calculator is Calculadora" : "in English it is Calculator, and Calculadora still finds it");
+    }
+    ask(@"");
+}
+
 int main(void) {
     @autoreleasepool {
         NSString *work = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
@@ -198,6 +214,7 @@ int main(void) {
         double before = resident_mb();
         pure(work);
         searching();
+        tongues();
         printf("     memory: %.1f MB before, %.1f MB after searching\n", before, resident_mb());
         pump(1.0);
         double cpu = cpu_ms();

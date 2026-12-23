@@ -33,29 +33,29 @@ pub fn content_of(c: Clip, home: str) -> Vec<u8> needs { std.sys.Fs } {
 }
 
 /// Where the copy of an image that leaves Vlad goes. Named after when it was
-/// first copied: its id.
-fn named_path(home: str, id: u64) -> str { "${home}/arrastre/${id}/${image_name(id)}" }
+/// first copied, its id, in the language of the moment.
+fn named_path(t: Tongue, home: str, id: u64) -> str { "${home}/arrastre/${id}/${image_name(t, id)}" }
 
 /// Hands a card to the system to be dragged.
-fn carry(c: Clip, home: str) -> bool needs { Native, std.sys.Fs } {
+fn carry(t: Tongue, c: Clip, home: str) -> bool needs { Native, std.sys.Fs } {
     let link = link_of(c)
     let kind: u64 = if link is .Some(_) { 4u64 } else { kind_code(c.kind) }
     let what: Vec<u8> = if link is .Some(url) { std.bytes.of_str(url) } else { content_of(c, home) }
-    let named = if c.kind == Kind.Image { named_path(home, c.id) } else { "" }
+    let named = if c.kind == Kind.Image { named_path(t, home, c.id) } else { "" }
     let preview = if c.kind == Kind.Image { small_path(home, c.id) } else { "" }
     Native.drag(kind, what, std.bytes.of_str(named), std.bytes.of_str(preview)) == 1u64
 }
 
 /// An entry of the menu that needs the system.
-fn act(c: Clip, home: str, code: u64) -> bool needs { Native, std.sys.Fs } {
+fn act(t: Tongue, c: Clip, home: str, code: u64) -> bool needs { Native, std.sys.Fs } {
     if code == ACT_OPEN {
         let .Some(url) = link_of(c) else { return false }
         Native.open(std.bytes.of_str(url)) == 1u64
     } else if code == ACT_REVEAL {
-        let named = if c.kind == Kind.Image { named_path(home, c.id) } else { "" }
+        let named = if c.kind == Kind.Image { named_path(t, home, c.id) } else { "" }
         Native.reveal(content_of(c, home), std.bytes.of_str(named)) == 1u64
     } else if code == ACT_SAVE {
-        Native.save(std.bytes.of_str(image_path(home, c.id)), std.bytes.of_str(image_name(c.at))) == 1u64
+        Native.save(std.bytes.of_str(image_path(home, c.id)), std.bytes.of_str(image_name(t, c.at))) == 1u64
     } else if code == ACT_READ {
         Native.read_text(c.id, std.bytes.of_str(image_path(home, c.id))) == 1u64
     } else {
@@ -157,7 +157,9 @@ fn note(mut s: State, home: str, text: str) -> bool needs { std.sys.Fs, std.sys.
 }
 
 fn erase(home: str, id: u64) needs { std.sys.Fs } {
-    for path in [image_path(home, id), small_path(home, id), text_path(home, id), named_path(home, id)] {
+    // A copy with a name may have been made in either language.
+    let named = [named_path(Tongue.English, home, id), named_path(Tongue.Spanish, home, id)]
+    for path in [image_path(home, id), small_path(home, id), text_path(home, id), named[0u64].clone(), named[1u64].clone()] {
         let _ = try { std.sys.Fs.remove(path)?; true } catch { _ => false }
     }
 }
@@ -346,7 +348,7 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                     s.carrying = false
                     continue
                 }
-                if !carry(s.history.clips[i], home) {
+                if !carry(s.tongue, s.history.clips[i], home) {
                     s.carrying = false
                     complain("could not drag")
                 }
@@ -357,14 +359,14 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                     continue
                 }
                 let targets = targets_of(s.history.clips[i], home)
-                if Native.menu(id, std.bytes.of_str(with_targets(menu_text(s, i), targets))) != 1u64 {
+                if Native.menu(id, std.bytes.of_str(with_targets(s.tongue, menu_text(s, i), targets))) != 1u64 {
                     s.menu = false
                     complain("could not show the menu")
                 }
             }
             .Act { id, code } => {
                 let .Some(i) = find(s.history, id) else { continue }
-                if !act(s.history.clips[i], home, code) {
+                if !act(s.tongue, s.history.clips[i], home, code) {
                     if code == ACT_READ { s.copied = 0u64 }
                     complain("could not do that")
                 }
@@ -425,7 +427,7 @@ pub fn read_sheet(mut s: State, home: str) -> bool needs { Native, std.sys.Fs } 
     let .Some(i) = find(s.history, s.peek.id) else { return false }
     let c = s.history.clips[i]
     let (text, cut) = peek_text(c, home)
-    s.peek.sheet = sheet_of(c, text, width, cut)
+    s.peek.sheet = sheet_of(s.tongue, c, text, width, cut)
     // A narrower or wider text can leave the scroll past the end.
     peek_scroll(mut s, 0.0, true)
     true
@@ -523,7 +525,7 @@ pub fn load_images(mut s: State, home: str, scale: u64, mut w: ui.Window) -> boo
                 pw = c.w
                 ph = c.h
             } else if shows_emoji(clip) {
-                let (_x, _y, bw, bh) = picture_box(text_lines(clip), c.w)
+                let (_x, _y, bw, bh) = picture_box(text_lines(s.tongue, clip), c.w)
                 pw = bw
                 ph = bh
             } else {
@@ -571,7 +573,7 @@ pub fn load_images(mut s: State, home: str, scale: u64, mut w: ui.Window) -> boo
             if large { path = image_path(home, id) }
             Native.thumb(std.bytes.of_str(path), pw, ph, scale.to_f32(), mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
         } else {
-            let lines = text_lines(s.history.clips[at])
+            let lines = text_lines(s.tongue, s.history.clips[at])
             let (_x, y, _w, _h) = picture_box(lines, wide)
             draw_letters(lines, y, pw, ph, scale, mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
         }

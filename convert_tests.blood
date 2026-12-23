@@ -161,10 +161,12 @@ test "pulling the result asks for one drag, and clicking it shows it" {
     assert !s.carrying && s.want_open
 }
 
-test "the formats of a card hang from Convertir a, above the line" {
-    let menu = with_targets("1\tCopiar\n0\t\n6\tBorrar\n", "jpg\tJPG\t\ntxt\tTXT\tSolo el texto\n")
-    assert menu == "1\tCopiar\n99\tConvertir a\n100\tJPG\t>\n101\tTXT (Solo el texto)\t>\n0\t\n6\tBorrar\n"
-    assert with_targets("1\tCopiar\n", "") == "1\tCopiar\n"
+test "the formats of a card hang from Convert To, above the line" {
+    let menu = with_targets(Tongue.English, "1\tCopy\n0\t\n6\tDelete\n", "jpg\tJPG\t\ntxt\tTXT\tText only\n")
+    assert menu == "1\tCopy\n99\tConvert To\n100\tJPG\t>\n101\tTXT (Text only)\t>\n0\t\n6\tDelete\n"
+    let spanish = with_targets(Tongue.Spanish, "1\tCopiar\n0\t\n6\tBorrar\n", "jpg\tJPG\t\n")
+    assert spanish == "1\tCopiar\n99\tConvertir a\n100\tJPG\t>\n0\t\n6\tBorrar\n"
+    assert with_targets(Tongue.English, "1\tCopy\n", "") == "1\tCopy\n"
 }
 
 test "a format picked in a card menu starts on that card" {
@@ -187,7 +189,8 @@ test "what a card holds says what it can be converted from" {
     assert looks_marked("Hola\n\n## Parte")
     assert !looks_marked("# esto es un comentario\necho hola")
     assert !looks_marked("una lista:\n- pan\n- leche")
-    assert text_name(20810u64 * DAY + 62640000u64) == "Texto 2026-12-23 17.24"
+    assert text_name(Tongue.English, 20810u64 * DAY + 62640000u64) == "Text 2026-12-23 17.24"
+    assert text_name(Tongue.Spanish, 20810u64 * DAY + 62640000u64) == "Texto 2026-12-23 17.24"
 }
 
 test "every format fits on the smallest panel" {

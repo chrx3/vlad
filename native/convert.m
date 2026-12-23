@@ -109,47 +109,47 @@ static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
             BOOL moves = [@[@"gif", @"webp", @"avif"] containsObject:own];
             for (NSArray *one in vlad_writers()) {
                 NSString *format = one[0], *note = @"";
-                if (([format isEqualToString:@"jpg"] || [format isEqualToString:@"bmp"]) && clear) note = @"Fondo blanco";
-                else if ([format isEqualToString:@"gif"]) note = @"256 colores";
-                else if ([format isEqualToString:@"icns"]) note = @"Cuadrado";
-                else if ([format isEqualToString:@"ico"]) note = @"Hasta 256 px";
-                else if (moves && ![format isEqualToString:@"pdf"]) note = @"Imagen fija";
+                if (([format isEqualToString:@"jpg"] || [format isEqualToString:@"bmp"]) && clear) note = vlad_say(@"White background", @"Fondo blanco");
+                else if ([format isEqualToString:@"gif"]) note = vlad_say(@"256 colors", @"256 colores");
+                else if ([format isEqualToString:@"icns"]) note = vlad_say(@"Square", @"Cuadrado");
+                else if ([format isEqualToString:@"ico"]) note = vlad_say(@"Up to 256 px", @"Hasta 256 px");
+                else if (moves && ![format isEqualToString:@"pdf"]) note = vlad_say(@"Still image", @"Imagen fija");
                 add(format, one[1], note);
             }
             break;
         }
         case VladPlain: case VladMarkdown: case VladRich: case VladWord: case VladWeb: {
             // What Cocoa's readers drop on the way in, said on every result.
-            NSString *lost = kind == VladWord || kind == VladWeb || kind == VladMarkdown ? @"Sin imágenes" : @"";
+            NSString *lost = kind == VladWord || kind == VladWeb || kind == VladMarkdown ? vlad_say(@"No images", @"Sin imágenes") : @"";
             add(@"pdf", @"PDF", lost);
-            if (office && (kind == VladWord || kind == VladRich)) add(@"pdf+lo", @"PDF fiel", @"Con LibreOffice");
-            add(@"docx", @"DOCX", kind == VladPlain ? @"" : @"Formato básico");
-            add(@"txt", @"TXT", kind == VladPlain ? @"" : @"Solo el texto");
-            add(@"md", @"Markdown", kind == VladPlain ? @"" : @"Formato básico");
+            if (office && (kind == VladWord || kind == VladRich)) add(@"pdf+lo", vlad_say(@"Exact PDF", @"PDF fiel"), vlad_say(@"With LibreOffice", @"Con LibreOffice"));
+            add(@"docx", @"DOCX", kind == VladPlain ? @"" : vlad_say(@"Basic formatting", @"Formato básico"));
+            add(@"txt", @"TXT", kind == VladPlain ? @"" : vlad_say(@"Text only", @"Solo el texto"));
+            add(@"md", @"Markdown", kind == VladPlain ? @"" : vlad_say(@"Basic formatting", @"Formato básico"));
             add(@"html", @"HTML", kind == VladMarkdown ? @"" : lost);
-            add(@"rtf", @"RTF", kind == VladPlain ? @"" : @"Sin imágenes");
+            add(@"rtf", @"RTF", kind == VladPlain ? @"" : vlad_say(@"No images", @"Sin imágenes"));
             add(@"rtfd", @"RTFD", lost);
-            add(@"doc", @"DOC", kind == VladPlain ? @"" : @"Formato básico");
-            add(@"odt", @"ODT", kind == VladPlain ? @"" : @"Sin imágenes");
+            add(@"doc", @"DOC", kind == VladPlain ? @"" : vlad_say(@"Basic formatting", @"Formato básico"));
+            add(@"odt", @"ODT", kind == VladPlain ? @"" : vlad_say(@"No images", @"Sin imágenes"));
             add(@"webarchive", @"Webarchive", lost);
             if (pandoc && kind != VladRich && ![own isEqualToString:@"doc"] && ![own isEqualToString:@"webarchive"]) {
-                add(@"epub", @"EPUB", @"Con pandoc");
+                add(@"epub", @"EPUB", vlad_say(@"With pandoc", @"Con pandoc"));
             }
             break;
         }
         case VladPDF:
-            add(@"txt", @"TXT", @"Solo el texto");
-            add(@"png", @"PNG", @"Por página");
-            add(@"jpg", @"JPG", @"Por página");
-            add(@"docx", @"DOCX", @"Solo el texto");
-            add(@"rtf", @"RTF", @"Solo el texto");
+            add(@"txt", @"TXT", vlad_say(@"Text only", @"Solo el texto"));
+            add(@"png", @"PNG", vlad_say(@"Per page", @"Por página"));
+            add(@"jpg", @"JPG", vlad_say(@"Per page", @"Por página"));
+            add(@"docx", @"DOCX", vlad_say(@"Text only", @"Solo el texto"));
+            add(@"rtf", @"RTF", vlad_say(@"Text only", @"Solo el texto"));
             break;
         case VladCSV: case VladTSV: case VladJSON:
-            add(@"csv", @"CSV", kind == VladJSON ? @"Como tabla" : @"");
-            add(@"tsv", @"TSV", kind == VladJSON ? @"Como tabla" : @"");
-            add(@"json", @"JSON", @"Todo como texto");
-            add(@"html", @"HTML", @"Tabla");
-            if (office && kind == VladCSV) add(@"xlsx", @"XLSX", @"Con LibreOffice");
+            add(@"csv", @"CSV", kind == VladJSON ? vlad_say(@"As a table", @"Como tabla") : @"");
+            add(@"tsv", @"TSV", kind == VladJSON ? vlad_say(@"As a table", @"Como tabla") : @"");
+            add(@"json", @"JSON", vlad_say(@"All as text", @"Todo como texto"));
+            add(@"html", @"HTML", vlad_say(@"Table", @"Tabla"));
+            if (office && kind == VladCSV) add(@"xlsx", @"XLSX", vlad_say(@"With LibreOffice", @"Con LibreOffice"));
             break;
         case VladAudio: case VladVideo: {
             BOOL video = kind == VladVideo;
@@ -158,17 +158,17 @@ static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
                 add(@"mov", @"MOV", @"");
                 add(@"m4v", @"M4V", @"");
             }
-            NSString *only = video ? @"Solo el audio" : @"";
+            NSString *only = video ? vlad_say(@"Audio only", @"Solo el audio") : @"";
             add(@"m4a", @"M4A", only);
             add(@"wav", @"WAV", only);
             add(@"aiff", @"AIFF", only);
             add(@"caf", @"CAF", only);
             if (ffmpeg) {
-                add(@"mp3", @"MP3", video ? @"Audio, ffmpeg" : @"Con ffmpeg");
-                if (!video) add(@"flac", @"FLAC", @"Con ffmpeg");
+                add(@"mp3", @"MP3", video ? vlad_say(@"Audio, ffmpeg", @"Audio, ffmpeg") : vlad_say(@"With ffmpeg", @"Con ffmpeg"));
+                if (!video) add(@"flac", @"FLAC", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
                 if (video) {
-                    add(@"webm", @"WebM", @"Con ffmpeg");
-                    add(@"gif", @"GIF", @"Mudo, ffmpeg");
+                    add(@"webm", @"WebM", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
+                    add(@"gif", @"GIF", vlad_say(@"Silent, ffmpeg", @"Mudo, ffmpeg"));
                 }
             }
             break;
@@ -176,18 +176,18 @@ static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
         case VladOtherVideo: case VladOtherAudio:
             if (!ffmpeg) break;
             if (kind == VladOtherVideo) {
-                add(@"mp4", @"MP4", @"Con ffmpeg");
-                add(@"mov", @"MOV", @"Con ffmpeg");
-                add(@"gif", @"GIF", @"Mudo, ffmpeg");
+                add(@"mp4", @"MP4", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
+                add(@"mov", @"MOV", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
+                add(@"gif", @"GIF", vlad_say(@"Silent, ffmpeg", @"Mudo, ffmpeg"));
             }
-            add(@"m4a", @"M4A", @"Con ffmpeg");
-            add(@"mp3", @"MP3", @"Con ffmpeg");
-            add(@"wav", @"WAV", @"Con ffmpeg");
+            add(@"m4a", @"M4A", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
+            add(@"mp3", @"MP3", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
+            add(@"wav", @"WAV", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
             break;
         case VladSheets: case VladSlides:
             if (!office) break;
-            add(@"pdf+lo", @"PDF", @"Con LibreOffice");
-            if (kind == VladSheets) add(@"csv", @"CSV", @"Una hoja");
+            add(@"pdf+lo", @"PDF", vlad_say(@"With LibreOffice", @"Con LibreOffice"));
+            if (kind == VladSheets) add(@"csv", @"CSV", vlad_say(@"One sheet", @"Una hoja"));
             break;
         case VladUnknown:
             break;
@@ -230,7 +230,7 @@ NSArray<VladOffer *> *vlad_offers(NSArray<NSString *> *paths, NSUInteger tools) 
     if (pictures && paths.count > 1) {
         NSUInteger at = 0;
         for (NSUInteger i = 0; i < all.count; i++) if ([all[i].format isEqualToString:@"pdf"]) at = i + 1;
-        [all insertObject:vlad_offer_of(@"pdf1", @"Un PDF", @"Todas juntas") atIndex:at];
+        [all insertObject:vlad_offer_of(@"pdf1", vlad_say(@"One PDF", @"Un PDF"), vlad_say(@"All together", @"Todas juntas")) atIndex:at];
     }
     return all;
 }
@@ -265,11 +265,11 @@ NSString *vlad_why(NSError *error, NSString *otherwise) {
     for (NSError *e = error; e; e = e.userInfo[NSUnderlyingErrorKey]) {
         BOOL posix = [e.domain isEqualToString:NSPOSIXErrorDomain], cocoa = [e.domain isEqualToString:NSCocoaErrorDomain];
         if ((posix && (e.code == ENOSPC || e.code == EDQUOT)) || (cocoa && e.code == NSFileWriteOutOfSpaceError)) {
-            return @"No queda espacio en el disco";
+            return vlad_both(@"There's no space left on the disk", @"No queda espacio en el disco");
         }
         if ((posix && (e.code == EACCES || e.code == EPERM))
             || (cocoa && (e.code == NSFileReadNoPermissionError || e.code == NSFileWriteNoPermissionError))) {
-            return @"No hay permiso para usar el archivo";
+            return vlad_both(@"No permission to use the file", @"No hay permiso para usar el archivo");
         }
     }
     return otherwise;
@@ -278,7 +278,7 @@ NSString *vlad_why(NSError *error, NSString *otherwise) {
 // ---- running a program ----
 
 NSString *vlad_run(VladJob *job, NSString *program, NSArray<NSString *> *arguments, NSString *folder, NSTimeInterval most) {
-    if (job.cancelled) return @"Cancelado";
+    if (job.cancelled) return vlad_both(@"Canceled", @"Cancelado");
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:program];
     task.arguments = arguments;
@@ -294,7 +294,8 @@ NSString *vlad_run(VladJob *job, NSString *program, NSArray<NSString *> *argumen
     task.standardError = [NSFileHandle fileHandleForWritingAtPath:said] ?: NSFileHandle.fileHandleWithNullDevice;
     dispatch_semaphore_t over = dispatch_semaphore_create(0);
     task.terminationHandler = ^(NSTask *t) { dispatch_semaphore_signal(over); };
-    if (![task launchAndReturnError:nil]) return [NSString stringWithFormat:@"No se pudo abrir %@", program.lastPathComponent];
+    if (![task launchAndReturnError:nil]) return vlad_both([NSString stringWithFormat:@"Couldn't open %@", program.lastPathComponent],
+        [NSString stringWithFormat:@"No se pudo abrir %@", program.lastPathComponent]);
     pid_t pid = task.processIdentifier;
     [job onStop:^{ [task terminate]; }];
     BOOL late = dispatch_semaphore_wait(over, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(most * NSEC_PER_SEC))) != 0;
@@ -303,13 +304,14 @@ NSString *vlad_run(VladJob *job, NSString *program, NSArray<NSString *> *argumen
     if ((late || job.cancelled) && dispatch_semaphore_wait(over, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC))) kill(pid, SIGKILL);
     [task waitUntilExit];
     [job onStop:nil];
-    if (job.cancelled) return @"Cancelado";
-    if (late) return @"Tardó demasiado y se detuvo";
+    if (job.cancelled) return vlad_both(@"Canceled", @"Cancelado");
+    if (late) return vlad_both(@"It took too long and was stopped", @"Tardó demasiado y se detuvo");
     if (task.terminationStatus == 0 && task.terminationReason == NSTaskTerminationReasonExit) return nil;
     NSString *words = [NSString stringWithContentsOfFile:said encoding:NSUTF8StringEncoding error:nil];
     if (words.length > 600) words = [words substringFromIndex:words.length - 600];
     fprintf(stderr, "vlad: %s: %s\n", program.lastPathComponent.UTF8String, words.UTF8String ?: "");
-    return [NSString stringWithFormat:@"%@ no pudo convertirlo", program.lastPathComponent];
+    return vlad_both([NSString stringWithFormat:@"%@ couldn't convert it", program.lastPathComponent],
+        [NSString stringWithFormat:@"%@ no pudo convertirlo", program.lastPathComponent]);
 }
 
 // ---- jobs ----
@@ -402,7 +404,7 @@ static NSString *vlad_claim(NSString *from, NSString *folder, NSString *base, NS
     while ([base lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > 200) {
         base = [base substringToIndex:[base rangeOfComposedCharacterSequenceAtIndex:base.length - 1].location];
     }
-    if (!base.length) base = @"Convertido";
+    if (!base.length) base = vlad_say(@"Converted", @"Convertido");
     for (int n = 1; n < 1000; n++) {
         NSString *name = n == 1 ? base : [NSString stringWithFormat:@"%@ %d", base, n];
         if (extension.length) name = [name stringByAppendingPathExtension:extension] ?: name;
@@ -422,7 +424,7 @@ static NSString *vlad_claim(NSString *from, NSString *folder, NSString *base, NS
 
 NSString *vlad_store(NSData *data, NSString *out) {
     NSError *error = nil;
-    return [data writeToFile:out options:0 error:&error] ? nil : vlad_why(error, @"No se pudo guardar");
+    return [data writeToFile:out options:0 error:&error] ? nil : vlad_why(error, vlad_both(@"Couldn't save", @"No se pudo guardar"));
 }
 
 static BOOL vlad_full(NSString *folder) {
@@ -434,14 +436,14 @@ static BOOL vlad_full(NSString *folder) {
 static NSString *vlad_unfit(NSString *source) {
     struct stat about;
     if (stat(source.fileSystemRepresentation, &about)) {
-        return errno == EACCES || errno == EPERM ? @"No hay permiso para leer el archivo" : @"El archivo ya no está";
+        return errno == EACCES || errno == EPERM ? vlad_both(@"No permission to read the file", @"No hay permiso para leer el archivo") : vlad_both(@"The file is gone", @"El archivo ya no está");
     }
-    if (access(source.fileSystemRepresentation, R_OK)) return @"No hay permiso para leer el archivo";
+    if (access(source.fileSystemRepresentation, R_OK)) return vlad_both(@"No permission to read the file", @"No hay permiso para leer el archivo");
     if (S_ISDIR(about.st_mode)) {
-        return [source.pathExtension.lowercaseString isEqualToString:@"rtfd"] ? nil : @"Las carpetas no se convierten";
+        return [source.pathExtension.lowercaseString isEqualToString:@"rtfd"] ? nil : vlad_both(@"Folders can't be converted", @"Las carpetas no se convierten");
     }
-    if (!S_ISREG(about.st_mode)) return @"No es un archivo";
-    return about.st_size ? nil : @"El archivo está vacío";
+    if (!S_ISREG(about.st_mode)) return vlad_both(@"It's not a file", @"No es un archivo");
+    return about.st_size ? nil : vlad_both(@"The file is empty", @"El archivo está vacío");
 }
 
 static NSString *vlad_convert_one(VladJob *job, NSString *source, NSString *format, NSString *out, NSString *work) {
@@ -465,7 +467,7 @@ static NSString *vlad_convert_one(VladJob *job, NSString *source, NSString *form
         case VladUnknown:
             break;
     }
-    return @"Este tipo no se puede convertir";
+    return vlad_both(@"This type can't be converted", @"Este tipo no se puede convertir");
 }
 
 // One source, or all of them into one PDF: converts into a hidden folder where
@@ -475,7 +477,7 @@ static NSString *vlad_one(VladJob *job, NSArray<NSString *> *sources) {
     BOOL together = [job.format isEqualToString:@"pdf1"];
     for (NSString *each in sources) {
         NSString *why = vlad_unfit(each);
-        if (why) return sources.count > 1 ? [NSString stringWithFormat:@"%@: %@", each.lastPathComponent, why] : why;
+        if (why) return sources.count > 1 ? vlad_about(each.lastPathComponent, why) : why;
     }
     NSString *extension = together || [job.format isEqualToString:@"pdf+lo"] ? @"pdf" : job.format;
     // Beside the original, unless it has no place of its own or that cannot be written.
@@ -485,35 +487,35 @@ static NSString *vlad_one(VladJob *job, NSArray<NSString *> *sources) {
     BOOL moved = !work;
     if (!work) {
         // A full disk is not helped by writing somewhere else on the quiet.
-        if (where && vlad_full(where)) return @"No queda espacio en el disco";
+        if (where && vlad_full(where)) return vlad_both(@"There's no space left on the disk", @"No queda espacio en el disco");
         where = vlad_downloads();
         work = vlad_work_in(job, where, &error);
     }
-    if (!work) return vlad_why(error, @"No se pudo escribir en Descargas");
+    if (!work) return vlad_why(error, vlad_both(@"Couldn't write to Downloads", @"No se pudo escribir en Descargas"));
 
     NSString *out = [[work stringByAppendingPathComponent:@"salida"] stringByAppendingPathExtension:extension];
     NSString *why = together ? vlad_pictures_pdf(job, sources, out) : vlad_convert_one(job, source, job.format, out, work);
-    if (job.cancelled) why = @"Cancelado";
+    if (job.cancelled) why = vlad_both(@"Canceled", @"Cancelado");
     BOOL folder = NO;
     NSFileManager *files = NSFileManager.defaultManager;
     if (!why && ![files fileExistsAtPath:out isDirectory:&folder]) {
         // Pages of a PDF come as a folder of their own.
         NSString *pages = [work stringByAppendingPathComponent:@"paginas"];
         if ([files fileExistsAtPath:pages]) out = pages;
-        else why = @"No se pudo convertir";
+        else why = vlad_both(@"Couldn't convert", @"No se pudo convertir");
     }
     if (why) {
-        if (!job.cancelled && vlad_full(where)) return @"No queda espacio en el disco";
+        if (!job.cancelled && vlad_full(where)) return vlad_both(@"There's no space left on the disk", @"No queda espacio en el disco");
         return why;
     }
     NSString *base = job.hint.length ? job.hint : source.lastPathComponent.stringByDeletingPathExtension;
-    if (together && sources.count > 1) base = [base stringByAppendingFormat:@" y %lu más", sources.count - 1];
+    if (together && sources.count > 1) base = [base stringByAppendingFormat:vlad_say(@" and %lu more", @" y %lu más"), sources.count - 1];
     if (!out.pathExtension.length) {
-        base = [base stringByAppendingString:@" páginas"];
+        base = [base stringByAppendingString:vlad_say(@" pages", @" páginas")];
         extension = @"";
     }
     NSString *to = vlad_claim(out, where, base, extension);
-    if (!to) return vlad_why([NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil], @"No se pudo guardar el resultado");
+    if (!to) return vlad_why([NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil], vlad_both(@"Couldn't save the result", @"No se pudo guardar el resultado"));
     @synchronized (job) {
         [job.outputs addObject:to];
         if (moved) job.moved = YES;
@@ -538,12 +540,11 @@ static void vlad_work(VladJob *job) {
                 why = vlad_one(job, together ? wanted : @[wanted[i]]);
             } @catch (NSException *e) {
                 fprintf(stderr, "vlad: convert: %s\n", e.reason.UTF8String ?: "");
-                why = @"No se pudo convertir";
+                why = vlad_both(@"Couldn't convert", @"No se pudo convertir");
             }
             vlad_sweep(job);
             if (why && !job.cancelled) {
-                [job.failures addObject:together || count == 1 ? why
-                    : [NSString stringWithFormat:@"%@: %@", wanted[i].lastPathComponent, why]];
+                [job.failures addObject:together || count == 1 ? why : vlad_about(wanted[i].lastPathComponent, why)];
             }
         }
     }

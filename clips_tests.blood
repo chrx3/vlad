@@ -61,13 +61,20 @@ test "a search ignores case and accents" {
 test "days have their names" {
     // Wednesday, 23 December 2026.
     let today = 20810u64
-    assert day_name(today, today) == "Hoy"
-    assert day_name(today - 1u64, today) == "Ayer"
-    assert day_name(today - 2u64, today) == "Lunes, 21 de diciembre"
-    assert day_name(today - 365u64, today) == "Martes, 23 de diciembre de 2025"
+    let t = Tongue.English
+    assert day_name(t, today, today) == "Today"
+    assert day_name(t, today - 1u64, today) == "Yesterday"
+    assert day_name(t, today - 2u64, today) == "Monday, December 21"
+    assert day_name(t, today - 365u64, today) == "Tuesday, December 23, 2025"
+    let es = Tongue.Spanish
+    assert day_name(es, today, today) == "Hoy"
+    assert day_name(es, today - 1u64, today) == "Ayer"
+    assert day_name(es, today - 2u64, today) == "Lunes, 21 de diciembre"
+    assert day_name(es, today - 365u64, today) == "Martes, 23 de diciembre de 2025"
     assert hour(20810u64 * DAY + 59280000u64) == "16:28"
-    assert size_name(1200u64) == "2 KB"
-    assert size_name(3450000u64) == "3,4 MB"
+    assert size_name(t, 1200u64) == "2 KB"
+    assert size_name(t, 3450000u64) == "3.4 MB"
+    assert size_name(es, 3450000u64) == "3,4 MB"
 }
 
 test "searching without folding the text first finds what folding it would" {

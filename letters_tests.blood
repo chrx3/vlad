@@ -30,7 +30,7 @@ test "a picture holds all the lines of its card, at whole points" {
     let c = worded("uno 🎉 dos", Look.Plain)
     c.cuts = [0u32, 3u32, 4u32, 8u32, 9u32, 12u32]
     c.more = true
-    let lines = text_lines(c)
+    let lines = text_lines(Tongue.English, c)
     assert lines.len() == 3u64
     assert lines[2u64].text == "dos…"
     let (x, y, w, h) = picture_box(lines, COL)
@@ -43,7 +43,7 @@ test "a picture holds all the lines of its card, at whole points" {
 test "a link says its site and then the rest" {
     let c = worded("https://ejemplo.cl/uno", Look.Link)
     c.cuts = [18u32, 22u32]
-    let lines = text_lines(c)
+    let lines = text_lines(Tongue.English, c)
     assert lines.len() == 2u64
     assert lines[0u64].text == "ejemplo.cl"
     assert lines[1u64].text == "/uno"

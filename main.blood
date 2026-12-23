@@ -66,6 +66,7 @@ extern service Native {
     fn convert_drag(job: u64) -> u64 = "vlad_convert_drag";
     fn convert_quit() -> u64 = "vlad_convert_quit";
     fn drop_ready() -> u64 = "vlad_drop_ready";
+    fn tongue(spanish: u64) -> u64 = "vlad_tongue";
 }
 
 fn screen_at(x: f32, y: f32, want_notch: u64, fallback: Screen) -> Screen needs { Native } {
@@ -210,6 +211,8 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let prefs = load_prefs(home)
     restore(mut s, prefs, floating)
     restore_choices(mut s, prefs)
+    // The native side writes in the same language: see "native/tongue.m".
+    let spoken = tell_tongue(s.tongue)
     let kept = kept_of(s)
     if home.is_empty() { s.unsaved = true }
     // No copy takes the name of one already there, even if the clock went back.
@@ -280,6 +283,8 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
             }
             r.invalidate(ui.app.MAIN)
         }
+        // Before anything it writes is asked for again.
+        if s.tongue != spoken { spoken = tell_tongue(s.tongue) }
         if !s.orders.is_empty() {
             obey(mut s, home)
             r.invalidate(ui.app.MAIN)
@@ -334,6 +339,12 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let why = if s.quit_pressed { "Salir button" } else { "the window or the app was closed" }
     std.sys.Stdio.eprintln("vlad: exit, ${why}")
     0u8
+}
+
+/// Says which language the native side writes in.
+fn tell_tongue(t: Tongue) -> Tongue needs { Native } {
+    let _ = Native.tongue(if t == Tongue.Spanish { 1u64 } else { 0u64 })
+    t
 }
 
 fn remember(s: State, home: str, mut prefs: Prefs, mut kept: Kept) needs { std.sys.Fs, std.sys.Stdio } {

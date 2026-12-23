@@ -152,11 +152,11 @@ test "a batch of an earlier question is left aside" {
     assert s.mac.hits.is_empty()
 }
 
-test "in Todo the copies go first and a few results under them" {
+test "in All the copies go first and a few results under them" {
     let s = looking_for(3u64, Filter.All, 2u64, 10u64)
     assert s.mosaic.cards.len() == 3u64
     assert s.mac.rows.len() == MAC_FEW && s.mac.more == 12u64 - MAC_FEW
-    assert s.mac.heads.len() == 1u64 && s.mac.heads[0u64].text == "En tu Mac"
+    assert s.mac.heads.len() == 1u64 && s.mac.heads[0u64].text == "On Your Mac"
     // The apps are the first of them.
     assert s.mac.hits[s.mac.rows[0u64].hit].kind == MacKind.App
     assert s.mac.hits[s.mac.rows[1u64].hit].kind == MacKind.App
@@ -174,7 +174,7 @@ test "with the Mac filter there are no copies, and the results are grouped" {
     let s = looking_for(3u64, Filter.Mac, 12u64, 40u64)
     assert s.mosaic.cards.is_empty()
     assert s.mac.heads.len() == 2u64
-    assert s.mac.heads[0u64].text == "Apps" && s.mac.heads[1u64].text == "Documentos"
+    assert s.mac.heads[0u64].text == "Apps" && s.mac.heads[1u64].text == "Documents"
     // Each group has its cap.
     assert s.mac.rows.len() == 8u64 + 30u64
     let y = 0.0
@@ -207,20 +207,23 @@ test "fewer than two letters, or another filter, ask nothing of the Mac" {
 
 test "each state has its words" {
     let s = looking_for(0u64, Filter.Mac, 0u64, 0u64)
+    assert middle_of(s) == "Nothing on Your Mac"
+    s.tongue = Tongue.Spanish
     assert middle_of(s) == "Nada en tu Mac con esa búsqueda"
+    s.tongue = Tongue.English
     s.mac.state = MAC_SEARCHING
-    assert middle_of(s) == "Buscando en tu Mac…"
+    assert middle_of(s) == searching_words(Tongue.English)
     s.mac.state = MAC_OFF
-    assert middle_of(s) == "Spotlight está desactivado"
+    assert middle_of(s) == "Spotlight Is Off"
     s.query = "i"
-    assert middle_of(s) == "Busca en tu Mac"
+    assert middle_of(s) == "Search Your Mac"
     s.filter = Filter.All
     s.query = "info"
     s.mac.state = MAC_DONE
-    assert middle_of(s) == "Nada con esa búsqueda"
+    assert middle_of(s) == "No Results"
     // What was typed has not been asked yet: it is still being looked for.
     s.query = "infor"
-    assert middle_of(s) == "Buscando en tu Mac…"
+    assert middle_of(s) == searching_words(Tongue.English)
     // With Spotlight off the apps are still listed, and it says why only them.
     let off = looking_for(0u64, Filter.Mac, 2u64, 0u64)
     answered(mut off, 2u64, 0u64, MAC_OFF)
@@ -348,8 +351,10 @@ test "a click opens a row, and pulling it carries its file" {
 }
 
 test "the menu of a row offers what its kind can do" {
-    assert mac_menu(MacKind.Setting) == "20\tAbrir\n"
-    for word in ["Abrir", "Mostrar en el Finder", "Copiar\n", "Copiar ruta"] { assert mac_menu(MacKind.Document).contains(word) }
+    assert mac_menu(Tongue.English, MacKind.Setting) == "20\tOpen\n"
+    assert mac_menu(Tongue.Spanish, MacKind.Setting) == "20\tAbrir\n"
+    for word in ["Open", "Show in Finder", "Copy\n", "Copy Path"] { assert mac_menu(Tongue.English, MacKind.Document).contains(word) }
+    for word in ["Abrir", "Mostrar en el Finder", "Copiar\n", "Copiar ruta"] { assert mac_menu(Tongue.Spanish, MacKind.Document).contains(word) }
     let d = desk(looking_for(1u64, Filter.All, 0u64, 2u64))
     let l = layout(d.s)
     let x = l.edge.x + MAC_SIDE + 50.0
@@ -386,21 +391,35 @@ test "every row and its buttons have a name" {
     let s = looking_for(1u64, Filter.All, 4u64, 6u64)
     let h = listen(s)
     assert h.mute == 0u64
-    assert spoke(h, "App Info 0, en Aplicaciones, button")
-    assert spoke(h, "Ver 4 resultados más de tu Mac, button")
+    assert spoke(h, "App Info 0, in Applications, button")
+    assert spoke(h, "Show 4 More Results from Your Mac, button")
+    s.tongue = Tongue.Spanish
+    rearrange(mut s)
+    let spanish = listen(s)
+    assert spoke(spanish, "App Info 0, en Aplicaciones, button")
+    assert spoke(spanish, "Ver 4 resultados más de tu Mac, button")
 }
 
 test "the folder and the date are said as in the Finder" {
     let h = a_doc("${HOME_A}/Documents/Trabajo/x.pdf")
-    assert mac_folder(h, HOME_A) == "Documentos › Trabajo"
-    assert mac_folder(a_doc("${HOME_A}/x.pdf"), HOME_A) == "Inicio"
-    assert mac_folder(found(MacKind.App, "/Applications/X.app"), HOME_A) == "Aplicaciones"
-    assert mac_folder(found(MacKind.App, "/System/Applications/Utilities/X.app"), HOME_A) == "Aplicaciones › Utilidades"
-    assert mac_folder(a_doc("/x.pdf"), HOME_A) == "Este Mac"
-    assert mac_date(0u64, NOW_A) == ""
-    assert mac_date(NOW_A - 3600000u64, NOW_A) == "Hoy 11:00"
-    assert mac_date(NOW_A - DAY, NOW_A) == "Ayer 12:00"
-    assert mac_date(20789u64 * DAY, NOW_A).contains(" ")
+    let t = Tongue.English
+    assert mac_folder(t, h, HOME_A) == "Documents › Trabajo"
+    assert mac_folder(t, a_doc("${HOME_A}/x.pdf"), HOME_A) == "Home"
+    assert mac_folder(t, found(MacKind.App, "/Applications/X.app"), HOME_A) == "Applications"
+    assert mac_folder(t, found(MacKind.App, "/System/Applications/Utilities/X.app"), HOME_A) == "Applications › Utilities"
+    assert mac_folder(t, a_doc("/x.pdf"), HOME_A) == "This Mac"
+    assert mac_date(t, 0u64, NOW_A) == ""
+    assert mac_date(t, NOW_A - 3600000u64, NOW_A) == "Today 11:00"
+    assert mac_date(t, NOW_A - DAY, NOW_A) == "Yesterday 12:00"
+    let es = Tongue.Spanish
+    assert mac_folder(es, h, HOME_A) == "Documentos › Trabajo"
+    assert mac_folder(es, a_doc("${HOME_A}/x.pdf"), HOME_A) == "Inicio"
+    assert mac_folder(es, found(MacKind.App, "/Applications/X.app"), HOME_A) == "Aplicaciones"
+    assert mac_folder(es, found(MacKind.App, "/System/Applications/Utilities/X.app"), HOME_A) == "Aplicaciones › Utilidades"
+    assert mac_folder(es, a_doc("/x.pdf"), HOME_A) == "Este Mac"
+    assert mac_date(es, NOW_A - 3600000u64, NOW_A) == "Hoy 11:00"
+    assert mac_date(es, NOW_A - DAY, NOW_A) == "Ayer 12:00"
+    assert mac_date(Tongue.English, 20789u64 * DAY, NOW_A).contains(" ")
 }
 
 test "the wheel over a row scrolls the history, over one of Settings too" {

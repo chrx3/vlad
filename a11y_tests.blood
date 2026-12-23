@@ -68,6 +68,33 @@ test "every control of the history has a name" {
     let time = hour(s.now - 10000u64)
     assert h.mute == 0u64
     for words in [
+        "Settings, button"
+        "Detach from Edge, button"
+        "Quit Vlad, button"
+        "Search, button"
+        "Filter: All, button, selected, selected"
+        "Filter: Text, button"
+        "Filter: Images, button"
+        "Filter: Links, button"
+        "Filter: Mac, button"
+        "Text: una nota, ${time}, Notas, button"
+        "Image, 800 by 200 pixels, ${time}, Vista Previa, button"
+        "Link: ejemplo.cl, ${time}, pinned, button"
+        "Delete, button"
+        "Pin, button"
+        "Unpin, button"
+    ] {
+        assert spoke(h, words)
+    }
+}
+
+test "in Spanish every control of the history has its name in Spanish" {
+    let s = kinds()
+    s.tongue = Tongue.Spanish
+    let h = listen(s)
+    let time = hour(s.now - 10000u64)
+    assert h.mute == 0u64
+    for words in [
         "Ajustes, button"
         "Despegar del borde, button"
         "Salir de Vlad, button"
@@ -95,13 +122,13 @@ test "floating, the settings open and the empty history keep their names" {
     s.open = Spring { x: 1.0 }
     s.bar = Spring { x: 1.0 }
     let h = listen(s)
-    assert h.mute == 0u64 && spoke(h, "Acoplar al borde, button")
+    assert h.mute == 0u64 && spoke(h, "Dock to Edge, button")
 
     let empty = kinds()
     empty.history = History {}
     rearrange(mut empty)
     let none = listen(empty)
-    assert none.mute == 0u64 && spoke(none, "Ajustes, button")
+    assert none.mute == 0u64 && spoke(none, "Settings, button")
 }
 
 /// The lines of the window of the settings that start so.
@@ -124,39 +151,45 @@ test "each switch of the settings goes out with its name and whether it is on" {
     s.no_beat = true
     s.ignored.push(Ignored { bundle: "com.apple.Notes", name: "Notas" })
     s.history.clips[1u64].at = s.now - 40u64 * DAY
-    assert has_line(s, "switch\t1\t1\t1\tAbrir al iniciar sesión\t")
-    assert has_line(s, "switch\t2\t1\t1\tGuardar lo que copias\t")
-    assert has_line(s, "switch\t3\t0\t1\tLatido al guardar\t")
-    assert has_line(s, "button\t4\tBorrar\tBorrar imágenes antiguas\t")
-    assert has_line(s, "button\t100\tQuitar\tQuitar Notas\t")
+    assert has_line(s, "switch\t1\t1\t1\tOpen at Login\t")
+    assert has_line(s, "switch\t2\t1\t1\tSave What You Copy\t")
+    assert has_line(s, "switch\t3\t0\t1\tPulse on Save\t")
+    assert has_line(s, "button\t4\tDelete\tDelete old images\t")
+    assert has_line(s, "button\t100\tRemove\tRemove Notas\t")
     assert lines_of(s, "switch").len() == 3u64
 
     s.history.paused = true
     s.login = 0u64
     s.sweeping = true
     // Not available: said so, and drawn dimmed.
+    assert has_line(s, "switch\t1\t0\t0\tOpen at Login\t")
+    assert has_line(s, "switch\t2\t0\t1\tSave What You Copy\t")
+    assert has_line(s, "button\t4\tYes, Delete\tYes, Delete old images\t")
+
+    s.tongue = Tongue.Spanish
     assert has_line(s, "switch\t1\t0\t0\tAbrir al iniciar sesión\t")
     assert has_line(s, "switch\t2\t0\t1\tGuardar lo que copias\t")
     assert has_line(s, "button\t4\tSí, borrar\tSí, borrar imágenes antiguas\t")
+    assert has_line(s, "button\t100\tQuitar\tQuitar Notas\t")
 }
 
 test "the welcome, the pill and the preview have their controls named" {
     let s = kinds()
     s.welcome = true
     let first = listen(s)
-    assert first.mute == 0u64 && spoke(first, "Entendido, button")
+    assert first.mute == 0u64 && spoke(first, "Got It, button")
 
     let gone = kinds()
     drop_card(mut gone, 1u64)
     let pill = listen(gone)
-    assert pill.mute == 0u64 && spoke(pill, "Borrado. Deshacer, button")
+    assert pill.mute == 0u64 && spoke(pill, "Deleted. Undo, button")
 
     let seen = kinds()
     open_peek(mut seen, 2u64)
     seen.peek.grow = Spring { x: 1.0 }
     let shown = listen(seen)
     assert shown.mute == 0u64
-    assert spoke(shown, "Volver al historial, button") && spoke(shown, "Copiar, button")
+    assert spoke(shown, "Back to History, button") && spoke(shown, "Copy, button")
 }
 
 test "with the keyboard, the field is named and the chosen card says so" {
@@ -165,22 +198,24 @@ test "with the keyboard, the field is named and the chosen card says so" {
     s.keys.picked = 1u64
     let h = listen(s)
     assert h.mute == 0u64
-    assert spoke(h, "Buscar, text field")
-    assert spoke(h, "Texto: una nota, ${hour(s.now - 10000u64)}, Notas, button, elegida, selected")
+    assert spoke(h, "Search, text field")
+    assert spoke(h, "Text: una nota, ${hour(s.now - 10000u64)}, Notas, button, selected, selected")
 }
 
 test "the name of a card is short" {
     let long = ""
     for _i in 0u64..40u64 { long.push("ñandú ") }
     let c = Clip { id: 1u64, at: 0u64, kind: Kind.Text, bytes: 1u64, text: long }
-    let name = card_name(c, false)
-    assert name.len() < 90u64 && name.starts_with("Texto: ñandú ñandú") && name.ends_with("…, 00:00")
+    let name = card_name(Tongue.English, c, false)
+    assert name.len() < 90u64 && name.starts_with("Text: ñandú ñandú") && name.ends_with("…, 00:00")
     let code = Clip { id: 2u64, at: 3660000u64, kind: Kind.Text, bytes: 1u64, text: "#D9114B", look: Look.Color }
-    assert card_name(code, false) == "Color #D9114B, 01:01"
+    assert card_name(Tongue.English, code, false) == "Color #D9114B, 01:01"
     let files = Clip { id: 3u64, at: 0u64, kind: Kind.Files, bytes: 1u64, app: "Finder", text: "/a/b/uno.pdf\n/a/b/dos.pdf" }
-    assert card_name(files, false) == "2 archivos: uno.pdf y 1 más, 00:00, Finder"
+    assert card_name(Tongue.English, files, false) == "2 files: uno.pdf and 1 more, 00:00, Finder"
+    assert card_name(Tongue.Spanish, files, false) == "2 archivos: uno.pdf y 1 más, 00:00, Finder"
     let image = Clip { id: 4u64, at: 0u64, kind: Kind.Image, bytes: 1u64 }
-    assert card_name(image, true) == "Imagen que no se puede mostrar, 00:00"
+    assert card_name(Tongue.English, image, true) == "Image that can't be shown, 00:00"
+    assert card_name(Tongue.Spanish, image, true) == "Imagen que no se puede mostrar, 00:00"
 }
 
 test "notices are announced once" {
@@ -188,22 +223,22 @@ test "notices are announced once" {
     let told = Told {}
     assert news_of(s, mut told) == ""
     send(mut s, Msg.Copy { id: 1u64 })
-    assert news_of(s, mut told) == "Copiado."
+    assert news_of(s, mut told) == "Copied."
     assert news_of(s, mut told) == ""
     send(mut s, Msg.Forget)
     assert news_of(s, mut told) == ""
     send(mut s, Msg.Delete { id: 1u64 })
-    assert news_of(s, mut told) == "Borrado. Se puede deshacer."
+    assert news_of(s, mut told) == "Deleted. You can undo."
     assert news_of(s, mut told) == ""
     send(mut s, Msg.Delete { id: 2u64 })
-    assert news_of(s, mut told) == "Borrado. Se puede deshacer."
+    assert news_of(s, mut told) == "Deleted. You can undo."
     send(mut s, Msg.Undo)
     s.unsaved = true
-    assert news_of(s, mut told) == "No se pudo guardar. Revisa el disco."
+    assert news_of(s, mut told) == "Couldn't save. Check your disk."
     assert news_of(s, mut told) == ""
     take_keys(mut s)
     s.keys.picked = 3u64
     let chosen = find(s.history, 3u64) ?? 0u64
-    assert news_of(s, mut told) == card_name(s.history.clips[chosen], false)
+    assert news_of(s, mut told) == card_name(s.tongue, s.history.clips[chosen], false)
     assert news_of(s, mut told) == ""
 }

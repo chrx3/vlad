@@ -99,7 +99,7 @@ NSImage *vlad_drag_image(uint64_t kind, NSString *what, NSString *preview) {
         NSMutableArray *names = [NSMutableArray array];
         NSUInteger most = paths.count > 3 ? 2 : paths.count;
         for (NSUInteger i = 0; i < most; i++) [names addObject:paths[i].lastPathComponent];
-        if (paths.count > most) [names addObject:[NSString stringWithFormat:@"y %lu más", paths.count - most]];
+        if (paths.count > most) [names addObject:[NSString stringWithFormat:vlad_say(@"and %lu more", @"y %lu más"), paths.count - most]];
         shown = [names componentsJoinedByString:@"\n"];
     }
     // Only its start can show: no point in measuring a whole file.
@@ -110,7 +110,7 @@ NSImage *vlad_drag_image(uint64_t kind, NSString *what, NSString *preview) {
         NSArray *words = [shown componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         shown = [[words filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]] componentsJoinedByString:@" "];
     }
-    if (!shown.length) shown = @"Texto en blanco";
+    if (!shown.length) shown = vlad_say(@"Blank text", @"Texto en blanco");
 
     NSFont *font = [NSFont systemFontOfSize:12.5];
     NSDictionary *look = @{NSFontAttributeName: font, NSForegroundColorAttributeName: NSColor.whiteColor};

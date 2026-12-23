@@ -81,7 +81,7 @@ test "it is kept with the rest of what was chosen" {
 
 test "every colour offered takes white text as it is, and a light one is darkened" {
     for i in 0u64..8u64 {
-        assert legible(SWATCHES[i]) == SWATCHES[i] && swatch_of(SWATCHES[i]) is .Some(_) && !swatch_name(i).is_empty()
+        assert legible(SWATCHES[i]) == SWATCHES[i] && swatch_of(SWATCHES[i]) is .Some(_) && !swatch_name(Tongue.English, i).is_empty()
     }
     for color in [0xFFFFFFu32, 0xFFE066u32, 0x00FF00u32, 0x7FDBFFu32] {
         let shown = legible(color)
@@ -115,7 +115,9 @@ test "what the window says is checked before it is worn" {
     touch(mut s, 99u64, 1u64)
     assert s.skin == k
     touch(mut s, SHEET_CUSTOM, 0xFFE066u64)
-    assert s.skin.color == 0xFFE066u32 && sheet_text(s).contains("Ese color es muy claro")
+    assert s.skin.color == 0xFFE066u32 && sheet_text(s).contains("That color is very light")
+    s.tongue = Tongue.Spanish
+    assert sheet_text(s).contains("Ese color es muy claro")
     touch(mut s, SHEET_RESET, 0u64)
     assert s.skin == Skin {}
 }
@@ -160,7 +162,9 @@ test "the window closed says nothing and does nothing" {
 test "its button and Escape close it, and so does the gear" {
     let s = with_window()
     let text = sheet_text(s)
-    for page in ["General", "Apariencia", "Historial", "Atajos"] { assert text.contains("page\t${page}\n") }
+    for page in ["General", "Appearance", "History", "Shortcuts"] { assert text.contains("page\t${page}\n") }
+    s.tongue = Tongue.Spanish
+    for page in ["General", "Apariencia", "Historial", "Atajos"] { assert sheet_text(s).contains("page\t${page}\n") }
     touch(mut s, SHEET_CLOSE, 0u64)
     assert !s.settings && s.want_open && sheet_text(s).is_empty()
     send(mut s, Msg.Settings)
@@ -191,7 +195,7 @@ test "another size of text lays the cards out again and leaves the saved lines" 
         assert larger != tall && s.mosaic.cards.len() == tall.len()
         for i in 0u64..s.history.clips.len() { assert s.history.clips[i].cuts == cuts[i] }
         for c in s.history.clips {
-            for l in text_lines(c) { assert l.h == 20.0 }
+            for l in text_lines(s.tongue, c) { assert l.h == 20.0 }
         }
         touch(mut s, SHEET_LETTER, LETTER_NORMAL)
         while fit_text(mut s) {}

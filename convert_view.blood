@@ -52,9 +52,10 @@ fn middle(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, text: str, size
     }
 }
 
-fn pill(mut v: ui.View<Msg>, at: u64, o: Offer, x: f32, y: f32) {
+fn pill(t: Tongue, mut v: ui.View<Msg>, at: u64, o: Offer, x: f32, y: f32) {
     let face = ui.Style { bg: .Some(veil(0.14)), hover_bg: .Some(veil(0.26)), radius: 14.0 }
-    let said = if o.note.is_empty() { "Convertir a ${o.label}" } else { "Convertir a ${o.label}. ${o.note}" }
+    let to = say(t, "Convert to ${o.label}", "Convertir a ${o.label}")
+    let said = if o.note.is_empty() { to.clone() } else { "${to}. ${o.note}" }
     v.col("p${at}-at", place_at(x, y)) { mut v =>
         v.stack("p${at}", ui.Box { w: .Fixed(PILL_W), h: .Fixed(PILL_ROW) }) { mut v =>
             named(mut v, "press", said, PILL_W, PILL_ROW, face, Msg.Convert(.Start { at }))
@@ -77,25 +78,33 @@ fn chosen_head(s: State, mut v: ui.View<Msg>, b: Pane) {
     let room = b.w - 2.0 * EDGE_PAD - 90.0
     let title = cut_to(c.name, room, 14.0)
     line_at(mut v, "what", EDGE_PAD, 8.0, title, 14.0, ui.FACE_SEMIBOLD, 1.0)
-    let under = if c.count > 1u64 { "y ${c.count - 1u64} más · mismo formato para todos" } else { "Elige un formato" }
+    let under = if c.count > 1u64 {
+        say(s.tongue, "and ${c.count - 1u64} more · same format for all", "y ${c.count - 1u64} más · mismo formato para todos")
+    } else {
+        say(s.tongue, "Choose a format", "Elige un formato")
+    }
     line_at(mut v, "how", EDGE_PAD, 27.0, under, 12.0, ui.FACE_REGULAR, 0.62)
-    word_button(mut v, "back", b.w - EDGE_PAD - 80.0, 11.0, 80.0, "Volver", "Volver al historial", Msg.Convert(.Close))
+    word_button(mut v, "back", b.w - EDGE_PAD - 80.0, 11.0, 80.0, back_word(s.tongue), back_name(s.tongue), Msg.Convert(.Close))
 }
+
+fn back_word(t: Tongue) -> str { say(t, "Back", "Volver") }
+
+fn back_name(t: Tongue) -> str { say(t, "Back to History", "Volver al historial") }
 
 fn choosing(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
     let c = s.convert
     if c.offers.is_empty() {
-        let why = if c.count > 1u64 { "No hay un formato que sirva para todos a la vez." }
-            else { "Prueba con una imagen, un documento, un PDF, datos, audio o video." }
-        middle(mut v, "no", EDGE_PAD, whole(room / 2.0) - 40.0, b.w - 2.0 * EDGE_PAD, "No se puede convertir", 15.0, ui.FACE_SEMIBOLD, 1.0)
+        let why = if c.count > 1u64 { say(s.tongue, "No format works for all of them at once.", "No hay un formato que sirva para todos a la vez.") }
+            else { say(s.tongue, "Try an image, a document, a PDF, data, audio or video.", "Prueba con una imagen, un documento, un PDF, datos, audio o video.") }
+        middle(mut v, "no", EDGE_PAD, whole(room / 2.0) - 40.0, b.w - 2.0 * EDGE_PAD, say(s.tongue, "Can't Convert", "No se puede convertir"), 15.0, ui.FACE_SEMIBOLD, 1.0)
         middle(mut v, "why", EDGE_PAD, whole(room / 2.0) - 16.0, b.w - 2.0 * EDGE_PAD, why, 12.5, ui.FACE_REGULAR, 0.72)
-        word_button(mut v, "back", whole(b.w / 2.0) - 45.0, whole(room / 2.0) + 30.0, 90.0, "Volver", "Volver al historial", Msg.Convert(.Close))
+        word_button(mut v, "back", whole(b.w / 2.0) - 45.0, whole(room / 2.0) + 30.0, 90.0, back_word(s.tongue), back_name(s.tongue), Msg.Convert(.Close))
         return
     }
     chosen_head(s, mut v, b)
     for i in 0u64..c.offers.len() {
         let (x, y) = pill_at(b.w, i, c.offers.len())
-        pill(mut v, i, c.offers[i], x, y)
+        pill(s.tongue, mut v, i, c.offers[i], x, y)
     }
 }
 
@@ -104,7 +113,7 @@ fn working(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
     let mid = whole(room / 2.0)
     let wide: f32 = if b.w - 80.0 > 300.0 { 300.0 } else { b.w - 80.0 }
     let x = whole((b.w - wide) / 2.0)
-    middle(mut v, "what", EDGE_PAD, mid - 52.0, b.w - 2.0 * EDGE_PAD, "Convirtiendo a ${c.to}…", 15.0, ui.FACE_SEMIBOLD, 1.0)
+    middle(mut v, "what", EDGE_PAD, mid - 52.0, b.w - 2.0 * EDGE_PAD, say(s.tongue, "Converting to ${c.to}…", "Convirtiendo a ${c.to}…"), 15.0, ui.FACE_SEMIBOLD, 1.0)
     let track = v.style(ui.Style { bg: .Some(veil(0.14)), corners: .Capsule })
     let ink = v.style(ui.Style { bg: .Some(veil(0.9)), corners: .Capsule })
     let done = whole(wide * c.percent.to_f32() / 100.0)
@@ -114,8 +123,8 @@ fn working(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
     v.col("done-at", place_at(x, mid - 20.0)) { mut v =>
         v.col("done", ui.Box { style: ink, w: .Fixed(most(done, 6.0)), h: .Fixed(6.0) }) { mut v => v.decorative() }
     }
-    middle(mut v, "percent", EDGE_PAD, mid - 6.0, b.w - 2.0 * EDGE_PAD, "${c.percent} %", 12.0, ui.FACE_REGULAR, 0.72)
-    word_button(mut v, "stop", whole(b.w / 2.0) - 55.0, mid + 24.0, 110.0, "Cancelar", "Cancelar la conversión", Msg.Convert(.Cancel))
+    middle(mut v, "percent", EDGE_PAD, mid - 6.0, b.w - 2.0 * EDGE_PAD, percent(s.tongue, c.percent), 12.0, ui.FACE_REGULAR, 0.72)
+    word_button(mut v, "stop", whole(b.w / 2.0) - 55.0, mid + 24.0, 110.0, say(s.tongue, "Cancel", "Cancelar"), say(s.tongue, "Cancel Conversion", "Cancelar la conversión"), Msg.Convert(.Cancel))
 }
 
 pub fn result_drag(e: ui.DragEvent) -> Option<Msg> {
@@ -139,64 +148,69 @@ fn done(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
     let full = b.w - 2.0 * EDGE_PAD
     let wide: f32 = if full > 340.0 { 340.0 } else { full }
     let x = whole((b.w - wide) / 2.0)
-    middle(mut v, "ready", EDGE_PAD, top, full, "Listo", 17.0, ui.FACE_SEMIBOLD, 1.0)
-    middle(mut v, "where", EDGE_PAD, top + 24.0, full, where_words(c.made, c.downloads), 12.5, ui.FACE_REGULAR, 0.72)
+    middle(mut v, "ready", EDGE_PAD, top, full, say(s.tongue, "Done", "Listo"), 17.0, ui.FACE_SEMIBOLD, 1.0)
+    middle(mut v, "where", EDGE_PAD, top + 24.0, full, where_words(s.tongue, c.made, c.downloads), 12.5, ui.FACE_REGULAR, 0.72)
     // Some of many may have failed.
     if !c.why.is_empty() {
         middle(mut v, "but", EDGE_PAD, top + 42.0, full, cut_to(c.why, full, 12.0), 12.0, ui.FACE_REGULAR, 0.72)
     }
-    let name = if c.made > 1u64 { "${cut_to(c.first, wide - 80.0, 13.0)} y ${c.made - 1u64} más" }
-        else { cut_to(c.first, wide - 28.0, 13.0) }
+    let name = if c.made > 1u64 {
+        say(s.tongue, "${cut_to(c.first, wide - 80.0, 13.0)} and ${c.made - 1u64} more", "${cut_to(c.first, wide - 80.0, 13.0)} y ${c.made - 1u64} más")
+    } else {
+        cut_to(c.first, wide - 28.0, 13.0)
+    }
     let face = ui.Style { bg: .Some(veil(0.14)), hover_bg: .Some(veil(0.24)), radius: 14.0 }
     v.col("result-at", place_at(x, top + 66.0)) { mut v =>
         v.stack("result", ui.Box { w: .Fixed(wide), h: .Fixed(58.0) }) { mut v =>
-            named(mut v, "card", "${name}. Mostrar en el Finder o arrastrar", wide, 58.0, face, Msg.Convert(.Reveal))
+            named(mut v, "card", say(s.tongue, "${name}. Show in Finder or drag", "${name}. Mostrar en el Finder o arrastrar"), wide, 58.0, face, Msg.Convert(.Reveal))
             v.on_drag { e => result_drag(e) }
             v.col("words", ui.Box { w: .Fixed(wide), h: .Fixed(58.0), justify: .Center, gap: 2.0 }) { mut v =>
                 v.decorative()
                 let big = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(13.0, ui.FACE_SEMIBOLD, .Center) })
                 let small = v.style(ui.Style { color: .Some(white(0.62)), font: ui.Font.aligned(11.0, ui.FACE_REGULAR, .Center) })
                 v.text_box("name", name, .Fill, .Hug, big)
-                v.text_box("how", "Arrástralo donde quieras", .Fill, .Hug, small)
+                v.text_box("how", say(s.tongue, "Drag it wherever you like", "Arrástralo donde quieras"), .Fill, .Hug, small)
             }
         }
     }
     let left = whole((b.w - 268.0) / 2.0)
-    word_button(mut v, "reveal", left, top + 140.0, 170.0, "Mostrar en el Finder", "Mostrar en el Finder", Msg.Convert(.Reveal))
-    word_button(mut v, "back", left + 178.0, top + 140.0, 90.0, "Volver", "Volver al historial", Msg.Convert(.Close))
+    let reveal = say(s.tongue, "Show in Finder", "Mostrar en el Finder")
+    word_button(mut v, "reveal", left, top + 140.0, 170.0, reveal.clone(), reveal, Msg.Convert(.Reveal))
+    word_button(mut v, "back", left + 178.0, top + 140.0, 90.0, back_word(s.tongue), back_name(s.tongue), Msg.Convert(.Close))
 }
 
 fn failed(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
     let c = s.convert
     let mid = whole(room / 2.0)
     let full = b.w - 2.0 * EDGE_PAD
-    middle(mut v, "no", EDGE_PAD, mid - 62.0, full, "No se pudo convertir", 15.0, ui.FACE_SEMIBOLD, 1.0)
+    middle(mut v, "no", EDGE_PAD, mid - 62.0, full, say(s.tongue, "Couldn't Convert", "No se pudo convertir"), 15.0, ui.FACE_SEMIBOLD, 1.0)
     // Two lines of it at most, over the buttons.
     middle(mut v, "why", EDGE_PAD, mid - 36.0, full, cut_to(c.why, full * 1.8, 12.5), 12.5, ui.FACE_REGULAR, 0.78)
     let left = whole((b.w - 268.0) / 2.0)
     let again: f32 = if c.offers.is_empty() { 0.0 } else { 1.0 }
     if again > 0.0 {
-        word_button(mut v, "again", left, mid + 18.0, 170.0, "Elegir otro formato", "Elegir otro formato", Msg.Convert(.Again))
+        let other = say(s.tongue, "Choose Another Format", "Elegir otro formato")
+        word_button(mut v, "again", left, mid + 18.0, 170.0, other.clone(), other, Msg.Convert(.Again))
     }
-    word_button(mut v, "back", if again > 0.0 { left + 178.0 } else { whole(b.w / 2.0) - 45.0 }, mid + 18.0, 90.0, "Volver", "Volver al historial", Msg.Convert(.Close))
+    word_button(mut v, "back", if again > 0.0 { left + 178.0 } else { whole(b.w / 2.0) - 45.0 }, mid + 18.0, 90.0, back_word(s.tongue), back_name(s.tongue), Msg.Convert(.Close))
 }
 
 /// Where the files held over the island will land.
-fn landing(mut v: ui.View<Msg>, b: Pane, room: f32) {
+fn landing(t: Tongue, mut v: ui.View<Msg>, b: Pane, room: f32) {
     let plate = v.style(ui.Style { bg: .Some(veil(0.1)), radius: 18.0, border_w: 1.5, border: .Some(veil(0.55)) })
     v.col("plate-at", place_at(14.0, 6.0)) { mut v =>
         v.col("plate", ui.Box { style: plate, w: .Fixed(b.w - 28.0), h: .Fixed(most(room - 22.0, 40.0)) }) { mut v => v.decorative() }
     }
     let mid = whole(room / 2.0)
     let full = b.w - 2.0 * EDGE_PAD
-    middle(mut v, "drop", EDGE_PAD, mid - 26.0, full, "Suelta para convertir", 16.0, ui.FACE_SEMIBOLD, 1.0)
-    middle(mut v, "kinds", EDGE_PAD, mid + 2.0, full, "Imágenes, documentos, PDF, datos, audio y video", 12.0, ui.FACE_REGULAR, 0.72)
+    middle(mut v, "drop", EDGE_PAD, mid - 26.0, full, say(t, "Drop to Convert", "Suelta para convertir"), 16.0, ui.FACE_SEMIBOLD, 1.0)
+    middle(mut v, "kinds", EDGE_PAD, mid + 2.0, full, say(t, "Images, documents, PDF, data, audio and video", "Imágenes, documentos, PDF, datos, audio y video"), 12.0, ui.FACE_REGULAR, 0.72)
 }
 
 fn convert_view(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
     v.stack("convert", ui.Box { w: .Fixed(b.w), h: .Fixed(room) }) { mut v =>
         if s.convert.over {
-            landing(mut v, b, room)
+            landing(s.tongue, mut v, b, room)
         } else {
             match s.convert.stage {
                 .Choosing => choosing(s, mut v, b, room)

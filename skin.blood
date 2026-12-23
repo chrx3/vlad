@@ -42,16 +42,16 @@ pub struct Skin {
     pace: u64 = PACE_NORMAL
 }
 
-pub fn swatch_name(i: u64) -> str {
+pub fn swatch_name(t: Tongue, i: u64) -> str {
     match i {
-        0u64 => "Rojo"
-        1u64 => "Frambuesa"
-        2u64 => "Naranja"
-        3u64 => "Verde"
-        4u64 => "Turquesa"
-        5u64 => "Azul"
-        6u64 => "Violeta"
-        _ => "Grafito"
+        0u64 => say(t, "Red", "Rojo")
+        1u64 => say(t, "Raspberry", "Frambuesa")
+        2u64 => say(t, "Orange", "Naranja")
+        3u64 => say(t, "Green", "Verde")
+        4u64 => say(t, "Teal", "Turquesa")
+        5u64 => say(t, "Blue", "Azul")
+        6u64 => say(t, "Violet", "Violeta")
+        _ => say(t, "Graphite", "Grafito")
     }
 }
 

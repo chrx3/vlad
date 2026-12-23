@@ -33,8 +33,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleDevelopmentRegion</key><string>es</string>
-    <key>CFBundleLocalizations</key><array><string>es</string></array>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>es</string></array>
     <key>CFBundleExecutable</key><string>Vlad</string>
     <key>CFBundleIconFile</key><string>Vlad</string>
     <key>CFBundleIdentifier</key><string>com.chrsx3.vlad</string>
@@ -46,15 +46,30 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSDesktopFolderUsageDescription</key><string>Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en el Escritorio.</string>
-    <key>NSDocumentsFolderUsageDescription</key><string>Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en Documentos.</string>
-    <key>NSDownloadsFolderUsageDescription</key><string>Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en Descargas.</string>
+    <key>NSDesktopFolderUsageDescription</key><string>To save the images you copy, show what you search for and convert files on your Desktop.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>To save the images you copy, show what you search for and convert files in Documents.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>To save the images you copy, show what you search for and convert files in Downloads.</string>
 </dict>
 </plist>
 PLIST
 
+# The same questions in each language of the system. They are macOS's own, so
+# they follow the language of the Mac and not the one chosen in Vlad.
+for lang in en es; do mkdir "$app/Contents/Resources/$lang.lproj"; done
+cat > "$app/Contents/Resources/en.lproj/InfoPlist.strings" <<STRINGS
+"NSDesktopFolderUsageDescription" = "To save the images you copy, show what you search for and convert files on your Desktop.";
+"NSDocumentsFolderUsageDescription" = "To save the images you copy, show what you search for and convert files in Documents.";
+"NSDownloadsFolderUsageDescription" = "To save the images you copy, show what you search for and convert files in Downloads.";
+STRINGS
+cat > "$app/Contents/Resources/es.lproj/InfoPlist.strings" <<STRINGS
+"NSDesktopFolderUsageDescription" = "Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en el Escritorio.";
+"NSDocumentsFolderUsageDescription" = "Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en Documentos.";
+"NSDownloadsFolderUsageDescription" = "Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en Descargas.";
+STRINGS
+
 codesign --force --sign "${VLAD_SIGN:--}" "$app"
 
-plutil -lint "$app/Contents/Info.plist"
+plutil -lint "$app/Contents/Info.plist" "$app/Contents/Resources/en.lproj/InfoPlist.strings" \
+    "$app/Contents/Resources/es.lproj/InfoPlist.strings"
 codesign --verify --deep --strict "$app"
 echo "$app $version, $(du -sh "$app" | cut -f1 | tr -d ' ')"

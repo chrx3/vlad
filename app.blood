@@ -521,7 +521,7 @@ fn words(s: State, c: Clip, mut v: ui.View<Msg>) {
         v.decorative()
         return
     }
-    let lines = text_lines(c)
+    let lines = text_lines(s.tongue, c)
     // With emoji, the picture CoreText made of these same lines, once it is there.
     if shows_emoji(c) && thumb_of(s, c.id) is .Some(t) && t.fit == wrapped_w(c) {
         let (x, y, _w, _h) = picture_box(lines, t.w)
@@ -553,9 +553,9 @@ fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, 
             // for the keyboard: the pointer copies on release, as a card that
             // can be carried never clicks on its own.
             if live {
-                named(mut v, "card", card_name(c, image && broken(s, id)), w, h, face, Msg.Copy { id })
+                named(mut v, "card", card_name(s.tongue, c, image && broken(s, id)), w, h, face, Msg.Copy { id })
                 v.on_drag { e => drag_msg(id, e) }
-                if s.typing && s.keys.picked == id { v.describe(ui.SELECTED, "elegida") }
+                if s.typing && s.keys.picked == id { v.describe(ui.SELECTED, say(s.tongue, "selected", "elegida")) }
             } else {
                 let still = v.style(face)
                 v.col("card", ui.Box { style: still, w: .Fixed(w), h: .Fixed(h) }) { mut v => v.decorative() }
@@ -567,7 +567,7 @@ fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, 
                     let round = v.style(ui.Style { radius: 14.0 })
                     if thumb_of(s, id) is .Some(t) { v.image_styled("image", ui.Size { w, h }, t.image, round) }
                     if broken(s, id) {
-                        line_at(mut v, "broken", INSET, 12.0, "No se puede mostrar", 12.0, ui.FACE_REGULAR, 0.76)
+                        line_at(mut v, "broken", INSET, 12.0, say(s.tongue, "Can't show this", "No se puede mostrar"), 12.0, ui.FACE_REGULAR, 0.76)
                         v.decorative()
                     }
                     // So that the time can be read over any picture.
@@ -594,7 +594,7 @@ fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, 
                     v.col("done", ui.Box { style: over, w: .Fixed(w), h: .Fixed(h), justify: .Center }) { mut v =>
                         // Announced, not read off the card: see "news_of".
                         v.decorative()
-                        v.text_box("t", said_words(s.said), .Fill, .Hug, done)
+                        v.text_box("t", said_words(s.tongue, s.said), .Fill, .Hug, done)
                     }
                 } else {
                     let cross = ui.Style {
@@ -610,7 +610,7 @@ fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, 
                     v.col("x-at", place_at(w - 30.0, 6.0)) { mut v =>
                         v.stack("x", ui.Box { style: shows, w: .Fixed(24.0), h: .Fixed(24.0) }) { mut v =>
                             if live {
-                                named(mut v, "press", "Borrar", 24.0, 24.0, cross, Msg.Delete { id })
+                                named(mut v, "press", say(s.tongue, "Delete", "Borrar"), 24.0, 24.0, cross, Msg.Delete { id })
                             } else {
                                 let still = v.style(cross)
                                 v.col("press", ui.Box { style: still, w: .Fixed(24.0), h: .Fixed(24.0) }) { mut v => v.decorative() }
@@ -624,7 +624,8 @@ fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, 
                     // Beside it, and filled in while pinned.
                     v.col("pin-at", place_at(w - 58.0, 6.0)) { mut v =>
                         v.stack("pin", ui.Box { style: shows, w: .Fixed(24.0), h: .Fixed(24.0) }) { mut v =>
-                            named(mut v, "press", if c.pinned { "Soltar" } else { "Fijar" }, 24.0, 24.0, cross, Msg.Pin { id })
+                            let pin = if c.pinned { say(s.tongue, "Unpin", "Soltar") } else { say(s.tongue, "Pin", "Fijar") }
+                            named(mut v, "press", pin, 24.0, 24.0, cross, Msg.Pin { id })
                             let ink = v.style(ui.Style { bg: .Some(veil(if c.pinned { 1.0 } else { 0.72 })), corners: .Capsule })
                             tack(mut v, "glyph", 7.0, 6.0, ink)
                             v.decorative()
@@ -679,11 +680,11 @@ fn history(s: State, mut v: ui.View<Msg>, b: Pane, room: f32, live: bool) {
         let (title, under) = if mac_empty(s) is .Some(said) {
             said
         } else if s.history.clips.is_empty() {
-            ("Todavía no hay nada", "Copia un texto o una imagen y aparecerá aquí.")
+            (say(s.tongue, "Nothing Yet", "Todavía no hay nada"), say(s.tongue, "Copy some text or an image and it shows up here.", "Copia un texto o una imagen y aparecerá aquí."))
         } else if s.query.is_empty() {
-            ("Nada por aquí", "No has copiado nada de este tipo.")
+            (say(s.tongue, "Nothing Here", "Nada por aquí"), say(s.tongue, "You haven't copied anything of this kind.", "No has copiado nada de este tipo."))
         } else {
-            ("Nada con esa búsqueda", "Prueba con otra palabra.")
+            (say(s.tongue, "No Results", "Nada con esa búsqueda"), say(s.tongue, "Try another word.", "Prueba con otra palabra."))
         }
         let big = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(15.0, ui.FACE_SEMIBOLD, .Center) })
         let small = v.style(ui.Style { color: .Some(white(0.72)), font: ui.Font.aligned(12.5, ui.FACE_REGULAR, .Center) })
@@ -704,7 +705,7 @@ fn history(s: State, mut v: ui.View<Msg>, b: Pane, room: f32, live: bool) {
         for i in 0u64..s.mosaic.days.len() {
             let d = s.mosaic.days[i]
             if d.y + 30.0 < from || d.y > from + room { continue }
-            let name = if d.day == PINNED { "Fijadas" } else { day_name(d.day, today) }
+            let name = if d.day == PINNED { say(s.tongue, "Pinned", "Fijadas") } else { day_name(s.tongue, d.day, today) }
             line_at(mut v, "d${i}", SIDE + 3.0, d.y + 6.0, name, 12.0, ui.FACE_SEMIBOLD, 0.85)
         }
         let numbers: Vec<u64> = if s.typing && s.keys.cmd && live { numbered(s) } else { [] }
@@ -724,40 +725,40 @@ fn history(s: State, mut v: ui.View<Msg>, b: Pane, room: f32, live: bool) {
 
 // What the settings say: see "settings.blood".
 
-pub fn login_words(login: u64) -> str {
+pub fn login_words(t: Tongue, login: u64) -> str {
     match login {
-        0u64 => "Solo cuando Vlad está instalado como app."
-        3u64 => "Actívalo en Ajustes del Sistema › Ítems de inicio."
-        _ => "Vlad queda listo en el borde al encender el Mac."
+        0u64 => say(t, "Only when Vlad is installed as an app.", "Solo cuando Vlad está instalado como app.")
+        3u64 => say(t, "Turn it on in System Settings › Login Items.", "Actívalo en Ajustes del Sistema › Ítems de inicio.")
+        _ => say(t, "Vlad is waiting at the edge when your Mac starts.", "Vlad queda listo en el borde al encender el Mac.")
     }
 }
 
-pub fn keep_words(paused: bool, unsaved: bool) -> str {
-    if unsaved { "No se pudo guardar. Revisa el espacio del disco." }
-    else if paused { "En pausa: lo que copies ahora no se guarda." }
-    else { "Cada texto e imagen que copias queda aquí." }
+pub fn keep_words(t: Tongue, paused: bool, unsaved: bool) -> str {
+    if unsaved { say(t, "Couldn't save. Check the space on your disk.", "No se pudo guardar. Revisa el espacio del disco.") }
+    else if paused { say(t, "Paused: what you copy now isn't saved.", "En pausa: lo que copies ahora no se guarda.") }
+    else { say(t, "Every text and image you copy is kept here.", "Cada texto e imagen que copias queda aquí.") }
 }
 
-pub fn old_words(count: u64, bytes: u64, asking: bool) -> str {
-    if count == 0u64 { "No hay ninguna para borrar." }
-    else if asking { "¿Seguro? Las fijadas se quedan." }
-    else if count == 1u64 { "Hay 1 y ocupa ${size_name(bytes)}." }
-    else { "Hay ${count} y ocupan ${size_name(bytes)}." }
+pub fn old_words(t: Tongue, count: u64, bytes: u64, asking: bool) -> str {
+    if count == 0u64 { say(t, "There's nothing to delete.", "No hay ninguna para borrar.") }
+    else if asking { say(t, "Are you sure? Pinned ones stay.", "¿Seguro? Las fijadas se quedan.") }
+    else if count == 1u64 { say(t, "1 image, using ${size_name(t, bytes)}.", "Hay 1 y ocupa ${size_name(t, bytes)}.") }
+    else { say(t, "${count} images, using ${size_name(t, bytes)}.", "Hay ${count} y ocupan ${size_name(t, bytes)}.") }
 }
 
 /// The main shortcuts: what to do, and what it does.
-pub fn shortcuts() -> Vec<(str, str)> {
+pub fn shortcuts(t: Tongue) -> Vec<(str, str)> {
     [
-        ("⌃⌥V", "Control + Opción + V: abre y cierra")
-        ("Escribir", "Busca al instante")
-        ("Flechas y Enter", "Eligen una tarjeta y la copian")
-        ("⌘1 a ⌘9", "Copian una de las recientes")
-        ("Espacio", "La muestra completa")
-        ("⌘Z · ⌘P", "Deshace un borrado · fija la elegida")
-        ("Esc", "Vuelve un paso o cierra")
-        ("Clic derecho", "Fijar, borrar y más")
-        ("Arrastrar", "Saca una tarjeta; desde arriba, despega")
-        ("Esquinas", "Tira de ellas para agrandar el panel")
+        ("⌃⌥V", say(t, "Control + Option + V: open and close", "Control + Opción + V: abre y cierra"))
+        (say(t, "Type", "Escribir"), say(t, "Search right away", "Busca al instante"))
+        (say(t, "Arrows, Return", "Flechas y Enter"), say(t, "Choose a card and copy it", "Eligen una tarjeta y la copian"))
+        (say(t, "⌘1 to ⌘9", "⌘1 a ⌘9"), say(t, "Copy one of the latest", "Copian una de las recientes"))
+        (say(t, "Space", "Espacio"), say(t, "See all of it", "La muestra completa"))
+        ("⌘Z · ⌘P", say(t, "Undo a deletion · pin the chosen one", "Deshace un borrado · fija la elegida"))
+        ("Esc", say(t, "Go back a step or close", "Vuelve un paso o cierra"))
+        (say(t, "Right-click", "Clic derecho"), say(t, "Pin, delete and more", "Fijar, borrar y más"))
+        (say(t, "Drag", "Arrastrar"), say(t, "Take a card out; from the top, detach", "Saca una tarjeta; desde arriba, despega"))
+        (say(t, "Corners", "Esquinas"), say(t, "Pull them to resize the panel", "Tira de ellas para agrandar el panel"))
     ]
 }
 
@@ -777,7 +778,7 @@ fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
                     if converting(s) {
                         convert_view(s, mut v, b, b.h - head)
                     } else if s.welcome {
-                        welcome(mut v, b, b.h - head)
+                        welcome(s.tongue, mut v, b, b.h - head)
                     } else {
                         // The history gives way while the preview grows over it.
                         let under: f32 = if peeking(s) { 1.0 - clamp01(s.peek.grow.x * 2.5) } else { 1.0 }
@@ -799,11 +800,11 @@ fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
                 }
             }
             if at.show > 0.0 {
-                let gear = if s.settings { "Cerrar ajustes" } else { "Ajustes" }
-                let mode = if s.mode == Mode.Docked { "Despegar del borde" } else { "Acoplar al borde" }
+                let gear = if s.settings { say(s.tongue, "Close Settings", "Cerrar ajustes") } else { say(s.tongue, "Settings", "Ajustes") }
+                let mode = if s.mode == Mode.Docked { say(s.tongue, "Detach from Edge", "Despegar del borde") } else { say(s.tongue, "Dock to Edge", "Acoplar al borde") }
                 hit(mut v, "gear", gear, at.gear, at.y, ACTION, ACTION, at.show, s.settings, Msg.Settings)
                 hit(mut v, "mode", mode, at.mode, at.y, ACTION, ACTION, at.show, false, Msg.SwitchMode)
-                hit(mut v, "quit", "Salir de Vlad", at.quit, at.y, ACTION, ACTION, at.show, false, Msg.Quit)
+                hit(mut v, "quit", say(s.tongue, "Quit Vlad", "Salir de Vlad"), at.quit, at.y, ACTION, ACTION, at.show, false, Msg.Quit)
             }
         }
     }
@@ -825,27 +826,28 @@ fn search(s: State, mut v: ui.View<Msg>, b: Pane) {
                 bg: .Some(veil(0.08)), hover_bg: .Some(veil(0.08)), pressed_bg: .Some(veil(0.08)), corners: .Capsule
                 color: .Some(white(1.0)), font: ui.Font.sized(12.5, ui.FACE_REGULAR)
             })
-            v.field("search", "Buscar", s.query, ui.FieldSpec { w: .Fixed(at.search_w), h: .Fixed(ACTION), style: ink }, |move text| Msg.Query(move text))
+            v.field("search", say(s.tongue, "Search", "Buscar"), s.query, ui.FieldSpec { w: .Fixed(at.search_w), h: .Fixed(ACTION), style: ink }, |move text| Msg.Query(move text))
         } else {
             let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.12)), corners: .Capsule }
             let shown = v.style(ui.Style { opacity: at.show })
             v.stack("ask", ui.Box { style: shown, w: .Fixed(at.search_w), h: .Fixed(ACTION) }) { mut v =>
-                named(mut v, "press", if s.query.is_empty() { "Buscar" } else { "Buscar: ${s.query}" }, at.search_w, ACTION, face, Msg.Search)
+                let empty = say(s.tongue, "Search", "Buscar")
+                named(mut v, "press", if s.query.is_empty() { empty.clone() } else { "${empty}: ${s.query}" }, at.search_w, ACTION, face, Msg.Search)
                 v.row("words", ui.Box { w: .Fixed(at.search_w), h: .Fixed(ACTION), align: .Center, pad: ui.Insets { left: 27.0, top: 0.0, right: 10.0, bottom: 0.0 } }) { mut v =>
                     v.decorative()
-                    label(mut v, "t", if s.query.is_empty() { "Buscar" } else { s.query }, 12.5, ui.FACE_REGULAR, 0.85)
+                    label(mut v, "t", if s.query.is_empty() { empty } else { s.query }, 12.5, ui.FACE_REGULAR, 0.85)
                 }
             }
         }
     }
 }
 
-fn filter_name(f: Filter) -> str {
+fn filter_name(t: Tongue, f: Filter) -> str {
     match f {
-        .All => "Todo"
-        .Texts => "Textos"
-        .Images => "Imágenes"
-        .Links => "Enlaces"
+        .All => say(t, "All", "Todo")
+        .Texts => say(t, "Text", "Textos")
+        .Images => say(t, "Images", "Imágenes")
+        .Links => say(t, "Links", "Enlaces")
         .Mac => "Mac"
     }
 }
@@ -859,7 +861,7 @@ fn filters(s: State, mut v: ui.View<Msg>, b: Pane) {
     v.col("bar-at", place_at(b.x, b.y)) { mut v =>
         v.stack("bar", ui.Box { style: clip, w: .Fixed(b.w), h: .Fixed(b.h) }) { mut v =>
             for f in FILTERS {
-                let (from, to) = tab_at(filter_index(f))
+                let (from, to) = tab_at(filter_index(f), s.tongue)
                 let x = b.w / 2.0 + (from - BAR_W / 2.0) * k
                 let on = f == s.filter && !converting(s)
                 let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(if on { 0.0 } else { 0.12 })), corners: .Capsule }
@@ -867,13 +869,17 @@ fn filters(s: State, mut v: ui.View<Msg>, b: Pane) {
                     color: .Some(white(if on { 1.0 } else { 0.86 }))
                     font: ui.Font.aligned(12.5, if on { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM }, .Center)
                 })
-                v.col("${filter_name(f)}-at", place_at(if x > 0.0 { x } else { 0.0 }, 4.0)) { mut v =>
-                    v.stack(filter_name(f), ui.Box { w: .Fixed(to - from), h: .Fixed(BAR_H - 8.0) }) { mut v =>
-                        named(mut v, "press", "Filtro: ${filter_name(f)}", to - from, BAR_H - 8.0, face, Msg.Pick(f))
-                        if on { v.describe(ui.SELECTED, "elegido") }
+                // Keyed by place: its words change with the language.
+                let key = "filter${filter_index(f)}"
+                let name = filter_name(s.tongue, f)
+                v.col("${key}-at", place_at(if x > 0.0 { x } else { 0.0 }, 4.0)) { mut v =>
+                    v.stack(key, ui.Box { w: .Fixed(to - from), h: .Fixed(BAR_H - 8.0) }) { mut v =>
+                        let said = say(s.tongue, "Filter: ${name}", "Filtro: ${name}")
+                        named(mut v, "press", said, to - from, BAR_H - 8.0, face, Msg.Pick(f))
+                        if on { v.describe(ui.SELECTED, say(s.tongue, "selected", "elegido")) }
                         v.col("words", ui.Box { w: .Fixed(to - from), h: .Fixed(BAR_H - 8.0), justify: .Center }) { mut v =>
                             v.decorative()
-                            v.text_box("t", filter_name(f), .Fill, .Hug, words)
+                            v.text_box("t", name, .Fill, .Hug, words)
                         }
                     }
                 }

@@ -29,6 +29,7 @@ static NSString *const SHEET =
     @"switch\t1\t0\t0\tAbrir al iniciar sesión\tDisponible al instalarlo en Aplicaciones.\n"
     @"switch\t3\t1\t1\tLatido al guardar\tEl borde se asoma cuando entra una copia.\n"
     @"switch\t2\t0\t1\tGuardar lo que copias\tNo se puede escribir en el disco: al salir se pierde.\n"
+    @"group\t\nsegments\t5\t1\tIdioma\tEnglish|Español\n"
     @"foot\tVlad 0.1.0 · Todo se queda en este Mac.\n"
     @"page\tApariencia\ngroup\tColor\n"
     @"swatches\t10\t0\t14224673\t14224673,13179504,11750661,881991,28800,1204697,7551193,6054251\tRojo,Frambuesa,Naranja,Verde,Turquesa,Azul,Violeta,Grafito\n"
@@ -46,6 +47,32 @@ static NSString *const SHEET =
     @"page\tAtajos\ngroup\t\n"
     @"key\t⌃⌥V\tControl + Opción + V: abre y cierra\n"
     @"key\tArrastrar\tSaca una tarjeta; desde arriba, despega\n";
+
+// The same in English.
+static NSString *const SHEET_EN =
+    @"look\t14224673\t1\n"
+    @"page\tGeneral\ngroup\t\n"
+    @"switch\t1\t0\t0\tOpen at Login\tAvailable once it's installed in Applications.\n"
+    @"switch\t3\t1\t1\tPulse on Save\tThe edge peeks out when a copy comes in.\n"
+    @"switch\t2\t0\t1\tSave What You Copy\tCan't write to disk: it will be lost when you quit.\n"
+    @"group\t\nsegments\t5\t0\tLanguage\tEnglish|Español\n"
+    @"foot\tVlad 0.1.0 · Everything stays on this Mac.\n"
+    @"page\tAppearance\ngroup\tColor\n"
+    @"swatches\t10\t0\t14224673\t14224673,13179504,11750661,881991,28800,1204697,7551193,6054251\tRed,Raspberry,Orange,Green,Teal,Blue,Violet,Graphite\n"
+    @"note\tThat color is very light\tVlad darkens it so the text can be read.\n"
+    @"slider\t12\t100\t0\t100\t5\tColor Intensity\t100%\t\t\n"
+    @"slider\t15\t42\t30\t80\t2\tShading Behind Text\t42%\tLight\tDark\n"
+    @"group\tText and Motion\n"
+    @"segments\t16\t1\tCard Text\tSmall|Default|Large\n"
+    @"action\t18\t0\tRestore Defaults\n"
+    @"page\tHistory\ngroup\t\n"
+    @"button\t4\tYes, Delete\tYes, Delete old images\tImages older than 30 days\tDelete 9999 images? Frees 999.0 GB.\n"
+    @"note\t25 copies · 3.4 MB\tWhat's marked as secret isn't saved.\n"
+    @"group\tIgnored Apps\n"
+    @"button\t100\tRemove\tRemove Head Office Keychain of San Francisco\tHead Office Keychain of San Francisco\t\n"
+    @"page\tShortcuts\ngroup\t\n"
+    @"key\t⌃⌥V\tControl + Option + V: open and close\n"
+    @"key\tDrag\tTake a card out; from the top, detach\n";
 
 // Every view under one, itself too.
 static void walk(NSView *view, NSMutableArray<NSView *> *out) {
@@ -253,8 +280,10 @@ static void closing(void) {
 // Nothing is cut off, and nothing sits on top of something else.
 static void layout(void) {
     BOOL whole = YES, apart = YES, inside = YES;
-    for (NSInteger tab = 0; tab < 4; tab++) {
-        NSWindow *window = vlad_sheet_unseen(SHEET, tab, 0);
+    for (NSInteger page = 0; page < 8; page++) {
+        NSInteger tab = page % 4;
+        vlad_tongue(page < 4);
+        NSWindow *window = vlad_sheet_unseen(page < 4 ? SHEET : SHEET_EN, tab, 0);
         NSMutableArray<NSView *> *things = [NSMutableArray array];
         for (NSView *view in all_of(window)) {
             if (![view isKindOfClass:NSTextField.class] && ![NSStringFromClass(view.superview.class) isEqualToString:@"VladFlipped"]) continue;
@@ -281,9 +310,27 @@ static void layout(void) {
             }
         }
     }
-    expect(whole, "no words are cut off");
+    vlad_tongue(1);
+    expect(whole, "no words are cut off, in either language");
     expect(inside, "nothing sticks out of the window");
     expect(apart, "nothing sits on top of something else");
+}
+
+// What the window says by itself follows the language, also while it is open.
+static void tongues(void) {
+    vlad_tongue(0);
+    NSWindow *window = vlad_sheet_unseen(SHEET_EN, 0, 0);
+    expect(named(window, @"Close Settings") && named(window, @"Sections") && [window.title isEqualToString:@"Vlad Settings"],
+        "in English it names itself in English");
+    last_heard();
+    NSView *language = named(window, @"Language"), *spanish = named(window, @"Español");
+    expect([language.accessibilityRole isEqualToString:NSAccessibilityRadioGroupRole] && named(window, @"English")
+        && [spanish accessibilityPerformPress] && [heard() isEqualToString:@"5:1"], "a language is chosen like any option");
+    vlad_tongue(1);
+    [window.contentView show:SHEET];
+    expect(named(window, @"Cerrar ajustes") && named(window, @"Secciones") && [window.title isEqualToString:@"Ajustes de Vlad"]
+        && named(window, @"Idioma"), "and it turns to Spanish while open");
+    last_heard();
 }
 
 // What Blood sends with nothing chosen (see "skin_of") gives the very numbers
@@ -301,12 +348,15 @@ int main(void) {
         [NSApplication sharedApplication];
         // Still springs: what a press does is there to be looked at at once.
         vlad_sheet_pretend(1, 0);
+        // The sheet above is the Spanish one: see "tongues" for English.
+        vlad_tongue(1);
         names();
         switches();
         sliders();
         choices();
         closing();
         layout();
+        tongues();
         original();
         printf("%d failed\n", failures);
     }

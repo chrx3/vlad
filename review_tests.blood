@@ -15,12 +15,12 @@ test "a text that starts with a byte order mark is shown and comes back whole" {
         for i in 0u64..c.cuts.len() {
             assert c.text.is_char_boundary(c.cuts[i].to_u64())
         }
-        let lines = text_lines(c)
+        let lines = text_lines(Tongue.English, c)
         assert lines.len() > 1u64 && lines[0u64].text.starts_with("é")
         let again = load(home)
         assert again.clips.len() == 1u64 && again.clips[0u64].text == text
         // The preview breaks the same text its own way.
-        let sheet = sheet_of(c, c.text, 400.0, false)
+        let sheet = sheet_of(Tongue.English, c, c.text, 400.0, false)
         assert sheet.lines.len() > 0u64 && sheet.lines[0u64].text.starts_with("é")
         std.r#test.TempDir.close(move dir)?
     } }
