@@ -270,7 +270,7 @@ fn whole_of(n: Letters, typed: Vec<u32>) -> bool {
 /// from the one before: where each is.
 fn loose_in(n: Letters, typed: Vec<u32>, mut found: Vec<u64>) -> bool {
     let letters: Vec<u32> = [c for c in typed if c != 32u32]
-    if letters.len() < 3u64 { return false }
+    if letters.len() < 4u64 { return false }
     for from in 0u64..n.ch.len() {
         if !n.start[from] || n.ch[from] != letters[0u64] { continue }
         found.clear()

@@ -28,7 +28,9 @@ test "the start of a name beats the start of a word, and that the middle of one"
     assert mac_tier("plan_informe.pdf", words) == TIER_WORDS
     assert mac_tier("planInforme.pdf", words) == TIER_WORDS
     assert mac_tier("Reinforme.pdf", words) == TIER_WITHIN
-    assert mac_tier("Iván final.txt", words) == TIER_LOOSE
+    // Three letters scattered over a name say nothing.
+    assert mac_tier("Iván final.txt", words) == TIER_NONE
+    assert mac_tier("Iván final.txt", mac_words("infi")) == TIER_LOOSE
     assert mac_tier("Fotos.zip", words) == TIER_NONE
 }
 
@@ -103,7 +105,7 @@ test "what was found is lit, accents and all" {
     // "Canción" takes 8 bytes: the accent is two.
     assert marks[0u64].0 == 0u64 && marks[0u64].1 == 8u64
     assert "Canción de cuna.txt"[marks[1u64].0..marks[1u64].1] == "cu"
-    let loose = mac_marks("Iván final.pdf", mac_words("inf"))
+    let loose = mac_marks("Iván final.pdf", mac_words("infi"))
     assert !loose.is_empty()
     for (from, to) in loose { assert from < to && to <= 15u64 }
     assert mac_marks("Fotos", mac_words("zzz")).is_empty()

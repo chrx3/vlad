@@ -783,6 +783,7 @@ static NSTextField *vlad_label(Class kind, NSString *text, CGFloat size, NSFontW
 @property(strong) NSMutableDictionary<NSNumber *, NSView *> *controls;
 @property(copy) NSArray<NSDictionary *> *pages;
 @property NSInteger tab;
+@property BOOL picture;
 @end
 
 // The tab of last time, while Vlad runs.
@@ -793,6 +794,7 @@ static NSInteger vlad_tab;
     if (!(self = [super initWithFrame:frame])) return nil;
     _controls = [NSMutableDictionary dictionary];
     _tab = vlad_tab;
+    _picture = picture;
     if (@available(macOS 26.0, *)) {
         if (!picture) {
             NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:self.bounds];
@@ -828,6 +830,7 @@ static NSInteger vlad_tab;
     _scroll.hasVerticalScroller = YES;
     _scroll.scrollerStyle = NSScrollerStyleOverlay;
     _scroll.autohidesScrollers = YES;
+    _scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     _page = [[VladFlipped alloc] initWithFrame:NSMakeRect(0, 0, frame.size.width, 1)];
     _scroll.documentView = _page;
     [self addSubview:_scroll];
@@ -907,6 +910,18 @@ static NSComparisonResult vlad_reading(__kindof NSView *a, __kindof NSView *b, v
     CGFloat dy = a.frame.origin.y - b.frame.origin.y;
     CGFloat d = fabs(dy) > 8 ? dy : a.frame.origin.x - b.frame.origin.x;
     return d < 0 ? NSOrderedAscending : d > 0 ? NSOrderedDescending : NSOrderedSame;
+}
+
+// The window is as tall as the page needs, up to SHEET_H and the screen; its
+// top edge stays.
+- (void)fit:(CGFloat)page {
+    NSWindow *window = self.window;
+    if (self.picture || !window) return;
+    NSRect f = window.frame, room = (window.screen ?: NSScreen.mainScreen).visibleFrame;
+    CGFloat tall = MIN(self.scroll.frame.origin.y + page + 10, MIN(SHEET_H, room.size.height - 16));
+    if (fabs(tall - f.size.height) < 1) return;
+    CGFloat y = MAX(NSMaxY(f) - tall, window.visible ? NSMinY(room) + 8 : -INFINITY);
+    [window setFrame:NSMakeRect(f.origin.x, y, f.size.width, tall) display:YES];
 }
 
 - (void)lay {
@@ -1056,6 +1071,7 @@ static NSComparisonResult vlad_reading(__kindof NSView *a, __kindof NSView *b, v
         [self.controls[ident] removeFromSuperview];
         [self.controls removeObjectForKey:ident];
     }
+    [self fit:y + 2];
     [self.page setFrameSize:NSMakeSize(wide, MAX(y + 2, self.scroll.frame.size.height))];
     [self.page sortSubviewsUsingFunction:vlad_reading context:NULL];
     // Tab goes down the page and around.
@@ -1115,7 +1131,8 @@ static VladSheet *vlad_sheet_new(CGFloat tall, BOOL picture) {
     window.releasedWhenClosed = NO;
     window.opaque = NO;
     window.backgroundColor = NSColor.clearColor;
-    window.hasShadow = YES;
+    // The glass has its own; the one of the window draws a hard line around it.
+    window.hasShadow = NO;
     window.level = NSStatusWindowLevel;
     window.hidesOnDeactivate = NO;
     window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
