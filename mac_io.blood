@@ -1,0 +1,190 @@
+namespace vlad
+
+// The side of the search of the Mac that needs the system: asking, taking the
+// results, doing what was asked with one of them and loading their icons.
+
+/// The most icons kept on the graphics card.
+const ICONS_KEPT: u64 = 72u64
+/// Icons taken in one turn.
+const ICONS_AT_ONCE: u64 = 8u64
+
+/// Asks the native side for what is now wanted, and forgets the results once
+/// the panel is out of sight. Says whether there is something new to draw.
+pub fn feed_mac(mut s: State) -> bool needs { Native } {
+    let wanted = mac_wanted(s)
+    let new = false
+    if wanted != s.mac.asked {
+        s.mac.number = Native.mac_ask(std.bytes.of_str(wanted))
+        s.mac.asked = move wanted
+        if !s.mac.asked.is_empty() {
+            s.mac.state = MAC_SEARCHING
+            mac_show(mut s)
+            new = true
+        }
+    }
+    if !roomy(s) && !s.mac.hits.is_empty() { mac_reset(mut s) }
+    new
+}
+
+/// Takes in the latest results. Says whether there is something new to draw.
+pub fn read_mac(mut s: State) -> bool needs { Native } {
+    if s.mac.asked.is_empty() { return false }
+    let none: Vec<u8> = []
+    let n = Native.mac_take(mut none.items.slice_mut(0u64, 0u64))
+    // Results can grow while they are being taken: then they are asked again.
+    for _again in 0u64..3u64 {
+        if n == 0u64 { return false }
+        let buf = std.Vec.with_capacity<u8>(n)
+        for _i in 0u64..n { buf.push(0u8) }
+        let now = Native.mac_take(mut buf.items.slice_mut(0u64, n))
+        if now <= n {
+            if !mac_read(mut s, std.text.from_utf8_lossy(buf.view_of()[0u64..now])) { return false }
+            s.now = Native.now()
+            mac_show(mut s)
+            return true
+        }
+        n = now
+    }
+    false
+}
+
+/// Does what was asked with a result.
+pub fn obey_mac(mut s: State) needs { Native, std.sys.Stdio } {
+    let orders = std.mem.replace(mut s.mac.orders, [])
+    for order in orders {
+        match order {
+            .Open { key } => {
+                let .Some(i) = mac_hit(s, key) else { continue }
+                if Native.mac_open(std.bytes.of_str(s.mac.hits[i].path)) != 1u64 { complain("could not open that") }
+            }
+            .Reveal { key } => {
+                let .Some(i) = mac_hit(s, key) else { continue }
+                if Native.reveal(std.bytes.of_str(s.mac.hits[i].path), std.bytes.of_str("")) != 1u64 { complain("could not show that") }
+            }
+            .Copy { key } => {
+                let .Some(i) = mac_hit(s, key) else { continue }
+                if Native.put(kind_code(Kind.Files), std.bytes.of_str(s.mac.hits[i].path)) != 1u64 {
+                    s.said = SAID_UNREADABLE
+                    complain("could not copy")
+                }
+            }
+            .Path { key } => {
+                let .Some(i) = mac_hit(s, key) else { continue }
+                if Native.put(kind_code(Kind.Text), std.bytes.of_str(s.mac.hits[i].path)) != 1u64 {
+                    s.said = SAID_UNREADABLE
+                    complain("could not copy")
+                }
+            }
+            .Look { key } => {
+                let .Some(i) = mac_hit(s, key) else { continue }
+                s.mac.looking = Native.mac_look(std.bytes.of_str(s.mac.hits[i].path)) == 1u64
+            }
+            .Drag { key } => {
+                let none = std.bytes.of_str("")
+                let .Some(i) = mac_hit(s, key) else {
+                    s.carrying = false
+                    continue
+                }
+                if Native.drag(kind_code(Kind.Files), std.bytes.of_str(s.mac.hits[i].path), none, std.bytes.of_str("")) != 1u64 {
+                    s.carrying = false
+                    complain("could not drag")
+                }
+            }
+            .Menu { key } => {
+                let .Some(i) = mac_hit(s, key) else {
+                    s.menu = false
+                    continue
+                }
+                if Native.menu(key, std.bytes.of_str(mac_menu(s.mac.hits[i].kind))) != 1u64 {
+                    s.menu = false
+                    complain("could not show the menu")
+                }
+            }
+        }
+    }
+}
+
+/// The picture of a name with emoji, "wide" points by one line.
+fn name_picture(name: str, wide: f32, scale: u64, mut w: ui.Window) -> ui.ImageId needs { ui.WindowHost, Native } {
+    let pw = (wide + 2.0 * BLEED).to_u32_sat().to_u64() * scale
+    let ph = (LINE + 2.0 * BLEED).to_u32_sat().to_u64() * scale
+    let rgba = std.Vec.with_capacity<u8>(pw * ph * 4u64)
+    for _i in 0u64..pw * ph * 4u64 { rgba.push(0u8) }
+    let lines: Vec<Line> = [Line { y: 0.0, size: 13.0, face: ui.FACE_REGULAR, alpha: 0.86, text: name.clone() }]
+    if draw_letters(lines, 0.0 - BLEED, pw, ph, scale, mut rgba.items.slice_mut(0u64, pw * ph * 4u64)) != 1u64 {
+        return ui.ImageId.none()
+    }
+    w.upload_image(rgba, pw, ph)
+}
+
+/// Loads the icons of the rows in view, a few each time, and lets go of the
+/// rest. Says whether it changed what there is to draw.
+pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs { ui.WindowHost, Native } {
+    let side = 32u64 * scale
+    let open = roomy(s) && s.mac.h > 0.0
+    for i in 0u64..s.mac.icons.len() { s.mac.icons[i].seen = false }
+    for i in 0u64..s.mac.names.len() { s.mac.names[i].seen = false }
+    let want: Vec<u64> = []
+    if open {
+        let top = mac_top(s)
+        let from = s.scroll.x - 200.0
+        let to = s.scroll.x + view_h(s) + 200.0
+        for r in s.mac.rows {
+            let y = top + r.y
+            if y + MAC_ROW >= from && y <= to { want.push(r.hit) }
+        }
+    }
+    let done = 0u64
+    let new = false
+    for at in want {
+        let key = s.mac.hits[at].key
+        let have = false
+        for i in 0u64..s.mac.icons.len() {
+            if s.mac.icons[i].key == key && s.mac.icons[i].side == side {
+                s.mac.icons[i].seen = true
+                have = true
+            }
+        }
+        if !have && done < ICONS_AT_ONCE {
+            let rgba = std.Vec.with_capacity<u8>(side * side * 4u64)
+            for _i in 0u64..side * side * 4u64 { rgba.push(0u8) }
+            // Not ready yet: it says when it is.
+            if Native.mac_icon(std.bytes.of_str(s.mac.hits[at].path), side, mut rgba.items.slice_mut(0u64, side * side * 4u64)) == 1u64 {
+                s.mac.icons.push(MacIcon { key, image: w.upload_image(rgba, side, side), side, seen: true })
+                done += 1u64
+                new = true
+            }
+        }
+        if has_emoji(s.mac.hits[at].name) {
+            let wide = mac_name_w(panel_w(s))
+            let found = false
+            for i in 0u64..s.mac.names.len() {
+                if s.mac.names[i].key == key && s.mac.names[i].side == wide.to_u32_sat().to_u64() {
+                    s.mac.names[i].seen = true
+                    found = true
+                }
+            }
+            if !found && !resizing(s) {
+                let image = name_picture(s.mac.hits[at].name, wide, scale, mut w)
+                s.mac.names.push(MacIcon { key, image, side: wide.to_u32_sat().to_u64(), seen: true })
+                new = true
+            }
+        }
+    }
+    drop_unseen(mut s.mac.icons, if open { ICONS_KEPT } else { 0u64 }, mut w)
+    drop_unseen(mut s.mac.names, if open { 24u64 } else { 0u64 }, mut w)
+    new
+}
+
+/// Keeps at most "keep" of them, letting go of those not in view first.
+fn drop_unseen(mut list: Vec<MacIcon>, keep: u64, mut w: ui.Window) needs { ui.WindowHost } {
+    let i = 0u64
+    while i < list.len() && list.len() > keep {
+        if list[i].seen {
+            i += 1u64
+        } else {
+            w.release_image(list[i].image)
+            let _ = try { let _gone = list.remove(i)?; true } catch { _ => false }
+        }
+    }
+}

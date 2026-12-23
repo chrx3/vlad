@@ -144,6 +144,9 @@ pub struct State {
     plain: bool = false
 
     quit_pressed: bool = false
+
+    /// The search of the whole Mac: see mac.blood.
+    mac: Mac = Mac {}
 }
 
 /// Needs the system: files, the clipboard or the graphics card.
@@ -192,9 +195,9 @@ pub const DROP: f32 = 64.0
 pub const PANEL_W: f32 = 640.0
 pub const PANEL_H: f32 = 460.0
 /// The filters: a capsule of its own, under the body.
-pub const FILTERS: [Filter; 4] = [Filter.All, Filter.Texts, Filter.Images, Filter.Links]
-const TABS: [f32; 4] = [54.0, 66.0, 84.0, 74.0]
-pub const BAR_W: f32 = 286.0
+pub const FILTERS: [Filter; 5] = [Filter.All, Filter.Texts, Filter.Images, Filter.Links, Filter.Mac]
+const TABS: [f32; 5] = [54.0, 66.0, 84.0, 74.0, 52.0]
+pub const BAR_W: f32 = 338.0
 pub const BAR_H: f32 = 36.0
 pub const BAR_GAP: f32 = 10.0
 /// How far inside the body it hides, or it would bulge.
@@ -252,6 +255,7 @@ pub fn filter_index(f: Filter) -> u64 {
         .Texts => 1u64
         .Images => 2u64
         .Links => 3u64
+        .Mac => 4u64
     }
 }
 
@@ -417,6 +421,7 @@ pub fn rearrange(mut s: State) {
     s.mosaic = arrange_at(s.history, s.filter, fold(s.query.trim()), panel_w(s))
     s.anchor = 0u64
     s.fit_for = 0.0
+    mac_compose(mut s)
     scroll_by(mut s, 0.0, true)
     keep_pick(mut s)
     keep_peek(mut s)
@@ -461,6 +466,7 @@ pub fn set_open(mut s: State, open: bool) {
         }
         s.query = ""
         s.filter = Filter.All
+        mac_reset(mut s)
         s.scroll_goal = 0.0
         rearrange(mut s)
     }

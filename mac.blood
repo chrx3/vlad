@@ -1,0 +1,833 @@
+namespace vlad
+
+// The search of the whole Mac, shown under the copies: what the native side
+// found (native/mac.m), how much each result matches, where its row goes and
+// what the keys and the pointer do with it. Pure; mac_io.blood does the rest.
+
+@derive(Copy, Eq) pub enum MacKind { App, Setting, Folder, Document, Image, Other }
+
+pub struct MacHit {
+    /// Names its row and its icon, and never matches the id of a copy.
+    key: u64
+    kind: MacKind
+    /// When it was last used and last changed, on the clock of the history.
+    used: u64 = 0u64
+    changed: u64 = 0u64
+    /// Found by what it says inside.
+    inside: bool = false
+    name: str
+    /// The name of its file, or the English one of an app.
+    other: str = ""
+    path: str
+}
+
+/// A row of the section: which result, and how far down from its top.
+@derive(Copy)
+pub struct MacRow {
+    hit: u64
+    y: f32
+}
+
+/// The name of the section or of one of its groups.
+pub struct MacHead {
+    y: f32
+    text: str
+}
+
+/// What needs the system: see "obey_mac".
+@derive(Copy)
+pub enum MacOrder {
+    Open { key: u64 }
+    Reveal { key: u64 }
+    Copy { key: u64 }
+    Path { key: u64 }
+    Look { key: u64 }
+    Drag { key: u64 }
+    Menu { key: u64 }
+}
+
+/// The icon of a result, on the graphics card.
+@derive(Copy)
+pub struct MacIcon {
+    key: u64
+    image: ui.ImageId
+    /// Pixels on a side, or 0 for the picture of a name with emoji.
+    side: u64
+    seen: bool
+}
+
+pub struct Mac {
+    /// What the native side was last asked, its number and how it stands.
+    asked: str = ""
+    number: u64 = 0u64
+    state: u64 = 0u64
+    home: str = ""
+    hits: Vec<MacHit> = []
+    rows: Vec<MacRow> = []
+    heads: Vec<MacHead> = []
+    /// Height of the section, and where its last lines go: how many results
+    /// more there are, and what has to be said about Spotlight.
+    h: f32 = 0.0
+    more: u64 = 0u64
+    more_y: f32 = 0.0
+    note: str = ""
+    note_y: f32 = 0.0
+    /// The chosen row, and its place, for when it goes.
+    picked: u64 = 0u64
+    place: u64 = 0u64
+    held: u64 = 0u64
+    pulled: bool = false
+    /// Quick Look is up.
+    looking: bool = false
+    /// The native side has newer results than these.
+    fresh: bool = false
+    orders: Vec<MacOrder> = []
+    icons: Vec<MacIcon> = []
+    names: Vec<MacIcon> = []
+}
+
+pub const MAC_SEARCHING: u64 = 1u64
+pub const MAC_DONE: u64 = 2u64
+pub const MAC_OFF: u64 = 3u64
+/// What the native side tells: see VLAD_MAC_NEWS.
+pub const HEARD_MAC: u64 = 6u64
+/// Every key of a result is over this; no copy gets this far.
+pub const MAC_KEY: u64 = 4611686018427387904u64
+
+pub const MAC_ROW: f32 = 44.0
+const MAC_HEAD: f32 = 26.0
+const MAC_LINE: f32 = 30.0
+/// Between the last card and the section, less the air under the history.
+const MAC_OVERLAP: f32 = 12.0
+const MAC_AIR: f32 = 20.0
+/// Results under the copies in "Todo".
+pub const MAC_FEW: u64 = 6u64
+/// Letters it takes to start looking.
+const MAC_LETTERS: u64 = 2u64
+
+// The entries of the menu of a row.
+pub const ACT_MAC_OPEN: u64 = 20u64
+pub const ACT_MAC_REVEAL: u64 = 21u64
+pub const ACT_MAC_COPY: u64 = 22u64
+pub const ACT_MAC_PATH: u64 = 23u64
+
+pub fn mac_menu(kind: MacKind) -> str {
+    let out = "${ACT_MAC_OPEN}\tAbrir\n"
+    if kind != MacKind.Setting {
+        out.push("${ACT_MAC_REVEAL}\tMostrar en el Finder\n0\t\n${ACT_MAC_COPY}\tCopiar\n${ACT_MAC_PATH}\tCopiar ruta\n")
+    }
+    out
+}
+
+// ---- what is asked ----
+
+fn letters_in(text: str) -> u64 {
+    let n = 0u64
+    for _ch in text.chars() { n += 1u64 }
+    n
+}
+
+/// The filter and the search ask for results of the Mac.
+pub fn mac_showing(s: State) -> bool {
+    (s.filter == Filter.All || s.filter == Filter.Mac) && letters_in(s.query.trim()) >= MAC_LETTERS
+}
+
+/// What the native side should be looking for now, empty for nothing.
+pub fn mac_wanted(s: State) -> str {
+    if s.want_open && !s.settings && !s.welcome && mac_showing(s) { s.query.trim().clone() } else { "" }
+}
+
+// ---- what comes back ----
+
+@overflow(wrap)
+fn mac_key(path: str) -> u64 {
+    let b: [u8] = path
+    let h = 14695981039346656037u64
+    for i in 0u64..b.len { h = (h ^ b[i].to_u64()) * 1099511628211u64 }
+    MAC_KEY + h % MAC_KEY
+}
+
+fn mac_kind_of(code: u64) -> MacKind {
+    match code {
+        0u64 => MacKind.App
+        1u64 => MacKind.Setting
+        2u64 => MacKind.Folder
+        3u64 => MacKind.Document
+        4u64 => MacKind.Image
+        _ => MacKind.Other
+    }
+}
+
+/// Takes in a batch from the native side: a first line with the number of the
+/// question, how it stands and the home folder, and then one line per result.
+/// One of an earlier question is left aside.
+pub fn mac_read(mut s: State, text: str) -> bool {
+    let lines = text.split("\n")
+    if lines.is_empty() { return false }
+    let first = lines[0u64].split("\t")
+    if first.len() < 2u64 || number(first[0u64]) != s.mac.number { return false }
+    s.mac.state = number(first[1u64])
+    if first.len() > 2u64 { s.mac.home = first[2u64].clone() }
+    let hits: Vec<MacHit> = []
+    for i in 1u64..lines.len() {
+        let f = lines[i].split("\t")
+        if f.len() != 7u64 || f[6u64].is_empty() { continue }
+        hits.push(MacHit {
+            key: mac_key(f[6u64]), kind: mac_kind_of(number(f[0u64])), used: number(f[1u64]), changed: number(f[2u64])
+            inside: f[3u64] == "1", name: f[4u64].clone(), other: f[5u64].clone(), path: f[6u64].clone()
+        })
+    }
+    s.mac.hits = move hits
+    true
+}
+
+pub fn mac_hit(s: State, key: u64) -> Option<u64> {
+    if key < MAC_KEY { return .None }
+    for i in 0u64..s.mac.hits.len() {
+        if s.mac.hits[i].key == key { return .Some(i) }
+    }
+    .None
+}
+
+// ---- how much a name matches ----
+
+/// A name letter by letter, folded, with where each one starts in it and
+/// whether a word starts there.
+pub struct Letters {
+    ch: Vec<u32> = []
+    at: Vec<u32> = []
+    start: Vec<bool> = []
+}
+
+fn utf8_len(c: u32) -> u32 { if c < 128u32 { 1u32 } else if c < 2048u32 { 2u32 } else if c < 65536u32 { 3u32 } else { 4u32 } }
+
+pub fn letters_of(text: str) -> Letters {
+    let out = Letters {}
+    let at = 0u32
+    let before = 32u32
+    for ch in text.chars() {
+        let c: u32 = ch
+        let split = before == 32u32 || before == 45u32 || before == 95u32 || before == 46u32 || before == 40u32
+            || before == 91u32 || before == 47u32 || before == 8209u32 || before == 44u32 || before == 43u32
+        let hump = before >= 97u32 && before <= 122u32 && c >= 65u32 && c <= 90u32
+        out.ch.push(fold_char(c))
+        out.at.push(at)
+        out.start.push(split || hump)
+        at += utf8_len(c)
+        before = c
+    }
+    out.at.push(at)
+    out
+}
+
+/// The words of a search, folded, as letters.
+pub fn mac_words(query: str) -> Vec<Vec<u32>> {
+    let out: Vec<Vec<u32>> = []
+    let word: Vec<u32> = []
+    for ch in query.chars() {
+        let c: u32 = ch
+        if c == 32u32 || c == 9u32 || c == 160u32 {
+            if !word.is_empty() { out.push(std.mem.replace(mut word, [])) }
+        } else {
+            word.push(fold_char(c))
+        }
+    }
+    if !word.is_empty() { out.push(move word) }
+    out
+}
+
+fn at_letters(n: Letters, i: u64, word: Vec<u32>) -> bool {
+    if i + word.len() > n.ch.len() { return false }
+    for k in 0u64..word.len() { if n.ch[i + k] != word[k] { return false } }
+    true
+}
+
+/// The first place a word is at, or the first where a word of the name starts.
+fn place_in(n: Letters, word: Vec<u32>, starts: bool) -> Option<u64> {
+    for i in 0u64..n.ch.len() {
+        if (!starts || n.start[i]) && at_letters(n, i, word) { return .Some(i) }
+    }
+    .None
+}
+
+pub const TIER_NONE: u64 = 0u64
+pub const TIER_LOOSE: u64 = 1u64
+pub const TIER_WITHIN: u64 = 2u64
+pub const TIER_WORDS: u64 = 3u64
+pub const TIER_START: u64 = 4u64
+pub const TIER_EXACT: u64 = 5u64
+
+/// Whether the name, or the name without its ending, is what was typed.
+fn whole_of(n: Letters, typed: Vec<u32>) -> bool {
+    if !at_letters(n, 0u64, typed) { return false }
+    if typed.len() == n.ch.len() { return true }
+    if n.ch[typed.len()] != 46u32 { return false }
+    for i in (typed.len() + 1u64)..n.ch.len() { if n.ch[i] == 46u32 || n.ch[i] == 32u32 { return false } }
+    true
+}
+
+/// The letters in order, the first at the start of a word and none too far
+/// from the one before: where each is.
+fn loose_in(n: Letters, typed: Vec<u32>, mut found: Vec<u64>) -> bool {
+    let letters: Vec<u32> = [c for c in typed if c != 32u32]
+    if letters.len() < 3u64 { return false }
+    for from in 0u64..n.ch.len() {
+        if !n.start[from] || n.ch[from] != letters[0u64] { continue }
+        found.clear()
+        found.push(from)
+        let i = from + 1u64
+        while found.len() < letters.len() && i < n.ch.len() && i - found[found.len() - 1u64] <= 5u64 {
+            if n.ch[i] == letters[found.len()] { found.push(i) }
+            i += 1u64
+        }
+        if found.len() == letters.len() { return true }
+    }
+    found.clear()
+    false
+}
+
+fn joined(words: Vec<Vec<u32>>) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for i in 0u64..words.len() {
+        if i > 0u64 { out.push(32u32) }
+        for c in words[i] { out.push(c) }
+    }
+    out
+}
+
+/// How well a name answers the search, from TIER_NONE to TIER_EXACT.
+pub fn mac_tier(name: str, words: Vec<Vec<u32>>) -> u64 {
+    if words.is_empty() { return TIER_NONE }
+    let n = letters_of(name)
+    let typed = joined(words)
+    if whole_of(n, typed) { return TIER_EXACT }
+    if at_letters(n, 0u64, typed) { return TIER_START }
+    let all = true
+    let starts = true
+    for w in words {
+        if place_in(n, w, false) is .None { all = false }
+        if place_in(n, w, true) is .None { starts = false }
+    }
+    if starts { return TIER_WORDS }
+    if all { return TIER_WITHIN }
+    let found: Vec<u64> = []
+    if loose_in(n, typed, mut found) { TIER_LOOSE } else { TIER_NONE }
+}
+
+/// The parts of a name that the search found, as byte ranges, in order.
+pub fn mac_marks(name: str, words: Vec<Vec<u32>>) -> Vec<(u64, u64)> {
+    let n = letters_of(name)
+    let lit: Vec<bool> = [false for _c in n.ch]
+    let typed = joined(words)
+    if !words.is_empty() && at_letters(n, 0u64, typed) {
+        for k in 0u64..typed.len() { lit[k] = true }
+    } else {
+        let missing = false
+        for w in words {
+            let at = place_in(n, w, true)
+            if at is .None { at = place_in(n, w, false) }
+            if at is .Some(i) {
+                for k in 0u64..w.len() { lit[i + k] = true }
+            } else {
+                missing = true
+            }
+        }
+        let found: Vec<u64> = []
+        if missing && loose_in(n, typed, mut found) {
+            for i in found { lit[i] = true }
+        }
+    }
+    let out: Vec<(u64, u64)> = []
+    let i = 0u64
+    while i < lit.len() {
+        if !lit[i] {
+            i += 1u64
+            continue
+        }
+        let from = i
+        while i < lit.len() && lit[i] { i += 1u64 }
+        out.push((n.at[from].to_u64(), n.at[i].to_u64()))
+    }
+    out
+}
+
+/// Folders that hold what a program made or fetched for itself.
+const JUNK: [str; 12] = [
+    "/caches/", "/cache/", "/node_modules/", "/deriveddata/", "/pods/", "/build/", "/target/", "/vendor/",
+    "/__pycache__/", "/site-packages/", "/dist/", "/logs/",
+]
+
+/// Where the apps of this Mac are installed.
+fn installed(path: str, home: str) -> bool {
+    path.starts_with("/Applications/") || path.starts_with("/System/Applications/")
+        || path.starts_with("/System/Library/CoreServices/") || (!home.is_empty() && path.starts_with("${home}/Applications/"))
+}
+
+/// What the place of a result adds or takes away.
+fn mac_place(h: MacHit, home: str) -> i64 {
+    if h.kind == MacKind.Setting || (h.kind == MacKind.App && installed(h.path, home)) { return 0i64 }
+    let points = 0i64
+    let under = !home.is_empty() && h.path.starts_with("${home}/")
+    if under {
+        points += 300i64
+        for folder in ["Desktop", "Documents", "Downloads"] {
+            if h.path.starts_with("${home}/${folder}/") {
+                points += 400i64
+                break
+            }
+        }
+    }
+    for junk in JUNK {
+        if folded_contains(h.path, junk) {
+            points -= 2600i64
+            break
+        }
+    }
+    if h.path.contains("/Library/") { points -= 2200i64 }
+    if h.path.contains("/.") { points -= 2200i64 }
+    if h.path.starts_with("/System/") || h.path.starts_with("/usr/") || h.path.starts_with("/private/") { points -= 1800i64 }
+    // Inside an app or another package: a piece of it.
+    if h.path.contains(".app/") { points -= 1800i64 }
+    points
+}
+
+fn ago(now: u64, at: u64) -> u64 { if at == 0u64 { 1000000u64 } else { now.saturating_sub(at) / DAY } }
+
+/// How high a result goes: 0 if it does not answer the search. A name that is
+/// or starts with what was typed beats one that only holds it; then come apps
+/// and settings, what was used lately and the user's folders, and what belongs
+/// to programs goes down.
+pub fn mac_rank(h: MacHit, words: Vec<Vec<u32>>, now: u64, home: str) -> i64 {
+    let tier = mac_tier(h.name, words)
+    let second = false
+    // The other name: of an app or a pane, in English; of a file, with its ending.
+    if tier < TIER_START && !h.other.is_empty() && h.other != h.name {
+        let t = mac_tier(h.other, words)
+        // Loosely, only for what can be told apart at a glance.
+        if t > tier && (t > TIER_LOOSE || h.kind == MacKind.App || h.kind == MacKind.Setting) {
+            tier = t
+            second = true
+        }
+    }
+    let score: i64 = match tier {
+        TIER_EXACT => 10000i64
+        TIER_START => 8000i64
+        TIER_WORDS => 6500i64
+        TIER_WITHIN => 4500i64
+        TIER_LOOSE => 2500i64
+        _ => if h.inside { 1800i64 } else { 0i64 }
+    }
+    if score == 0i64 { return 0i64 }
+    if second { score -= 200i64 }
+    // An app or a pane comes first once a word of its name is being typed.
+    if tier != TIER_NONE {
+        if h.kind == MacKind.App {
+            score += if installed(h.path, home) { 4400i64 } else { 800i64 }
+        } else if h.kind == MacKind.Setting {
+            score += 3000i64
+        } else if h.kind == MacKind.Folder {
+            score += 150i64
+        }
+    }
+    let used = ago(now, h.used)
+    score += if used < 1u64 { 1400i64 } else if used < 7u64 { 900i64 } else if used < 30u64 { 450i64 } else { 0i64 }
+    if ago(now, h.changed) < 7u64 { score += 250i64 }
+    score += mac_place(h, home)
+    // Of two alike, the shorter name is the closer one.
+    let long = h.name.len()
+    score -= (if long > 80u64 { 80u64 } else { long }).to_i64()
+    if score < 1i64 { 1i64 } else { score }
+}
+
+// ---- where the rows go ----
+
+/// The groups of the "Mac" filter, in order, and the most each shows.
+const GROUPS: [MacKind; 6] = [MacKind.App, MacKind.Setting, MacKind.Folder, MacKind.Document, MacKind.Image, MacKind.Other]
+const GROUP_MOST: [u64; 6] = [8u64, 6u64, 12u64, 30u64, 24u64, 16u64]
+
+pub fn mac_group_name(kind: MacKind) -> str {
+    match kind {
+        .App => "Apps"
+        .Setting => "Ajustes"
+        .Folder => "Carpetas"
+        .Document => "Documentos"
+        .Image => "Imágenes"
+        .Other => "Otros"
+    }
+}
+
+/// The results that answer, best first, as places in "hits".
+pub fn mac_order(s: State) -> Vec<u64> {
+    let words = mac_words(s.query)
+    let keys: Vec<u64> = []
+    let n = if s.mac.hits.len() > 9999u64 { 9999u64 } else { s.mac.hits.len() }
+    for i in 0u64..n {
+        let score = mac_rank(s.mac.hits[i], words, s.now, s.mac.home)
+        // The place breaks ties: what arrived first stays first.
+        if score > 0i64 { keys.push(score.to_u64() * 10000u64 + (9999u64 - i)) }
+    }
+    keys.sort()
+    let out: Vec<u64> = []
+    let i = keys.len()
+    while i > 0u64 {
+        i -= 1u64
+        out.push(9999u64 - keys[i] % 10000u64)
+    }
+    out
+}
+
+/// What is said of the search itself, under or over its rows.
+fn mac_note(s: State, rows: u64) -> str {
+    if s.mac.state == MAC_OFF { return "Spotlight está desactivado: solo apps y ajustes." }
+    let waiting = s.mac.asked != s.query.trim() || s.mac.state != MAC_DONE
+    if rows == 0u64 && waiting { "Buscando en tu Mac…" } else { "" }
+}
+
+/// Puts the section under the cards: its names, its rows and what it takes.
+/// The history grows by as much.
+pub fn mac_compose(mut s: State) {
+    let base = s.mosaic.h - s.mosaic.tail
+    s.mac.rows.clear()
+    s.mac.heads.clear()
+    s.mac.more = 0u64
+    s.mac.note = ""
+    s.mac.h = 0.0
+    let y: f32 = 0.0
+    if mac_showing(s) {
+        let order = mac_order(s)
+        let cards = !s.mosaic.cards.is_empty()
+        if s.filter == Filter.All {
+            let note = mac_note(s, order.len())
+            // With nothing to show and no copies either, the middle of the panel says it.
+            if !order.is_empty() || (cards && !note.is_empty()) {
+                s.mac.heads.push(MacHead { y, text: "En tu Mac" })
+                y += MAC_HEAD
+            }
+            for i in 0u64..order.len() {
+                if i == MAC_FEW { break }
+                s.mac.rows.push(MacRow { hit: order[i], y })
+                y += MAC_ROW
+            }
+            if order.len() > MAC_FEW {
+                s.mac.more = order.len() - MAC_FEW
+                s.mac.more_y = y + 4.0
+                y += MAC_LINE + 4.0
+            }
+            if !note.is_empty() && y > 0.0 {
+                s.mac.note = move note
+                s.mac.note_y = y
+                y += MAC_LINE
+            }
+        } else {
+            let note = mac_note(s, order.len())
+            if !note.is_empty() && !order.is_empty() {
+                s.mac.note = move note
+                s.mac.note_y = 4.0
+                y = MAC_LINE
+            }
+            for g in 0u64..6u64 {
+                let had = 0u64
+                for i in order {
+                    if s.mac.hits[i].kind != GROUPS[g] { continue }
+                    if had == 0u64 {
+                        s.mac.heads.push(MacHead { y: y + 2.0, text: mac_group_name(GROUPS[g]) })
+                        y += MAC_HEAD + 2.0
+                    }
+                    s.mac.rows.push(MacRow { hit: i, y })
+                    y += MAC_ROW
+                    had += 1u64
+                    if had == GROUP_MOST[g] { break }
+                }
+            }
+        }
+    }
+    let tail: f32 = 0.0
+    if y > 0.0 {
+        s.mac.h = y + MAC_AIR
+        tail = s.mac.h - if s.mosaic.cards.is_empty() { 0.0 } else { MAC_OVERLAP }
+    }
+    s.mosaic.tail = tail
+    s.mosaic.h = base + tail
+    mac_keep(mut s)
+}
+
+/// Where the section starts, from the top of the history.
+pub fn mac_top(s: State) -> f32 { s.mosaic.h - s.mac.h }
+
+/// What the middle of the panel says when there is nothing to show.
+pub fn mac_empty(s: State) -> Option<(str, str)> {
+    if !mac_showing(s) {
+        if s.filter != Filter.Mac { return .None }
+        return .Some(("Busca en tu Mac", "Apps, carpetas, archivos y ajustes: escribe 2 letras."))
+    }
+    if s.mac.state == MAC_OFF {
+        .Some(("Spotlight está desactivado", "Actívalo en Ajustes del Sistema › Spotlight."))
+    } else if s.mac.asked != s.query.trim() || s.mac.state != MAC_DONE {
+        .Some(("Buscando en tu Mac…", ""))
+    } else if s.filter == Filter.Mac {
+        .Some(("Nada en tu Mac con esa búsqueda", "Prueba con otra palabra."))
+    } else {
+        .Some(("Nada con esa búsqueda", "Ni en tus copias ni en tu Mac."))
+    }
+}
+
+/// Takes in results that have arrived, or a search that started or stopped,
+/// without the history jumping.
+pub fn mac_show(mut s: State) {
+    mac_compose(mut s)
+    scroll_by(mut s, 0.0, true)
+}
+
+/// Forgets the results, for a panel that opens anew or is out of sight.
+pub fn mac_reset(mut s: State) {
+    s.mac.hits.clear()
+    s.mac.rows.clear()
+    s.mac.heads.clear()
+    s.mac.h = 0.0
+    s.mac.more = 0u64
+    s.mac.note = ""
+    s.mac.picked = 0u64
+    s.mac.held = 0u64
+    s.mac.state = 0u64
+}
+
+// ---- the chosen row ----
+
+pub fn mac_row_of(s: State, key: u64) -> Option<u64> {
+    if key == 0u64 { return .None }
+    for i in 0u64..s.mac.rows.len() {
+        if s.mac.hits[s.mac.rows[i].hit].key == key { return .Some(i) }
+    }
+    .None
+}
+
+fn mac_key_at(s: State, i: u64) -> u64 { s.mac.hits[s.mac.rows[i].hit].key }
+
+/// After the rows change the chosen one stays chosen, and if it is gone the
+/// one now in its place is.
+fn mac_keep(mut s: State) {
+    if s.mac.picked == 0u64 { return }
+    if mac_row_of(s, s.mac.picked) is .Some(i) {
+        s.mac.place = i
+        return
+    }
+    let n = s.mac.rows.len()
+    if n == 0u64 {
+        s.mac.picked = 0u64
+        return
+    }
+    s.mac.place = if s.mac.place < n { s.mac.place } else { n - 1u64 }
+    s.mac.picked = mac_key_at(s, s.mac.place)
+}
+
+fn mac_choose_at(mut s: State, i: u64) {
+    s.mac.picked = mac_key_at(s, i)
+    s.mac.place = i
+    s.keys.picked = 0u64
+    let y = mac_top(s) + s.mac.rows[i].y
+    follow_span(mut s, y, MAC_ROW)
+}
+
+/// Back up to the copies: the lowest card, the leftmost of those level with it.
+fn to_cards(mut s: State) -> bool {
+    if s.mosaic.cards.is_empty() { return false }
+    let best = 0u64
+    for i in 1u64..s.mosaic.cards.len() {
+        let c = s.mosaic.cards[i]
+        let b = s.mosaic.cards[best]
+        let low = c.y + c.h
+        if low > b.y + b.h + 0.5 || (low > b.y + b.h - 0.5 && c.x < b.x) { best = i }
+    }
+    s.mac.picked = 0u64
+    s.keys.picked = s.history.clips[s.mosaic.cards[best].clip].id
+    s.keys.place = best
+    follow_pick(mut s)
+    true
+}
+
+/// Moves among the rows, and between them and the cards. False leaves the key to
+/// the cards.
+pub fn mac_move(mut s: State, way: Way) -> bool {
+    let n = s.mac.rows.len()
+    if n == 0u64 { return false }
+    let step = std.f32.floor(view_h(s) / MAC_ROW).to_u32_sat().to_u64()
+    if mac_row_of(s, s.mac.picked) is .Some(i) {
+        match way {
+            .Up => if i > 0u64 { mac_choose_at(mut s, i - 1u64) } else { let _ = to_cards(mut s) }
+            .Down => if i + 1u64 < n { mac_choose_at(mut s, i + 1u64) }
+            .PageUp => mac_choose_at(mut s, if i > step { i - step } else { 0u64 })
+            .PageDown => mac_choose_at(mut s, if i + step < n { i + step } else { n - 1u64 })
+            .Home => if !to_first(mut s) { mac_choose_at(mut s, 0u64) }
+            .End => mac_choose_at(mut s, n - 1u64)
+            .Left | .Right => {}
+        }
+        return true
+    }
+    if way == Way.End {
+        mac_choose_at(mut s, n - 1u64)
+        return true
+    }
+    if place_of(s, s.keys.picked) is .Some(i) {
+        // Under the last card of its column the rows begin.
+        if way != Way.Down || along(s.mosaic, i, true) != i { return false }
+    } else if !s.mosaic.cards.is_empty() {
+        return false
+    }
+    mac_choose_at(mut s, 0u64)
+    true
+}
+
+fn to_first(mut s: State) -> bool {
+    if s.mosaic.cards.is_empty() { return false }
+    s.mac.picked = 0u64
+    move_pick(mut s, .Home)
+    true
+}
+
+/// The row that Enter opens: the chosen one, or the first while searching with
+/// no copy to take.
+pub fn mac_taken(s: State) -> u64 {
+    if s.settings || s.welcome || s.peek.on { return 0u64 }
+    if mac_row_of(s, s.mac.picked) is .Some(_) { return s.mac.picked }
+    if s.keys.picked == 0u64 && s.mosaic.cards.is_empty() && !s.mac.rows.is_empty() && (s.keys.finding || !s.query.is_empty()) {
+        return mac_key_at(s, 0u64)
+    }
+    0u64
+}
+
+// ---- what is done with a result ----
+
+/// Opens it and closes the panel, giving the keyboard back.
+pub fn mac_open(mut s: State, key: u64) {
+    if mac_hit(s, key) is .None { return }
+    s.mac.orders.push(MacOrder.Open { key })
+    drop_keys(mut s)
+    set_open(mut s, false)
+}
+
+pub fn mac_reveal(mut s: State, key: u64) {
+    let .Some(i) = mac_hit(s, key) else { return }
+    if s.mac.hits[i].kind == MacKind.Setting { return }
+    s.mac.orders.push(MacOrder.Reveal { key })
+    drop_keys(mut s)
+    set_open(mut s, false)
+}
+
+/// Puts the file, or its path, on the clipboard and says so on its row.
+pub fn mac_copy(mut s: State, key: u64, path: bool, mut cmds: ui.Cmds<Msg>) {
+    let .Some(i) = mac_hit(s, key) else { return }
+    if s.mac.hits[i].kind == MacKind.Setting { return }
+    s.mac.orders.push(if path { MacOrder.Path { key } } else { MacOrder.Copy { key } })
+    s.copied = key
+    s.said = SAID_COPIED
+    cmds.after(std.time.millis(1100), Msg.Forget)
+}
+
+pub fn mac_look(mut s: State, key: u64) {
+    let .Some(i) = mac_hit(s, key) else { return }
+    if s.mac.hits[i].kind == MacKind.Setting { return }
+    s.mac.orders.push(MacOrder.Look { key })
+}
+
+/// A row pulled away from where it was takes its file with it.
+pub fn mac_pull(mut s: State) {
+    let key = s.mac.held
+    if key == 0u64 || s.mac.pulled { return }
+    let .Some(i) = mac_hit(s, key) else { return }
+    s.mac.pulled = true
+    if s.mac.hits[i].kind == MacKind.Setting { return }
+    s.carrying = true
+    drop_keys(mut s)
+    s.let_go = true
+    s.mac.orders.push(MacOrder.Drag { key })
+}
+
+/// The row under a point of the window, from its top left. Zero if none.
+pub fn mac_at(s: State, x: f32, y: f32) -> u64 {
+    if !s.want_open || s.settings || s.welcome || s.peek.on || s.mac.rows.is_empty() { return 0u64 }
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let head = head_of(s)
+    if x < b.x + MAC_SIDE || x >= b.x + b.w - MAC_SIDE || y < b.y + head || y >= b.y + b.h { return 0u64 }
+    let in_y = y - b.y - head + scrolled(s, b) - mac_top(s)
+    for r in s.mac.rows {
+        if in_y >= r.y && in_y < r.y + MAC_ROW { return s.mac.hits[r.hit].key }
+    }
+    0u64
+}
+
+/// Between the panel and the rows, as for the cards.
+pub const MAC_SIDE: f32 = 15.0
+
+/// The entry picked in the menu of a row.
+pub fn mac_chosen(mut s: State, key: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
+    if code == ACT_MAC_OPEN { mac_open(mut s, key) }
+    else if code == ACT_MAC_REVEAL { mac_reveal(mut s, key) }
+    else if code == ACT_MAC_COPY { mac_copy(mut s, key, false, mut cmds) }
+    else if code == ACT_MAC_PATH { mac_copy(mut s, key, true, mut cmds) }
+}
+
+// ---- what a row says ----
+
+const MONTHS: [str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+pub fn mac_date(at: u64, now: u64) -> str {
+    if at == 0u64 { return "" }
+    let day = at / DAY
+    let today = now / DAY
+    if day >= today { return "Hoy ${hour(at)}" }
+    if day + 1u64 == today { return "Ayer ${hour(at)}" }
+    let (y, m, d) = civil(day)
+    let (this, _m, _d) = civil(today)
+    if y == this { "${d} ${MONTHS[m - 1u64]}" } else { "${d} ${MONTHS[m - 1u64]} ${y}" }
+}
+
+fn folder_word(name: str) -> str {
+    if name == "Desktop" { "Escritorio" }
+    else if name == "Documents" { "Documentos" }
+    else if name == "Downloads" { "Descargas" }
+    else if name == "Pictures" { "Imágenes" }
+    else if name == "Movies" { "Películas" }
+    else if name == "Music" { "Música" }
+    else if name == "Library" { "Biblioteca" }
+    else if name == "Applications" { "Aplicaciones" }
+    else if name == "Utilities" { "Utilidades" }
+    else { name.clone() }
+}
+
+/// Where it is, as the Finder would say it: "Documentos › Trabajo".
+pub fn mac_folder(h: MacHit, home: str) -> str {
+    if h.kind == MacKind.Setting { return "Ajustes del Sistema" }
+    let parts = h.path.split("/")
+    let skip = 1u64
+    if !home.is_empty() && h.path.starts_with("${home}/") { skip = home.split("/").len() }
+    let out = ""
+    for i in skip..parts.len() {
+        if i + 1u64 == parts.len() { break }
+        if parts[i].is_empty() || (parts[i] == "System" && i == 1u64) { continue }
+        if !out.is_empty() { out.push(" › ") }
+        // The system's own folders are named as the Finder names them.
+        let ours = i == skip || (parts[1u64] == "System" && i == 2u64) || (parts[i - 1u64] == "Applications" && parts[i] == "Utilities")
+        out.push(if ours { folder_word(parts[i]) } else { parts[i].clone() })
+    }
+    if out.is_empty() { if skip > 1u64 { "Inicio" } else { "Este Mac" } } else { out }
+}
+
+fn mac_kind_word(kind: MacKind) -> str {
+    match kind {
+        .App => "App"
+        .Setting => "Ajuste"
+        .Folder => "Carpeta"
+        .Document => "Documento"
+        .Image => "Imagen"
+        .Other => "Archivo"
+    }
+}
+
+/// The name of a row for a screen reader.
+pub fn mac_spoken(h: MacHit, home: str, now: u64) -> str {
+    let out = "${mac_kind_word(h.kind)} ${h.name}, en ${mac_folder(h, home)}"
+    let when = mac_date(if h.used > 0u64 { h.used } else { h.changed }, now)
+    if !when.is_empty() && h.kind != MacKind.App { out.push(", ${when}") }
+    out
+}

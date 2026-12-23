@@ -2,7 +2,8 @@
 
 Historial del portapapeles para macOS. Vive como una isla de vidrio en el borde
 superior (o fundida con el notch), o flotando donde la dejes. Guarda cada texto,
-imagen y archivo que copias, y con un clic lo vuelve a copiar.
+imagen y archivo que copias, y con un clic lo vuelve a copiar. El mismo campo
+«Buscar» encuentra además apps, carpetas, archivos y ajustes del Mac.
 
 Necesita macOS 26 o posterior. Está escrito en Blood, con un poco de
 Objective-C en `native/`.
@@ -73,6 +74,47 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega al tiro.
 | Volver un paso o cerrar | Esc |
 | Cerrar el panel (Vlad sigue abierto) | ⌘W o ⌘Q |
 
+## Buscar en el Mac
+
+Escribe 2 letras o más. En **Todo** salen primero tus copias y debajo «En tu Mac»
+con lo mejor; el filtro **Mac** muestra la lista completa, por grupos. Con más de
+2 letras también busca dentro de los documentos.
+
+| Con un resultado elegido | Tecla o gesto |
+|---|---|
+| Abrir | Enter o clic |
+| Vista rápida | Barra espaciadora |
+| Mostrar en el Finder | ⌘Enter |
+| Copiar el archivo | ⌘C |
+| Copiar la ruta | ⌘⌥C |
+| Llevarlo a otra app | Arrastrarlo |
+| Todo lo anterior | Clic derecho |
+
+Lo que copias desde un resultado no entra al historial. Los paneles de Ajustes
+del Sistema solo se abren.
+
+Vlad no arma un índice propio: le pregunta a Spotlight, el de macOS, y por eso
+casi no gasta memoria ni batería. Tiene sus límites:
+
+- **No aparecen** los archivos y carpetas ocultos (`~/.config`, `~/.claude`,
+  `~/.npm`…), `/opt` (Homebrew), `/private` (incluido `/tmp`), los archivos del
+  sistema, lo que hay dentro de una app ni lo que excluyas en Ajustes del
+  Sistema › Spotlight. Los `node_modules` de tus carpetas sí, pero van al final.
+- El **contenido** y las letras sueltas (`ifnl` para «Informe final») se buscan
+  solo en tu carpeta de inicio.
+- Con Spotlight desactivado quedan las apps y los ajustes, y el panel lo dice.
+- Si el índice está al día depende de macOS. `mdutil -s /` dice su estado; si
+  responde «Index is read-only» (puede pasar con el disco lleno), los archivos
+  nuevos no aparecen hasta que vuelva a indexar.
+
+Vlad no pide Acceso total al disco. macOS puede preguntar, la primera vez, si lo
+dejas ver Escritorio, Documentos o Descargas; si dices que no, o sin ese
+permiso, lo de esas carpetas puede faltar. Se cambia en Ajustes del Sistema ›
+Privacidad y seguridad › Archivos y carpetas.
+
+Lo que buscas no se guarda ni sale del Mac, y Vlad no abre ningún archivo para
+leerlo: el contenido lo conoce Spotlight.
+
 ## Dónde quedan los datos
 
 - Historial e imágenes: `~/Library/Application Support/Vlad/`, legible solo por tu
@@ -83,7 +125,7 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega al tiro.
 
 ```sh
 blood test               # la lógica y la vista, sin ventana
-sh tools/check.sh        # el lado nativo, con un portapapeles privado
+sh tools/check.sh        # el lado nativo, con un portapapeles privado, y la búsqueda
 ```
 
 ## Variables para probar

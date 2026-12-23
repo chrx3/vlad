@@ -46,6 +46,13 @@ extern service Native {
     fn since(id: u64) -> u64 = "vlad_since";
     fn flow(text: [u8], width: f32, size: f32, mono: u64, mut cuts: [u32]) -> u64 = "vlad_flow";
     fn cmd() -> u64 = "vlad_cmd";
+    // The search of the Mac: see mac_io.blood.
+    fn mac_ask(text: [u8]) -> u64 = "vlad_mac_ask";
+    fn mac_take(mut out: [u8]) -> u64 = "vlad_mac_take";
+    fn mac_icon(path: [u8], side: u64, mut rgba: [u8]) -> u64 = "vlad_mac_icon";
+    fn mac_open(path: [u8]) -> u64 = "vlad_mac_open";
+    fn mac_look(path: [u8]) -> u64 = "vlad_mac_look";
+    fn mac_looking() -> u64 = "vlad_mac_looking";
 }
 
 fn screen_at(x: f32, y: f32, want_notch: u64, fallback: Screen) -> Screen needs { Native } {
@@ -250,19 +257,30 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
             take_copies(mut s, home)
             // Placed again: news can close the panel without any movement.
             if hear_native(mut r, mut s) { place(mut r, s) }
+            if s.mac.fresh {
+                s.mac.fresh = false
+                let _ = read_mac(mut s)
+            }
             r.invalidate(ui.app.MAIN)
         }
         if !s.orders.is_empty() {
             obey(mut s, home)
             r.invalidate(ui.app.MAIN)
         }
+        if !s.mac.orders.is_empty() {
+            obey_mac(mut s)
+            r.invalidate(ui.app.MAIN)
+        }
+        if feed_mac(mut s) { r.invalidate(ui.app.MAIN) }
         // To Blood this is what losing the window is: it cancels the press.
         if s.let_go {
             s.let_go = false
             let _ = r.with_window(ui.app.MAIN) { mut w => let _ = w.post_event(ui.engine.EV_BLUR, 0u32, 0i32, 0i32) }
         }
+        // Quick Look has the keyboard while it is up.
+        if s.mac.looking { s.mac.looking = Native.mac_looking() == 1u64 }
         // A click in another app takes the keyboard away: the panel goes with it.
-        if Native.keys(if s.typing { 1u64 } else { 0u64 }) == 2u64 {
+        if !s.mac.looking && Native.keys(if s.typing { 1u64 } else { 0u64 }) == 2u64 {
             let _ = r.send(mut s, ui.app.MAIN, Msg.LostKeys, update)
             place(mut r, s)
         }
@@ -278,6 +296,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
         let _ = r.with_window(ui.app.MAIN) { mut w =>
             more = load_images(mut s, home, scale, mut w)
             if load_peek(mut s, home, scale, mut w) { more = true }
+            if load_mac_icons(mut s, scale, mut w) { more = true }
         }
         if more || fitted { r.invalidate(ui.app.MAIN) }
         // What VoiceOver is told without its focus moving.

@@ -1,0 +1,213 @@
+// Checks the native side of the search of the Mac (native/mac.m) against the
+// real index, without a window. It asks about what every Mac has, the apps and
+// panes of the system, and prints counts and times only: never the name or the
+// path of anything of the user's.
+//
+//   sh tools/check.sh
+#import <AppKit/AppKit.h>
+#include <mach/mach.h>
+#include <stdint.h>
+#include <sys/resource.h>
+
+#import "vlad.h"
+
+uint64_t vlad_mac_ask(const uint8_t *text, size_t n);
+uint64_t vlad_mac_take(uint8_t *out, size_t cap);
+uint64_t vlad_mac_icon(const uint8_t *path, size_t n, uint64_t side, uint8_t *out, size_t cap);
+uint64_t vlad_mac_looking(void);
+NSURL *vlad_mac_target(NSString *path);
+NSString *vlad_mac_escape(NSString *word);
+uint64_t vlad_heard(uint64_t *out, size_t cap);
+
+static int failed;
+static void check(BOOL ok, const char *what) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    if (!ok) failed++;
+}
+
+static double now_ms(void) { return NSProcessInfo.processInfo.systemUptime * 1000; }
+static void pump(double seconds) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; }
+
+static double resident_mb(void) {
+    struct mach_task_basic_info info;
+    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) return 0;
+    return info.resident_size / 1048576.0;
+}
+
+static double cpu_ms(void) {
+    struct rusage u;
+    getrusage(RUSAGE_SELF, &u);
+    return (u.ru_utime.tv_sec + u.ru_stime.tv_sec) * 1000.0 + (u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1000.0;
+}
+
+static uint64_t ask(NSString *text) {
+    NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
+    return vlad_mac_ask(data.bytes, data.length);
+}
+
+static NSArray<NSString *> *take(void) {
+    uint64_t n = vlad_mac_take(NULL, 0);
+    if (!n) return @[];
+    NSMutableData *data = [NSMutableData dataWithLength:n];
+    vlad_mac_take(data.mutableBytes, n);
+    return [[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] componentsSeparatedByString:@"\n"];
+}
+
+// Waits until a question is over, or for so long. Says when the first results
+// and the end came, in ms from the start.
+static NSArray<NSString *> *answer(NSString *text, double *first, double *end) {
+    double start = now_ms();
+    uint64_t number = ask(text);
+    *first = *end = 0;
+    NSArray<NSString *> *lines = @[];
+    while (now_ms() - start < 15000 && !*end) {
+        pump(0.005);
+        uint64_t news[3];
+        while (vlad_heard(news, 3)) {
+            if (news[0] != VLAD_MAC_NEWS || news[2] != 0) continue;
+            lines = take();
+            NSArray<NSString *> *head = [lines.firstObject componentsSeparatedByString:@"\t"];
+            if (head.count < 2 || (uint64_t)head[0].longLongValue != number) continue;
+            if (!*first) *first = now_ms() - start;
+            if (head[1].intValue != 1) *end = now_ms() - start;
+        }
+    }
+    return lines;
+}
+
+// The results of a batch, as their fields; the first line is not one.
+static NSArray<NSArray<NSString *> *> *results(NSArray<NSString *> *lines) {
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSUInteger i = 1; i < lines.count; i++) {
+        NSArray *f = [lines[i] componentsSeparatedByString:@"\t"];
+        if (f.count == 7) [out addObject:f];
+    }
+    return out;
+}
+
+static BOOL holds(NSArray<NSArray<NSString *> *> *all, NSString *path) {
+    for (NSArray<NSString *> *f in all) if ([f[6] isEqualToString:path]) return YES;
+    return NO;
+}
+
+static void pure(NSString *work) {
+    check([vlad_mac_escape(@"a\"b\\c*d") isEqualToString:@"a\\\"b\\\\c\\*d"], "quotes, backslashes and stars are escaped");
+    NSString *file = [work stringByAppendingPathComponent:@"nota de prueba.txt"];
+    [@"hola" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    check(vlad_mac_target(file).isFileURL, "a file that is there opens");
+    check(!vlad_mac_target([work stringByAppendingPathComponent:@"no-esta"]), "one that is not there does not");
+    check(vlad_mac_target(@"x-apple.systempreferences:com.apple.wifi-settings-extension") != nil, "a pane of Settings opens");
+    check(!vlad_mac_target(@"https://example.com") && !vlad_mac_target(@"relativo/x") && !vlad_mac_target(@""),
+        "nothing else does");
+
+    NSData *path = [file dataUsingEncoding:NSUTF8StringEncoding];
+    static uint8_t pixels[64 * 64 * 4];
+    uint64_t at_once = vlad_mac_icon(path.bytes, path.length, 64, pixels, sizeof pixels);
+    double start = now_ms();
+    uint64_t ready = at_once;
+    while (!ready && now_ms() - start < 5000) {
+        pump(0.01);
+        ready = vlad_mac_icon(path.bytes, path.length, 64, pixels, sizeof pixels);
+    }
+    int solid = 0;
+    for (int i = 0; i < 64 * 64; i++) solid += pixels[i * 4 + 3] > 200;
+    check(!at_once && ready, "an icon is drawn away from the main thread");
+    check(solid > 400, "and it has something to show");
+    printf("     icon of 64 px in %.0f ms\n", now_ms() - start);
+    check(vlad_mac_icon(path.bytes, path.length, 64, pixels, 16) == 0, "a buffer too small is refused");
+}
+
+static void searching(void) {
+    double first, end;
+    NSArray<NSString *> *lines = answer(@"calc", &first, &end);
+    NSArray *found = results(lines);
+    printf("     \"calc\": first results %.0f ms, done %.0f ms, %lu lines\n", first, end, (unsigned long)found.count);
+    int state = [[lines.firstObject componentsSeparatedByString:@"\t"] count] > 1
+        ? [[lines.firstObject componentsSeparatedByString:@"\t"][1] intValue] : 0;
+    if (state == 3) {
+        printf("     Spotlight does not answer on this Mac: only apps and settings are checked\n");
+    } else {
+        check(state == 2, "the question ends");
+    }
+    NSArray<NSString *> *head = [lines.firstObject componentsSeparatedByString:@"\t"];
+    check(head.count == 3 && [head[2] isEqualToString:NSHomeDirectory()], "the answer says where home is");
+    check(holds(found, @"/System/Applications/Calculator.app"), "Calculator is found");
+    NSUInteger panes = 0, apps = 0, bad = 0, twice = 0;
+    NSMutableSet *seen = [NSMutableSet set];
+    for (NSArray<NSString *> *f in found) {
+        int kind = f[0].intValue;
+        apps += kind == 0;
+        panes += kind == 1;
+        bad += !f[4].length || !(([f[6] hasPrefix:@"/"]) || (kind == 1 && [f[6] hasPrefix:@"x-apple.systempreferences:"]));
+        twice += [seen containsObject:f[6]];
+        [seen addObject:f[6]];
+    }
+    check(apps > 20 && panes > 20, "apps and settings are listed");
+    check(!bad, "every line has a name and a place");
+    check(!twice, "nothing comes twice");
+    printf("     %lu apps, %lu panes of Settings\n", (unsigned long)apps, (unsigned long)panes);
+
+    for (NSString *word in @[@"in", @"informe", @"\"comillas\" \\ * )", @"zqxjkvwq"]) {
+        found = results(answer(word, &first, &end));
+        printf("     %lu letters: first %.0f ms, done %.0f ms, %lu lines\n", (unsigned long)word.length, first, end,
+            (unsigned long)found.count);
+        check(first > 0 && end > 0, "answered and ended");
+        check(found.count <= 1600, "what is handed over has a cap");
+    }
+
+    // One letter after another, as typed: only the last one is answered.
+    double start = now_ms();
+    uint64_t last = 0;
+    for (NSString *word in @[@"ca", @"cal", @"calc", @"calcu", @"calcul"]) {
+        last = ask(word);
+        pump(0.03);
+    }
+    double asked = now_ms() - start;
+    BOOL stale = NO, got = NO;
+    while (now_ms() - start < 3000) {
+        pump(0.01);
+        uint64_t news[3];
+        while (vlad_heard(news, 3)) {
+            if (news[0] != VLAD_MAC_NEWS || news[2] != 0) continue;
+            NSString *head = take().firstObject;
+            if (!head) continue;
+            if ((uint64_t)head.longLongValue != last) stale = YES; else got = YES;
+        }
+    }
+    check(got && !stale, "a new letter leaves the older questions behind");
+    printf("     five letters asked in %.0f ms\n", asked);
+
+    double slowest = 0;
+    for (int i = 0; i < 20; i++) {
+        double t = now_ms();
+        ask(i % 2 ? @"re" : @"informe");
+        slowest = MAX(slowest, now_ms() - t);
+    }
+    check(slowest < 5, "asking never holds the main thread");
+    printf("     the slowest of 20 asks took %.2f ms of the main thread\n", slowest);
+    ask(@"");
+    pump(0.3);
+    check(!vlad_mac_take(NULL, 0), "an empty question stops and hands over nothing");
+}
+
+int main(void) {
+    @autoreleasepool {
+        NSString *work = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+        [NSFileManager.defaultManager createDirectoryAtPath:work withIntermediateDirectories:YES attributes:nil error:nil];
+        double before = resident_mb();
+        pure(work);
+        searching();
+        printf("     memory: %.1f MB before, %.1f MB after searching\n", before, resident_mb());
+        pump(1.0);
+        double cpu = cpu_ms();
+        pump(3.0);
+        double spent = cpu_ms() - cpu;
+        printf("     idle: %.1f ms of CPU in 3 s\n", spent);
+        check(spent < 15, "at rest nothing runs");
+        check(!vlad_mac_looking(), "Quick Look is not up");
+        [NSFileManager.defaultManager removeItemAtPath:work error:nil];
+    }
+    printf("%s\n", failed ? "search: FAILED" : "search: ok");
+    return failed ? 1 : 0;
+}

@@ -255,7 +255,7 @@ fn walk(start: u64, screen: Screen, count: u64, ops: u64) needs { Native, std.sy
             38u64 => send(mut d.s, Msg.Release { inside: true })
             39u64 => send(mut d.s, Msg.LostKeys)
             40u64 => send(mut d.s, Msg.Pin { id })
-            41u64 => send(mut d.s, Msg.Pick(FILTERS[roll(mut seed, 4u64)]))
+            41u64 => send(mut d.s, Msg.Pick(FILTERS[roll(mut seed, 5u64)]))
             42u64 => send(mut d.s, Msg.Knock)
             43u64 => { let scr = d.s.screen
                 greet(mut d.s)

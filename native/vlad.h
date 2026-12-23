@@ -6,7 +6,8 @@
 // How a copy is carried: the kinds of clips.blood, and links apart.
 enum { VLAD_TEXT = 1, VLAD_IMAGE = 2, VLAD_FILES = 3, VLAD_LINK = 4 };
 // News for Blood: see "hear" in carry.blood.
-enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE = 4, VLAD_UNSAVED = 5 };
+// VLAD_MAC_NEWS is about the search of the Mac: see mac.m.
+enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE = 4, VLAD_UNSAVED = 5, VLAD_MAC_NEWS = 6 };
 
 // How a reading of an image ended.
 enum { VLAD_NOTHING = 0, VLAD_FOUND = 1, VLAD_UNREADABLE = 2 };

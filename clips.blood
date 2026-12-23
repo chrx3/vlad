@@ -6,7 +6,7 @@ namespace vlad
 // copy deleted. Everything here is pure; main.blood reads and writes the files.
 
 @derive(Copy, Eq) pub enum Kind { Text, Image, Files }
-@derive(Copy, Eq) pub enum Filter { All, Texts, Images, Links }
+@derive(Copy, Eq) pub enum Filter { All, Texts, Images, Links, Mac }
 /// How a text is shown.
 @derive(Copy, Eq) pub enum Look { Plain, Link, Code, Color }
 
@@ -168,6 +168,8 @@ pub fn matches(c: Clip, filter: Filter, query: str) -> bool {
         .Texts => c.kind != Kind.Image && c.look != Look.Link
         .Images => c.kind == Kind.Image
         .Links => c.look == Look.Link
+        // Only what is on the Mac: see mac.blood.
+        .Mac => false
     }
     if !kept { return false }
     query.is_empty() || folded_contains(c.text, query) || folded_contains(c.app, query)

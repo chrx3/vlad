@@ -74,6 +74,14 @@ pub enum Msg {
     /// ⌘P and ⌘C, on the chosen card.
     PinChosen
     CopyChosen
+    // The rows of the search of the Mac: see mac.blood.
+    MacOpen { key: u64 }
+    MacGrab { key: u64 }
+    MacPull
+    MacRelease { key: u64, inside: bool }
+    /// ⌘Enter and ⌘⌥C.
+    MacReveal
+    MacPath
 }
 
 fn search_id() -> ui.Id { ui.key("surface").child("search-at").child("search") }
@@ -125,8 +133,9 @@ fn step_back(mut s: State) {
     } else if s.settings {
         s.settings = false
         s.sweeping = false
-    } else if s.keys.picked != 0u64 {
+    } else if s.keys.picked != 0u64 || s.mac.picked != 0u64 {
         s.keys.picked = 0u64
+        s.mac.picked = 0u64
     } else {
         set_open(mut s, false)
     }
@@ -228,7 +237,10 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.held = 0u64
             refocus(s, mut cmds)
         }
-        .LetGo => s.held = 0u64
+        .LetGo => {
+            s.held = 0u64
+            s.mac.held = 0u64
+        }
         .Heard { what, a, b } => hear(mut s, what, a, b, mut cmds)
         // An earlier countdown does not hide a reading still going on.
         .Forget => if s.said != SAID_READING && s.said != SAID_PREPARING { s.copied = 0u64 }
@@ -249,7 +261,10 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .CopyChosen => {
             let id = if s.peek.on { s.peek.id } else { taken(s) }
-            if id != 0u64 {
+            let row = mac_taken(s)
+            if row != 0u64 {
+                mac_copy(mut s, row, false, mut cmds)
+            } else if id != 0u64 {
                 // The panel stays, and so do the keyboard and the chosen card.
                 let picked = s.keys.picked
                 take_back(mut s, id, mut cmds)
@@ -293,6 +308,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.query = move text
             s.keys.finding = true
             s.keys.picked = 0u64
+            s.mac.picked = 0u64
             by_hand(mut s)
             show_from_the_top(mut s)
         }
@@ -334,7 +350,13 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 move_pick(mut s, way)
             }
         }
-        .Take => if s.welcome { s.welcome = false } else { take_and_close(mut s, if s.peek.on { s.peek.id } else { taken(s) }, mut cmds) }
+        .Take => if s.welcome {
+            s.welcome = false
+        } else if mac_taken(s) != 0u64 {
+            mac_open(mut s, mac_taken(s))
+        } else {
+            take_and_close(mut s, if s.peek.on { s.peek.id } else { taken(s) }, mut cmds)
+        }
         .Nth { n } => if !s.settings && !s.peek.on {
             let ids = numbered(s)
             if n >= 1u64 && n <= ids.len() { take_and_close(mut s, ids[n - 1u64], mut cmds) }
@@ -345,7 +367,9 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .Look => {
             by_hand(mut s)
-            if s.peek.on { close_peek(mut s) } else if s.keys.picked != 0u64 { open_peek(mut s, s.keys.picked) }
+            if s.peek.on { close_peek(mut s) }
+            else if s.keys.picked != 0u64 { open_peek(mut s, s.keys.picked) }
+            else if mac_taken(s) != 0u64 { mac_look(mut s, mac_taken(s)) }
         }
         .Erase => {
             by_hand(mut s)
@@ -358,6 +382,31 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .CopyShown => if s.peek.on { take_back(mut s, s.peek.id, mut cmds) }
         .LostKeys => if s.typing { set_open(mut s, false) }
+        .MacOpen { key } => mac_open(mut s, key)
+        .MacGrab { key } => {
+            s.mac.held = key
+            s.mac.pulled = false
+            s.carrying = false
+        }
+        .MacPull => mac_pull(mut s)
+        .MacRelease { key, inside } => {
+            if s.mac.held == key && !s.mac.pulled && inside { mac_open(mut s, key) }
+            s.mac.held = 0u64
+            refocus(s, mut cmds)
+        }
+        .MacReveal => {
+            by_hand(mut s)
+            let row = mac_taken(s)
+            if row != 0u64 { mac_reveal(mut s, row) }
+        }
+        .MacPath => {
+            by_hand(mut s)
+            let row = mac_taken(s)
+            if row != 0u64 {
+                mac_copy(mut s, row, true, mut cmds)
+                refocus(s, mut cmds)
+            }
+        }
         .Touch => refocus(s, mut cmds)
         .Knock => {
             s.knocked = true
@@ -649,8 +698,10 @@ fn chosen_mark(s: State, mut v: ui.View<Msg>, k: f32) {
 /// The history, in a list of one tall row: only a list can start above its box.
 /// Everything widens and slides with the glass while it grows.
 fn history(s: State, mut v: ui.View<Msg>, b: Pane, room: f32, live: bool) {
-    if s.mosaic.cards.is_empty() {
-        let (title, under) = if s.history.clips.is_empty() {
+    if s.mosaic.cards.is_empty() && s.mac.rows.is_empty() {
+        let (title, under) = if mac_empty(s) is .Some(said) {
+            said
+        } else if s.history.clips.is_empty() {
             ("Todavía no hay nada", "Copia un texto o una imagen y aparecerá aquí.")
         } else if s.query.is_empty() {
             ("Nada por aquí", "No has copiado nada de este tipo.")
@@ -688,6 +739,7 @@ fn history(s: State, mut v: ui.View<Msg>, b: Pane, room: f32, live: bool) {
             for i in 0u64..numbers.len() { if numbers[i] == clip.id { number = i + 1u64 } }
             card(s, mut v, clip, x, c.y, whole((c.x + c.w) * k) - x, c.h, live, number)
         }
+        mac_section(s, mut v, b.w, from, room, live)
         chosen_mark(s, mut v, k)
     }
     v.end(move g)
@@ -950,6 +1002,7 @@ fn filter_name(f: Filter) -> str {
         .Texts => "Textos"
         .Images => "Imágenes"
         .Links => "Enlaces"
+        .Mac => "Mac"
     }
 }
 

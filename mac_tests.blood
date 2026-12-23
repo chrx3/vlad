@@ -1,0 +1,435 @@
+namespace vlad
+
+// The search of the whole Mac with made-up results: how they are ranked and
+// grouped, the view and the keyboard without a window. Nothing here touches the
+// index, or any file.
+
+const HOME_A: str = "/Users/ana"
+/// A moment to count recency from: noon of a day.
+const NOW_A: u64 = 20810u64 * DAY + 43200000u64
+
+fn found(kind: MacKind, path: str) -> MacHit {
+    let parts = path.split("/")
+    let file = parts[parts.len() - 1u64].clone()
+    let name = if kind == MacKind.App { file.replace(".app", "") } else { file.clone() }
+    MacHit { key: mac_key(path), kind, name, other: move file, path: path.clone() }
+}
+
+fn ranked(h: MacHit, query: str) -> i64 { mac_rank(h, mac_words(query), NOW_A, HOME_A) }
+
+fn a_doc(path: str) -> MacHit { found(MacKind.Document, path) }
+
+test "the start of a name beats the start of a word, and that the middle of one" {
+    let words = mac_words("inf")
+    assert mac_tier("inf", words) == TIER_EXACT
+    assert mac_tier("inf.pdf", words) == TIER_EXACT
+    assert mac_tier("Informe.pdf", words) == TIER_START
+    assert mac_tier("Plan informe.pdf", words) == TIER_WORDS
+    assert mac_tier("plan_informe.pdf", words) == TIER_WORDS
+    assert mac_tier("planInforme.pdf", words) == TIER_WORDS
+    assert mac_tier("Reinforme.pdf", words) == TIER_WITHIN
+    assert mac_tier("Iván final.txt", words) == TIER_LOOSE
+    assert mac_tier("Fotos.zip", words) == TIER_NONE
+}
+
+test "accents and capitals do not count" {
+    assert mac_tier("Canción Ñandú.mp3", mac_words("CANCION nandu")) == TIER_EXACT
+    assert mac_tier("reunion.txt", mac_words("Reunión")) == TIER_EXACT
+    // The letters in order, but too far apart to have been meant.
+    assert mac_tier("a largo camino de regreso hasta zapallar", mac_words("acz")) == TIER_NONE
+    // Two letters are not enough to guess.
+    assert mac_tier("Archivo", mac_words("ah")) == TIER_NONE
+}
+
+test "every word has to be there, in any order" {
+    let h = a_doc("${HOME_A}/Documents/Informe trimestral 2027.pdf")
+    assert ranked(h, "2027 informe") > 0i64
+    assert ranked(h, "informe 2025") == 0i64
+    // Found by what it says, it goes in even if its name says nothing.
+    let inside = a_doc("${HOME_A}/Documents/notas.txt")
+    assert ranked(inside, "presupuesto") == 0i64
+    inside.inside = true
+    assert ranked(inside, "presupuesto") > 0i64
+    assert ranked(inside, "presupuesto") < ranked(a_doc("${HOME_A}/x/presupuesto viejo.txt"), "presupuesto")
+}
+
+test "apps and settings come first" {
+    let app = found(MacKind.App, "/System/Applications/Safari.app")
+    assert ranked(app, "safa") > ranked(a_doc("${HOME_A}/Documents/safa.txt"), "safa")
+    let chrome = found(MacKind.App, "/Applications/Google Chrome.app")
+    assert ranked(chrome, "chrome") > ranked(found(MacKind.Folder, "${HOME_A}/Documents/chrome"), "chrome")
+    // Its English name finds it too.
+    let calc = found(MacKind.App, "/System/Applications/Calculator.app")
+    calc.name = "Calculadora"
+    calc.other = "Calculator"
+    assert ranked(calc, "calculat") > 0i64 && ranked(calc, "calculad") > ranked(calc, "calculat")
+    let wifi = MacHit { key: MAC_KEY + 1u64, kind: MacKind.Setting, name: "Wi‑Fi", other: "WiFiSettings", path: "x-apple.systempreferences:w" }
+    assert ranked(wifi, "wifi") > ranked(a_doc("${HOME_A}/Documents/wifi.txt"), "wifi")
+    // An app built inside a project is not one of the Mac's.
+    let built = found(MacKind.App, "${HOME_A}/dev/x/build/Safari.app")
+    assert ranked(built, "safa") < ranked(app, "safa")
+}
+
+test "what was used lately and the user's folders go up, what belongs to programs down" {
+    let plain = a_doc("${HOME_A}/proyectos/informe.pdf")
+    let desk = a_doc("${HOME_A}/Desktop/informe.pdf")
+    assert ranked(desk, "informe") > ranked(plain, "informe")
+    let used = a_doc("${HOME_A}/proyectos/informe.pdf")
+    used.used = NOW_A - 3600000u64
+    assert ranked(used, "informe") > ranked(desk, "informe")
+    let week = a_doc("${HOME_A}/proyectos/informe.pdf")
+    week.used = NOW_A - 3u64 * DAY
+    assert ranked(used, "informe") > ranked(week, "informe") && ranked(week, "informe") > ranked(plain, "informe")
+    for junk in [
+        "${HOME_A}/proyectos/app/node_modules/x/informe.pdf"
+        "${HOME_A}/Library/Caches/com.ejemplo/informe.pdf"
+        "${HOME_A}/proyectos/app/build/informe.pdf"
+        "${HOME_A}/.config/informe.pdf"
+        "/Library/Application Support/informe.pdf"
+        "/System/Volumes/x/informe.pdf"
+    ] {
+        assert ranked(a_doc(junk), "informe") > 0i64
+        assert ranked(a_doc(junk), "informe") < ranked(plain, "informe")
+        // A name that only starts like it, where the user keeps things, is
+        // closer to what is wanted than the exact one among a program's files.
+        assert ranked(a_doc(junk), "informe") < ranked(a_doc("${HOME_A}/Documents/informe final.pdf"), "informe")
+    }
+    assert ranked(a_doc("${HOME_A}/a/informe.pdf"), "informe") > ranked(a_doc("${HOME_A}/a/informe con un nombre muy largo.pdf"), "informe")
+}
+
+test "what was found is lit, accents and all" {
+    let marks = mac_marks("Canción de cuna.txt", mac_words("cancion cu"))
+    assert marks.len() == 2u64
+    // "Canción" takes 8 bytes: the accent is two.
+    assert marks[0u64].0 == 0u64 && marks[0u64].1 == 8u64
+    assert "Canción de cuna.txt"[marks[1u64].0..marks[1u64].1] == "cu"
+    let loose = mac_marks("Iván final.pdf", mac_words("inf"))
+    assert !loose.is_empty()
+    for (from, to) in loose { assert from < to && to <= 15u64 }
+    assert mac_marks("Fotos", mac_words("zzz")).is_empty()
+}
+
+fn result_line(kind: u64, path: str, name: str) -> str { "${kind}\t0\t0\t0\t${name}\t${name}\t${path}\n" }
+
+/// A panel with "cards" copies, searching "info", and these results.
+fn looking_for(cards: u64, filter: Filter, apps: u64, docs: u64) -> State {
+    let s = State { now: NOW_A }
+    for i in 1u64..=cards {
+        s.history.clips.push(Clip { id: i, at: NOW_A - 1000000u64 + i, kind: Kind.Text, bytes: 20u64, app: "Notas", text: "info ${i}", cuts: [0u32, 4u32] })
+    }
+    set_open(mut s, true)
+    s.edge = Spring { x: 1.0 }
+    s.bar = Spring { x: 1.0 }
+    take_keys(mut s)
+    s.filter = filter
+    s.query = "info"
+    s.keys.finding = true
+    rearrange(mut s)
+    answered(mut s, apps, docs, MAC_DONE)
+    s
+}
+
+/// What the native side would hand over.
+fn answered(mut s: State, apps: u64, docs: u64, state: u64) {
+    s.mac.number += 1u64
+    s.mac.asked = "info"
+    let text = "${s.mac.number}\t${state}\t${HOME_A}\n"
+    for i in 0u64..apps { text.push(result_line(0u64, "/Applications/Info ${i}.app", "Info ${i}")) }
+    for i in 0u64..docs { text.push(result_line(3u64, "${HOME_A}/Documents/info-${i}.pdf", "info-${i}.pdf")) }
+    assert mac_read(mut s, text)
+    mac_show(mut s)
+}
+
+test "a batch of an earlier question is left aside" {
+    let s = looking_for(0u64, Filter.Mac, 1u64, 1u64)
+    let old = s.mac.number - 1u64
+    assert !mac_read(mut s, "${old}\t2\t${HOME_A}\n${result_line(3u64, "/x/info", "info")}")
+    assert s.mac.hits.len() == 2u64
+    // A line cut short says nothing.
+    assert mac_read(mut s, "${s.mac.number}\t2\t${HOME_A}\n3\t0\t0\n\n")
+    assert s.mac.hits.is_empty()
+}
+
+test "in Todo the copies go first and a few results under them" {
+    let s = looking_for(3u64, Filter.All, 2u64, 10u64)
+    assert s.mosaic.cards.len() == 3u64
+    assert s.mac.rows.len() == MAC_FEW && s.mac.more == 12u64 - MAC_FEW
+    assert s.mac.heads.len() == 1u64 && s.mac.heads[0u64].text == "En tu Mac"
+    // The apps are the first of them.
+    assert s.mac.hits[s.mac.rows[0u64].hit].kind == MacKind.App
+    assert s.mac.hits[s.mac.rows[1u64].hit].kind == MacKind.App
+    // Under the cards, never over one, and all of it can be scrolled to.
+    let top = mac_top(s)
+    for c in s.mosaic.cards { assert c.y + c.h <= top + s.mac.heads[0u64].y + 20.0 }
+    assert top + s.mac.h <= s.mosaic.h + 0.5
+    // Laid out again, at another width, the section keeps its room.
+    let h = s.mosaic.h
+    lay_out(s.history, mut s.mosaic, 900.0)
+    assert magnitude(s.mosaic.h - s.mosaic.tail - (h - s.mosaic.tail)) < 200.0 && mac_top(s) > 0.0
+}
+
+test "with the Mac filter there are no copies, and the results are grouped" {
+    let s = looking_for(3u64, Filter.Mac, 12u64, 40u64)
+    assert s.mosaic.cards.is_empty()
+    assert s.mac.heads.len() == 2u64
+    assert s.mac.heads[0u64].text == "Apps" && s.mac.heads[1u64].text == "Documentos"
+    // Each group has its cap.
+    assert s.mac.rows.len() == 8u64 + 30u64
+    let y = 0.0
+    for r in s.mac.rows {
+        assert r.y >= y
+        y = r.y + MAC_ROW
+    }
+    assert magnitude(mac_top(s)) < 0.5
+}
+
+test "fewer than two letters, or another filter, ask nothing of the Mac" {
+    let s = looking_for(3u64, Filter.All, 2u64, 2u64)
+    assert mac_wanted(s) == "info"
+    for filter in [Filter.Texts, Filter.Images, Filter.Links] {
+        s.filter = filter
+        rearrange(mut s)
+        assert mac_wanted(s).is_empty() && s.mac.rows.is_empty() && s.mosaic.tail == 0.0
+    }
+    s.filter = Filter.All
+    for short in ["", "i", " i ", "é"] {
+        s.query = short.clone()
+        rearrange(mut s)
+        assert mac_wanted(s).is_empty() && s.mac.rows.is_empty()
+    }
+    s.query = "ño"
+    assert mac_wanted(s) == "ño"
+    set_open(mut s, false)
+    assert mac_wanted(s).is_empty()
+}
+
+test "each state has its words" {
+    let s = looking_for(0u64, Filter.Mac, 0u64, 0u64)
+    assert middle_of(s) == "Nada en tu Mac con esa búsqueda"
+    s.mac.state = MAC_SEARCHING
+    assert middle_of(s) == "Buscando en tu Mac…"
+    s.mac.state = MAC_OFF
+    assert middle_of(s) == "Spotlight está desactivado"
+    s.query = "i"
+    assert middle_of(s) == "Busca en tu Mac"
+    s.filter = Filter.All
+    s.query = "info"
+    s.mac.state = MAC_DONE
+    assert middle_of(s) == "Nada con esa búsqueda"
+    // What was typed has not been asked yet: it is still being looked for.
+    s.query = "infor"
+    assert middle_of(s) == "Buscando en tu Mac…"
+    // With Spotlight off the apps are still listed, and it says why only them.
+    let off = looking_for(0u64, Filter.Mac, 2u64, 0u64)
+    answered(mut off, 2u64, 0u64, MAC_OFF)
+    assert off.mac.rows.len() == 2u64 && off.mac.note.contains("Spotlight")
+}
+
+fn middle_of(s: State) -> str {
+    let .Some((title, _under)) = mac_empty(s) else { return "" }
+    title.clone()
+}
+
+test "the arrows go from the cards to the rows and back" {
+    let s = looking_for(3u64, Filter.All, 2u64, 3u64)
+    let n = s.mac.rows.len()
+    move_pick(mut s, .Down)
+    assert s.keys.picked != 0u64 && s.mac.picked == 0u64
+    // Down to the last card of the column, then into the rows.
+    for _i in 0u64..4u64 {
+        if s.mac.picked != 0u64 { break }
+        move_pick(mut s, .Down)
+    }
+    assert s.mac.picked == mac_key_at(s, 0u64) && s.keys.picked == 0u64
+    for i in 1u64..n {
+        move_pick(mut s, .Down)
+        assert s.mac.picked == mac_key_at(s, i)
+    }
+    move_pick(mut s, .Down)
+    assert s.mac.picked == mac_key_at(s, n - 1u64)
+    move_pick(mut s, .Left)
+    assert s.mac.picked == mac_key_at(s, n - 1u64)
+    for _i in 1u64..n { move_pick(mut s, .Up) }
+    assert s.mac.picked == mac_key_at(s, 0u64)
+    move_pick(mut s, .Up)
+    assert s.mac.picked == 0u64 && s.keys.picked != 0u64
+    move_pick(mut s, .End)
+    assert s.mac.picked == mac_key_at(s, n - 1u64)
+    move_pick(mut s, .Home)
+    assert s.mac.picked == 0u64 && s.keys.picked == s.history.clips[s.mosaic.cards[0u64].clip].id
+}
+
+test "⌘1 to ⌘9 stay with the copies" {
+    let s = looking_for(2u64, Filter.All, 3u64, 3u64)
+    assert numbered(s).len() == 2u64
+    for id in numbered(s) { assert id < MAC_KEY }
+    let only = looking_for(2u64, Filter.Mac, 3u64, 3u64)
+    assert numbered(only).is_empty()
+}
+
+// ---- through the view and its keys: see keys_tests.blood for the desk ----
+
+/// What was asked of the system, in words.
+fn ordered(s: State) -> str {
+    let out = ""
+    for o in s.mac.orders {
+        let (what, key) = match o {
+            .Open { key } => ("abrir", key)
+            .Reveal { key } => ("mostrar", key)
+            .Copy { key } => ("copiar", key)
+            .Path { key } => ("ruta", key)
+            .Look { key } => ("mirar", key)
+            .Drag { key } => ("arrastrar", key)
+            .Menu { key } => ("menú", key)
+        }
+        let name = if mac_hit(s, key) is .Some(i) { s.mac.hits[i].name.clone() } else { "?" }
+        out.push("${what} ${name};")
+    }
+    out
+}
+
+test "Enter takes the first copy, and with none the first result" {
+    let d = desk(looking_for(2u64, Filter.All, 2u64, 0u64))
+    press(mut d, .Enter)
+    assert ordered(d.s).is_empty() && !d.s.want_open && d.s.copied != 0u64
+    let none = desk(looking_for(0u64, Filter.All, 2u64, 0u64))
+    press(mut none, .Enter)
+    assert ordered(none.s) == "abrir Info 0;" && !none.s.want_open && !none.s.typing
+}
+
+test "the keys of a chosen result: look, reveal, copy the file and its path" {
+    let d = desk(looking_for(0u64, Filter.Mac, 1u64, 2u64))
+    press(mut d, .Down)
+    assert d.s.mac.picked == mac_key_at(d.s, 0u64)
+    press(mut d, .Down)
+    press(mut d, .Space)
+    assert ordered(d.s) == "mirar info-0.pdf;" && d.s.query == "info"
+    d.s.mac.orders.clear()
+    command(mut d, .Char { ch: 99u32 })
+    assert ordered(d.s) == "copiar info-0.pdf;" && d.s.want_open && d.s.copied == d.s.mac.picked
+    d.s.mac.orders.clear()
+    event(mut d, .Key { key: ui.KeyIn.Char { ch: 99u32 }, mods: ui.Mods { cmd: true, opt: true } })
+    assert ordered(d.s) == "ruta info-0.pdf;" && d.s.want_open
+    d.s.mac.orders.clear()
+    command(mut d, .Enter)
+    assert ordered(d.s) == "mostrar info-0.pdf;" && !d.s.want_open
+}
+
+test "Escape lets go of the chosen row after the search" {
+    let d = desk(looking_for(0u64, Filter.Mac, 2u64, 0u64))
+    press(mut d, .Down)
+    press(mut d, .Escape)
+    assert d.s.query.is_empty() && d.s.want_open && d.s.mac.rows.is_empty()
+    let e = desk(looking_for(0u64, Filter.Mac, 2u64, 0u64))
+    e.s.query = ""
+    e.s.mac.picked = 5u64
+    press(mut e, .Escape)
+    assert e.s.mac.picked == 0u64 && e.s.want_open
+}
+
+test "a click opens a row, and pulling it carries its file" {
+    let d = desk(looking_for(0u64, Filter.Mac, 0u64, 2u64))
+    let l = layout(d.s)
+    let r = d.s.mac.rows[0u64]
+    let x = l.edge.x + MAC_SIDE + 100.0
+    let y = l.edge.y + head_of(d.s) + mac_top(d.s) + r.y + MAC_ROW / 2.0
+    assert mac_at(d.s, x, y) == mac_key_at(d.s, 0u64)
+    click_at(mut d, x, y)
+    assert ordered(d.s) == "abrir info-0.pdf;" && !d.s.want_open
+    let e = desk(looking_for(0u64, Filter.Mac, 0u64, 2u64))
+    event(mut e, .Move { x, y })
+    event(mut e, .Down { x, y })
+    event(mut e, .Move { x: x + 40.0, y })
+    assert ordered(e.s) == "arrastrar info-0.pdf;" && e.s.carrying && e.s.let_go && e.s.want_open
+    event(mut e, .Up { x: x + 40.0, y })
+    assert ordered(e.s) == "arrastrar info-0.pdf;"
+}
+
+test "the menu of a row offers what its kind can do" {
+    assert mac_menu(MacKind.Setting) == "20\tAbrir\n"
+    for word in ["Abrir", "Mostrar en el Finder", "Copiar\n", "Copiar ruta"] { assert mac_menu(MacKind.Document).contains(word) }
+    let d = desk(looking_for(1u64, Filter.All, 0u64, 2u64))
+    let l = layout(d.s)
+    let x = l.edge.x + MAC_SIDE + 50.0
+    let y = l.edge.y + head_of(d.s) + mac_top(d.s) + d.s.mac.rows[1u64].y + 10.0
+    let cmds = ui.Cmds<Msg>.new()
+    update(mut d.s, Msg.Heard { what: HEARD_MENU_AT, a: x.to_u32_sat().to_u64(), b: y.to_u32_sat().to_u64() }, mut cmds)
+    assert ordered(d.s) == "menú info-1.pdf;" && d.s.menu && d.s.orders.is_empty()
+    d.s.mac.orders.clear()
+    update(mut d.s, Msg.Heard { what: HEARD_MENU_DONE, a: mac_key_at(d.s, 1u64), b: ACT_MAC_PATH }, mut cmds)
+    assert ordered(d.s) == "ruta info-1.pdf;" && !d.s.menu
+}
+
+test "results arriving keep the chosen row, and the list from jumping" {
+    let s = looking_for(0u64, Filter.Mac, 0u64, 30u64)
+    move_pick(mut s, .End)
+    let key = s.mac.picked
+    let at = s.scroll_goal
+    assert at > 0.0
+    answered(mut s, 3u64, 30u64, MAC_DONE)
+    assert s.mac.picked == key && s.scroll_goal == at
+    // Gone, the one in its place is chosen.
+    answered(mut s, 3u64, 2u64, MAC_DONE)
+    assert mac_row_of(s, s.mac.picked) is .Some(_)
+}
+
+test "a new letter filters what there is while the next answer comes" {
+    let s = looking_for(0u64, Filter.Mac, 0u64, 12u64)
+    let cmds = ui.Cmds<Msg>.new()
+    update(mut s, Msg.Query("info-1"), mut cmds)
+    assert s.mac.rows.len() == 3u64 && s.mac.picked == 0u64
+}
+
+test "every row and its buttons have a name" {
+    let s = looking_for(1u64, Filter.All, 4u64, 6u64)
+    let h = listen(s)
+    assert h.mute == 0u64
+    assert spoke(h, "App Info 0, en Aplicaciones, button")
+    assert spoke(h, "Ver 4 resultados más de tu Mac, button")
+}
+
+test "the folder and the date are said as in the Finder" {
+    let h = a_doc("${HOME_A}/Documents/Trabajo/x.pdf")
+    assert mac_folder(h, HOME_A) == "Documentos › Trabajo"
+    assert mac_folder(a_doc("${HOME_A}/x.pdf"), HOME_A) == "Inicio"
+    assert mac_folder(found(MacKind.App, "/Applications/X.app"), HOME_A) == "Aplicaciones"
+    assert mac_folder(found(MacKind.App, "/System/Applications/Utilities/X.app"), HOME_A) == "Aplicaciones › Utilidades"
+    assert mac_folder(a_doc("/x.pdf"), HOME_A) == "Este Mac"
+    assert mac_date(0u64, NOW_A) == ""
+    assert mac_date(NOW_A - 3600000u64, NOW_A) == "Hoy 11:00"
+    assert mac_date(NOW_A - DAY, NOW_A) == "Ayer 12:00"
+    assert mac_date(20789u64 * DAY, NOW_A).contains(" ")
+}
+
+test "the wheel over a row scrolls the history, over one of Settings too" {
+    let s = looking_for(0u64, Filter.Mac, 0u64, 0u64)
+    s.mac.number += 1u64
+    let text = "${s.mac.number}\t${MAC_DONE}\t${HOME_A}\n"
+    for i in 0u64..6u64 { text.push(result_line(1u64, "x-apple.systempreferences:info.${i}", "Info ${i}")) }
+    for i in 0u64..30u64 { text.push(result_line(3u64, "${HOME_A}/Documents/info-${i}.pdf", "info-${i}.pdf")) }
+    assert mac_read(mut s, text)
+    mac_show(mut s)
+    let d = desk(move s)
+    let r = d.s.mac.rows[0u64]
+    assert d.s.mac.hits[r.hit].kind == MacKind.Setting
+    let l = layout(d.s)
+    let y = l.edge.y + head_of(d.s) + mac_top(d.s) + r.y + MAC_ROW / 2.0
+    event(mut d, .Wheel { x: l.edge.x + l.edge.w / 2.0, y, dy: 60.0, precise: true })
+    assert d.s.scroll.x == 60.0
+}
+
+test "a pane of Settings is only opened" {
+    let s = looking_for(0u64, Filter.Mac, 0u64, 0u64)
+    s.mac.number += 1u64
+    let pane = result_line(1u64, "x-apple.systempreferences:info", "Info")
+    assert mac_read(mut s, "${s.mac.number}\t${MAC_DONE}\t${HOME_A}\n${pane}")
+    mac_show(mut s)
+    let key = s.mac.hits[0u64].key
+    mac_reveal(mut s, key)
+    mac_look(mut s, key)
+    s.mac.held = key
+    mac_pull(mut s)
+    assert s.mac.orders.is_empty() && !s.carrying && s.want_open
+    mac_open(mut s, key)
+    assert s.mac.orders.len() == 1u64 && !s.want_open
+}

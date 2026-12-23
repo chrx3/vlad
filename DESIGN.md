@@ -159,6 +159,34 @@ Todo cambio visual o de movimiento tiene que cumplirlas. Las marcadas con
 - VoiceOver: cada control tiene nombre y rol en español, los interruptores dicen
   su estado y los avisos se anuncian sin mover el foco. **[prueba]**
 
+## 11. Buscar en el Mac
+
+- Es el mismo campo «Buscar». El filtro **Mac** muestra la lista completa, por
+  grupos (Apps, Ajustes, Carpetas, Documentos, Imágenes, Otros). En **Todo**, con
+  2 letras o más, van primero las copias y debajo «En tu Mac» con 6 resultados y
+  «Ver N resultados más». En los otros filtros no se busca. **[prueba]**
+- Filas, no tarjetas: 44 pt, sin relleno hasta que el puntero está encima (velo
+  blanco al 11 %). La elegida lleva el mismo marco que una tarjeta. Van en la
+  misma lista que las tarjetas: se desplazan y se desvanecen con ellas.
+- Cada fila: el ícono real del archivo (32 pt, lo dibuja macOS), el nombre con lo
+  encontrado en negrita sobre un velo, y la carpeta como la nombra el Finder con
+  la fecha. De una app la fecha no se muestra.
+- ↑ y ↓ pasan de las tarjetas a las filas y vuelven. ⌘1 a ⌘9 siguen siendo de
+  las copias. **[prueba]**
+- Se abre al soltar; tirar de una fila se lleva el archivo. Un panel de Ajustes
+  solo se abre: no se copia, no se arrastra ni tiene vista previa. **[prueba]**
+- Los resultados llegan en tandas y no mueven la elección: la fila elegida sigue
+  siéndolo aunque cambie de lugar. Una letra nueva la suelta. **[prueba]**
+- «Buscando», «sin resultados», «escribe 2 letras» y «Spotlight está desactivado»
+  tienen cada uno su texto, en el centro del panel. Con copias a la vista, «Buscando»
+  y «Spotlight está desactivado» van debajo de ellas. **[prueba]**
+- El orden lo decide `mac_rank`: cómo calza el nombre (entero, comienzo, palabra,
+  trozo, letras sueltas; sin mayúsculas ni tildes), y suben las apps, los
+  ajustes, lo usado hace poco y las carpetas del usuario; bajan cachés,
+  librerías, dependencias y lo oculto. **[prueba]**
+- Nada de lo buscado se guarda ni sale del Mac, y Vlad no abre archivos para
+  leerlos. La vista rápida solo si se pide.
+
 ## De dónde sale
 
 De Apple:

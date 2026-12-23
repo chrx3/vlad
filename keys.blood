@@ -53,6 +53,7 @@ pub fn drop_keys(mut s: State) {
     s.keys.finding = false
     s.keys.picked = 0u64
     s.keys.cmd = false
+    s.mac.picked = 0u64
 }
 
 /// A key was used: the panel stays until the pointer is moved inside it again.
@@ -74,7 +75,7 @@ pub fn keys_pointer(mut s: State, px: f32, py: f32) {
 
 /// The panel stays open for the keyboard.
 pub fn keys_hold(s: State) -> bool {
-    s.typing && (s.keys.hands || s.keys.finding || !s.query.is_empty())
+    s.typing && (s.keys.hands || s.keys.finding || !s.query.is_empty() || s.mac.looking)
 }
 
 // ---- the chosen card ----
@@ -190,12 +191,17 @@ pub fn follow_pick(mut s: State) { follow_card(mut s, s.keys.picked) }
 pub fn follow_card(mut s: State, id: u64) {
     let .Some(i) = place_of(s, id) else { return }
     let c = s.mosaic.cards[i]
+    follow_span(mut s, c.y, c.h)
+}
+
+/// The same for anything of the history, from its top "y" and as tall as "h".
+pub fn follow_span(mut s: State, y: f32, h: f32) {
     let room = view_h(s)
     let last = most(s.mosaic.h - room, 0.0)
     let to = s.scroll_goal
-    if c.y + c.h + BELOW > to + room { to = c.y + c.h + BELOW - room }
+    if y + h + BELOW > to + room { to = y + h + BELOW - room }
     // Of a card taller than the view, its start.
-    if c.y - ABOVE < to { to = c.y - ABOVE }
+    if y - ABOVE < to { to = y - ABOVE }
     s.scroll_goal = clamp(to, 0.0, last)
     s.anchor = 0u64
 }
@@ -205,6 +211,7 @@ pub fn move_pick(mut s: State, way: Way) {
     // Nothing is chosen, so nothing deleted or copied, among cards out of sight.
     if s.settings || s.welcome { return }
     s.keys.finding = false
+    if mac_move(mut s, way) { return }
     let n = s.mosaic.cards.len()
     if n == 0u64 { return }
     let had = place_of(s, s.keys.picked)
@@ -230,7 +237,9 @@ pub fn move_pick(mut s: State, way: Way) {
 
 /// Down from the search: into the results, on the card that was chosen.
 pub fn leave_search(mut s: State) {
-    if s.keys.finding && place_of(s, s.keys.picked) is .Some(_) {
+    if s.keys.finding && mac_row_of(s, s.mac.picked) is .Some(_) {
+        s.keys.finding = false
+    } else if s.keys.finding && place_of(s, s.keys.picked) is .Some(_) {
         s.keys.finding = false
         follow_pick(mut s)
     } else {
@@ -270,8 +279,8 @@ pub fn numbered(s: State) -> Vec<u64> {
 
 /// The next filter, or the one before.
 pub fn filter_beside(f: Filter, back: bool) -> Filter {
-    let i = filter_index(f) + if back { 3u64 } else { 1u64 }
-    FILTERS[i % 4u64]
+    let i = filter_index(f) + if back { 4u64 } else { 1u64 }
+    FILTERS[i % 5u64]
 }
 
 // ---- the mark ----
@@ -281,6 +290,10 @@ fn mark_goal(s: State) -> Option<(f32, f32, f32, f32)> {
     if place_of(s, s.keys.picked) is .Some(i) {
         let c = s.mosaic.cards[i]
         return .Some((c.x, c.y, c.x + c.w, c.y + c.h))
+    }
+    if mac_row_of(s, s.mac.picked) is .Some(i) {
+        let y = mac_top(s) + s.mac.rows[i].y
+        return .Some((MAC_SIDE, y, s.mosaic.w - MAC_SIDE, y + MAC_ROW))
     }
     .None
 }
@@ -359,4 +372,8 @@ pub fn key_bindings(s: State, mut v: ui.View<Msg>) {
     }
     if s.query.is_empty() || s.peek.on { v.key(ui.KeyIn.Backspace, none, Msg.Erase) }
     if s.keys.picked != 0u64 || s.peek.on { v.key(ui.KeyIn.Backspace, cmd, Msg.Erase) }
+    if !s.mac.rows.is_empty() {
+        v.key(ui.KeyIn.Enter, cmd, Msg.MacReveal)
+        v.key(ui.KeyIn.Char { ch: 99u32 }, ui.Mods { cmd: true, opt: true }, Msg.MacPath)
+    }
 }

@@ -42,6 +42,8 @@ pub struct Mosaic {
     cards: Vec<Card> = []
     days: Vec<DayMark> = []
     h: f32 = 0.0
+    /// How much of the height comes after the cards: see "mac_compose".
+    tail: f32 = 0.0
     /// The panel width it was laid out for, and the columns that came of it.
     w: f32 = PANEL_W
     cols: u64 = 3u64
@@ -171,7 +173,7 @@ pub fn lay_out(h: History, mut m: Mosaic, width: f32) {
         cols[into] += tall + GAP
     }
     for k in 0u64..n { top = most(top, cols[k]) }
-    m.h = if m.cards.is_empty() { 0.0 } else { top + 22.0 }
+    m.h = if m.cards.is_empty() { m.tail } else { top + 22.0 + m.tail }
 }
 
 /// Picks the card that must not move: the highest one that starts in view.
