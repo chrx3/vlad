@@ -202,6 +202,7 @@ pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys
     shot(move loose, "${dir}/32-flotando-vista.png")
 
     mac_shots(dir)
+    converter_shots(dir)
 }
 
 /// The search of the Mac, with made-up results. The apps are those of the
@@ -277,6 +278,40 @@ fn mac_sample(w: f32, h: f32, filter: Filter, state: u64) -> State needs { Nativ
         }
     }
     settle_all(mut s)
+    s
+}
+
+/// The converter: choosing, going, done, failed and with files held over.
+fn converter_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    let images = "1\tInforme trimestral de ventas — región sur (versión final).png\njpg\tJPG\tFondo blanco\nheic\tHEIC\t\ntiff\tTIFF\t\ngif\tGIF\t256 colores\nbmp\tBMP\tFondo blanco\npdf\tPDF\t\nicns\tICNS\tCuadrado\navif\tAVIF\t\njp2\tJPEG 2000\t\npsd\tPSD\t\nico\tICO\tHasta 256 px\ntga\tTGA\t\n"
+    let documents = "3\tacta.md\npdf\tPDF\tSin imágenes\ndocx\tDOCX\tFormato básico\ntxt\tTXT\tSolo el texto\nhtml\tHTML\t\nrtf\tRTF\tSin imágenes\nodt\tODT\tSin imágenes\n"
+    for (w, h, text, name) in [(MIN_W, MIN_H, images.clone(), "43-convertir-minimo"), (PANEL_W, PANEL_H, images.clone(), "44-convertir"), (PANEL_W, PANEL_H, documents.clone(), "45-convertir-varios"), (MIN_W, MIN_H, "2\tfoto.png\n", "46-convertir-nada")] {
+        shot(converter_at(w, h, text), "${dir}/${name}.png")
+    }
+    for (w, h, name) in [(MIN_W, MIN_H, "47-convirtiendo-minimo"), (PANEL_W, PANEL_H, "48-convirtiendo")] {
+        let s = converter_at(w, h, images)
+        s.convert.stage = Stage.Working
+        s.convert.to = "PDF"
+        s.convert.percent = 62u64
+        shot(move s, "${dir}/${name}.png")
+    }
+    for (w, h, name) in [(MIN_W, MIN_H, "49-listo-minimo"), (PANEL_W, PANEL_H, "50-listo")] {
+        let s = converter_at(w, h, documents)
+        take_result(mut s, DONE_SOME, "0\t2\tacta de la reunión del jueves con todos los equipos.pdf\nroto.md: No parece un archivo de texto\n")
+        shot(move s, "${dir}/${name}.png")
+    }
+    let failed = converter_at(MIN_W, MIN_H, documents)
+    take_result(mut failed, DONE_NONE, "0\t0\t\ncontrato firmado y escaneado.pdf: El PDF no tiene texto: parece escaneado\n")
+    shot(move failed, "${dir}/51-no-se-pudo-minimo.png")
+    let over = sized(MIN_W, MIN_H)
+    over.convert.over = true
+    shot(move over, "${dir}/52-soltar-minimo.png")
+}
+
+fn converter_at(w: f32, h: f32, offer: str) -> State needs { Native } {
+    let s = sized(w, h)
+    s.convert.on = true
+    take_offer(mut s, offer)
     s
 }
 

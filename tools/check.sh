@@ -6,9 +6,17 @@
 set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
-trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
+cleanup() {
+    for disk in "$work"/convert/lleno "$work"/convert/tarjeta; do
+        hdiutil detach -quiet -force "$disk" 2>/dev/null || :
+    done
+    chmod -R u+w "$work"
+    rm -rf "$work"
+}
+trap cleanup EXIT
 frameworks="-framework AppKit -framework QuartzCore -framework CoreText -framework ImageIO
     -framework UniformTypeIdentifiers -framework ServiceManagement -framework Vision
+    -framework PDFKit -framework AVFoundation -framework CoreMedia -framework CoreVideo
     -framework CoreServices -framework Quartz"
 clang -fobjc-arc -Inative tools/check_clips.m native/*.m -o "$work/check" $frameworks
 VLAD_HOME="$work/history" VLAD_BOARD="vlad-check-$$" "$work/check"
@@ -16,3 +24,7 @@ clang -fobjc-arc -Inative tools/check_sheet.m native/*.m -o "$work/sheet" $frame
 "$work/sheet"
 clang -fobjc-arc -Inative tools/check_search.m native/*.m -o "$work/search" $frameworks
 "$work/search"
+# The converter, on files of its own; a tiny disk image is filled and let go.
+clang -fobjc-arc -Inative tools/check_convert.m native/*.m -o "$work/check-convert" $frameworks
+mkdir "$work/convert"
+VLAD_WORK="$work/convert" VLAD_DOWNLOADS="$work/convert/Descargas" "$work/check-convert"

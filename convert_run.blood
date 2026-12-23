@@ -1,0 +1,89 @@
+namespace vlad
+
+// What the converter asks of the system: see "convert.blood".
+
+const OFFER_ROOM: u64 = 8192u64
+
+fn blank(n: u64) -> Vec<u8> {
+    let buf: Vec<u8> = []
+    for _i in 0u64..n { buf.push(0u8) }
+    buf
+}
+
+fn read_offer(mut s: State) needs { Native } {
+    let buf = blank(OFFER_ROOM)
+    let n = Native.convert_offer(mut buf.items.slice_mut(0u64, OFFER_ROOM))
+    take_offer(mut s, std.text.from_utf8_lossy(buf.view_of()[0u64..n]))
+}
+
+fn give_up(mut s: State, why: str) {
+    s.convert.stage = Stage.Failed
+    s.convert.why = why.clone()
+}
+
+/// Starts the job of the i-th format of what is chosen.
+fn begin(mut s: State, at: u64) needs { Native } {
+    if at >= s.convert.offers.len() {
+        give_up(mut s, "Ese formato ya no está disponible")
+        return
+    }
+    let id = s.convert.offers[at].id.clone()
+    s.convert.to = s.convert.offers[at].label.clone()
+    s.convert.job = Native.convert_start(std.bytes.of_str(id))
+    if s.convert.job == 0u64 { give_up(mut s, "No se pudo empezar") }
+}
+
+/// Chooses what a card holds and converts it to the i-th format of its menu.
+fn begin_card(mut s: State, home: str, id: u64, at: u64) needs { Native, std.sys.Fs } {
+    s.convert.offers.clear()
+    let .Some(i) = find(s.history, id) else {
+        give_up(mut s, "La copia ya no está")
+        return
+    }
+    let c = s.history.clips[i]
+    let .Some(kind) = source_of(c) else { return }
+    let what = content_of(c, home)
+    let named = if c.kind == Kind.Image {
+        let file = image_name(c.at)
+        file[0u64..file.len() - 4u64].clone()
+    } else if c.kind == Kind.Text { text_name(c.at) } else { "" }
+    if what.is_empty() || Native.convert_select(kind, what, std.bytes.of_str(named)) == 0u64 {
+        give_up(mut s, "No se pudo leer la copia")
+        return
+    }
+    read_offer(mut s)
+    begin(mut s, at)
+}
+
+pub fn convert_obey(mut s: State, home: str, what: ConvertOrder) needs { Native, std.sys.Fs, std.sys.Stdio } {
+    match what {
+        .Load => read_offer(mut s)
+        .Card { id, at } => begin_card(mut s, home, id, at)
+        .Start { at } => begin(mut s, at)
+        .Stop { job } => { let _ = Native.convert_cancel(job) }
+        .Finish { job, status } => if job == s.convert.job {
+            let buf = blank(OFFER_ROOM)
+            let n = Native.convert_result(job, mut buf.items.slice_mut(0u64, OFFER_ROOM))
+            take_result(mut s, status, std.text.from_utf8_lossy(buf.view_of()[0u64..n]))
+        }
+        .Reveal { job } => if Native.convert_reveal(job) != 1u64 { complain("the result is not there any more") }
+        .Drag { job } => if Native.convert_drag(job) != 1u64 {
+            s.carrying = false
+            complain("could not drag")
+        }
+    }
+}
+
+/// The formats of a card for its menu, empty when there are none.
+pub fn targets_of(c: Clip, home: str) -> str needs { Native, std.sys.Fs } {
+    let .Some(kind) = source_of(c) else { return "" }
+    // Of a text or a picture only the kind counts, not what it says.
+    let what: Vec<u8> = if c.kind == Kind.Files { content_of(c, home) } else if c.kind == Kind.Image {
+        std.bytes.of_str(image_path(home, c.id))
+    } else {
+        std.bytes.of_str("-")
+    }
+    let buf = blank(OFFER_ROOM)
+    let n = Native.convert_targets(kind, what, mut buf.items.slice_mut(0u64, OFFER_ROOM))
+    std.text.from_utf8_lossy(buf.view_of()[0u64..n])
+}

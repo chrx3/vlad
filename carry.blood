@@ -121,7 +121,7 @@ pub fn image_name(at: u64) -> str {
 
 /// The card under a point of the window, from its top left. Zero if none.
 pub fn card_at(s: State, x: f32, y: f32) -> u64 {
-    if !s.want_open || s.welcome { return 0u64 }
+    if !s.want_open || s.welcome || converting(s) { return 0u64 }
     let l = layout(s)
     let b = if on_edge(s) { l.edge } else { l.drop }
     let head = head_of(s)
@@ -199,6 +199,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
     } else if what == HEARD_MAC {
         // New results, an icon that is ready or Quick Look gone.
         if b == 0u64 { s.mac.fresh = true } else if b == 2u64 { s.mac.looking = false }
+    } else {
+        convert_heard(mut s, what, a, b)
     }
 }
 
@@ -215,6 +217,8 @@ fn choose(mut s: State, id: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
         ignore_card(mut s, id, mut cmds)
     } else if code == ACT_VIEW {
         open_peek(mut s, id)
+    } else if code >= ACT_CONVERT {
+        convert_card(mut s, id, code - ACT_CONVERT)
     } else {
         s.orders.push(Order.Act { id, code })
         // The panel would cover the one that asks where to save.

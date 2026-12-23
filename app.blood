@@ -82,12 +82,15 @@ pub enum Msg {
     /// ⌘Enter and ⌘⌥C.
     MacReveal
     MacPath
+    /// The view of the converter: see "convert.blood".
+    Convert(ConvertMsg)
 }
 
 fn search_id() -> ui.Id { ui.key("surface").child("search-at").child("search") }
 
 fn show_from_the_top(mut s: State) {
     s.welcome = false
+    s.convert.on = false
     s.sweeping = false
     s.scroll_goal = 0.0
     // If the chosen card is not among these, the first one is.
@@ -120,6 +123,8 @@ fn take_and_close(mut s: State, id: u64, mut cmds: ui.Cmds<Msg>) {
 fn step_back(mut s: State) {
     if s.welcome {
         s.welcome = false
+    } else if s.convert.on {
+        s.convert.on = false
     } else if s.peek.on {
         close_peek(mut s)
     } else if !s.query.is_empty() {
@@ -206,7 +211,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Scroll { dy, precise } => {
             s.keys.hands = false
             if s.peek.on { peek_scroll(mut s, dy, precise) }
-            else { scroll_by(mut s, dy, precise) }
+            else if !converting(s) { scroll_by(mut s, dy, precise) }
         }
         .Copy { id } => take_back(mut s, id, mut cmds)
         .Delete { id } => {
@@ -419,6 +424,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.sweeping = !s.sweeping
             refocus(s, mut cmds)
         }
+        .Convert(what) => convert_msg(mut s, what, mut cmds)
         .SwitchMode => if s.mode == Mode.Docked { leave_edge(mut s) } else { go_to_edge(mut s) }
         .Quit => {
             s.quit_pressed = true
@@ -768,7 +774,9 @@ fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
         v.stack(key, ui.Box { style: clip, w: .Fixed(b.w), h: .Fixed(b.h) }) { mut v =>
             v.col("below-at", place_at(0.0, head)) { mut v =>
                 v.stack("below", ui.Box { style: below, w: .Fixed(b.w), h: .Fixed(b.h - head) }) { mut v =>
-                    if s.welcome {
+                    if converting(s) {
+                        convert_view(s, mut v, b, b.h - head)
+                    } else if s.welcome {
                         welcome(mut v, b, b.h - head)
                     } else {
                         // The history gives way while the preview grows over it.
@@ -853,7 +861,7 @@ fn filters(s: State, mut v: ui.View<Msg>, b: Pane) {
             for f in FILTERS {
                 let (from, to) = tab_at(filter_index(f))
                 let x = b.w / 2.0 + (from - BAR_W / 2.0) * k
-                let on = f == s.filter
+                let on = f == s.filter && !converting(s)
                 let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(if on { 0.0 } else { 0.12 })), corners: .Capsule }
                 let words = v.style(ui.Style {
                     color: .Some(white(if on { 1.0 } else { 0.86 }))
@@ -913,7 +921,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Hotkey { id: 1u32 }, ui.Mods {}, Msg.Toggle)
     v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
     if s.want_open { size_keys(mut v) }
-    if s.want_open && s.typing { key_bindings(s, mut v) }
+    if s.want_open && s.typing && !converting(s) { key_bindings(s, mut v) }
 
     v.stack("surface", ui.Box { h: .Fill }) { mut v =>
         // A native surface that changes makes Blood present this frame together

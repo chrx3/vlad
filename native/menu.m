@@ -24,12 +24,24 @@ NSMenu *vlad_menu_of(NSString *lines, id target) {
     menu.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     for (NSString *line in [lines componentsSeparatedByString:@"\n"]) {
         NSArray<NSString *> *part = [line componentsSeparatedByString:@"\t"];
-        if (part.count != 2) continue;
+        if (part.count != 2 && part.count != 3) continue;
         if (!part[0].integerValue) {
             [menu addItem:NSMenuItem.separatorItem];
             continue;
         }
-        NSMenuItem *item = [menu addItemWithTitle:part[1] action:@selector(choose:) keyEquivalent:@""];
+        // A third part hangs the entry from the one above.
+        NSMenu *into = menu;
+        if (part.count == 3) {
+            NSMenuItem *above = menu.itemArray.lastObject;
+            if (!above) continue;
+            if (!above.submenu) {
+                above.submenu = [[NSMenu alloc] init];
+                above.submenu.autoenablesItems = NO;
+                above.action = nil;
+            }
+            into = above.submenu;
+        }
+        NSMenuItem *item = [into addItemWithTitle:part[1] action:@selector(choose:) keyEquivalent:@""];
         item.target = target;
         item.tag = part[0].integerValue;
     }

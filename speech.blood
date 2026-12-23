@@ -69,6 +69,7 @@ pub struct Told {
     unsaved: bool = false
     picked: u64 = 0u64
     row: u64 = 0u64
+    converted: str = ""
 }
 
 fn add(mut out: str, words: str) {
@@ -96,10 +97,13 @@ pub fn news_of(s: State, mut t: Told) -> str {
         add(mut out, card_name(s.history.clips[i], false))
     }
     t.picked = chosen
-    let row = if s.typing && s.want_open && !s.settings { s.mac.picked } else { 0u64 }
+    let row = if s.typing && s.want_open && !converting(s) { s.mac.picked } else { 0u64 }
     if row != 0u64 && row != t.row && mac_hit(s, row) is .Some(i) {
         add(mut out, mac_spoken(s.mac.hits[i], s.mac.home, s.now))
     }
     t.row = row
+    let converted = convert_words(s)
+    if !converted.is_empty() && converted != t.converted { add(mut out, converted) }
+    t.converted = converted.clone()
     out
 }

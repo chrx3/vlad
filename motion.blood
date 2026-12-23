@@ -67,6 +67,8 @@ pub struct State {
     settings_keys: bool = false
     /// What was chosen in "Apariencia": see "skin.blood".
     skin: Skin = Skin {}
+    /// Files being turned into another format: see "convert.blood".
+    convert: Converter = Converter {}
 
     history: History = History {}
     mosaic: Mosaic = Mosaic {}
@@ -163,6 +165,7 @@ pub enum Order {
     Pin { id: u64, on: bool }
     /// The list of ignored apps changed.
     Ignore
+    Convert(ConvertOrder)
 }
 
 /// An image ready to be drawn: a copied one, or the picture of a text with emoji.
@@ -449,6 +452,7 @@ pub fn set_open(mut s: State, open: bool) {
     s.sweeping = false
     s.size.asked = Grip.None
     s.size.held = Grip.None
+    convert_opened(mut s, open)
     if open {
         snap_size(mut s)
         s.copied = 0u64

@@ -1,0 +1,346 @@
+namespace vlad
+
+// Turning files into another format: what the panel knows about it, and the news
+// and clicks that change it. All of this is pure; the formats and the work are in
+// native/convert*.m, the drops in native/drop.m.
+
+/// What the native side tells, as in native/vlad.h.
+pub const HEARD_CONVERTING: u64 = 8u64
+pub const HEARD_CONVERTED: u64 = 9u64
+pub const HEARD_DROP_OVER: u64 = 10u64
+pub const HEARD_DROPPED: u64 = 11u64
+
+/// How a job ended, as in native/convert.h.
+pub const DONE_ALL: u64 = 0u64
+pub const DONE_SOME: u64 = 1u64
+pub const DONE_NONE: u64 = 2u64
+pub const DONE_CANCELLED: u64 = 3u64
+
+/// The formats of a card in its menu: this plus the place of each in the list.
+pub const ACT_CONVERT: u64 = 100u64
+/// The entry of the menu the formats hang from.
+const ACT_CONVERT_TO: u64 = 99u64
+
+/// What is chosen to convert, as in native/convert.h.
+pub const FROM_TEXT: u64 = 1u64
+pub const FROM_IMAGE: u64 = 2u64
+pub const FROM_FILES: u64 = 3u64
+pub const FROM_MARKDOWN: u64 = 5u64
+
+@derive(Copy, Eq) pub enum Stage { Choosing, Working, Done, Failed }
+
+/// A format on offer: how it is asked for, what it is called and what it costs.
+pub struct Offer {
+    id: str
+    label: str
+    note: str
+}
+
+pub struct Converter {
+    /// The view is showing instead of the history.
+    on: bool = false
+    /// Files are being held over the island.
+    over: bool = false
+    stage: Stage = Stage.Choosing
+    /// How many files are chosen and what the first is called.
+    count: u64 = 0u64
+    name: str = ""
+    offers: Vec<Offer> = []
+    /// The job being watched, zero if none, and the format it goes to.
+    job: u64 = 0u64
+    percent: u64 = 0u64
+    to: str = ""
+    /// How it ended: how many results, the first one, where they are and what
+    /// went wrong.
+    made: u64 = 0u64
+    first: str = ""
+    downloads: bool = false
+    why: str = ""
+    /// It ended while nobody was looking.
+    unseen: bool = false
+    /// The result card is held, and whether it was pulled away.
+    held: bool = false
+    pulled: bool = false
+}
+
+/// What is clicked on the view.
+@derive(Copy)
+pub enum ConvertMsg {
+    /// The i-th format.
+    Start { at: u64 }
+    Cancel
+    /// Back to the history.
+    Close
+    /// Back to the formats.
+    Again
+    Reveal
+    /// The result is held, pulled away from where it was, or let go.
+    Grab
+    Pull
+    Release { inside: bool }
+    LetGo
+}
+
+/// What needs the system.
+@derive(Copy)
+pub enum ConvertOrder {
+    /// Reads what was dropped.
+    Load
+    /// Converts a card to the i-th format of its menu.
+    Card { id: u64, at: u64 }
+    Start { at: u64 }
+    Stop { job: u64 }
+    Finish { job: u64, status: u64 }
+    Reveal { job: u64 }
+    Drag { job: u64 }
+}
+
+pub fn converting(s: State) -> bool { s.convert.on || s.convert.over }
+
+/// The panel opens or closes. Reopened, it shows again what is going on or what
+/// ended unseen; a view left open stays.
+pub fn convert_opened(mut s: State, open: bool) {
+    // Closed with files still over it: nothing else would let go.
+    if s.convert.over { s.carrying = false }
+    s.convert.over = false
+    s.convert.held = false
+    if !open { return }
+    let c = s.convert.stage
+    s.convert.on = c == Stage.Working || s.convert.unseen || (s.convert.on && c == Stage.Choosing)
+    s.convert.unseen = false
+}
+
+/// Shows the view, over whatever the panel had.
+fn show_converter(mut s: State) {
+    s.convert.on = true
+    s.convert.unseen = false
+    s.welcome = false
+    s.sweeping = false
+    s.keys.picked = 0u64
+    s.keys.finding = false
+    close_peek(mut s)
+}
+
+/// The i-th format was picked.
+fn starting(mut s: State, at: u64) {
+    if at >= s.convert.offers.len() { return }
+    s.convert.stage = Stage.Working
+    s.convert.to = s.convert.offers[at].label.clone()
+    s.convert.percent = 0u64
+    s.convert.job = 0u64
+    s.orders.push(Order.Convert(.Start { at }))
+}
+
+pub fn convert_msg(mut s: State, what: ConvertMsg, mut cmds: ui.Cmds<Msg>) {
+    match what {
+        .Start { at } => if s.convert.stage == Stage.Choosing { starting(mut s, at) }
+        .Cancel => if s.convert.stage == Stage.Working {
+            s.orders.push(Order.Convert(.Stop { job: s.convert.job }))
+            // What it has left to say is not heard.
+            s.convert.job = 0u64
+            s.convert.stage = Stage.Choosing
+        }
+        .Close => s.convert.on = false
+        .Again => s.convert.stage = Stage.Choosing
+        .Reveal => s.orders.push(Order.Convert(.Reveal { job: s.convert.job }))
+        .Grab => {
+            s.convert.held = true
+            s.convert.pulled = false
+            s.carrying = false
+        }
+        .Pull => if s.convert.held && !s.convert.pulled {
+            s.convert.pulled = true
+            s.carrying = true
+            // The system takes the pointer: Blood will not see the release.
+            s.let_go = true
+            s.orders.push(Order.Convert(.Drag { job: s.convert.job }))
+        }
+        .Release { inside } => {
+            if s.convert.held && !s.convert.pulled && inside { s.orders.push(Order.Convert(.Reveal { job: s.convert.job })) }
+            s.convert.held = false
+        }
+        .LetGo => s.convert.held = false
+    }
+    // Closing, or a click that does nothing else, leaves the search as it was.
+    if s.typing { cmds.focus(search_id()) }
+}
+
+/// A format was picked in the menu of a card: it shows how it goes.
+pub fn convert_card(mut s: State, id: u64, at: u64) {
+    show_converter(mut s)
+    // The submenu can leave the pointer far off: the panel waits for it.
+    s.visited = false
+    s.convert.stage = Stage.Working
+    s.convert.to = ""
+    s.convert.percent = 0u64
+    s.convert.job = 0u64
+    s.orders.push(Order.Convert(.Card { id, at }))
+}
+
+/// News about drops and jobs. See "hear".
+pub fn convert_heard(mut s: State, what: u64, a: u64, b: u64) {
+    if what == HEARD_DROP_OVER {
+        if a == 1u64 {
+            set_open(mut s, true)
+            s.welcome = false
+            close_peek(mut s)
+            s.convert.over = true
+            // It does not close while something hangs over it.
+            s.carrying = true
+        } else if s.convert.over {
+            s.convert.over = false
+            s.carrying = false
+            s.visited = true
+            s.away = 0.0
+        }
+    } else if what == HEARD_DROPPED {
+        set_open(mut s, true)
+        s.convert.over = false
+        s.carrying = false
+        s.visited = true
+        s.away = 0.0
+        show_converter(mut s)
+        s.convert.stage = Stage.Choosing
+        s.convert.job = 0u64
+        s.convert.offers.clear()
+        s.convert.count = a
+        s.convert.name = ""
+        s.orders.push(Order.Convert(.Load))
+    } else if what == HEARD_CONVERTING {
+        if a == s.convert.job && s.convert.stage == Stage.Working { s.convert.percent = if b > 100u64 { 100u64 } else { b } }
+    } else if what == HEARD_CONVERTED {
+        if a == s.convert.job && s.convert.stage == Stage.Working { s.orders.push(Order.Convert(.Finish { job: a, status: b })) }
+    }
+}
+
+/// Takes in what was chosen: "count<tab>name" and then "id<tab>label<tab>note"
+/// lines.
+pub fn take_offer(mut s: State, text: str) {
+    s.convert.offers.clear()
+    let lines = text.split("\n")
+    for i in 0u64..lines.len() {
+        let part = lines[i].split("\t")
+        if i == 0u64 {
+            if part.len() == 2u64 {
+                s.convert.count = number(part[0u64])
+                s.convert.name = part[1u64].clone()
+            }
+        } else if part.len() == 3u64 {
+            s.convert.offers.push(Offer { id: part[0u64].clone(), label: part[1u64].clone(), note: part[2u64].clone() })
+        }
+    }
+}
+
+/// The job being watched ended: "downloads<tab>count<tab>first" and why it
+/// failed, if it did.
+pub fn take_result(mut s: State, status: u64, text: str) {
+    if status == DONE_CANCELLED {
+        s.convert.stage = Stage.Choosing
+        return
+    }
+    s.convert.made = 0u64
+    s.convert.first = ""
+    s.convert.why = ""
+    let lines = text.split("\n")
+    if lines.len() > 0u64 {
+        let part = lines[0u64].split("\t")
+        if part.len() == 3u64 {
+            s.convert.downloads = number(part[0u64]) == 1u64
+            s.convert.made = number(part[1u64])
+            s.convert.first = part[2u64].clone()
+        }
+    }
+    if lines.len() > 1u64 { s.convert.why = lines[1u64].clone() }
+    s.convert.stage = if s.convert.made > 0u64 { Stage.Done } else { Stage.Failed }
+    // The island says it is ready, when there is no panel to show it.
+    if !s.want_open || !s.convert.on {
+        s.convert.unseen = true
+        pulse(mut s)
+    }
+}
+
+/// Where the results are, in words.
+pub fn where_words(made: u64, downloads: bool) -> str {
+    if downloads { "Guardado en Descargas" }
+    else if made == 1u64 { "Guardado junto al original" }
+    else { "Guardados junto a los originales" }
+}
+
+/// What a screen reader hears of the converter, empty when there is nothing.
+pub fn convert_words(s: State) -> str {
+    if !s.convert.on { return "" }
+    match s.convert.stage {
+        .Choosing => if s.convert.offers.is_empty() { "" } else { "Convertir ${s.convert.name}. Elige un formato." }
+        .Working => "Convirtiendo a ${s.convert.to}."
+        .Done => "Listo: ${s.convert.first}. ${where_words(s.convert.made, s.convert.downloads)}."
+        .Failed => "No se pudo convertir. ${s.convert.why}."
+    }
+}
+
+/// The name a text leaves with: "Texto 2026-12-23 17.24".
+pub fn text_name(at: u64) -> str {
+    let (y, m, d) = civil(at / DAY)
+    let minute = at / 60000u64
+    "Texto ${y}-${two(m)}-${two(d)} ${two(minute / 60u64 % 24u64)}.${two(minute % 60u64)}"
+}
+
+/// Whether a copied text reads as Markdown: a heading with something else
+/// marked, or a second level heading.
+pub fn looks_marked(text: str) -> bool {
+    let lines = text.split("\n")
+    let title = false
+    let other = false
+    for i in 0u64..lines.len() {
+        let l = lines[i].trim()
+        if l.starts_with("## ") || l.starts_with("### ") { return true }
+        if l.starts_with("# ") { title = true }
+        else if l.starts_with("- ") || l.starts_with("* ") || l.starts_with("```") || l.contains("**") || l.contains("](http") { other = true }
+    }
+    title && other
+}
+
+/// What the converter is told a card holds. None for what is not converted: a
+/// colour or an address is not a document.
+pub fn source_of(c: Clip) -> Option<u64> {
+    match c.kind {
+        .Image => .Some(FROM_IMAGE)
+        .Files => .Some(FROM_FILES)
+        .Text => {
+            if c.look == Look.Color || c.look == Look.Link { .None }
+            else if c.look != Look.Code && looks_marked(c.text) { .Some(FROM_MARKDOWN) }
+            else { .Some(FROM_TEXT) }
+        }
+    }
+}
+
+/// The menu of a card with its formats hanging from "Convertir a", above the
+/// first separator. "targets" are "id<tab>label<tab>note" lines.
+pub fn with_targets(menu: str, targets: str) -> str {
+    let under = ""
+    let offers = targets.split("\n")
+    let at = 0u64
+    for i in 0u64..offers.len() {
+        let part = offers[i].split("\t")
+        if part.len() != 3u64 { continue }
+        let said = if part[2u64].is_empty() { part[1u64].clone() } else { "${part[1u64]} (${part[2u64]})" }
+        // A third part makes it an entry of the one above.
+        under.push("${ACT_CONVERT + at}\t${said}\t>\n")
+        at += 1u64
+    }
+    if under.is_empty() { return menu.clone() }
+    let all = "${ACT_CONVERT_TO}\tConvertir a\n"
+    all.push(under)
+    let out = ""
+    let placed = false
+    let lines = menu.split("\n")
+    for i in 0u64..lines.len() {
+        if lines[i].is_empty() { continue }
+        if !placed && lines[i].starts_with("0\t") {
+            out.push(all)
+            placed = true
+        }
+        out.push("${lines[i]}\n")
+    }
+    if !placed { out.push(all) }
+    out
+}
