@@ -804,6 +804,11 @@ static NSInteger vlad_tab;
     _picture = picture;
     if (@available(macOS 26.0, *)) {
         if (!picture) {
+            // The glass casts a shadow that the window would cut square.
+            self.wantsLayer = YES;
+            self.layer.cornerRadius = ROUND;
+            self.layer.cornerCurve = kCACornerCurveContinuous;
+            self.layer.masksToBounds = YES;
             NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:self.bounds];
             glass.cornerRadius = ROUND;
             glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -831,11 +836,8 @@ static NSInteger vlad_tab;
     _tabs.picked = ^(NSInteger at) { [me turn:at]; };
     [self addSubview:_tabs];
     CGFloat top = HEAD + TABS + 8;
-    _scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, top, frame.size.width, frame.size.height - top - 10)];
+    _scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, top, frame.size.width, frame.size.height - top)];
     _scroll.drawsBackground = NO;
-    _scroll.hasVerticalScroller = YES;
-    _scroll.scrollerStyle = NSScrollerStyleOverlay;
-    _scroll.autohidesScrollers = YES;
     _scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     _page = [[VladFlipped alloc] initWithFrame:NSMakeRect(0, 0, frame.size.width, 1)];
     _scroll.documentView = _page;
@@ -936,7 +938,7 @@ static NSComparisonResult vlad_reading(__kindof NSView *a, __kindof NSView *b, v
     NSWindow *window = self.window;
     if (self.picture || !window) return;
     NSRect f = window.frame, room = (window.screen ?: NSScreen.mainScreen).visibleFrame;
-    CGFloat tall = MIN(self.scroll.frame.origin.y + page + 10, MIN(SHEET_H, room.size.height - 16));
+    CGFloat tall = MIN(self.scroll.frame.origin.y + page, MIN(SHEET_H, room.size.height - 16));
     if (fabs(tall - f.size.height) < 1) return;
     CGFloat y = MAX(NSMaxY(f) - tall, window.visible ? NSMinY(room) + 8 : -INFINITY);
     [window setFrame:NSMakeRect(f.origin.x, y, f.size.width, tall) display:YES];
@@ -1091,8 +1093,8 @@ static NSComparisonResult vlad_reading(__kindof NSView *a, __kindof NSView *b, v
         [self.controls[ident] removeFromSuperview];
         [self.controls removeObjectForKey:ident];
     }
-    [self fit:y + 2];
-    [self.page setFrameSize:NSMakeSize(wide, MAX(y + 2, self.scroll.frame.size.height))];
+    [self fit:y + 12];
+    [self.page setFrameSize:NSMakeSize(wide, MAX(y + 12, self.scroll.frame.size.height))];
     [self.page sortSubviewsUsingFunction:vlad_reading context:NULL];
     // Tab goes down the page and around.
     NSView *before = self.tabs;
@@ -1237,7 +1239,7 @@ NSWindow *vlad_sheet_unseen(NSString *all, NSInteger tab, CGFloat tall) {
     [content show:all];
     if (tall <= 0) {
         CGFloat need = content.scroll.frame.origin.y + 10;
-        for (NSView *view in content.page.subviews) need = MAX(need, content.scroll.frame.origin.y + NSMaxY(view.frame) + 14);
+        for (NSView *view in content.page.subviews) need = MAX(need, content.scroll.frame.origin.y + NSMaxY(view.frame) + 24);
         window = vlad_sheet_new(MAX(need, 200), YES);
         [(VladContent *)window.contentView show:all];
     }
