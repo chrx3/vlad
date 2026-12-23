@@ -66,7 +66,7 @@ xattr -dr com.apple.quarantine /Applications/Vlad.app
 
 Vlad does not show in the Dock: look for it at the top edge of the screen. If it is
 already open and you open it again, it shows its panel. To start it with your Mac, turn on
-**Open at login** in its settings; it comes turned off.
+**Open at Login** in its settings; it comes turned off.
 
 ## Shortcuts
 
