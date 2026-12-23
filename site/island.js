@@ -76,7 +76,7 @@ void main() {
     float rim = min(min(body.z, body.w), mix(34., 26., look.x));
     vec3 g = through(p, n, deep, rim, 15. * look.x);
     float inner = smoothstep(4., 34., deep) * look.x;
-    g = mix(g, g * vec3(.40, .43, .47) + vec3(.012, .02, .03), inner);
+    g = mix(g, g * vec3(.44, .40, .41) + vec3(.02, .008, .01), inner);
     // The red falls from the top: black where it passes for the notch, clear at the end.
     float fall = clamp((p.y - form.z) / form.w, 0., 1.);
     float warm = smoothstep(0., 1., fall / .62);
@@ -100,7 +100,7 @@ void main() {
       n /= max(length(n), .0001);
       float deep = max(-b, 0.);
       vec3 g = through(p, n, deep, 16., 7.);
-      g = mix(g, g * .38 + vec3(.01, .015, .02), smoothstep(1., 14., deep) * .95);
+      g = mix(g, g * .38 + vec3(.02, .006, .01), smoothstep(1., 14., deep) * .95);
       g += shine(n, deep, .12) * .6;
       c = mix(c, g, clamp(.5 - b * dpr, 0., 1.) * look.z);
     }
@@ -402,9 +402,9 @@ export async function start(scene) {
     const veil = getComputedStyle(scene, '::before')
     if (veil.display !== 'none') {
       const w = parseFloat(veil.width), g = to.createLinearGradient(0, 0, w, 0)
-      g.addColorStop(0, 'rgb(8 26 42 / .5)')
-      g.addColorStop(.55, 'rgb(8 26 42 / .42)')
-      g.addColorStop(1, 'rgb(8 26 42 / 0)')
+      g.addColorStop(0, 'rgb(24 4 10 / .5)')
+      g.addColorStop(.55, 'rgb(24 4 10 / .42)')
+      g.addColorStop(1, 'rgb(24 4 10 / 0)')
       to.fillStyle = g
       to.fillRect(0, 0, w, H)
     }
