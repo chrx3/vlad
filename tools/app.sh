@@ -46,9 +46,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSDesktopFolderUsageDescription</key><string>Para guardar en el historial las imágenes que copias desde el Escritorio.</string>
-    <key>NSDocumentsFolderUsageDescription</key><string>Para guardar en el historial las imágenes que copias desde Documentos.</string>
-    <key>NSDownloadsFolderUsageDescription</key><string>Para guardar en el historial las imágenes que copias desde Descargas.</string>
+    <key>NSDesktopFolderUsageDescription</key><string>Para guardar en el historial las imágenes que copias desde el Escritorio y convertir archivos que están ahí.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>Para guardar en el historial las imágenes que copias desde Documentos y convertir archivos que están ahí.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>Para guardar en el historial las imágenes que copias desde Descargas y convertir archivos que están ahí.</string>
 </dict>
 </plist>
 PLIST

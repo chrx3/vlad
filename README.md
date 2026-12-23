@@ -2,7 +2,8 @@
 
 Historial del portapapeles para macOS. Vive como una isla de vidrio en el borde
 superior (o fundida con el notch), o flotando donde la dejes. Guarda cada texto,
-imagen y archivo que copias, y con un clic lo vuelve a copiar.
+imagen y archivo que copias, y con un clic lo vuelve a copiar. También convierte
+archivos a otros formatos.
 
 Necesita macOS 26 o posterior. Está escrito en Blood, con un poco de
 Objective-C en `native/`.
@@ -73,6 +74,33 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega al tiro.
 | Volver un paso o cerrar | Esc |
 | Cerrar el panel (Vlad sigue abierto) | ⌘W o ⌘Q |
 
+## Convertir archivos
+
+Suelta uno o varios archivos sobre la isla y elige un formato, o haz clic derecho
+en una tarjeta de imagen, archivo o texto y entra en **Convertir a**.
+
+| De | A |
+|---|---|
+| PNG, JPG, HEIC, TIFF, GIF, BMP, WebP, AVIF, SVG, RAW, ICNS, ICO, PSD, TGA, EXR | PNG, JPG, HEIC, TIFF, GIF, BMP, PDF, ICNS, AVIF, JPEG 2000, PSD, ICO, TGA; varias imágenes, a un solo PDF |
+| TXT, Markdown, RTF, RTFD, DOC, DOCX, ODT, HTML, webarchive | Entre sí y a PDF paginado (carta o A4 según la región) |
+| PDF | TXT, PNG y JPG por página, DOCX y RTF (solo el texto) |
+| CSV, TSV, JSON | Entre sí y a tabla HTML |
+| Audio | M4A, WAV, AIFF, CAF |
+| Video | MOV, MP4, M4V y su audio |
+
+Lo que pierde algo lo dice bajo el formato («Solo el texto», «Sin imágenes»,
+«Fondo blanco»…). Word, tal como lo escribe macOS, no guarda listas, enlaces ni
+tablas: al convertir a DOC o DOCX quedan escritos como texto («Formato básico»).
+
+El resultado queda junto al original, o en Descargas si ahí no se puede escribir
+o si era una copia sin carpeta propia. Nunca se sobrescribe nada: si el nombre
+está tomado se agrega un número. Desde «Listo» se muestra en el Finder o se
+arrastra a otra app.
+
+Si ya tienes `ffmpeg`, `pandoc` o LibreOffice instalados (en Homebrew,
+`/usr/local`, MacPorts o Aplicaciones), aparecen además sus formatos, marcados
+con el nombre del programa. Vlad no instala nada. Todo se convierte en el Mac.
+
 ## Dónde quedan los datos
 
 - Historial e imágenes: `~/Library/Application Support/Vlad/`, legible solo por tu
@@ -83,7 +111,7 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega al tiro.
 
 ```sh
 blood test               # la lógica y la vista, sin ventana
-sh tools/check.sh        # el lado nativo, con un portapapeles privado
+sh tools/check.sh        # el lado nativo: portapapeles privado y conversiones
 ```
 
 ## Variables para probar
@@ -94,3 +122,4 @@ sh tools/check.sh        # el lado nativo, con un portapapeles privado
 | `VLAD_BOARD` | Un portapapeles privado con ese nombre |
 | `VLAD_FLOAT` | Parte flotando |
 | `VLAD_SHOTS` | Dibuja PNG en esa carpeta, sin ventana |
+| `VLAD_DOWNLOADS` | Otra carpeta en lugar de Descargas para lo convertido |

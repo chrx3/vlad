@@ -159,6 +159,26 @@ Todo cambio visual o de movimiento tiene que cumplirlas. Las marcadas con
 - VoiceOver: cada control tiene nombre y rol en español, los interruptores dicen
   su estado y los avisos se anuncian sin mover el foco. **[prueba]**
 
+## 11. Convertir
+
+- La vista «Convertir» ocupa el cuerpo, en lugar del historial; no es una ventana
+  ni vidrio sobre vidrio. Sale con «Volver», Esc, un filtro, buscar o Ajustes, y
+  el trabajo sigue. **[prueba]**
+- Con archivos encima, la isla se abre y muestra «Suelta para convertir», y no se
+  cierra mientras estén ahí. La zona vacía de la ventana los deja pasar, como los
+  clics. Una tarjeta de Vlad soltada sobre la isla no hace nada. **[prueba]**
+- Los formatos son pastillas de 96×40 en filas centradas; caben todas a 460×320.
+  **[prueba]**
+- Lo que pierde algo lo dice en la misma pastilla. Lo que no se puede, no se
+  ofrece. **[prueba]** (`tools/check_convert.m`)
+- El avance es una sola barra con su porcentaje y «Cancelar»; no hay animaciones
+  que corran solas: en reposo no se dibuja nada.
+- «Listo» dice dónde quedó, con una tarjeta que se arrastra y «Mostrar en el
+  Finder». Si termina sin que nadie mire, la isla se asoma y lo muestra al
+  abrirse, una vez. **[prueba]**
+- El original no se toca, nada se sobrescribe y no queda un archivo a medias: ni
+  con el disco lleno ni al cancelar o salir. **[prueba]** (`tools/check_convert.m`)
+
 ## De dónde sale
 
 De Apple:

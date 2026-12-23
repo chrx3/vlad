@@ -1,0 +1,202 @@
+namespace vlad
+
+// The converter as the panel sees it: news of drops and jobs, and clicks. No
+// file is converted here: see "tools/check_convert.m".
+
+const OFFERED: str = "1\tfoto.png\njpg\tJPG\tFondo blanco\nheic\tHEIC\t\npdf\tPDF\t\n"
+
+fn update_one(mut s: State, move msg: Msg) {
+    let cmds = ui.Cmds<Msg>.new()
+    update(mut s, move msg, mut cmds)
+}
+
+/// A file was dropped and its formats read.
+fn dropped() -> State {
+    let s = four()
+    told(mut s, HEARD_DROP_OVER, 1u64, 0u64)
+    told(mut s, HEARD_DROPPED, 1u64, 0u64)
+    s.orders.clear()
+    take_offer(mut s, OFFERED)
+    s
+}
+
+/// The first format was picked and its job is 7.
+fn converting_it() -> State {
+    let s = dropped()
+    update_one(mut s, Msg.Convert(.Start { at: 0u64 }))
+    s.orders.clear()
+    s.convert.job = 7u64
+    s
+}
+
+test "files over the island open it and keep it open until they leave" {
+    let s = State {}
+    told(mut s, HEARD_DROP_OVER, 1u64, 0u64)
+    assert s.want_open && s.convert.over && s.carrying && converting(s)
+    told(mut s, HEARD_DROP_OVER, 0u64, 0u64)
+    assert !s.convert.over && !s.carrying && !s.convert.on
+    told(mut s, HEARD_DROP_OVER, 1u64, 0u64)
+    set_open(mut s, false)
+    told(mut s, HEARD_DROP_OVER, 0u64, 0u64)
+    assert !s.convert.over && !s.carrying
+}
+
+test "a drop shows the view and asks for what was dropped" {
+    let s = State {}
+    s.settings = true
+    told(mut s, HEARD_DROP_OVER, 1u64, 0u64)
+    told(mut s, HEARD_DROPPED, 3u64, 0u64)
+    assert s.want_open && s.convert.on && !s.convert.over && !s.carrying && !s.settings
+    assert s.convert.count == 3u64
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Convert(.Load)
+}
+
+test "what is offered is read with its names and notes" {
+    let s = dropped()
+    assert s.convert.name == "foto.png" && s.convert.count == 1u64
+    assert s.convert.offers.len() == 3u64
+    assert s.convert.offers[0u64].id == "jpg" && s.convert.offers[0u64].note == "Fondo blanco"
+    assert s.convert.offers[1u64].note.is_empty()
+}
+
+test "a job says how far it is and how it ended, and only its own" {
+    let s = dropped()
+    update_one(mut s, Msg.Convert(.Start { at: 2u64 }))
+    assert s.convert.stage == Stage.Working && s.convert.to == "PDF"
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Convert(.Start { at: 2u64 })
+    s.orders.clear()
+    s.convert.job = 7u64
+    told(mut s, HEARD_CONVERTING, 6u64, 90u64)
+    assert s.convert.percent == 0u64
+    told(mut s, HEARD_CONVERTING, 7u64, 40u64)
+    assert s.convert.percent == 40u64
+    told(mut s, HEARD_CONVERTED, 6u64, DONE_ALL)
+    assert s.orders.is_empty()
+    told(mut s, HEARD_CONVERTED, 7u64, DONE_ALL)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Convert(.Finish { job: 7u64, status: 0u64 })
+    take_result(mut s, DONE_ALL, "1\t1\tfoto.pdf\n\n")
+    assert s.convert.stage == Stage.Done && s.convert.made == 1u64 && s.convert.downloads
+    assert s.convert.first == "foto.pdf" && s.convert.why.is_empty() && !s.convert.unseen
+}
+
+test "a job that made nothing says why" {
+    let s = converting_it()
+    take_result(mut s, DONE_NONE, "0\t0\t\nNo queda espacio en el disco\n")
+    assert s.convert.stage == Stage.Failed && s.convert.why == "No queda espacio en el disco"
+    update_one(mut s, Msg.Convert(.Again))
+    assert s.convert.stage == Stage.Choosing && s.convert.offers.len() == 3u64
+}
+
+test "a cancelled job is asked to stop and not heard again" {
+    let s = converting_it()
+    update_one(mut s, Msg.Convert(.Cancel))
+    assert s.convert.stage == Stage.Choosing && s.convert.job == 0u64
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Convert(.Stop { job: 7u64 })
+    s.orders.clear()
+    told(mut s, HEARD_CONVERTED, 7u64, DONE_CANCELLED)
+    assert s.orders.is_empty() && s.convert.stage == Stage.Choosing
+}
+
+test "escape, a filter and the settings leave the view" {
+    let s = dropped()
+    update_one(mut s, Msg.Escape)
+    assert !s.convert.on && s.want_open
+    let t = dropped()
+    update_one(mut t, Msg.Pick(Filter.Texts))
+    assert !t.convert.on && t.filter == Filter.Texts
+    let u = dropped()
+    update_one(mut u, Msg.Settings)
+    assert !u.convert.on && u.settings
+}
+
+test "what ends while the panel is closed shows when it opens, once" {
+    let s = converting_it()
+    set_open(mut s, false)
+    told(mut s, HEARD_CONVERTED, 7u64, DONE_ALL)
+    take_result(mut s, DONE_ALL, "0\t1\tfoto.jpg\n\n")
+    assert s.convert.unseen
+    set_open(mut s, true)
+    assert s.convert.on && !s.convert.unseen && s.convert.stage == Stage.Done
+    set_open(mut s, false)
+    set_open(mut s, true)
+    assert !s.convert.on
+}
+
+test "a job still going shows when the panel opens again" {
+    let s = converting_it()
+    update_one(mut s, Msg.Convert(.Close))
+    set_open(mut s, false)
+    set_open(mut s, true)
+    assert s.convert.on && s.convert.stage == Stage.Working
+}
+
+test "a format is clicked on the view, and no card is under it" {
+    let s = dropped()
+    let scene = scene_of(mut s)
+    let l = layout(s)
+    let (px, py) = pill_at(l.edge.w, 1u64, 3u64)
+    let x = l.edge.x + px + PILL_W / 2.0
+    let y = l.edge.y + head_of(s) + py + PILL_ROW / 2.0
+    assert card_at(s, x, y) == 0u64
+    feed(mut scene, mut s, .Move { x, y })
+    feed(mut scene, mut s, .Down { x, y })
+    feed(mut scene, mut s, .Up { x, y })
+    assert s.convert.stage == Stage.Working && s.convert.to == "HEIC"
+}
+
+test "pulling the result asks for one drag, and clicking it shows it" {
+    let s = converting_it()
+    take_result(mut s, DONE_ALL, "0\t1\tfoto.jpg\n\n")
+    let scene = scene_of(mut s)
+    let l = layout(s)
+    let x = l.edge.x + l.edge.w / 2.0
+    let y = l.edge.y + head_of(s) + done_top(view_h(s)) + 90.0
+    feed(mut scene, mut s, .Move { x, y })
+    feed(mut scene, mut s, .Down { x, y })
+    feed(mut scene, mut s, .Move { x: x + 40.0, y })
+    feed(mut scene, mut s, .Move { x: x + 90.0, y: y + 60.0 })
+    assert s.carrying && s.let_go
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Convert(.Drag { job: 7u64 })
+    told(mut s, HEARD_DRAG_DONE, 0u64, 0u64)
+    assert !s.carrying && s.want_open
+}
+
+test "the formats of a card hang from Convertir a, above the line" {
+    let menu = with_targets("1\tCopiar\n0\t\n6\tBorrar\n", "jpg\tJPG\t\ntxt\tTXT\tSolo el texto\n")
+    assert menu == "1\tCopiar\n99\tConvertir a\n100\tJPG\t>\n101\tTXT (Solo el texto)\t>\n0\t\n6\tBorrar\n"
+    assert with_targets("1\tCopiar\n", "") == "1\tCopiar\n"
+}
+
+test "a format picked in a card menu starts on that card" {
+    let s = four()
+    s.visited = true
+    told(mut s, HEARD_MENU_DONE, 4u64, ACT_CONVERT + 1u64)
+    assert s.convert.on && s.convert.stage == Stage.Working && !s.visited
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Convert(.Card { id: 4u64, at: 1u64 })
+}
+
+test "what a card holds says what it can be converted from" {
+    let s = four()
+    let kinds = ""
+    for c in s.history.clips {
+        let said = if source_of(c) is .Some(k) { "${k} " } else { "- " }
+        kinds.push(said)
+    }
+    assert kinds == "2 3 - 1 "
+    assert looks_marked("# Título\n\n- uno\n- dos")
+    assert looks_marked("Hola\n\n## Parte")
+    assert !looks_marked("# esto es un comentario\necho hola")
+    assert !looks_marked("una lista:\n- pan\n- leche")
+    assert text_name(20810u64 * DAY + 62640000u64) == "Texto 2026-12-23 17.24"
+}
+
+test "every format fits on the smallest panel" {
+    let room = MIN_H - FLOAT_HEAD
+    let count = 14u64
+    for i in 0u64..count {
+        let (x, y) = pill_at(MIN_W, i, count)
+        assert x >= 0.0 && x + PILL_W <= MIN_W
+        assert y + PILL_ROW <= room
+    }
+    assert done_top(room) + 170.0 <= room
+}

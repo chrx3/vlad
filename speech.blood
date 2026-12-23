@@ -68,6 +68,7 @@ pub struct Told {
     gone: u64 = 0u64
     unsaved: bool = false
     picked: u64 = 0u64
+    converted: str = ""
 }
 
 fn add(mut out: str, words: str) {
@@ -95,5 +96,8 @@ pub fn news_of(s: State, mut t: Told) -> str {
         add(mut out, card_name(s.history.clips[i], false))
     }
     t.picked = chosen
+    let converted = convert_words(s)
+    if !converted.is_empty() && converted != t.converted { add(mut out, converted) }
+    t.converted = converted.clone()
     out
 }

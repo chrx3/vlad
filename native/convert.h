@@ -1,0 +1,82 @@
+// The file converter: what each kind of file can become, and the job that does it
+// away from the main thread. See convert.m.
+#import <AppKit/AppKit.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// Programs that add formats when they are already installed. Never installed here.
+enum { VLAD_FFMPEG = 1, VLAD_PANDOC = 2, VLAD_OFFICE = 4 };
+
+// How a job ended.
+enum { VLAD_DONE_ALL = 0, VLAD_DONE_SOME = 1, VLAD_DONE_NONE = 2, VLAD_DONE_CANCELLED = 3 };
+
+// What was chosen to convert: see "vlad_select".
+enum { VLAD_FROM_TEXT = 1, VLAD_FROM_IMAGE = 2, VLAD_FROM_FILES = 3, VLAD_FROM_MARKDOWN = 5 };
+
+typedef NS_ENUM(NSInteger, VladKind) {
+    VladUnknown = 0, VladPicture, VladDrawing, VladRawPhoto, VladPlain, VladMarkdown, VladRich, VladWord,
+    VladWeb, VladPDF, VladCSV, VladTSV, VladJSON, VladAudio, VladVideo, VladOtherVideo, VladOtherAudio, VladSheets, VladSlides,
+};
+
+@interface VladOffer : NSObject
+/// The extension it becomes, and a mark when it takes another program or way.
+@property(copy) NSString *format;
+/// What the pill says, and under it what it costs: "Solo el texto".
+@property(copy) NSString *label, *note;
+@end
+
+@interface VladJob : NSObject
+@property uint64_t number;
+@property(atomic) BOOL cancelled;
+@property(copy) NSArray<NSString *> *sources;
+@property(copy) NSString *format;
+/// The name results take when the source has no place of its own, and then
+/// they go to Downloads.
+@property(copy) NSString *hint;
+@property(readonly) NSMutableArray<NSString *> *outputs, *failures;
+@property BOOL moved;
+@property(atomic) BOOL finished;
+@property uint64_t status;
+/// Temporary folders, gone when the job ends.
+@property(readonly) NSMutableArray<NSString *> *scratch;
+/// How to interrupt what is running right now.
+- (void)onStop:(void (^)(void))stop;
+- (void)cancel;
+/// How much of the file in hand is done, from 0 to 1.
+- (void)report:(double)part;
+@end
+
+// convert.m
+VladKind vlad_kind(NSString *path);
+NSString *vlad_format_of(NSString *path);
+NSArray<VladOffer *> *vlad_offers(NSArray<NSString *> *paths, NSUInteger tools);
+NSUInteger vlad_tools(void);
+NSString *vlad_tool(NSString *name);
+void vlad_tool_dirs(NSArray<NSString *> *dirs);
+/// Starts converting. "done" runs on the main thread.
+VladJob *vlad_start(NSArray<NSString *> *sources, NSString *format, NSString *hint,
+    void (^progress)(VladJob *, double), void (^done)(VladJob *));
+/// Why something could not be read or written, in Spanish.
+NSString *vlad_why(NSError *error, NSString *otherwise);
+/// Runs a program with its arguments apart, never through a shell. Nil if it
+/// ended well.
+NSString *vlad_run(VladJob *job, NSString *program, NSArray<NSString *> *arguments, NSString *folder, NSTimeInterval most);
+
+// Each one writes "out" from "source" and returns nil, or why it could not.
+NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSString *out);
+/// Writes what was made in memory: the only way a full disk is sure to be told,
+/// as ImageIO and CoreGraphics call a cut file a success.
+NSString *vlad_store(NSData *data, NSString *out);
+NSString *vlad_pictures_pdf(VladJob *job, NSArray<NSString *> *sources, NSString *out);
+NSString *vlad_document(VladJob *job, NSString *source, NSString *format, NSString *out, NSString *scratch);
+NSString *vlad_from_pdf(VladJob *job, NSString *source, NSString *format, NSString *out);
+NSString *vlad_table(VladJob *job, NSString *source, NSString *format, NSString *out);
+NSString *vlad_media(VladJob *job, NSString *source, NSString *format, NSString *out);
+NSString *vlad_external(VladJob *job, NSString *source, NSString *format, NSString *out, NSString *scratch);
+
+/// The text of a file, whatever its encoding, and the name textutil knows it by.
+NSString *vlad_decode(NSData *data, NSString **encoding);
+/// The size of a page in points: Letter or A4, as the region uses.
+CGSize vlad_paper(NSString *region);
+/// Markdown as a whole page of HTML.
+NSString *vlad_markdown_html(NSString *markdown, NSString *title);

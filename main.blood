@@ -46,6 +46,16 @@ extern service Native {
     fn since(id: u64) -> u64 = "vlad_since";
     fn flow(text: [u8], width: f32, size: f32, mono: u64, mut cuts: [u32]) -> u64 = "vlad_flow";
     fn cmd() -> u64 = "vlad_cmd";
+    fn convert_select(kind: u64, what: [u8], named: [u8]) -> u64 = "vlad_select";
+    fn convert_offer(mut out: [u8]) -> u64 = "vlad_offer";
+    fn convert_targets(kind: u64, what: [u8], mut out: [u8]) -> u64 = "vlad_targets";
+    fn convert_start(format: [u8]) -> u64 = "vlad_convert";
+    fn convert_cancel(job: u64) -> u64 = "vlad_convert_cancel";
+    fn convert_result(job: u64, mut out: [u8]) -> u64 = "vlad_convert_result";
+    fn convert_reveal(job: u64) -> u64 = "vlad_convert_reveal";
+    fn convert_drag(job: u64) -> u64 = "vlad_convert_drag";
+    fn convert_quit() -> u64 = "vlad_convert_quit";
+    fn drop_ready() -> u64 = "vlad_drop_ready";
 }
 
 fn screen_at(x: f32, y: f32, want_notch: u64, fallback: Screen) -> Screen needs { Native } {
@@ -212,6 +222,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     // Only now: opening the window sets up the app and its own handlers.
     s.door_fd = Native.door(std.bytes.of_str(home))
     let _ = Native.drag_ready(std.bytes.of_str(if home.is_empty() { "" } else { "${home}/arrastre" }))
+    let _ = Native.drop_ready()
     if !hotkey { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+V shortcut is taken") }
     place(mut r, s)
 
@@ -288,6 +299,8 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
         // Written once a change is over, never while it moves.
         if !animating(s) && !s.pressed && s.size.held == Grip.None { remember(s, home, mut prefs, mut kept) }
     }
+    // Nothing half converted is left behind.
+    let _ = Native.convert_quit()
     // Quitting ends the chance to take back a deletion.
     lose(mut s)
     obey(mut s, home)

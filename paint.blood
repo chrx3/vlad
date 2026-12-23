@@ -82,7 +82,7 @@ pub fn pads_of(s: State, l: Layout) -> [f32; 25] {
         b.x + at.gear, y, ACTION, ACTION, at.show,
         b.x + at.mode, y, ACTION, ACTION, at.show,
         b.x + at.quit, y, ACTION, ACTION, at.show,
-        from, l.bar.y + 4.0, to - from, BAR_H - 8.0, if s.settings { 0.0 } else { tabs_show(s) }
+        from, l.bar.y + 4.0, to - from, BAR_H - 8.0, if s.settings || converting(s) { 0.0 } else { tabs_show(s) }
     ]
 }
 

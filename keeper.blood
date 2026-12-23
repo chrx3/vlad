@@ -354,7 +354,8 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                     s.menu = false
                     continue
                 }
-                if Native.menu(id, std.bytes.of_str(menu_text(s, i))) != 1u64 {
+                let targets = targets_of(s.history.clips[i], home)
+                if Native.menu(id, std.bytes.of_str(with_targets(menu_text(s, i), targets))) != 1u64 {
                     s.menu = false
                     complain("could not show the menu")
                 }
@@ -366,6 +367,7 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                     complain("could not do that")
                 }
             }
+            .Convert(what) => convert_obey(mut s, home, what)
             .Pause => {
                 s.history.paused = !s.history.paused
                 let on: u64 = if s.history.paused { 1u64 } else { 0u64 }
