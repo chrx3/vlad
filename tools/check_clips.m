@@ -206,6 +206,9 @@ int main(void) {
         NSMenuItem *copy = [top.submenu addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
         vlad_free_keys(bar);
         expect(!close.keyEquivalent.length && !quit.keyEquivalent.length, "the menu leaves ⌘W and ⌘Q to Vlad");
+        while (vlad_heard(news, 3)) {}
+        [[NSClassFromString(@"VladDoor") new] performSelector:NSSelectorFromString(@"quit:reply:") withObject:nil withObject:nil];
+        expect(vlad_heard(news, 3) && news[0] == VLAD_LEAVE, "asked to quit from outside, it tells Blood to leave");
         expect(copy.keyEquivalent.length, "and keeps the rest");
 
         [board releaseGlobally];

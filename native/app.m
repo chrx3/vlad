@@ -9,6 +9,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#import "vlad.h"
+
 // The bundle Vlad runs from, none when it is a bare binary.
 static BOOL vlad_bundled(void) {
     return [NSBundle.mainBundle.bundlePath.pathExtension isEqualToString:@"app"];
@@ -103,11 +105,11 @@ static NSString *const VLAD_SHOW = @"com.chrsx3.vlad.show";
 - (void)reopen:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
     vlad_ring();
 }
-// Asked to quit from outside, as when the Mac shuts down. Blood answers "no" and
-// quits a moment later, and that "no" stops the shutdown. Here nothing is
-// answered against it, and Vlad leaves the same way.
+// Asked to quit from outside, as when the Mac shuts down or Homebrew updates it.
+// Blood answers "no", which stops the shutdown, and to it closing a panel is only
+// hiding it. Vlad leaves as with its own button.
 - (void)quit:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
-    [NSApp sendAction:NSSelectorFromString(@"cmdQuit:") to:NSApp.delegate from:nil];
+    vlad_tell(VLAD_LEAVE, 0, 0);
 }
 @end
 
@@ -143,10 +145,8 @@ int32_t vlad_door(const uint8_t *home, size_t n) {
             object:folder suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
         [NSAppleEventManager.sharedAppleEventManager setEventHandler:door andSelector:@selector(reopen:reply:)
             forEventClass:kCoreEventClass andEventID:kAEReopenApplication];
-        if ([NSApp.delegate respondsToSelector:NSSelectorFromString(@"cmdQuit:")]) {
-            [NSAppleEventManager.sharedAppleEventManager setEventHandler:door andSelector:@selector(quit:reply:)
-                forEventClass:kCoreEventClass andEventID:kAEQuitApplication];
-        }
+        [NSAppleEventManager.sharedAppleEventManager setEventHandler:door andSelector:@selector(quit:reply:)
+            forEventClass:kCoreEventClass andEventID:kAEQuitApplication];
     }
     return vlad_bell[0];
 }

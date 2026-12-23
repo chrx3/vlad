@@ -336,7 +336,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     lose(mut s)
     obey(mut s, home)
     remember(s, home, mut prefs, mut kept)
-    let why = if s.quit_pressed { "Salir button" } else { "the window or the app was closed" }
+    let why = if s.quit_pressed { "the Quit button" } else { "the window or the app was closed" }
     std.sys.Stdio.eprintln("vlad: exit, ${why}")
     0u8
 }
