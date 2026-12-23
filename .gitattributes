@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.icns binary
+*.png binary
+*.webp binary

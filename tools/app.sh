@@ -4,8 +4,8 @@
 #   sh tools/app.sh
 #   VLAD_SIGN="Apple Development: ..." sh tools/app.sh
 #
-# Without VLAD_SIGN it is signed ad hoc, good for this Mac only. It installs
-# nothing and opens nothing.
+# Without VLAD_SIGN it is signed ad hoc: another Mac asks before opening it. It
+# installs nothing and opens nothing.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
