@@ -640,7 +640,8 @@ test "an image is shown whole, never larger than its pixels" {
     assert fit_image(c, 600.0, 600.0) == (600.0, 338.0)
     assert fit_image(c, 3000.0, 540.0) == (960.0, 540.0)
     assert fit_image(c, 4000.0, 4000.0) == (1920.0, 1080.0)
-    assert about(c) == "00:00 · Vista Previa · 1920 × 1080 px · 1,2 MB"
+    assert about(Tongue.English, c) == "00:00 · Vista Previa · 1920 × 1080 px · 1.2 MB"
+    assert about(Tongue.Spanish, c) == "00:00 · Vista Previa · 1920 × 1080 px · 1,2 MB"
 }
 
 // ---- long texts ----
@@ -658,11 +659,11 @@ test "a long text is cut at a limit, says so, and does not make the app wait" {
             let text = long_text(line, PEEK_BYTES)
             let c = Clip { id: 1u64, at: 0u64, kind: Kind.Text, bytes: 1000000u64, text: "x" }
             let before = Native.now()
-            let sheet = sheet_of(c, text, 588.0, true)
+            let sheet = sheet_of(Tongue.English, c, text, 588.0, true)
             let took = Native.now() - before
             dbg("${text.len()} bytes, ${sheet.lines.len()} lines, ${took} ms")
             assert sheet.lines.len() <= PEEK_LINES + 1u64 && sheet.lines.len() > 100u64
-            assert sheet.lines[sheet.lines.len() - 1u64].text.starts_with("Se muestra solo el comienzo")
+            assert sheet.lines[sheet.lines.len() - 1u64].text.starts_with("Only the beginning is shown")
             assert sheet.h > 1000.0
             assert took < 2000u64
         }
@@ -672,7 +673,7 @@ test "a long text is cut at a limit, says so, and does not make the app wait" {
         press(mut d, .Down)
         press(mut d, .Space)
         grows(mut d.s)
-        d.s.peek.sheet = sheet_of(d.s.history.clips[0u64], text, peek_text_w(d.s), false)
+        d.s.peek.sheet = sheet_of(d.s.tongue, d.s.history.clips[0u64], text, peek_text_w(d.s), false)
         let before = Native.now()
         show_it(mut d)
         assert Native.now() - before < 100u64
@@ -693,20 +694,20 @@ test "a long text is cut at a limit, says so, and does not make the app wait" {
 test "a sheet keeps every line of its text" {
     provide { Native } {
         let c = Clip { id: 1u64, at: 0u64, kind: Kind.Text, bytes: 30u64, text: "uno\n\n\tdos\r\ntres" }
-        let sheet = sheet_of(c, c.text, 400.0, false)
+        let sheet = sheet_of(Tongue.English, c, c.text, 400.0, false)
         assert sheet.lines.len() == 4u64
         assert sheet.lines[0u64].text == "uno" && sheet.lines[1u64].text.is_empty()
         assert sheet.lines[2u64].text == "    dos" && sheet.lines[3u64].text == "tres"
         assert sheet.emoji.is_empty()
 
         let files = Clip { id: 2u64, at: 0u64, kind: Kind.Files, bytes: 30u64, text: "/tmp/uno.txt\n/Users/ana/Dos 🎉.pdf" }
-        let list = sheet_of(files, files.text, 400.0, false)
+        let list = sheet_of(Tongue.English, files, files.text, 400.0, false)
         assert list.lines[0u64].text == "uno.txt" && list.lines[1u64].text == "/tmp/uno.txt"
         assert list.lines[2u64].text == "Dos 🎉.pdf" && list.emoji.len() == 1u64
 
         let url = "https://example.com/a/very/long/path?with=" 
         let link = Clip { id: 3u64, at: 0u64, kind: Kind.Text, bytes: 60u64, text: long_text(url, 600u64), look: Look.Link }
-        let out = sheet_of(link, link.text, 300.0, false)
+        let out = sheet_of(Tongue.English, link, link.text, 300.0, false)
         assert out.lines[0u64].text == "example.com"
         let whole = ""
         for i in 1u64..out.lines.len() { whole.push(out.lines[i].text) }

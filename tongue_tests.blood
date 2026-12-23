@@ -1,0 +1,353 @@
+namespace vlad
+
+// Walks the screens in one language looking for words of the other: a text
+// written with only one of the two, or one that did not follow the language,
+// shows here. The copies and files are made up of words of neither.
+
+/// Words of the Spanish interface that English never writes. Any letter with an
+/// accent counts too: see "stray".
+const SPANISH: str = " abrir ajustes al apariencia archivo archivos arrastra arrastrar atajos ayer borradas borrado borrar busca buscando buscar cancelar carpetas cerrar chico claro con convertir convirtiendo copia copiado copiar copias de del deshacer descargas diciembre documentos el elegida elegido elige en enlace enlaces entendido fijada fijadas fijar filtro grande guardado guardados guardar historial hoy idioma imagen inicio la las latido leyendo listo los lunes mostrar nada oscuro otros para pegar por que quitar salir se secciones sin solo soltar suelta texto textos todo tranquilo tu una ver vidrio vivo volver y "
+
+/// And of the English one that Spanish never writes.
+const ENGLISH: str = " all and appearance applications at back calm cancel choose clear convert converting copied copy dark delete deleted documents done drag file files filter folders for from frosted glass got history home image images in is it language large light link links lively monday motion nothing of open pin pinned quit save saved search selected settings shortcuts show small text the to today undo with yesterday you your "
+
+/// The words of a line, in small letters.
+fn words_of_line(line: str) -> Vec<str> {
+    let plain = line.replace("…", " ").replace("·", " ").replace("›", " ").replace("—", " ").replace("×", " ").replace("✕", " ")
+    let out: Vec<str> = []
+    let word = ""
+    for i in 0u64..plain.len() {
+        let b = plain.byte(i)
+        let upper = b >= 65u8 && b <= 90u8
+        if upper || (b >= 97u8 && b <= 122u8) {
+            std.text.push_scalar(mut word, if upper { b.to_u32() + 32u32 } else { b.to_u32() })
+        } else if !word.is_empty() {
+            out.push(word.clone())
+            word = ""
+        }
+    }
+    if !word.is_empty() { out.push(word) }
+    out
+}
+
+fn accented(line: str) -> bool {
+    for letter in ["á", "é", "í", "ó", "ú", "ñ", "Á", "É", "Í", "Ó", "Ú", "Ñ", "¿", "¡"] {
+        if line.contains(letter) { return true }
+    }
+    false
+}
+
+/// Whether a line has something of the other language. The two languages are
+/// named each in its own, in either one.
+fn stray(t: Tongue, line: str) -> bool {
+    let said = line.replace("Español", " ").replace("English", " ")
+    if t == Tongue.English && accented(said) { return true }
+    let other = if t == Tongue.English { SPANISH } else { ENGLISH }
+    for word in words_of_line(said) {
+        if other.contains(" ${word} ") { return true }
+    }
+    false
+}
+
+/// A name as said, without the role and the state the test voice adds, which are
+/// in English as it is.
+fn bare(said: str) -> str {
+    if said == "text" || said.starts_with("list item") { return "" }
+    said.replace(", text field", "").replace(", button", "").replace(", switch", "").replace(", text", "").replace(", selected", "")
+}
+
+/// Every text drawn on a screen and every name said for it.
+fn written(mut out: Vec<str>, s: State) {
+    let scene = drawn(s)
+    let decl = scene.slab.v.decl
+    for i in 0u64..decl.len() {
+        let at = decl.text_at[i].to_u64()
+        let n = decl.text_len[i].to_u64()
+        if n > 0u64 { out.push(std.text.from_utf8_lossy(decl.bytes.view_of()[at..at + n])) }
+        let said = bare(scene.a11y.speak(decl.id[i]))
+        if !said.is_empty() { out.push(said) }
+    }
+}
+
+fn plain_clips() -> Vec<Clip> {
+    let at = 20810u64 * DAY + 50000000u64
+    [
+        Clip { id: 1u64, at: at - 40u64 * DAY, kind: Kind.Image, bytes: 3400000u64, w: 800u64, h: 600u64, app: "Safari" }
+        Clip { id: 2u64, at: at - DAY, kind: Kind.Files, bytes: 9u64, app: "Finder", text: "/a/uno.pdf\n/a/dos.pdf\n/a/tres.pdf\n/a/four.pdf", cuts: [0u32, 8u32] }
+        Clip { id: 3u64, at, kind: Kind.Text, bytes: 24u64, app: "Safari", text: "https://example.org/uno", look: Look.Link, cuts: [19u32, 23u32] }
+        Clip { id: 4u64, at, kind: Kind.Text, bytes: 7u64, app: "Safari", text: "#D9114B", look: Look.Color, cuts: [0u32, 7u32] }
+        Clip { id: 5u64, at, kind: Kind.Text, bytes: 10u64, app: "Safari", text: "alpha beta", cuts: [0u32, 10u32], pinned: true }
+    ]
+}
+
+fn open_at(t: Tongue, move clips: Vec<Clip>) -> State {
+    let s = State { now: 20810u64 * DAY + 60000000u64, tongue: t, history: History { clips: move clips } }
+    s.size.want_w = MIN_W
+    s.size.want_h = MAX_H
+    set_open(mut s, true)
+    s.edge = Spring { x: 1.0 }
+    s.bar = Spring { x: 1.0 }
+    rearrange(mut s)
+    s
+}
+
+/// The cards, their buttons and the bar, in the ways they can stand.
+fn history_screens(mut out: Vec<str>, t: Tongue) {
+    written(mut out, open_at(t, plain_clips()))
+    let keys = open_at(t, plain_clips())
+    take_keys(mut keys)
+    keys.keys.picked = 5u64
+    keys.keys.cmd = true
+    keys.copied = 4u64
+    keys.unsaved = true
+    written(mut out, keys)
+    for said in 0u64..=6u64 { out.push(said_words(t, said)) }
+    let loose = open_at(t, plain_clips())
+    float_at(mut loose, 600.0, 500.0)
+    set_open(mut loose, true)
+    loose.open = Spring { x: 1.0 }
+    loose.bar = Spring { x: 1.0 }
+    loose.settings = true
+    written(mut out, loose)
+
+    let empty: Vec<Clip> = []
+    written(mut out, open_at(t, move empty))
+    let none = open_at(t, [Clip { id: 1u64, at: 0u64, kind: Kind.Text, bytes: 1u64, text: "a", cuts: [0u32, 1u32] }])
+    none.filter = Filter.Images
+    rearrange(mut none)
+    written(mut out, none)
+    let lost = open_at(t, plain_clips())
+    take_keys(mut lost)
+    lost.query = "zzz"
+    lost.keys.finding = true
+    rearrange(mut lost)
+    written(mut out, lost)
+
+    let new: Vec<Clip> = []
+    let first = open_at(t, move new)
+    first.welcome = true
+    written(mut out, first)
+
+    let gone = open_at(t, plain_clips())
+    drop_card(mut gone, 3u64)
+    written(mut out, gone)
+    out.push(trash_words(gone))
+    let swept = open_at(t, plain_clips())
+    sweep(mut swept, swept.now)
+    written(mut out, swept)
+}
+
+/// The preview of each kind of copy.
+fn preview_screens(mut out: Vec<str>, t: Tongue) needs { Native } {
+    for id in 1u64..=5u64 {
+        let s = open_at(t, plain_clips())
+        open_peek(mut s, id)
+        s.peek.grow = Spring { x: 1.0 }
+        if find(s.history, id) is .Some(at) {
+            s.peek.sheet = sheet_of(t, s.history.clips[at], s.history.clips[at].text, peek_text_w(s), id == 5u64)
+        }
+        for line in s.peek.sheet.lines { out.push(line.text.clone()) }
+        written(mut out, s)
+    }
+}
+
+/// The search of the Mac, and its menu.
+fn mac_screens(mut out: Vec<str>, t: Tongue) {
+    for (apps, docs, state, filter) in [
+        (2u64, 9u64, MAC_DONE, Filter.All), (9u64, 40u64, MAC_DONE, Filter.Mac), (0u64, 0u64, MAC_DONE, Filter.Mac)
+        (0u64, 0u64, MAC_SEARCHING, Filter.Mac), (0u64, 0u64, MAC_OFF, Filter.Mac), (2u64, 0u64, MAC_OFF, Filter.Mac)
+        (0u64, 0u64, MAC_DONE, Filter.All)
+    ] {
+        let s = looking_for(0u64, filter, 0u64, 0u64)
+        s.tongue = t
+        answered(mut s, apps, docs, state)
+        s.size.want_h = MAX_H
+        rearrange(mut s)
+        written(mut out, s)
+    }
+    for kind in [MacKind.App, MacKind.Setting, MacKind.Folder, MacKind.Document, MacKind.Image, MacKind.Other] {
+        out.push(mac_menu(t, kind))
+        out.push(mac_group_name(t, kind))
+        out.push(mac_kind_word(t, kind))
+    }
+}
+
+/// The converter, at every stage.
+fn converter_screens(mut out: Vec<str>, t: Tongue) {
+    for offer in ["1\tuno.png\njpg\tJPG\t\npdf\tPDF\t\n", "2\tuno.zip\n"] {
+        let s = open_at(t, plain_clips())
+        s.convert.on = true
+        take_offer(mut s, offer)
+        written(mut out, s)
+        out.push(convert_words(s))
+    }
+    let going = open_at(t, plain_clips())
+    going.convert.on = true
+    going.convert.stage = Stage.Working
+    going.convert.to = "PDF"
+    going.convert.percent = 62u64
+    written(mut out, going)
+    out.push(convert_words(going))
+    for (status, result) in [
+        (DONE_SOME, "0\t2\tuno.pdf\n"), (DONE_SOME, "1\t1\tuno.pdf\n"), (DONE_SOME, "0\t1\tuno.pdf\n"), (DONE_NONE, "0\t0\t\n")
+    ] {
+        let s = open_at(t, plain_clips())
+        s.convert.on = true
+        take_offer(mut s, "1\tuno.png\njpg\tJPG\t\n")
+        take_result(mut s, status, result)
+        written(mut out, s)
+        out.push(convert_words(s))
+    }
+    let over = open_at(t, plain_clips())
+    over.convert.over = true
+    written(mut out, over)
+    out.push(with_targets(t, menu_lines(t, over.history.clips[4u64]), "jpg\tJPG\t\n"))
+    out.push(text_name(t, over.now))
+    out.push(image_name(t, over.now))
+}
+
+/// The window of the settings in every state it has, the menus and what is
+/// announced.
+fn settings_and_words(mut out: Vec<str>, t: Tongue) {
+    for login in 0u64..=3u64 {
+        let s = open_at(t, plain_clips())
+        s.settings = true
+        s.login = login
+        s.version = "0.1.0"
+        s.sweeping = login == 1u64
+        s.history.paused = login >= 2u64
+        s.unsaved = login == 3u64
+        if login == 2u64 {
+            s.skin.color = 0xFFE066u32
+            s.ignored.push(Ignored { bundle: "com.example.Keys", name: "Safari" })
+        }
+        if login == 3u64 { s.history.clips.clear() }
+        // Every field of every line but the names of the rows and their numbers.
+        for line in sheet_text(s).split("\n") {
+            let fields = line.split("\t")
+            for i in 1u64..fields.len() { out.push(fields[i].clone()) }
+        }
+    }
+    let s = open_at(t, plain_clips())
+    for i in 0u64..s.history.clips.len() {
+        out.push(menu_text(s, i))
+        out.push(menu_lines(t, s.history.clips[i]))
+        out.push(card_name(t, s.history.clips[i], false))
+        out.push(card_name(t, s.history.clips[i], true))
+    }
+    let told = Told {}
+    let _ = news_of(s, mut told)
+    send(mut s, Msg.Copy { id: 5u64 })
+    out.push(news_of(s, mut told))
+    send(mut s, Msg.Delete { id: 5u64 })
+    out.push(news_of(s, mut told))
+    s.unsaved = true
+    out.push(news_of(s, mut told))
+}
+
+fn everything(t: Tongue) -> Vec<str> needs { Native } {
+    let out: Vec<str> = []
+    history_screens(mut out, t)
+    preview_screens(mut out, t)
+    mac_screens(mut out, t)
+    converter_screens(mut out, t)
+    settings_and_words(mut out, t)
+    out
+}
+
+fn some_line_has(lines: Vec<str>, words: str) -> bool {
+    for line in lines { if line.contains(words) { return true } }
+    false
+}
+
+test "the search for the other language finds it" {
+    assert stray(Tongue.English, "Nada con esa búsqueda") && stray(Tongue.English, "Borrar") && stray(Tongue.English, "3 copias · 2 KB")
+    assert stray(Tongue.Spanish, "Nothing Yet") && stray(Tongue.Spanish, "Copiar, button, selected") && stray(Tongue.Spanish, "Delete")
+    assert !stray(Tongue.English, "English|Español") && !stray(Tongue.Spanish, "English|Español")
+}
+
+test "in English no screen says anything in Spanish" {
+    provide { Native } {
+        let lines = everything(Tongue.English)
+        let wrong = [line.clone() for line in lines if stray(Tongue.English, line)]
+        for line in wrong { dbg(line.clone()) }
+        assert wrong.is_empty()
+        // The walk saw what it came for.
+        for words in ["Settings", "Nothing Yet", "Nothing Here", "Got It", "Deleted", "Pinned", "On Your Mac", "Spotlight Is Off",
+            "Choose a format", "Converting to PDF", "Couldn't Convert", "Drop to Convert", "Appearance", "Language", "Only the beginning"] {
+            assert some_line_has(lines, words)
+        }
+    }
+}
+
+test "in Spanish no screen says anything in English" {
+    provide { Native } {
+        let lines = everything(Tongue.Spanish)
+        let wrong = [line.clone() for line in lines if stray(Tongue.Spanish, line)]
+        for line in wrong { dbg(line.clone()) }
+        assert wrong.is_empty()
+        for words in ["Ajustes", "Nada", "Entendido", "Borrad", "Fijadas", "En tu Mac", "Elige un formato", "Convirtiendo a PDF",
+            "No se pudo convertir", "Suelta para convertir", "Apariencia", "Idioma", "Se muestra solo el comienzo"] {
+            assert some_line_has(lines, words)
+        }
+    }
+}
+
+test "the language is written down and read back, English unless it says otherwise" {
+    let s = State {}
+    assert s.tongue == Tongue.English
+    for (text, said) in [("", Tongue.English), ("idioma=es\n", Tongue.Spanish), ("idioma=en\n", Tongue.English), ("idioma=fr\n", Tongue.English), ("idioma=\n", Tongue.English)] {
+        let back = State {}
+        restore_choices(mut back, parse_prefs(text))
+        assert back.tongue == said
+    }
+    // Nothing is written for who never chose, and Spanish is.
+    let p = parse_prefs("ancho=700\n")
+    keep_choices(mut p, s)
+    assert prefs_text(p) == "ancho=700\n"
+    s.tongue = Tongue.Spanish
+    keep_choices(mut p, s)
+    assert prefs_text(p) == "ancho=700\nidioma=es\n"
+    s.tongue = Tongue.English
+    keep_choices(mut p, s)
+    assert prefs_text(p) == "ancho=700\nidioma=en\n"
+}
+
+test "choosing a language in the window changes what is shown at once" {
+    let s = open_at(Tongue.English, plain_clips())
+    s.settings = true
+    let cmds = ui.Cmds<Msg>.new()
+    let before = s.choices
+    sheet_said(mut s, SHEET_TONGUE, 1u64, mut cmds)
+    assert s.tongue == Tongue.Spanish && s.choices == before + 1u64
+    assert sheet_text(s).contains("page\tApariencia\n") && sheet_text(s).contains("segments\t5\t1\tIdioma\tEnglish|Español\n")
+    sheet_said(mut s, SHEET_TONGUE, 2u64, mut cmds)
+    assert s.tongue == Tongue.Spanish
+    sheet_said(mut s, SHEET_TONGUE, 0u64, mut cmds)
+    assert s.tongue == Tongue.English && sheet_text(s).contains("segments\t5\t0\tLanguage\tEnglish|Español\n")
+}
+
+test "what the converter had written follows the language" {
+    // A reason written on this side is swapped.
+    let s = State {}
+    give_up(mut s, "That copy is gone", "La copia ya no está")
+    assert s.convert.why == "That copy is gone"
+    switch_tongue(mut s, Tongue.Spanish)
+    assert s.convert.why == "La copia ya no está" && s.orders.is_empty()
+    switch_tongue(mut s, Tongue.English)
+    assert s.convert.why == "That copy is gone"
+    // One of the native side is asked for again, and so are the formats.
+    let done = State {}
+    done.convert.count = 1u64
+    done.convert.job = 7u64
+    done.convert.stage = Stage.Failed
+    switch_tongue(mut done, Tongue.Spanish)
+    assert done.orders.len() == 2u64 && done.orders[0u64] is .Convert(.Load) && done.orders[1u64] is .Convert(.Retell { job: 7u64 })
+    // One still going takes its new name when the formats arrive.
+    let going = State {}
+    going.convert.stage = Stage.Working
+    going.convert.format = "pdf1"
+    going.convert.to = "One PDF"
+    take_offer(mut going, "2\tuno.png\npdf1\tUn PDF\tTodas juntas\n")
+    assert going.convert.to == "Un PDF"
+}

@@ -16,39 +16,42 @@ fn read_offer(mut s: State) needs { Native } {
     take_offer(mut s, std.text.from_utf8_lossy(buf.view_of()[0u64..n]))
 }
 
-fn give_up(mut s: State, why: str) {
+fn give_up(mut s: State, english: str, spanish: str) {
     s.convert.stage = Stage.Failed
-    s.convert.why = why.clone()
+    s.convert.why = say(s.tongue, english, spanish)
+    s.convert.why_other = say(s.tongue, spanish, english)
+    s.convert.job = 0u64
 }
 
 /// Starts the job of the i-th format of what is chosen.
 fn begin(mut s: State, at: u64) needs { Native } {
     if at >= s.convert.offers.len() {
-        give_up(mut s, "Ese formato ya no está disponible")
+        give_up(mut s, "That format is no longer available", "Ese formato ya no está disponible")
         return
     }
     let id = s.convert.offers[at].id.clone()
     s.convert.to = s.convert.offers[at].label.clone()
+    s.convert.format = id.clone()
     s.convert.job = Native.convert_start(std.bytes.of_str(id))
-    if s.convert.job == 0u64 { give_up(mut s, "No se pudo empezar") }
+    if s.convert.job == 0u64 { give_up(mut s, "Couldn't start", "No se pudo empezar") }
 }
 
 /// Chooses what a card holds and converts it to the i-th format of its menu.
 fn begin_card(mut s: State, home: str, id: u64, at: u64) needs { Native, std.sys.Fs } {
     s.convert.offers.clear()
     let .Some(i) = find(s.history, id) else {
-        give_up(mut s, "La copia ya no está")
+        give_up(mut s, "That copy is gone", "La copia ya no está")
         return
     }
     let c = s.history.clips[i]
     let .Some(kind) = source_of(c) else { return }
     let what = content_of(c, home)
     let named = if c.kind == Kind.Image {
-        let file = image_name(c.at)
+        let file = image_name(s.tongue, c.at)
         file[0u64..file.len() - 4u64].clone()
-    } else if c.kind == Kind.Text { text_name(c.at) } else { "" }
+    } else if c.kind == Kind.Text { text_name(s.tongue, c.at) } else { "" }
     if what.is_empty() || Native.convert_select(kind, what, std.bytes.of_str(named)) == 0u64 {
-        give_up(mut s, "No se pudo leer la copia")
+        give_up(mut s, "Couldn't read the copy", "No se pudo leer la copia")
         return
     }
     read_offer(mut s)
@@ -70,6 +73,11 @@ pub fn convert_obey(mut s: State, home: str, what: ConvertOrder) needs { Native,
         .Drag { job } => if Native.convert_drag(job) != 1u64 {
             s.carrying = false
             complain("could not drag")
+        }
+        .Retell { job } => if job == s.convert.job {
+            let buf = blank(OFFER_ROOM)
+            let n = Native.convert_result(job, mut buf.items.slice_mut(0u64, OFFER_ROOM))
+            take_why(mut s, std.text.from_utf8_lossy(buf.view_of()[0u64..n]))
         }
     }
 }

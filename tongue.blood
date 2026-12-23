@@ -1,0 +1,41 @@
+namespace vlad
+
+// The two languages of the interface. A text a person reads is written with
+// both, where it is used: say(s.tongue, "Copy", "Copiar"). The native side does
+// the same with vlad_say (see "native/tongue.m"), once told which one it is.
+// Pure.
+
+@derive(Copy, Eq) pub enum Tongue { English, Spanish }
+
+pub fn say(t: Tongue, english: str, spanish: str) -> str {
+    if t == Tongue.Spanish { spanish.clone() } else { english.clone() }
+}
+
+/// How "ajustes" writes it.
+pub fn tongue_code(t: Tongue) -> str { say(t, "en", "es") }
+
+/// What a written one stands for: English for anything but "es".
+pub fn tongue_of(code: str) -> Tongue { if code == "es" { Tongue.Spanish } else { Tongue.English } }
+
+/// One of something or several, in words: "1 copy", "3 copies".
+pub fn counted(n: u64, one: str, many: str) -> str { if n == 1u64 { "1 ${one}" } else { "${n} ${many}" } }
+
+/// Changes the language with Vlad running. Most words are written as they are
+/// drawn; what was already written down is written again.
+pub fn switch_tongue(mut s: State, t: Tongue) {
+    if t == s.tongue { return }
+    s.tongue = t
+    s.choices += 1u64
+    // The names of the sections and groups of the search of the Mac.
+    rearrange(mut s)
+    // The preview may hold a note of its own, and pictures of its lines.
+    s.peek.sheet = Sheet {}
+    for i in 0u64..s.peek.pics.len() { s.peek.pics[i].scale = 0u64 }
+    // The picture of a card of files with emoji says how many more there are.
+    for i in 0u64..s.thumbs.len() {
+        if find(s.history, s.thumbs[i].id) is .Some(at) && s.history.clips[at].kind == Kind.Files { s.thumbs[i].fit = -1.0 }
+    }
+    // Apps and panes are named in the language: the Mac is asked again.
+    s.mac.asked = ""
+    convert_retell(mut s)
+}

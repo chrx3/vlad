@@ -16,7 +16,7 @@ pub struct MacHit {
     /// Found by what it says inside.
     inside: bool = false
     name: str
-    /// The name of its file, or the English one of an app.
+    /// The name of its file; of an app or a pane, the one in the other language.
     other: str = ""
     path: str
 }
@@ -100,7 +100,7 @@ const MAC_LINE: f32 = 30.0
 /// Between the last card and the section, less the air under the history.
 const MAC_OVERLAP: f32 = 12.0
 const MAC_AIR: f32 = 20.0
-/// Results under the copies in "Todo".
+/// Results under the copies in "All".
 pub const MAC_FEW: u64 = 6u64
 /// Letters it takes to start looking.
 const MAC_LETTERS: u64 = 2u64
@@ -111,10 +111,13 @@ pub const ACT_MAC_REVEAL: u64 = 21u64
 pub const ACT_MAC_COPY: u64 = 22u64
 pub const ACT_MAC_PATH: u64 = 23u64
 
-pub fn mac_menu(kind: MacKind) -> str {
-    let out = "${ACT_MAC_OPEN}\tAbrir\n"
+pub fn mac_menu(t: Tongue, kind: MacKind) -> str {
+    let out = "${ACT_MAC_OPEN}\t${say(t, "Open", "Abrir")}\n"
     if kind != MacKind.Setting {
-        out.push("${ACT_MAC_REVEAL}\tMostrar en el Finder\n0\t\n${ACT_MAC_COPY}\tCopiar\n${ACT_MAC_PATH}\tCopiar ruta\n")
+        let reveal = say(t, "Show in Finder", "Mostrar en el Finder")
+        let copy = say(t, "Copy", "Copiar")
+        let path = say(t, "Copy Path", "Copiar ruta")
+        out.push("${ACT_MAC_REVEAL}\t${reveal}\n0\t\n${ACT_MAC_COPY}\t${copy}\n${ACT_MAC_PATH}\t${path}\n")
     }
     out
 }
@@ -400,7 +403,7 @@ fn ago(now: u64, at: u64) -> u64 { if at == 0u64 { 1000000u64 } else { now.satur
 pub fn mac_rank(h: MacHit, words: Vec<Vec<u32>>, now: u64, home: str) -> i64 {
     let tier = mac_tier(h.name, words)
     let second = false
-    // The other name: of an app or a pane, in English; of a file, with its ending.
+    // The other name: of an app or a pane, in the other language; of a file, with its ending.
     if tier < TIER_START && !h.other.is_empty() && h.other != h.name {
         let t = mac_tier(h.other, words)
         // Loosely, only for what can be told apart at a glance.
@@ -445,14 +448,14 @@ pub fn mac_rank(h: MacHit, words: Vec<Vec<u32>>, now: u64, home: str) -> i64 {
 const GROUPS: [MacKind; 6] = [MacKind.App, MacKind.Setting, MacKind.Folder, MacKind.Document, MacKind.Image, MacKind.Other]
 const GROUP_MOST: [u64; 6] = [8u64, 6u64, 12u64, 30u64, 24u64, 16u64]
 
-pub fn mac_group_name(kind: MacKind) -> str {
+pub fn mac_group_name(t: Tongue, kind: MacKind) -> str {
     match kind {
         .App => "Apps"
-        .Setting => "Ajustes"
-        .Folder => "Carpetas"
-        .Document => "Documentos"
-        .Image => "Imágenes"
-        .Other => "Otros"
+        .Setting => say(t, "Settings", "Ajustes")
+        .Folder => say(t, "Folders", "Carpetas")
+        .Document => say(t, "Documents", "Documentos")
+        .Image => say(t, "Images", "Imágenes")
+        .Other => say(t, "Other", "Otros")
     }
 }
 
@@ -476,11 +479,13 @@ pub fn mac_order(s: State) -> Vec<u64> {
     out
 }
 
+fn searching_words(t: Tongue) -> str { say(t, "Searching your Mac…", "Buscando en tu Mac…") }
+
 /// What is said of the search itself, under or over its rows.
 fn mac_note(s: State, rows: u64) -> str {
-    if s.mac.state == MAC_OFF { return "Spotlight está desactivado: solo apps y ajustes." }
+    if s.mac.state == MAC_OFF { return say(s.tongue, "Spotlight is off: apps and settings only.", "Spotlight está desactivado: solo apps y ajustes.") }
     let waiting = s.mac.asked != s.query.trim() || s.mac.state != MAC_DONE
-    if rows == 0u64 && waiting { "Buscando en tu Mac…" } else { "" }
+    if rows == 0u64 && waiting { searching_words(s.tongue) } else { "" }
 }
 
 /// Puts the section under the cards: its names, its rows and what it takes.
@@ -500,7 +505,7 @@ pub fn mac_compose(mut s: State) {
             let note = mac_note(s, order.len())
             // With nothing to show and no copies either, the middle of the panel says it.
             if !order.is_empty() || (cards && !note.is_empty()) {
-                s.mac.heads.push(MacHead { y, text: "En tu Mac" })
+                s.mac.heads.push(MacHead { y, text: say(s.tongue, "On Your Mac", "En tu Mac") })
                 y += MAC_HEAD
             }
             for i in 0u64..order.len() {
@@ -530,7 +535,7 @@ pub fn mac_compose(mut s: State) {
                 for i in order {
                     if s.mac.hits[i].kind != GROUPS[g] { continue }
                     if had == 0u64 {
-                        s.mac.heads.push(MacHead { y: y + 2.0, text: mac_group_name(GROUPS[g]) })
+                        s.mac.heads.push(MacHead { y: y + 2.0, text: mac_group_name(s.tongue, GROUPS[g]) })
                         y += MAC_HEAD + 2.0
                     }
                     s.mac.rows.push(MacRow { hit: i, y })
@@ -558,16 +563,16 @@ pub fn mac_top(s: State) -> f32 { s.mosaic.h - s.mac.h }
 pub fn mac_empty(s: State) -> Option<(str, str)> {
     if !mac_showing(s) {
         if s.filter != Filter.Mac { return .None }
-        return .Some(("Busca en tu Mac", "Apps, carpetas, archivos y ajustes: escribe 2 letras."))
+        return .Some((say(s.tongue, "Search Your Mac", "Busca en tu Mac"), say(s.tongue, "Apps, folders, files and settings: type 2 letters.", "Apps, carpetas, archivos y ajustes: escribe 2 letras.")))
     }
     if s.mac.state == MAC_OFF {
-        .Some(("Spotlight está desactivado", "Actívalo en Ajustes del Sistema › Spotlight."))
+        .Some((say(s.tongue, "Spotlight Is Off", "Spotlight está desactivado"), say(s.tongue, "Turn it on in System Settings › Spotlight.", "Actívalo en Ajustes del Sistema › Spotlight.")))
     } else if s.mac.asked != s.query.trim() || s.mac.state != MAC_DONE {
-        .Some(("Buscando en tu Mac…", ""))
+        .Some((searching_words(s.tongue), ""))
     } else if s.filter == Filter.Mac {
-        .Some(("Nada en tu Mac con esa búsqueda", "Prueba con otra palabra."))
+        .Some((say(s.tongue, "Nothing on Your Mac", "Nada en tu Mac con esa búsqueda"), say(s.tongue, "Try another word.", "Prueba con otra palabra.")))
     } else {
-        .Some(("Nada con esa búsqueda", "Ni en tus copias ni en tu Mac."))
+        .Some((say(s.tongue, "No Results", "Nada con esa búsqueda"), say(s.tongue, "Not in your copies or on your Mac.", "Ni en tus copias ni en tu Mac.")))
     }
 }
 
@@ -769,21 +774,28 @@ pub fn mac_chosen(mut s: State, key: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
 
 // ---- what a row says ----
 
-const MONTHS: [str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
-
-pub fn mac_date(at: u64, now: u64) -> str {
+/// The day of a row: "Dec 22" or "22 dic", with the year if it is another one.
+pub fn mac_date(t: Tongue, at: u64, now: u64) -> str {
     if at == 0u64 { return "" }
     let day = at / DAY
     let today = now / DAY
-    if day >= today { return "Hoy ${hour(at)}" }
-    if day + 1u64 == today { return "Ayer ${hour(at)}" }
+    if day >= today { return say(t, "Today ${hour(at)}", "Hoy ${hour(at)}") }
+    if day + 1u64 == today { return say(t, "Yesterday ${hour(at)}", "Ayer ${hour(at)}") }
     let (y, m, d) = civil(day)
     let (this, _m, _d) = civil(today)
-    if y == this { "${d} ${MONTHS[m - 1u64]}" } else { "${d} ${MONTHS[m - 1u64]} ${y}" }
+    if t == Tongue.English {
+        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        let date = "${months[m - 1u64]} ${d}"
+        return if y == this { date } else { "${date}, ${y}" }
+    }
+    let months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+    if y == this { "${d} ${months[m - 1u64]}" } else { "${d} ${months[m - 1u64]} ${y}" }
 }
 
-fn folder_word(name: str) -> str {
-    if name == "Desktop" { "Escritorio" }
+/// The system's folders keep their English names on disk.
+fn folder_word(t: Tongue, name: str) -> str {
+    if t == Tongue.English { name.clone() }
+    else if name == "Desktop" { "Escritorio" }
     else if name == "Documents" { "Documentos" }
     else if name == "Downloads" { "Descargas" }
     else if name == "Pictures" { "Imágenes" }
@@ -795,9 +807,9 @@ fn folder_word(name: str) -> str {
     else { name.clone() }
 }
 
-/// Where it is, as the Finder would say it: "Documentos › Trabajo".
-pub fn mac_folder(h: MacHit, home: str) -> str {
-    if h.kind == MacKind.Setting { return "Ajustes del Sistema" }
+/// Where it is, as the Finder would say it: "Documents › Work".
+pub fn mac_folder(t: Tongue, h: MacHit, home: str) -> str {
+    if h.kind == MacKind.Setting { return say(t, "System Settings", "Ajustes del Sistema") }
     let parts = h.path.split("/")
     let skip = 1u64
     if !home.is_empty() && h.path.starts_with("${home}/") { skip = home.split("/").len() }
@@ -808,26 +820,26 @@ pub fn mac_folder(h: MacHit, home: str) -> str {
         if !out.is_empty() { out.push(" › ") }
         // The system's own folders are named as the Finder names them.
         let ours = i == skip || (parts[1u64] == "System" && i == 2u64) || (parts[i - 1u64] == "Applications" && parts[i] == "Utilities")
-        out.push(if ours { folder_word(parts[i]) } else { parts[i].clone() })
+        out.push(if ours { folder_word(t, parts[i]) } else { parts[i].clone() })
     }
-    if out.is_empty() { if skip > 1u64 { "Inicio" } else { "Este Mac" } } else { out }
+    if out.is_empty() { if skip > 1u64 { say(t, "Home", "Inicio") } else { say(t, "This Mac", "Este Mac") } } else { out }
 }
 
-fn mac_kind_word(kind: MacKind) -> str {
+fn mac_kind_word(t: Tongue, kind: MacKind) -> str {
     match kind {
         .App => "App"
-        .Setting => "Ajuste"
-        .Folder => "Carpeta"
-        .Document => "Documento"
-        .Image => "Imagen"
-        .Other => "Archivo"
+        .Setting => say(t, "Setting", "Ajuste")
+        .Folder => say(t, "Folder", "Carpeta")
+        .Document => say(t, "Document", "Documento")
+        .Image => say(t, "Image", "Imagen")
+        .Other => say(t, "File", "Archivo")
     }
 }
 
 /// The name of a row for a screen reader.
-pub fn mac_spoken(h: MacHit, home: str, now: u64) -> str {
-    let out = "${mac_kind_word(h.kind)} ${h.name}, en ${mac_folder(h, home)}"
-    let when = mac_date(if h.used > 0u64 { h.used } else { h.changed }, now)
+pub fn mac_spoken(t: Tongue, h: MacHit, home: str, now: u64) -> str {
+    let out = say(t, "${mac_kind_word(t, h.kind)} ${h.name}, in ${mac_folder(t, h, home)}", "${mac_kind_word(t, h.kind)} ${h.name}, en ${mac_folder(t, h, home)}")
+    let when = mac_date(t, if h.used > 0u64 { h.used } else { h.changed }, now)
     if !when.is_empty() && h.kind != MacKind.App { out.push(", ${when}") }
     out
 }

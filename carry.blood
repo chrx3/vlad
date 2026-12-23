@@ -33,14 +33,14 @@ pub const SAID_IGNORED: u64 = 6u64
 /// A reading this slow is the first one, which readies the model.
 pub const SLOW_MS: i64 = 2000i64
 
-pub fn said_words(said: u64) -> str {
-    if said == SAID_TEXT_READ { "Texto copiado" }
-    else if said == SAID_NO_TEXT { "Sin texto" }
-    else if said == SAID_READING { "Leyendo…" }
-    else if said == SAID_UNREADABLE { "No se pudo leer" }
-    else if said == SAID_PREPARING { "Preparando la lectura…" }
-    else if said == SAID_IGNORED { "Desde ahora no se guarda" }
-    else { "Copiado" }
+pub fn said_words(t: Tongue, said: u64) -> str {
+    if said == SAID_TEXT_READ { say(t, "Text Copied", "Texto copiado") }
+    else if said == SAID_NO_TEXT { say(t, "No Text", "Sin texto") }
+    else if said == SAID_READING { say(t, "Reading…", "Leyendo…") }
+    else if said == SAID_UNREADABLE { say(t, "Couldn't read", "No se pudo leer") }
+    else if said == SAID_PREPARING { say(t, "Getting ready…", "Preparando la lectura…") }
+    else if said == SAID_IGNORED { say(t, "No longer saved", "Desde ahora no se guarda") }
+    else { say(t, "Copied", "Copiado") }
 }
 
 /// Further than this with the button held, a card is carried and not clicked.
@@ -75,29 +75,29 @@ pub struct Choice {
 }
 
 /// What the menu of a copy offers.
-pub fn menu_of(c: Clip) -> Vec<Choice> {
-    let items: Vec<Choice> = [Choice { code: ACT_COPY, label: "Copiar" }, Choice { code: ACT_VIEW, label: "Ver" }]
-    if link_of(c) is .Some(_) { items.push(Choice { code: ACT_OPEN, label: "Abrir enlace" }) }
-    if c.kind != Kind.Text { items.push(Choice { code: ACT_REVEAL, label: "Mostrar en el Finder" }) }
+pub fn menu_of(t: Tongue, c: Clip) -> Vec<Choice> {
+    let items: Vec<Choice> = [Choice { code: ACT_COPY, label: say(t, "Copy", "Copiar") }, Choice { code: ACT_VIEW, label: say(t, "View", "Ver") }]
+    if link_of(c) is .Some(_) { items.push(Choice { code: ACT_OPEN, label: say(t, "Open Link", "Abrir enlace") }) }
+    if c.kind != Kind.Text { items.push(Choice { code: ACT_REVEAL, label: say(t, "Show in Finder", "Mostrar en el Finder") }) }
     if c.kind == Kind.Image {
-        items.push(Choice { code: ACT_SAVE, label: "Guardar imagen como…" })
-        items.push(Choice { code: ACT_READ, label: "Copiar el texto de la imagen" })
+        items.push(Choice { code: ACT_SAVE, label: say(t, "Save Image As…", "Guardar imagen como…") })
+        items.push(Choice { code: ACT_READ, label: say(t, "Copy Text from Image", "Copiar el texto de la imagen") })
     }
-    items.push(Choice { code: ACT_PIN, label: if c.pinned { "Soltar" } else { "Fijar" } })
+    items.push(Choice { code: ACT_PIN, label: if c.pinned { say(t, "Unpin", "Soltar") } else { say(t, "Pin", "Fijar") } })
     items.push(Choice { code: 0u64, label: "" })
     if !c.bundle.is_empty() {
         // A tab or a line break would be read as another entry.
         let app = if c.app.is_empty() { c.bundle.clone() } else { c.app.replace("\t", " ").replace("\n", " ") }
-        items.push(Choice { code: ACT_IGNORE, label: "No guardar lo de ${app}" })
+        items.push(Choice { code: ACT_IGNORE, label: say(t, "Don't Save from ${app}", "No guardar lo de ${app}") })
     }
-    items.push(Choice { code: ACT_DELETE, label: "Borrar" })
+    items.push(Choice { code: ACT_DELETE, label: say(t, "Delete", "Borrar") })
     items
 }
 
 /// The menu of the i-th copy: an app already ignored is not offered again.
 pub fn menu_text(s: State, i: u64) -> str {
     let out = ""
-    for it in menu_of(s.history.clips[i]) {
+    for it in menu_of(s.tongue, s.history.clips[i]) {
         if it.code == ACT_IGNORE && ignores(s, s.history.clips[i].bundle) { continue }
         out.push("${it.code}\t${it.label}\n")
     }
@@ -105,18 +105,19 @@ pub fn menu_text(s: State, i: u64) -> str {
 }
 
 /// The menu as the native side reads it: one "code<tab>label" per line.
-pub fn menu_lines(c: Clip) -> str {
+pub fn menu_lines(t: Tongue, c: Clip) -> str {
     let out = ""
-    for it in menu_of(c) { out.push("${it.code}\t${it.label}\n") }
+    for it in menu_of(t, c) { out.push("${it.code}\t${it.label}\n") }
     out
 }
 
-/// The name an image leaves with: "Imagen 2026-12-23 17.24.png". A dot, as
+/// The name an image leaves with: "Image 2026-12-23 17.24.png". A dot, as
 /// the Finder does not take colons in names.
-pub fn image_name(at: u64) -> str {
+pub fn image_name(t: Tongue, at: u64) -> str {
     let (y, m, d) = civil(at / DAY)
     let minute = at / 60000u64
-    "Imagen ${y}-${two(m)}-${two(d)} ${two(minute / 60u64 % 24u64)}.${two(minute % 60u64)}.png"
+    let what = say(t, "Image", "Imagen")
+    "${what} ${y}-${two(m)}-${two(d)} ${two(minute / 60u64 % 24u64)}.${two(minute % 60u64)}.png"
 }
 
 /// The card under a point of the window, from its top left. Zero if none.

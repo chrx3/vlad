@@ -694,6 +694,11 @@ static const CGFloat DOT = 22, CELL = 31;
 - (void)settle { vlad_tell(VLAD_SHEET, SHEET_SETTLED, 0); }
 @end
 
+// The system's panel of colours, named in Vlad's language.
+static void vlad_name_colours(void) {
+    if (NSColorPanel.sharedColorPanelExists) NSColorPanel.sharedColorPanel.title = vlad_say(@"Colors", @"Colores");
+}
+
 static void vlad_pick_colour(uint32_t now) {
     static VladPicker *picker;
     if (!picker) picker = [VladPicker new];
@@ -708,6 +713,7 @@ static void vlad_pick_colour(uint32_t now) {
     panel.styleMask |= NSWindowStyleMaskNonactivatingPanel;
     panel.level = NSStatusWindowLevel + 1;
     panel.hidesOnDeactivate = NO;
+    vlad_name_colours();
     [panel makeKeyAndOrderFront:nil];
     [panel orderFrontRegardless];
 }
@@ -776,6 +782,7 @@ static NSTextField *vlad_label(Class kind, NSString *text, CGFloat size, NSFontW
 @end
 
 @interface VladContent : VladFlipped
+@property(strong) NSTextField *heading;
 @property(strong) VladChoices *tabs;
 @property(strong) VladButton *close;
 @property(strong) NSScrollView *scroll;
@@ -805,20 +812,19 @@ static NSInteger vlad_tab;
     shade.whole = picture;
     shade.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [self addSubview:shade];
-    NSTextField *title = vlad_label(VladTitle.class, @"Ajustes", 14, NSFontWeightSemibold, 1, 120);
+    NSTextField *title = vlad_label(VladTitle.class, @" ", 14, NSFontWeightSemibold, 1, 120);
     title.alignment = NSTextAlignmentCenter;
     title.frame = NSMakeRect((frame.size.width - 120) / 2, 15, 120, title.frame.size.height);
     [self addSubview:title];
+    _heading = title;
     _close = [[VladButton alloc] initWithFrame:NSMakeRect(SIDE, 12, 24, 24)];
     _close.ident = OWN_CLOSE;
-    _close.name = @"Cerrar ajustes";
     _close.title = @"✕";
     _close.dot = -1;
     _close.fire = ^{ vlad_sheet_close(); };
     [self addSubview:_close];
     _tabs = [[VladChoices alloc] initWithFrame:NSMakeRect(SIDE, HEAD, frame.size.width - 2 * SIDE, TABS)];
     _tabs.ident = OWN_TABS;
-    _tabs.name = @"Secciones";
     __weak VladContent *me = self;
     _tabs.picked = ^(NSInteger at) { [me turn:at]; };
     [self addSubview:_tabs];
@@ -831,7 +837,18 @@ static NSInteger vlad_tab;
     _page = [[VladFlipped alloc] initWithFrame:NSMakeRect(0, 0, frame.size.width, 1)];
     _scroll.documentView = _page;
     [self addSubview:_scroll];
+    [self speak];
     return self;
+}
+
+// What the window says by itself, outside what Blood says: again each time, as
+// the language can change while it is open.
+- (void)speak {
+    self.heading.stringValue = vlad_say(@"Settings", @"Ajustes");
+    self.close.name = vlad_say(@"Close Settings", @"Cerrar ajustes");
+    self.tabs.name = vlad_say(@"Sections", @"Secciones");
+    self.window.title = vlad_say(@"Vlad Settings", @"Ajustes de Vlad");
+    vlad_name_colours();
 }
 
 // The header moves the window.
@@ -865,6 +882,7 @@ static NSInteger vlad_tab;
         }
     }
     self.pages = pages;
+    [self speak];
     NSArray *titles = [pages valueForKey:@"title"];
     self.tabs.titles = titles;
     self.tab = MIN(MAX(self.tab, 0), MAX((NSInteger)pages.count - 1, 0));
@@ -1006,7 +1024,8 @@ static NSComparisonResult vlad_reading(__kindof NSView *a, __kindof NSView *b, v
             NSMutableArray<NSNumber *> *colours = [NSMutableArray array];
             NSMutableArray<NSString *> *spoken = [NSMutableArray array];
             for (NSString *each in hexes) [colours addObject:@(each.longLongValue)];
-            for (NSString *each in names) [spoken addObject:[@"Color " stringByAppendingString:each]];
+            // "Red" says enough in English, where the group is already "Color".
+            for (NSString *each in names) [spoken addObject:vlad_in_spanish() ? [@"Color " stringByAppendingString:each] : each];
             VladChoices *one = [self control:f[1].integerValue kind:VladChoices.class
                 frame:NSMakeRect(x - 4, y + 10, colours.count * CELL, CELL) into:used];
             one.name = @"Color";
@@ -1016,8 +1035,9 @@ static NSComparisonResult vlad_reading(__kindof NSView *a, __kindof NSView *b, v
             uint32_t own = (uint32_t)f[3].longLongValue;
             VladButton *other = [self control:OWN_OTHER kind:VladButton.class
                 frame:NSMakeRect(x + text - 94, y + 11, 94, 28) into:used];
-            other.title = @"Otro…";
-            other.name = chosen < 0 ? @"Otro color, elegido" : @"Otro color…";
+            other.title = vlad_say(@"Other…", @"Otro…");
+            other.name = chosen < 0 ? vlad_say(@"Other color, selected", @"Otro color, elegido")
+                : vlad_say(@"Other color…", @"Otro color…");
             other.marked = chosen < 0;
             other.dot = own;
             other.fire = ^{ vlad_pick_colour(own); };
@@ -1120,10 +1140,10 @@ static VladSheet *vlad_sheet_new(CGFloat tall, BOOL picture) {
     window.hidesOnDeactivate = NO;
     window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
     window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
-    window.title = @"Ajustes de Vlad";
     window.autorecalculatesKeyViewLoop = NO;
     window.animationBehavior = vlad_calm() ? NSWindowAnimationBehaviorNone : NSWindowAnimationBehaviorUtilityWindow;
     window.contentView = [[VladContent alloc] initWithFrame:NSMakeRect(0, 0, SHEET_W, tall) picture:picture];
+    window.title = vlad_say(@"Vlad Settings", @"Ajustes de Vlad");
     return window;
 }
 

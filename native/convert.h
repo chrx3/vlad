@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#import "vlad.h"
+
 // Programs that add formats when they are already installed. Never installed here.
 enum { VLAD_FFMPEG = 1, VLAD_PANDOC = 2, VLAD_OFFICE = 4 };
 
@@ -21,7 +23,7 @@ typedef NS_ENUM(NSInteger, VladKind) {
 @interface VladOffer : NSObject
 /// The extension it becomes, and a mark when it takes another program or way.
 @property(copy) NSString *format;
-/// What the pill says, and under it what it costs: "Solo el texto".
+/// What the pill says, and under it what it costs: "Text only".
 @property(copy) NSString *label, *note;
 @end
 
@@ -56,7 +58,7 @@ void vlad_tool_dirs(NSArray<NSString *> *dirs);
 /// Starts converting. "done" runs on the main thread.
 VladJob *vlad_start(NSArray<NSString *> *sources, NSString *format, NSString *hint,
     void (^progress)(VladJob *, double), void (^done)(VladJob *));
-/// Why something could not be read or written, in Spanish.
+/// Why something could not be read or written, in both languages.
 NSString *vlad_why(NSError *error, NSString *otherwise);
 /// Runs a program with its arguments apart, never through a shell. Nil if it
 /// ended well.

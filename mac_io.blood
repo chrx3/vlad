@@ -95,7 +95,7 @@ pub fn obey_mac(mut s: State) needs { Native, std.sys.Stdio } {
                     s.menu = false
                     continue
                 }
-                if Native.menu(key, std.bytes.of_str(mac_menu(s.mac.hits[i].kind))) != 1u64 {
+                if Native.menu(key, std.bytes.of_str(mac_menu(s.tongue, s.mac.hits[i].kind))) != 1u64 {
                     s.menu = false
                     complain("could not show the menu")
                 }

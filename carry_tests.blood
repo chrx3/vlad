@@ -144,12 +144,13 @@ test "each kind of copy has its own menu" {
     for text in ["file:///etc/hosts", "javascript:alert(1)", "ver https://example.com", "https://"] {
         assert codes(Clip { id: 9u64, at: 0u64, kind: Kind.Text, bytes: 20u64, text: text.clone() }) == "1 9 7 0 6"
     }
-    assert menu_lines(s.history.clips[3u64]) == "1\tCopiar\n9\tVer\n7\tFijar\n0\t\n6\tBorrar\n"
+    assert menu_lines(Tongue.English, s.history.clips[3u64]) == "1\tCopy\n9\tView\n7\tPin\n0\t\n6\tDelete\n"
+    assert menu_lines(Tongue.Spanish, s.history.clips[3u64]) == "1\tCopiar\n9\tVer\n7\tFijar\n0\t\n6\tBorrar\n"
 }
 
 fn codes(c: Clip) -> str {
     let out = ""
-    for it in menu_of(c) {
+    for it in menu_of(Tongue.English, c) {
         if !out.is_empty() { out.push(" ") }
         out.push("${it.code}")
     }
@@ -203,9 +204,11 @@ test "what is picked in the menu is done" {
     assert s.copied == 1u64 && s.said == SAID_READING
     assert s.orders[0u64] is .Act { .. }
     told(mut s, HEARD_READ, 1u64, 0u64)
-    assert said_words(s.said) == "Sin texto"
+    assert said_words(Tongue.English, s.said) == "No Text"
+    assert said_words(Tongue.Spanish, s.said) == "Sin texto"
     told(mut s, HEARD_READ, 1u64, 2u64)
-    assert said_words(s.said) == "No se pudo leer"
+    assert said_words(Tongue.English, s.said) == "Couldn't read"
+    assert said_words(Tongue.Spanish, s.said) == "No se pudo leer"
 
     s.orders.clear()
     told(mut s, HEARD_MENU_DONE, 3u64, ACT_DELETE)
@@ -218,5 +221,6 @@ test "what is picked in the menu is done" {
 }
 
 test "an image leaves with a readable name" {
-    assert image_name(20810u64 * DAY + 62640000u64) == "Imagen 2026-12-23 17.24.png"
+    assert image_name(Tongue.English, 20810u64 * DAY + 62640000u64) == "Image 2026-12-23 17.24.png"
+    assert image_name(Tongue.Spanish, 20810u64 * DAY + 62640000u64) == "Imagen 2026-12-23 17.24.png"
 }

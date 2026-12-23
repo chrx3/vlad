@@ -243,7 +243,7 @@ fn flow(text: str, width: f32, size: f32, mono: bool, most_lines: u64, mut out: 
 
 /// Adds a text to the sheet from "y". Returns where it ends, and whether some of
 /// it was left out.
-fn say(mut sheet: Sheet, text: str, y: f32, size: f32, face: u8, alpha: f32) -> (f32, bool) needs { Native } {
+fn lay(mut sheet: Sheet, text: str, y: f32, size: f32, face: u8, alpha: f32) -> (f32, bool) needs { Native } {
     let cuts: Vec<u32> = []
     let left = if sheet.lines.len() < PEEK_LINES { PEEK_LINES - sheet.lines.len() } else { 0u64 }
     let more = flow(text, sheet.w, size, face == ui.FACE_MONO, left, mut cuts)
@@ -261,18 +261,18 @@ fn say(mut sheet: Sheet, text: str, y: f32, size: f32, face: u8, alpha: f32) -> 
 fn tidy(text: str) -> str { text.replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ") }
 
 /// Lays out what a copy says. "text" is all of it, or its start if "cut".
-pub fn sheet_of(c: Clip, text: str, width: f32, cut: bool) -> Sheet needs { Native } {
+pub fn sheet_of(t: Tongue, c: Clip, text: str, width: f32, cut: bool) -> Sheet needs { Native } {
     let sheet = Sheet { id: c.id, w: width }
     if c.kind == Kind.Image { return sheet }
     let y = 14.0
     let short = cut
     if c.look == Look.Color {
-        let (end, _more) = say(mut sheet, c.text.trim(), y + SWATCH + 16.0, 15.0, ui.FACE_MONO, 1.0)
+        let (end, _more) = lay(mut sheet, c.text.trim(), y + SWATCH + 16.0, 15.0, ui.FACE_MONO, 1.0)
         y = end
     } else if c.look == Look.Link {
         let (from, to) = host_of(text)
-        let (under, _m) = say(mut sheet, text[from..to].clone(), y, 15.0, ui.FACE_SEMIBOLD, 1.0)
-        let (end, more) = say(mut sheet, text.trim(), under + 8.0, TEXT, ui.FACE_REGULAR, 0.82)
+        let (under, _m) = lay(mut sheet, text[from..to].clone(), y, 15.0, ui.FACE_SEMIBOLD, 1.0)
+        let (end, more) = lay(mut sheet, text.trim(), under + 8.0, TEXT, ui.FACE_REGULAR, 0.82)
         y = end
         short = short || more
     } else if c.kind == Kind.Files {
@@ -282,8 +282,8 @@ pub fn sheet_of(c: Clip, text: str, width: f32, cut: bool) -> Sheet needs { Nati
             for i in 0u64..path.len() {
                 if path.byte(i) == 47u8 && i + 1u64 < path.len() { from = i + 1u64 }
             }
-            let (under, _m) = say(mut sheet, path[from..path.len()].clone(), y, TEXT, ui.FACE_SEMIBOLD, 1.0)
-            let (end, more) = say(mut sheet, path, under, 12.0, ui.FACE_REGULAR, 0.66)
+            let (under, _m) = lay(mut sheet, path[from..path.len()].clone(), y, TEXT, ui.FACE_SEMIBOLD, 1.0)
+            let (end, more) = lay(mut sheet, path, under, 12.0, ui.FACE_REGULAR, 0.66)
             y = end + 10.0
             if more {
                 short = true
@@ -292,12 +292,12 @@ pub fn sheet_of(c: Clip, text: str, width: f32, cut: bool) -> Sheet needs { Nati
         }
     } else {
         let code = c.look == Look.Code
-        let (end, more) = say(mut sheet, tidy(text), y, if code { CODE } else { TEXT }, if code { ui.FACE_MONO } else { ui.FACE_REGULAR }, 0.97)
+        let (end, more) = lay(mut sheet, tidy(text), y, if code { CODE } else { TEXT }, if code { ui.FACE_MONO } else { ui.FACE_REGULAR }, 0.97)
         y = end
         short = short || more
     }
     if short {
-        let note = "Se muestra solo el comienzo. Al copiar va completo (${size_name(c.bytes)})."
+        let note = say(t, "Only the beginning is shown. Copying takes all of it (${size_name(t, c.bytes)}).", "Se muestra solo el comienzo. Al copiar va completo (${size_name(t, c.bytes)}).")
         sheet.lines.push(Line { y: y + 10.0, size: 12.0, face: ui.FACE_SEMIBOLD, alpha: 0.7, text: note })
         y += 10.0 + LINE
     }
@@ -328,10 +328,10 @@ pub fn pic_of(s: State, key: u64) -> Option<Pic> {
 }
 
 /// What the foot says about a copy.
-pub fn about(c: Clip) -> str {
+pub fn about(t: Tongue, c: Clip) -> str {
     let said = if c.app.is_empty() { hour(c.at) } else { "${hour(c.at)} · ${c.app}" }
-    if c.kind == Kind.Image && c.w > 0u64 { return "${said} · ${c.w} × ${c.h} px · ${size_name(c.bytes)}" }
-    "${said} · ${size_name(c.bytes)}"
+    if c.kind == Kind.Image && c.w > 0u64 { return "${said} · ${c.w} × ${c.h} px · ${size_name(t, c.bytes)}" }
+    "${said} · ${size_name(t, c.bytes)}"
 }
 
 // ---- the view ----
@@ -351,7 +351,7 @@ fn peek_image(s: State, c: Clip, mut v: ui.View<Msg>, w: f32, h: f32) {
     if picture is .Some(image) {
         let round = v.style(ui.Style { radius: 8.0 })
         v.col("picture-at", at) { mut v => v.image_styled("picture", ui.Size { w: iw, h: ih }, image, round) }
-        say_over(mut v, "picture-name", at, iw, ih, card_name(c, false))
+        say_over(mut v, "picture-name", at, iw, ih, card_name(s.tongue, c, false))
     }
 }
 
@@ -432,11 +432,11 @@ pub fn peek_view(s: State, mut v: ui.View<Msg>, b: Pane) {
                 let words = v.style(ui.Style { color: .Some(white(0.72)), font: ui.Font.aligned(11.5, ui.FACE_REGULAR, .Center) })
                 v.col("about-at", place_at(44.0, box.h - 31.0)) { mut v =>
                     v.col("about", ui.Box { w: .Fixed(box.w - 88.0), h: .Fixed(LINE), style: window }) { mut v =>
-                        v.text_box("t", if s.copied == c.id { said_words(s.said) } else { about(c) }, .Fill, .Hug, words)
+                        v.text_box("t", if s.copied == c.id { said_words(s.tongue, s.said) } else { about(s.tongue, c) }, .Fill, .Hug, words)
                     }
                 }
-                hit(mut v, "back", "Volver al historial", 8.0, box.h - 36.0, ACTION, ACTION, buttons, false, Msg.Back)
-                hit(mut v, "copy", "Copiar", box.w - 8.0 - ACTION, box.h - 36.0, ACTION, ACTION, buttons, false, Msg.CopyShown)
+                hit(mut v, "back", say(s.tongue, "Back to History", "Volver al historial"), 8.0, box.h - 36.0, ACTION, ACTION, buttons, false, Msg.Back)
+                hit(mut v, "copy", say(s.tongue, "Copy", "Copiar"), box.w - 8.0 - ACTION, box.h - 36.0, ACTION, ACTION, buttons, false, Msg.CopyShown)
             }
         }
         // What is under it takes no press through it, nor tears the island off.

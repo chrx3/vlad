@@ -94,9 +94,9 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
     v.col("${key}-at", place_at(MAC_SIDE, y)) { mut v =>
         v.stack("${key}", ui.Box { w: .Fixed(w), h: .Fixed(MAC_ROW) }) { mut v =>
             if live {
-                named(mut v, "row", mac_spoken(h, s.mac.home, s.now), w, MAC_ROW - 2.0, face, Msg.MacOpen { key })
+                named(mut v, "row", mac_spoken(s.tongue, h, s.mac.home, s.now), w, MAC_ROW - 2.0, face, Msg.MacOpen { key })
                 v.on_drag { e => mac_drag_msg(key, e) }
-                if s.typing && s.mac.picked == key { v.describe(ui.SELECTED, "elegida") }
+                if s.typing && s.mac.picked == key { v.describe(ui.SELECTED, say(s.tongue, "selected", "elegida")) }
             }
             if mac_icon_of(s, key) is .Some(image) {
                 v.col("icon-at", place_at(8.0, 5.0)) { mut v =>
@@ -114,10 +114,10 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
                 mac_name(mut v, h.name, words, room)
             }
             let font = ui.Font.sized(11.5, ui.FACE_REGULAR)
-            let when = mac_date(if h.used > 0u64 { h.used } else { h.changed }, s.now)
+            let when = mac_date(s.tongue, if h.used > 0u64 { h.used } else { h.changed }, s.now)
             // Of an app the date says little.
             let tail = if when.is_empty() || h.kind == MacKind.App { "" } else { " · ${when}" }
-            let folder = fit_middle(mut v, mac_folder(h, s.mac.home), font, most(room - v.measure_text(tail, font), 30.0))
+            let folder = fit_middle(mut v, mac_folder(s.tongue, h, s.mac.home), font, most(room - v.measure_text(tail, font), 30.0))
             line_at(mut v, "where", WORDS_X, 23.0, "${folder}${tail}", 11.5, ui.FACE_REGULAR, 0.68)
             v.decorative()
             if s.copied == key {
@@ -126,7 +126,7 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
                 v.col("done-at", place_at(w - 100.0, 9.0)) { mut v =>
                     v.col("done", ui.Box { style: over, w: .Fixed(92.0), h: .Fixed(24.0), justify: .Center }) { mut v =>
                         v.decorative()
-                        v.text_box("t", said_words(s.said), .Fill, .Hug, done)
+                        v.text_box("t", said_words(s.tongue, s.said), .Fill, .Hug, done)
                     }
                 }
             }
@@ -163,12 +163,13 @@ pub fn mac_section(s: State, mut v: ui.View<Msg>, width: f32, from: f32, room: f
     if s.mac.more > 0u64 {
         let y = top + s.mac.more_y
         if y + 30.0 >= from && y <= from + room {
-            let name = if s.mac.more == 1u64 { "Ver 1 resultado más" } else { "Ver ${s.mac.more} resultados más" }
+            let n = s.mac.more
+            let name = if n == 1u64 { say(s.tongue, "Show 1 More Result", "Ver 1 resultado más") } else { say(s.tongue, "Show ${n} More Results", "Ver ${n} resultados más") }
             let face = ui.Style { bg: .Some(veil(0.11)), hover_bg: .Some(veil(0.22)), corners: .Capsule }
             let ink = v.style(ui.Style { color: .Some(white(0.92)), font: ui.Font.aligned(12.0, ui.FACE_MEDIUM, .Center) })
             v.col("mac-more-at", place_at(MAC_SIDE + 3.0, y)) { mut v =>
                 v.stack("mac-more", ui.Box { w: .Fixed(180.0), h: .Fixed(24.0) }) { mut v =>
-                    if live { named(mut v, "press", "${name} de tu Mac", 180.0, 24.0, face, Msg.Pick(Filter.Mac)) }
+                    if live { named(mut v, "press", say(s.tongue, "${name} from Your Mac", "${name} de tu Mac"), 180.0, 24.0, face, Msg.Pick(Filter.Mac)) }
                     v.col("words", ui.Box { w: .Fixed(180.0), h: .Fixed(24.0), justify: .Center }) { mut v =>
                         v.decorative()
                         v.text_box("t", name, .Fill, .Hug, ink)

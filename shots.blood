@@ -2,7 +2,8 @@ namespace vlad
 
 // Renders key moments of the island to PNG files without opening a window:
 // `VLAD_SHOTS=DIR blood run`. Only text: the glass, its colour and the icons are
-// native layers of a real window.
+// native layers of a real window. Once in each language, in "DIR/en" and
+// "DIR/es", with made-up copies and results in that language.
 
 fn still_frame(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
     let f = layout(s).frame
@@ -38,22 +39,22 @@ fn shot(move s: State, path: str, over: Option<(f32, f32)> = .None, home: str = 
 }
 
 /// Copies of every kind, their lines broken as when they are taken in.
-fn samples() -> Vec<Clip> needs { Native } {
+fn samples(t: Tongue) -> Vec<Clip> needs { Native } {
     let texts = [
-        "Hola"
-        "La reunión del jueves pasa a las 11:00 en la sala grande. Traigan los números del trimestre, la lista de pendientes y las dudas sobre el contrato nuevo, que hay que responder antes del viernes sin falta."
+        say(t, "Hello", "Hola")
+        say(t, "Thursday's meeting moves to 11:00 in the big room. Bring the quarter's numbers, the to-do list and your questions about the new contract, which we have to answer before Friday without fail.", "La reunión del jueves pasa a las 11:00 en la sala grande. Traigan los números del trimestre, la lista de pendientes y las dudas sobre el contrato nuevo, que hay que responder antes del viernes sin falta.")
         "fn main() -> u8 {\n    let total = 0u64\n    for i in 0u64..10u64 { total += i }\n    if total > 3u64 { return 1u8 }\n    0u8\n}"
         "https://developer.apple.com/design/human-interface-guidelines/materials"
         "#D9114B"
-        "Comprar pan, leche y café"
-        "Av. Providencia 1234, oficina 56, Santiago"
-        "SELECT cliente, SUM(monto) AS total FROM ventas WHERE fecha >= '2026-12-01' GROUP BY cliente ORDER BY total DESC;"
+        say(t, "Buy bread, milk and coffee", "Comprar pan, leche y café")
+        say(t, "1200 Market Street, Suite 56, San Francisco", "Av. Providencia 1234, oficina 56, Santiago")
+        say(t, "SELECT customer, SUM(amount) AS total FROM sales WHERE date >= '2026-12-01' GROUP BY customer ORDER BY total DESC;", "SELECT cliente, SUM(monto) AS total FROM ventas WHERE fecha >= '2026-12-01' GROUP BY cliente ORDER BY total DESC;")
         "ssh deploy@10.0.0.4 && cd /srv/app && git pull"
     ]
     let clips: Vec<Clip> = []
     for i in 0u64..24u64 {
         let text = texts[(i * 4u64 + 1u64) % 9u64].clone()
-        let c = Clip { id: i + 1u64, at: DAY + i * 3600000u64, kind: Kind.Text, bytes: text.len(), app: "Notas", text: text.clone(), look: look_of(text) }
+        let c = Clip { id: i + 1u64, at: DAY + i * 3600000u64, kind: Kind.Text, bytes: text.len(), app: say(t, "Notes", "Notas"), text: text.clone(), look: look_of(text) }
         break_lines(mut c)
         clips.push(move c)
     }
@@ -61,9 +62,9 @@ fn samples() -> Vec<Clip> needs { Native } {
 }
 
 /// The panel open at a size, under a notch.
-fn sized(w: f32, h: f32) -> State needs { Native } {
+fn sized(w: f32, h: f32, t: Tongue = Tongue.English) -> State needs { Native } {
     let screen = Screen { center_x: 960.0, top: 1080.0, notch_w: 185.0, notch_h: 32.0, vw: 1920.0, vh: 1048.0 }
-    let s = State { screen, history: History { clips: samples() }, now: DAY + 90000000u64 }
+    let s = State { screen, history: History { clips: samples(t) }, now: DAY + 90000000u64, tongue: t }
     s.size.want_w = w
     s.size.want_h = h
     set_open(mut s, true)
@@ -74,31 +75,49 @@ fn sized(w: f32, h: f32) -> State needs { Native } {
 }
 
 pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
+    for t in [Tongue.English, Tongue.Spanish] {
+        let into = "${dir}/${tongue_code(t)}"
+        let made = try {
+            std.sys.Fs.make_dir_all(into.clone())?
+            true
+        } catch { _ => false }
+        if !made {
+            std.sys.Stdio.eprintln("${into}: could not be made")
+            continue
+        }
+        // The window of the settings and the icons are drawn on the native side.
+        let _ = tell_tongue(t)
+        shots_in(into, t)
+    }
+}
+
+fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
     let notch = Screen { notch_w: 185.0, notch_h: 32.0 }
+    let hello = say(t, "Hello", "Hola")
     let clips: Vec<Clip> = [
-        Clip { id: 1u64, at: DAY, kind: Kind.Text, bytes: 4u64, app: "Notas", text: "Hola", cuts: [0u32, 4u32] }
-        Clip { id: 2u64, at: DAY + 60000u64, kind: Kind.Text, bytes: 7u64, app: "Notas", text: "#D9114B", look: Look.Color }
+        Clip { id: 1u64, at: DAY, kind: Kind.Text, bytes: hello.len(), app: say(t, "Notes", "Notas"), text: hello.clone(), cuts: [0u32, hello.len().to_u32()] }
+        Clip { id: 2u64, at: DAY + 60000u64, kind: Kind.Text, bytes: 7u64, app: say(t, "Notes", "Notas"), text: "#D9114B", look: Look.Color }
     ]
-    let open = State { screen: notch, history: History { clips: move clips }, now: DAY + 90000u64 }
+    let open = State { screen: notch, history: History { clips: move clips }, now: DAY + 90000u64, tongue: t }
     set_open(mut open, true)
     open.edge = Spring { x: 1.0 }
     open.bar = Spring { x: 1.0 }
     shot(move open, "${dir}/1-historial.png")
     let said: Vec<Clip> = [
-        said_clip(1u64, "Hola 🎉 equipo, llegamos 👋🏽 a las 9 ❤️ desde 🇨🇱 con la familia 👨‍👩‍👧 y el gjpq de áéíóúñ", Look.Plain)
-        said_clip(2u64, "const listo = () => { return \"✅\"; } // 🚀", Look.Code)
-        said_clip(3u64, "https://ejemplo.cl/fiesta-🎉-2027", Look.Link)
+        said_clip(1u64, say(t, "Hello 🎉 team, we arrive 👋🏽 at 9 ❤️ from 🇨🇱 with the family 👨‍👩‍👧, gjpq and ÁÉÍ", "Hola 🎉 equipo, llegamos 👋🏽 a las 9 ❤️ desde 🇨🇱 con la familia 👨‍👩‍👧 y el gjpq de áéíóúñ"), Look.Plain, t)
+        said_clip(2u64, say(t, "const done = () => { return \"✅\"; } // 🚀", "const listo = () => { return \"✅\"; } // 🚀"), Look.Code, t)
+        said_clip(3u64, say(t, "https://example.com/party-🎉-2027", "https://ejemplo.cl/fiesta-🎉-2027"), Look.Link, t)
     ]
-    let emoji = State { screen: notch, history: History { clips: move said }, now: DAY + 90000u64 }
+    let emoji = State { screen: notch, history: History { clips: move said }, now: DAY + 90000u64, tongue: t }
     set_open(mut emoji, true)
     emoji.edge = Spring { x: 1.0 }
     emoji.bar = Spring { x: 1.0 }
     shot(move emoji, "${dir}/3-emoji.png")
-    shot(sized(MIN_W, MIN_H), "${dir}/4-minimo.png")
-    shot(sized(PANEL_W, PANEL_H), "${dir}/5-original.png")
-    shot(sized(MAX_W, 780.0), "${dir}/6-ancho.png")
+    shot(sized(MIN_W, MIN_H, t), "${dir}/4-minimo.png")
+    shot(sized(PANEL_W, PANEL_H, t), "${dir}/5-original.png")
+    shot(sized(MAX_W, 780.0, t), "${dir}/6-ancho.png")
     // The window of the settings, a tab at a time and at its whole height.
-    let shown = sized(PANEL_W, PANEL_H)
+    let shown = sized(PANEL_W, PANEL_H, t)
     ignoring(mut shown)
     for (tab, name) in [(0u64, "2-ajustes-general"), (1u64, "7-ajustes-apariencia"), (2u64, "8-ajustes-historial"), (3u64, "9-ajustes-atajos")] {
         window_shot(shown, "${dir}/${name}.png", tab)
@@ -111,7 +130,7 @@ pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys
     window_shot(shown, "${dir}/34-ajustes-general-elegido.png", 0u64)
     for (letter, name) in [(LETTER_SMALL, "35-letra-chica"), (LETTER_LARGE, "36-letra-grande")] {
         for (w, h, size) in [(MIN_W, MIN_H, "-minimo"), (PANEL_W, PANEL_H, "")] {
-            let chosen = sized(w, h)
+            let chosen = sized(w, h, t)
             chosen.skin.letter = letter
             rearrange(mut chosen)
             while fit_text(mut chosen) {}
@@ -120,13 +139,13 @@ pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys
     }
 
     for (w, h, name) in [(MIN_W, MIN_H, "10-deshacer-minimo"), (PANEL_W, PANEL_H, "11-deshacer")] {
-        let gone = sized(w, h)
+        let gone = sized(w, h, t)
         let id = gone.history.clips[gone.history.clips.len() - 1u64].id
         drop_card(mut gone, id)
         shot(move gone, "${dir}/${name}.png")
     }
     for (w, h, name) in [(MIN_W, MIN_H, "12-fijadas-minimo"), (PANEL_W, PANEL_H, "13-fijadas"), (MAX_W, MAX_H, "14-fijadas-ancho")] {
-        let kept = sized(w, h)
+        let kept = sized(w, h, t)
         for i in [3u64, 9u64, 15u64] {
             let id = kept.history.clips[i].id
             pin_card(mut kept, id)
@@ -138,7 +157,7 @@ pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys
         shot(move kept, "${dir}/${name}.png", .Some(over))
     }
     for (w, h, name) in [(MIN_W, MIN_H, "15-bienvenida-minimo"), (PANEL_W, PANEL_H, "16-bienvenida")] {
-        let new = sized(w, h)
+        let new = sized(w, h, t)
         new.history = History {}
         rearrange(mut new)
         new.welcome = true
@@ -146,7 +165,7 @@ pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys
     }
     // Floating, and under a screen without a notch.
     for (floating, name) in [(true, "18-flotando"), (false, "19-sin-notch")] {
-        let s = State { history: History { clips: samples() }, now: DAY + 90000000u64 }
+        let s = State { history: History { clips: samples(t) }, now: DAY + 90000000u64, tongue: t }
         if floating { float_at(mut s, 700.0, 700.0) }
         set_open(mut s, true)
         if floating { s.open = Spring { x: 1.0 } } else { s.edge = Spring { x: 1.0 } }
@@ -154,22 +173,22 @@ pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys
         drop_card(mut s, 24u64)
         shot(move s, "${dir}/${name}.png")
     }
-    let said = sized(PANEL_W, PANEL_H)
+    let said = sized(PANEL_W, PANEL_H, t)
     said.copied = said.history.clips[said.history.clips.len() - 3u64].id
     shot(move said, "${dir}/20-copiado.png")
-    let unsaved = sized(MIN_W, MIN_H)
+    let unsaved = sized(MIN_W, MIN_H, t)
     unsaved.unsaved = true
     shot(move unsaved, "${dir}/17-sin-guardar.png")
 
-    shot(by_keys(PANEL_W, PANEL_H, false), "${dir}/21-seleccion.png")
-    shot(by_keys(PANEL_W, PANEL_H, true), "${dir}/22-numeros.png")
-    shot(by_keys(MIN_W, MIN_H, true), "${dir}/23-numeros-minimo.png")
+    shot(by_keys(PANEL_W, PANEL_H, false, t), "${dir}/21-seleccion.png")
+    shot(by_keys(PANEL_W, PANEL_H, true, t), "${dir}/22-numeros.png")
+    shot(by_keys(MIN_W, MIN_H, true, t), "${dir}/23-numeros-minimo.png")
 
-    let long = "La reunión del jueves 🎉 pasa a las 11:00 en la sala grande. Traigan los números del trimestre, la lista de pendientes y las dudas sobre el contrato nuevo.\n\n"
+    let long = say(t, "Thursday's meeting 🎉 moves to 11:00 in the big room. Bring the quarter's numbers, the to-do list and your questions about the new contract.\n\n", "La reunión del jueves 🎉 pasa a las 11:00 en la sala grande. Traigan los números del trimestre, la lista de pendientes y las dudas sobre el contrato nuevo.\n\n")
     let text = ""
     for i in 1u64..=12u64 { text.push("${i}. ${long}") }
     let code = "fn main() -> u8 {\n\tlet total = 0u64\n\tfor i in 0u64..10u64 {\n\t\ttotal += i\n\t}\n\tif total > 3u64 { return 1u8 }\n\t0u8\n}"
-    let files = "/Users/ana/Documentos/Informe trimestral.pdf\n/Users/ana/Fotos/asado 🎉.jpg\n/Users/ana/Proyectos/vlad/README.md"
+    let files = say(t, "/Users/ana/Documents/Quarterly report.pdf\n/Users/ana/Photos/barbecue 🎉.jpg\n/Users/ana/Projects/vlad/README.md", "/Users/ana/Documentos/Informe trimestral.pdf\n/Users/ana/Fotos/asado 🎉.jpg\n/Users/ana/Proyectos/vlad/README.md")
     let home = "${dir}/muestra"
     let made = try {
         std.sys.Fs.make_dir_all("${home}/images")?
@@ -177,19 +196,19 @@ pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys
         true
     } catch { _ => false }
     if made { sample_picture("${home}/images/90.png") }
-    peek_shot(PANEL_W, PANEL_H, copy_of(text, Look.Plain, Kind.Text), home, "${dir}/24-vista-texto.png")
-    peek_shot(MIN_W, MIN_H, copy_of(text, Look.Plain, Kind.Text), home, "${dir}/25-vista-texto-minimo.png")
-    peek_shot(PANEL_W, PANEL_H, copy_of(code, Look.Code, Kind.Text), home, "${dir}/26-vista-codigo.png")
-    peek_shot(PANEL_W, PANEL_H, Clip { id: 90u64, at: DAY + 89000000u64, kind: Kind.Image, bytes: 1200000u64, w: 1600u64, h: 1000u64, app: "Vista Previa" }, home, "${dir}/27-vista-imagen.png")
-    peek_shot(MAX_W, 780.0, copy_of(files, Look.Plain, Kind.Files), home, "${dir}/28-vista-archivos.png")
-    peek_shot(PANEL_W, PANEL_H, copy_of("https://developer.apple.com/design/human-interface-guidelines/materials?changes=latest_minor&language=objc#standard-materials", Look.Link, Kind.Text), home, "${dir}/29-vista-enlace.png")
-    peek_shot(MIN_W, MIN_H, copy_of("#D9114B", Look.Color, Kind.Text), home, "${dir}/30-vista-color.png")
+    peek_shot(PANEL_W, PANEL_H, copy_of(text, Look.Plain, Kind.Text, t), home, t, "${dir}/24-vista-texto.png")
+    peek_shot(MIN_W, MIN_H, copy_of(text, Look.Plain, Kind.Text, t), home, t, "${dir}/25-vista-texto-minimo.png")
+    peek_shot(PANEL_W, PANEL_H, copy_of(code, Look.Code, Kind.Text, t), home, t, "${dir}/26-vista-codigo.png")
+    peek_shot(PANEL_W, PANEL_H, Clip { id: 90u64, at: DAY + 89000000u64, kind: Kind.Image, bytes: 1200000u64, w: 1600u64, h: 1000u64, app: say(t, "Preview", "Vista Previa") }, home, t, "${dir}/27-vista-imagen.png")
+    peek_shot(MAX_W, 780.0, copy_of(files, Look.Plain, Kind.Files, t), home, t, "${dir}/28-vista-archivos.png")
+    peek_shot(PANEL_W, PANEL_H, copy_of("https://developer.apple.com/design/human-interface-guidelines/materials?changes=latest_minor&language=objc#standard-materials", Look.Link, Kind.Text, t), home, t, "${dir}/29-vista-enlace.png")
+    peek_shot(MIN_W, MIN_H, copy_of("#D9114B", Look.Color, Kind.Text, t), home, t, "${dir}/30-vista-color.png")
 
     // Without a notch, and loose.
-    let flat = by_keys(PANEL_W, PANEL_H, false)
+    let flat = by_keys(PANEL_W, PANEL_H, false, t)
     flat.screen = Screen { center_x: 960.0, top: 1080.0, vw: 1920.0, vh: 1055.0 }
     shot(move flat, "${dir}/31-sin-notch.png")
-    let loose = sized(PANEL_W, PANEL_H)
+    let loose = sized(PANEL_W, PANEL_H, t)
     float_at(mut loose, 960.0, 700.0)
     set_open(mut loose, true)
     take_keys(mut loose)
@@ -201,43 +220,44 @@ pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys
     settle_all(mut loose)
     shot(move loose, "${dir}/32-flotando-vista.png")
 
-    mac_shots(dir)
-    converter_shots(dir)
+    mac_shots(dir, t)
+    converter_shots(dir, t)
 }
 
 /// The search of the Mac, with made-up results. The apps are those of the
 /// system, so that their icons are real.
-fn mac_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
+fn mac_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
     for (w, h, filter, name) in [
         (PANEL_W, PANEL_H, Filter.All, "33-mac-todo"), (PANEL_W, PANEL_H, Filter.Mac, "34-mac-filtro")
         (MIN_W, MIN_H, Filter.Mac, "35-mac-minimo"), (MAX_W, MAX_H, Filter.Mac, "36-mac-ancho")
     ] {
-        let s = mac_sample(w, h, filter, MAC_DONE)
+        let s = mac_sample(w, h, filter, MAC_DONE, t)
         shot(move s, "${dir}/${name}.png")
     }
-    let low = mac_sample(PANEL_W, PANEL_H, Filter.All, MAC_DONE)
+    let low = mac_sample(PANEL_W, PANEL_H, Filter.All, MAC_DONE, t)
     move_pick(mut low, .End)
     settle_all(mut low)
     shot(move low, "${dir}/37-mac-elegida.png")
-    let done = mac_sample(PANEL_W, PANEL_H, Filter.Mac, MAC_DONE)
+    let done = mac_sample(PANEL_W, PANEL_H, Filter.Mac, MAC_DONE, t)
     let cmds = ui.Cmds<Msg>.new()
     mac_copy(mut done, mac_key_at(done, 1u64), true, mut cmds)
     shot(move done, "${dir}/38-mac-copiado.png")
     for (state, name) in [(MAC_SEARCHING, "39-mac-buscando"), (MAC_DONE, "40-mac-nada"), (MAC_OFF, "41-mac-sin-spotlight")] {
-        let s = mac_sample(PANEL_W, PANEL_H, Filter.Mac, state)
+        let s = mac_sample(PANEL_W, PANEL_H, Filter.Mac, state, t)
         s.mac.hits.clear()
         rearrange(mut s)
         shot(move s, "${dir}/${name}.png")
     }
-    let off = mac_sample(PANEL_W, PANEL_H, Filter.All, MAC_OFF)
+    let off = mac_sample(PANEL_W, PANEL_H, Filter.All, MAC_OFF, t)
     shot(move off, "${dir}/42-mac-sin-spotlight-todo.png")
 }
 
-fn mac_sample(w: f32, h: f32, filter: Filter, state: u64) -> State needs { Native } {
-    let s = sized(w, h)
+fn mac_sample(w: f32, h: f32, filter: Filter, state: u64, t: Tongue) -> State needs { Native } {
+    let s = sized(w, h, t)
     s.history.clips.clear()
-    for (id, text) in [(1u64, "Lista para la casa: café, canela y cacao"), (2u64, "https://ejemplo.cl/catalogo")] {
-        let c = copy_of(text, look_of(text), Kind.Text)
+    let list = say(t, "For the house: carrots, cinnamon and cacao", "Lista para la casa: café, canela y cacao")
+    for (id, text) in [(1u64, list), (2u64, say(t, "https://example.com/catalog", "https://ejemplo.cl/catalogo"))] {
+        let c = copy_of(text.clone(), look_of(text), Kind.Text, t)
         c.id = id
         s.history.clips.push(move c)
     }
@@ -252,16 +272,16 @@ fn mac_sample(w: f32, h: f32, filter: Filter, state: u64) -> State needs { Nativ
     let at = s.now
     let text = "1\t${state}\t${home}\n"
     let rows = [
-        (0u64, "Calculadora", "/System/Applications/Calculator.app", at - 3600000u64)
-        (0u64, "Calendario", "/System/Applications/Calendar.app", 0u64)
-        (1u64, "Cámara de Continuidad", "x-apple.systempreferences:com.apple.ejemplo", 0u64)
-        (2u64, "Casa nueva", "${home}/Documents/Proyectos/Casa nueva", at - DAY)
-        (2u64, "capturas", "${home}/Desktop/capturas", 0u64)
-        (3u64, "Carta al municipio — versión final con las correcciones de la última reunión del comité.pdf", "${home}/Documents/Trámites/2027/Municipalidad de Providencia/Permisos de obra/Carta al municipio.pdf", at - 5u64 * DAY)
-        (3u64, "Catálogo de materiales.xlsx", "${home}/Downloads/Catálogo de materiales.xlsx", at - 40u64 * DAY)
-        (4u64, "cascada.jpg", "${home}/Pictures/Viajes/cascada.jpg", 0u64)
-        (4u64, "Cartel 🎉 de cumpleaños.png", "${home}/Downloads/cartel.png", at - 2u64 * DAY)
-        (5u64, "cambios.patch", "${home}/dev/sitio/cambios.patch", 0u64)
+        (0u64, say(t, "Calculator", "Calculadora"), "/System/Applications/Calculator.app", at - 3600000u64)
+        (0u64, say(t, "Calendar", "Calendario"), "/System/Applications/Calendar.app", 0u64)
+        (1u64, say(t, "Continuity Camera", "Cámara de Continuidad"), "x-apple.systempreferences:com.apple.ejemplo", 0u64)
+        (2u64, say(t, "Cabin plans", "Casa nueva"), say(t, "${home}/Documents/Projects/Cabin plans", "${home}/Documents/Proyectos/Casa nueva"), at - DAY)
+        (2u64, say(t, "captures", "capturas"), say(t, "${home}/Desktop/captures", "${home}/Desktop/capturas"), 0u64)
+        (3u64, say(t, "Cancellation letter — final version with the corrections from the last committee meeting.pdf", "Carta al municipio — versión final con las correcciones de la última reunión del comité.pdf"), say(t, "${home}/Documents/Paperwork/2027/City of Providence/Building permits/Letter.pdf", "${home}/Documents/Trámites/2027/Municipalidad de Providencia/Permisos de obra/Carta al municipio.pdf"), at - 5u64 * DAY)
+        (3u64, say(t, "Catalog of materials.xlsx", "Catálogo de materiales.xlsx"), say(t, "${home}/Downloads/Catalog of materials.xlsx", "${home}/Downloads/Catálogo de materiales.xlsx"), at - 40u64 * DAY)
+        (4u64, say(t, "cascade.jpg", "cascada.jpg"), say(t, "${home}/Pictures/Trips/cascade.jpg", "${home}/Pictures/Viajes/cascada.jpg"), 0u64)
+        (4u64, say(t, "Birthday card 🎉.png", "Cartel 🎉 de cumpleaños.png"), say(t, "${home}/Downloads/card.png", "${home}/Downloads/cartel.png"), at - 2u64 * DAY)
+        (5u64, say(t, "cache.patch", "cambios.patch"), say(t, "${home}/dev/site/cache.patch", "${home}/dev/sitio/cambios.patch"), 0u64)
     ]
     for (kind, name, path, used) in rows {
         text.push("${kind}\t${used}\t${used}\t0\t${name}\t${name}\t${path}\n")
@@ -282,34 +302,34 @@ fn mac_sample(w: f32, h: f32, filter: Filter, state: u64) -> State needs { Nativ
 }
 
 /// The converter: choosing, going, done, failed and with files held over.
-fn converter_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Stdio } {
-    let images = "1\tInforme trimestral de ventas — región sur (versión final).png\njpg\tJPG\tFondo blanco\nheic\tHEIC\t\ntiff\tTIFF\t\ngif\tGIF\t256 colores\nbmp\tBMP\tFondo blanco\npdf\tPDF\t\nicns\tICNS\tCuadrado\navif\tAVIF\t\njp2\tJPEG 2000\t\npsd\tPSD\t\nico\tICO\tHasta 256 px\ntga\tTGA\t\n"
-    let documents = "3\tacta.md\npdf\tPDF\tSin imágenes\ndocx\tDOCX\tFormato básico\ntxt\tTXT\tSolo el texto\nhtml\tHTML\t\nrtf\tRTF\tSin imágenes\nodt\tODT\tSin imágenes\n"
-    for (w, h, text, name) in [(MIN_W, MIN_H, images.clone(), "43-convertir-minimo"), (PANEL_W, PANEL_H, images.clone(), "44-convertir"), (PANEL_W, PANEL_H, documents.clone(), "45-convertir-varios"), (MIN_W, MIN_H, "2\tfoto.png\n", "46-convertir-nada")] {
-        shot(converter_at(w, h, text), "${dir}/${name}.png")
+fn converter_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    let images = say(t, "1\tQuarterly sales report — south region (final version).png\njpg\tJPG\tWhite background\nheic\tHEIC\t\ntiff\tTIFF\t\ngif\tGIF\t256 colors\nbmp\tBMP\tWhite background\npdf\tPDF\t\nicns\tICNS\tSquare\navif\tAVIF\t\njp2\tJPEG 2000\t\npsd\tPSD\t\nico\tICO\tUp to 256 px\ntga\tTGA\t\n", "1\tInforme trimestral de ventas — región sur (versión final).png\njpg\tJPG\tFondo blanco\nheic\tHEIC\t\ntiff\tTIFF\t\ngif\tGIF\t256 colores\nbmp\tBMP\tFondo blanco\npdf\tPDF\t\nicns\tICNS\tCuadrado\navif\tAVIF\t\njp2\tJPEG 2000\t\npsd\tPSD\t\nico\tICO\tHasta 256 px\ntga\tTGA\t\n")
+    let documents = say(t, "3\tminutes.md\npdf\tPDF\tNo images\ndocx\tDOCX\tBasic formatting\ntxt\tTXT\tText only\nhtml\tHTML\t\nrtf\tRTF\tNo images\nodt\tODT\tNo images\n", "3\tacta.md\npdf\tPDF\tSin imágenes\ndocx\tDOCX\tFormato básico\ntxt\tTXT\tSolo el texto\nhtml\tHTML\t\nrtf\tRTF\tSin imágenes\nodt\tODT\tSin imágenes\n")
+    for (w, h, text, name) in [(MIN_W, MIN_H, images.clone(), "43-convertir-minimo"), (PANEL_W, PANEL_H, images.clone(), "44-convertir"), (PANEL_W, PANEL_H, documents.clone(), "45-convertir-varios"), (MIN_W, MIN_H, say(t, "2\tphoto.png\n", "2\tfoto.png\n"), "46-convertir-nada")] {
+        shot(converter_at(w, h, text, t), "${dir}/${name}.png")
     }
     for (w, h, name) in [(MIN_W, MIN_H, "47-convirtiendo-minimo"), (PANEL_W, PANEL_H, "48-convirtiendo")] {
-        let s = converter_at(w, h, images)
+        let s = converter_at(w, h, images, t)
         s.convert.stage = Stage.Working
         s.convert.to = "PDF"
         s.convert.percent = 62u64
         shot(move s, "${dir}/${name}.png")
     }
     for (w, h, name) in [(MIN_W, MIN_H, "49-listo-minimo"), (PANEL_W, PANEL_H, "50-listo")] {
-        let s = converter_at(w, h, documents)
-        take_result(mut s, DONE_SOME, "0\t2\tacta de la reunión del jueves con todos los equipos.pdf\nroto.md: No parece un archivo de texto\n")
+        let s = converter_at(w, h, documents, t)
+        take_result(mut s, DONE_SOME, say(t, "0\t2\tminutes of Thursday's meeting with all the teams.pdf\nbroken.md: It doesn't look like a text file\n", "0\t2\tacta de la reunión del jueves con todos los equipos.pdf\nroto.md: No parece un archivo de texto\n"))
         shot(move s, "${dir}/${name}.png")
     }
-    let failed = converter_at(MIN_W, MIN_H, documents)
-    take_result(mut failed, DONE_NONE, "0\t0\t\ncontrato firmado y escaneado.pdf: El PDF no tiene texto: parece escaneado\n")
+    let failed = converter_at(MIN_W, MIN_H, documents, t)
+    take_result(mut failed, DONE_NONE, say(t, "0\t0\t\nsigned and scanned contract.pdf: The PDF has no text: it looks scanned\n", "0\t0\t\ncontrato firmado y escaneado.pdf: El PDF no tiene texto: parece escaneado\n"))
     shot(move failed, "${dir}/51-no-se-pudo-minimo.png")
-    let over = sized(MIN_W, MIN_H)
+    let over = sized(MIN_W, MIN_H, t)
     over.convert.over = true
     shot(move over, "${dir}/52-soltar-minimo.png")
 }
 
-fn converter_at(w: f32, h: f32, offer: str) -> State needs { Native } {
-    let s = sized(w, h)
+fn converter_at(w: f32, h: f32, offer: str, t: Tongue) -> State needs { Native } {
+    let s = sized(w, h, t)
     s.convert.on = true
     take_offer(mut s, offer)
     s
@@ -320,8 +340,8 @@ fn ignoring(mut s: State) {
     // An image old enough for its button to show.
     s.history.clips.push(Clip { id: 99u64, at: DAY, kind: Kind.Image, bytes: 3400000u64, w: 800u64, h: 600u64 })
     s.now = 45u64 * DAY
-    s.ignored.push(Ignored { bundle: "com.apple.Notes", name: "Notas" })
-    s.ignored.push(Ignored { bundle: "com.example.Keys", name: "Llavero de la oficina" })
+    s.ignored.push(Ignored { bundle: "com.apple.Notes", name: say(s.tongue, "Notes", "Notas") })
+    s.ignored.push(Ignored { bundle: "com.example.Keys", name: say(s.tongue, "Office Keychain", "Llavero de la oficina") })
     s.settings = true
     s.login = 3u64
     s.version = "0.1.0"
@@ -339,8 +359,8 @@ fn settle_all(mut s: State) {
 }
 
 /// The panel used with the keyboard: a card chosen, and Command held or not.
-fn by_keys(w: f32, h: f32, cmd: bool) -> State needs { Native } {
-    let s = sized(w, h)
+fn by_keys(w: f32, h: f32, cmd: bool, t: Tongue = Tongue.English) -> State needs { Native } {
+    let s = sized(w, h, t)
     take_keys(mut s)
     move_pick(mut s, .Down)
     move_pick(mut s, .Right)
@@ -349,15 +369,15 @@ fn by_keys(w: f32, h: f32, cmd: bool) -> State needs { Native } {
     s
 }
 
-fn copy_of(text: str, look: Look, kind: Kind) -> Clip needs { Native } {
-    let c = Clip { id: 80u64, at: DAY + 89000000u64, kind, bytes: text.len(), app: "Notas", text: text.clone(), look }
+fn copy_of(text: str, look: Look, kind: Kind, t: Tongue = Tongue.English) -> Clip needs { Native } {
+    let c = Clip { id: 80u64, at: DAY + 89000000u64, kind, bytes: text.len(), app: say(t, "Notes", "Notas"), text: text.clone(), look }
     break_lines(mut c)
     c
 }
 
 /// The preview of one copy, fully grown.
-fn peek_shot(w: f32, h: f32, move c: Clip, home: str, path: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
-    let s = sized(w, h)
+fn peek_shot(w: f32, h: f32, move c: Clip, home: str, t: Tongue, path: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
+    let s = sized(w, h, t)
     let id = c.id
     s.history.clips.push(move c)
     rearrange(mut s)
@@ -390,8 +410,8 @@ fn picture_view(_id: ui.app.Main, _s: State, mut v: ui.View<Msg>) {
 }
 
 /// A copied text with its lines broken as when it arrives.
-fn said_clip(id: u64, text: str, look: Look) -> Clip needs { Native } {
-    let c = Clip { id, at: DAY + id * 60000u64, kind: Kind.Text, bytes: text.len(), app: "Notas", text: text.clone(), look }
+fn said_clip(id: u64, text: str, look: Look, t: Tongue) -> Clip needs { Native } {
+    let c = Clip { id, at: DAY + id * 60000u64, kind: Kind.Text, bytes: text.len(), app: say(t, "Notes", "Notas"), text: text.clone(), look }
     break_lines(mut c)
     c
 }

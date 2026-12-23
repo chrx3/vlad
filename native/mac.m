@@ -84,42 +84,50 @@ static NSString *mac_line(int kind, uint64_t used, uint64_t changed, BOOL inside
 
 // ---- apps and settings ----
 
-// The name of a bundle in Spanish, when it says it in the file of all its
-// languages. Read from the app itself: nothing of the user's is opened.
-static NSString *mac_spanish(NSString *bundle) {
+// The name of a bundle in one language, "es" or "en", when it says it in the file
+// of all its languages. Read from the app itself: nothing of the user's is opened.
+static NSString *mac_named(NSString *bundle, NSString *language) {
     NSString *table = [bundle stringByAppendingPathComponent:@"Contents/Resources/InfoPlist.loctable"];
     NSData *data = [NSData dataWithContentsOfFile:table];
     if (!data) return nil;
     NSDictionary *all = [NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil];
     if (![all isKindOfClass:NSDictionary.class]) return nil;
-    NSDictionary *es = all[@"es"] ?: all[@"es_419"];
-    if (![es isKindOfClass:NSDictionary.class]) return nil;
-    NSString *name = es[@"CFBundleDisplayName"] ?: es[@"CFBundleName"];
+    NSDictionary *said = all[language] ?: [language isEqualToString:@"es"] ? all[@"es_419"] : nil;
+    if (![said isKindOfClass:NSDictionary.class]) return nil;
+    NSString *name = said[@"CFBundleDisplayName"] ?: said[@"CFBundleName"];
     return [name isKindOfClass:NSString.class] && name.length ? name : nil;
 }
 
-static void mac_add_apps(NSString *folder, int depth, NSMutableArray<NSString *> *out) {
+// Each is listed with the name of the language in use and, to be found by it
+// too, its other name.
+static void mac_add_apps(NSString *folder, int depth, BOOL spanish, NSMutableArray<NSString *> *out) {
     NSFileManager *files = NSFileManager.defaultManager;
     for (NSString *name in [files contentsOfDirectoryAtPath:folder error:nil]) {
         if ([name hasPrefix:@"."]) continue;
         NSString *path = [folder stringByAppendingPathComponent:name];
         if ([name.pathExtension isEqualToString:@"app"]) {
             NSString *file = name.stringByDeletingPathExtension;
-            NSString *shown = mac_spanish(path) ?: [files displayNameAtPath:path];
+            NSString *es = mac_named(path, @"es"), *other = file;
+            NSString *shown = es ?: [files displayNameAtPath:path];
+            if (!spanish) {
+                // Not the display name: it is in the language of the Mac.
+                shown = mac_named(path, @"en") ?: file;
+                other = es ?: file;
+            }
             if ([shown.pathExtension isEqualToString:@"app"]) shown = shown.stringByDeletingPathExtension;
             // No dates: asking the index for them one by one can hold this for
             // seconds. The questions bring them: see "mac_gather".
-            NSString *line = mac_line(MAC_APP, 0, 0, NO, shown, file, path);
+            NSString *line = mac_line(MAC_APP, 0, 0, NO, shown, other, path);
             if (line) [out addObject:line];
         } else if (depth > 0) {
             BOOL directory = NO;
-            if ([files fileExistsAtPath:path isDirectory:&directory] && directory) mac_add_apps(path, depth - 1, out);
+            if ([files fileExistsAtPath:path isDirectory:&directory] && directory) mac_add_apps(path, depth - 1, spanish, out);
         }
     }
 }
 
 // The panes of System Settings: each is an extension that says its own name.
-static void mac_add_settings(NSMutableArray<NSString *> *out) {
+static void mac_add_settings(BOOL spanish, NSMutableArray<NSString *> *out) {
     NSString *folder = @"/System/Library/ExtensionKit/Extensions";
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil]) {
         NSString *path = [folder stringByAppendingPathComponent:name];
@@ -128,13 +136,17 @@ static void mac_add_settings(NSMutableArray<NSString *> *out) {
         if (![info[@"EXAppExtensionAttributes"][@"EXExtensionPointIdentifier"] isEqual:@"com.apple.Settings.extension.ui"]) continue;
         NSString *ident = bundle.bundleIdentifier;
         if (!ident.length) continue;
-        NSString *shown = mac_spanish(path);
+        NSString *es = mac_named(path, @"es");
+        NSString *english = mac_named(path, @"en") ?: info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: @"";
         // The one pane that says no name of its own in Spanish.
-        if (!shown && [ident containsString:@"Battery"]) shown = @"Batería";
+        if (!es && [ident containsString:@"Battery"]) {
+            es = @"Batería";
+            english = @"Battery";
+        }
         // The rest without one are not panes anybody can see.
-        if (!shown || [shown isEqualToString:@"FollowUps"]) continue;
-        NSString *english = info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: @"";
-        NSString *line = mac_line(MAC_SETTING, 0, 0, NO, shown, english,
+        if (!es || [es isEqualToString:@"FollowUps"]) continue;
+        NSString *shown = spanish || !english.length ? es : english;
+        NSString *line = mac_line(MAC_SETTING, 0, 0, NO, shown, spanish ? english : es,
             [@"x-apple.systempreferences:" stringByAppendingString:ident]);
         if (line) [out addObject:line];
     }
@@ -144,18 +156,21 @@ static void mac_add_settings(NSMutableArray<NSString *> *out) {
 static NSArray<NSString *> *mac_catalog(void) {
     static NSArray<NSString *> *catalog;
     static NSDate *when;
-    if (catalog && -when.timeIntervalSinceNow < 120) return catalog;
+    static BOOL listed;
+    BOOL spanish = vlad_in_spanish();
+    if (catalog && listed == spanish && -when.timeIntervalSinceNow < 120) return catalog;
     @autoreleasepool {
         NSMutableArray<NSString *> *out = [NSMutableArray array];
-        mac_add_apps(@"/Applications", 1, out);
-        mac_add_apps(@"/System/Applications", 1, out);
-        mac_add_apps([NSHomeDirectory() stringByAppendingPathComponent:@"Applications"], 1, out);
-        mac_add_apps(@"/System/Library/CoreServices/Applications", 0, out);
+        mac_add_apps(@"/Applications", 1, spanish, out);
+        mac_add_apps(@"/System/Applications", 1, spanish, out);
+        mac_add_apps([NSHomeDirectory() stringByAppendingPathComponent:@"Applications"], 1, spanish, out);
+        mac_add_apps(@"/System/Library/CoreServices/Applications", 0, spanish, out);
         NSString *finder = @"/System/Library/CoreServices/Finder.app";
         NSString *line = mac_line(MAC_APP, 0, 0, NO, @"Finder", @"Finder", finder);
         if (line) [out addObject:line];
-        mac_add_settings(out);
+        mac_add_settings(spanish, out);
         catalog = out;
+        listed = spanish;
         when = NSDate.date;
     }
     return catalog;

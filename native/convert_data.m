@@ -303,7 +303,7 @@ static VladTable *vlad_tabled(id value) {
             [table.rows addObject:row];
         }
     } else if (!objects && !lists) {
-        table.names = @[@"valor"];
+        table.names = @[vlad_say(@"value", @"valor")];
         for (id each in list) [table.rows addObject:@[vlad_cell(each)]];
     } else {
         return nil;
@@ -325,7 +325,7 @@ static NSData *vlad_json(VladTable *table) {
     NSMutableArray *keys = [NSMutableArray array];
     NSMutableSet *used = [NSMutableSet set];
     for (NSUInteger i = 0; i < widest; i++) {
-        NSString *name = i < names.count && [names[i] length] ? names[i] : [NSString stringWithFormat:@"columna %lu", i + 1];
+        NSString *name = i < names.count && [names[i] length] ? names[i] : [NSString stringWithFormat:vlad_say(@"column %lu", @"columna %lu"), i + 1];
         NSString *key = name;
         for (int n = 2; [used containsObject:key]; n++) key = [NSString stringWithFormat:@"%@ %d", name, n];
         [used addObject:key];
@@ -380,38 +380,38 @@ static NSData *vlad_html_table(VladTable *table, NSString *title) {
 NSString *vlad_table(VladJob *job, NSString *source, NSString *format, NSString *out) {
     NSError *error = nil;
     NSDictionary *about = [NSFileManager.defaultManager attributesOfItemAtPath:source.stringByResolvingSymlinksInPath error:nil];
-    if (about.fileSize > MOST_BYTES) return @"La tabla es demasiado grande";
+    if (about.fileSize > MOST_BYTES) return vlad_both(@"The table is too large", @"La tabla es demasiado grande");
     NSData *data = [NSData dataWithContentsOfFile:source options:0 error:&error];
-    if (!data) return vlad_why(error, @"No se pudo leer el archivo");
+    if (!data) return vlad_why(error, vlad_both(@"Couldn't read the file", @"No se pudo leer el archivo"));
     NSString *text = vlad_decode(data, NULL);
-    if (!text) return @"No parece un archivo de texto";
+    if (!text) return vlad_both(@"It doesn't look like a text file", @"No parece un archivo de texto");
     VladKind kind = vlad_kind(source);
     VladTable *table = nil;
     if (kind == VladJSON) {
         NSData *utf8 = [text dataUsingEncoding:NSUTF8StringEncoding];
         if (!utf8 || ![NSJSONSerialization JSONObjectWithData:utf8 options:NSJSONReadingFragmentsAllowed error:nil]) {
-            return @"El JSON está mal escrito";
+            return vlad_both(@"The JSON is malformed", @"El JSON está mal escrito");
         }
         unichar *s = malloc((text.length + 1) * sizeof *s);
-        if (!s) return @"La tabla es demasiado grande";
+        if (!s) return vlad_both(@"The table is too large", @"La tabla es demasiado grande");
         [text getCharacters:s range:NSMakeRange(0, text.length)];
         VladReader reader = {s, text.length, 0, 0};
         table = vlad_tabled(vlad_value(&reader));
         free(s);
-        if (!table) return @"El JSON no es una tabla";
+        if (!table) return vlad_both(@"The JSON isn't a table", @"El JSON no es una tabla");
     } else {
         NSMutableArray *rows = vlad_rows(job, text, kind == VladTSV ? '\t' : vlad_delimiter(text));
-        if (!rows) return @"El CSV tiene comillas sin cerrar";
-        if (!rows.count) return @"El archivo está vacío";
+        if (!rows) return vlad_both(@"The CSV has unclosed quotes", @"El CSV tiene comillas sin cerrar");
+        if (!rows.count) return vlad_both(@"The file is empty", @"El archivo está vacío");
         table = [VladTable new];
         table.rows = rows;
     }
-    if (job.cancelled) return @"Cancelado";
+    if (job.cancelled) return vlad_both(@"Canceled", @"Cancelado");
     [job report:0.5];
     NSData *made = [format isEqualToString:@"csv"] ? vlad_separated(table, @",")
         : [format isEqualToString:@"tsv"] ? vlad_separated(table, @"\t")
         : [format isEqualToString:@"json"] ? vlad_json(table)
         : [format isEqualToString:@"html"] ? vlad_html_table(table, source.lastPathComponent.stringByDeletingPathExtension) : nil;
-    if (!made) return @"Ese formato no está disponible";
-    return [made writeToFile:out options:0 error:&error] ? nil : vlad_why(error, @"No se pudo guardar");
+    if (!made) return vlad_both(@"That format isn't available", @"Ese formato no está disponible");
+    return [made writeToFile:out options:0 error:&error] ? nil : vlad_why(error, vlad_both(@"Couldn't save", @"No se pudo guardar"));
 }

@@ -135,7 +135,7 @@ static CGImageRef vlad_drawn(NSImage *image, BOOL opaque) CF_RETURNS_RETAINED {
 static NSString *vlad_pages(VladJob *job, NSString *source, CGContextRef pdf) {
     if ([vlad_format_of(source) isEqualToString:@"svg"]) {
         NSImage *drawing = vlad_drawing(source);
-        if (!drawing) return @"No se pudo leer el SVG";
+        if (!drawing) return vlad_both(@"Couldn't read the SVG", @"No se pudo leer el SVG");
         CGRect box = CGRectMake(0, 0, drawing.size.width, drawing.size.height);
         CGPDFContextBeginPage(pdf, (__bridge CFDictionaryRef)@{(id)kCGPDFContextMediaBox: [NSData dataWithBytes:&box length:sizeof box]});
         vlad_draw(drawing, pdf, box);
@@ -146,14 +146,14 @@ static NSString *vlad_pages(VladJob *job, NSString *source, CGContextRef pdf) {
     size_t count = from ? CGImageSourceGetCount(from) : 0;
     // The frames of a GIF are one picture moving; the pages of a TIFF are pages.
     if (count && ![vlad_format_of(source) isEqualToString:@"tiff"]) count = 1;
-    NSString *why = count ? nil : @"No se pudo leer la imagen";
+    NSString *why = count ? nil : vlad_both(@"Couldn't read the image", @"No se pudo leer la imagen");
     for (size_t i = 0; i < count && !why && !job.cancelled; i++) {
         @autoreleasepool {
             NSDictionary *about = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(from, i, NULL));
             CGImageRef image = CGImageSourceCreateImageAtIndex(from, i, NULL);
             CGImageRef seen = image ? vlad_upright(image, [about[(id)kCGImagePropertyOrientation] intValue], NO, NO) : NULL;
             if (image) CGImageRelease(image);
-            if (!seen) { why = @"La imagen está dañada"; break; }
+            if (!seen) { why = vlad_both(@"The image is damaged", @"La imagen está dañada"); break; }
             double dpi = [about[(id)kCGImagePropertyDPIWidth] doubleValue];
             double k = dpi >= 36 && dpi <= 2400 ? 72 / dpi : 1;
             CGRect box = CGRectMake(0, 0, CGImageGetWidth(seen) * k, CGImageGetHeight(seen) * k);
@@ -172,12 +172,12 @@ NSString *vlad_pictures_pdf(VladJob *job, NSArray<NSString *> *sources, NSString
     CGDataConsumerRef into = CGDataConsumerCreateWithCFData((__bridge CFMutableDataRef)made);
     CGContextRef pdf = into ? CGPDFContextCreate(into, NULL, NULL) : NULL;
     if (into) CGDataConsumerRelease(into);
-    if (!pdf) return @"No se pudo crear el PDF";
+    if (!pdf) return vlad_both(@"Couldn't create the PDF", @"No se pudo crear el PDF");
     NSString *why = nil;
     for (NSUInteger i = 0; i < sources.count && !why && !job.cancelled; i++) {
         @autoreleasepool {
             why = vlad_pages(job, sources[i], pdf);
-            if (why && sources.count > 1) why = [NSString stringWithFormat:@"%@: %@", sources[i].lastPathComponent, why];
+            if (why && sources.count > 1) why = vlad_about(sources[i].lastPathComponent, why);
             [job report:(i + 1.0) / sources.count];
         }
     }
@@ -202,19 +202,19 @@ static NSData *vlad_encoded(NSArray *images, NSString *type, NSDictionary *about
 NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSString *out) {
     if ([format isEqualToString:@"pdf"]) return vlad_pictures_pdf(job, @[source], out);
     NSString *type = vlad_types()[format];
-    if (!type) return @"Ese formato no está disponible";
+    if (!type) return vlad_both(@"That format isn't available", @"Ese formato no está disponible");
     BOOL opaque = [format isEqualToString:@"jpg"] || [format isEqualToString:@"bmp"];
     NSDictionary *about = @{};
     CGImageRef seen = NULL;
     if ([vlad_format_of(source) isEqualToString:@"svg"]) {
         NSImage *drawing = vlad_drawing(source);
-        if (!drawing) return @"No se pudo leer el SVG";
+        if (!drawing) return vlad_both(@"Couldn't read the SVG", @"No se pudo leer el SVG");
         seen = vlad_drawn(drawing, opaque);
     } else {
         CGImageSourceRef from = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:source], NULL);
         if (!from || !CGImageSourceGetCount(from)) {
             if (from) CFRelease(from);
-            return @"No se pudo leer la imagen";
+            return vlad_both(@"Couldn't read the image", @"No se pudo leer la imagen");
         }
         // The largest of an icon's sizes; the first frame or page of the rest.
         size_t at = 0;
@@ -232,7 +232,7 @@ NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSStrin
         CFRelease(from);
         if (!whole) {
             if (image) CGImageRelease(image);
-            return @"La imagen está dañada";
+            return vlad_both(@"The image is damaged", @"La imagen está dañada");
         }
         CGColorSpaceModel model = CGColorSpaceGetModel(CGImageGetColorSpace(image));
         // Only TIFF, JPEG and PSD take CMYK; an indexed image is spread out.
@@ -242,10 +242,10 @@ NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSStrin
         seen = vlad_upright(image, [about[(id)kCGImagePropertyOrientation] intValue], opaque, standard);
         CGImageRelease(image);
     }
-    if (!seen) return @"La imagen es demasiado grande o está dañada";
+    if (!seen) return vlad_both(@"The image is too large or damaged", @"La imagen es demasiado grande o está dañada");
     if (job.cancelled) {
         CGImageRelease(seen);
-        return @"Cancelado";
+        return vlad_both(@"Canceled", @"Cancelado");
     }
     [job report:0.4];
 
@@ -284,5 +284,5 @@ NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSStrin
     }
     NSData *made = images.count ? vlad_encoded(images, type, keep) : nil;
     CGImageRelease(seen);
-    return made ? vlad_store(made, out) : @"No se pudo guardar la imagen";
+    return made ? vlad_store(made, out) : vlad_both(@"Couldn't save the image", @"No se pudo guardar la imagen");
 }

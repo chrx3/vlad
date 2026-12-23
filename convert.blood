@@ -56,6 +56,10 @@ pub struct Converter {
     first: str = ""
     downloads: bool = false
     why: str = ""
+    /// The same in the other language, when it was written on this side.
+    why_other: str = ""
+    /// The format being converted to, as it is asked for.
+    format: str = ""
     /// It ended while nobody was looking.
     unseen: bool = false
     /// The result card is held, and whether it was pulled away.
@@ -93,6 +97,8 @@ pub enum ConvertOrder {
     Finish { job: u64, status: u64 }
     Reveal { job: u64 }
     Drag { job: u64 }
+    /// Reads again why it failed, after the language changed.
+    Retell { job: u64 }
 }
 
 pub fn converting(s: State) -> bool { s.convert.on || s.convert.over }
@@ -126,6 +132,7 @@ fn starting(mut s: State, at: u64) {
     if at >= s.convert.offers.len() { return }
     s.convert.stage = Stage.Working
     s.convert.to = s.convert.offers[at].label.clone()
+    s.convert.format = s.convert.offers[at].id.clone()
     s.convert.percent = 0u64
     s.convert.job = 0u64
     s.orders.push(Order.Convert(.Start { at }))
@@ -229,6 +236,29 @@ pub fn take_offer(mut s: State, text: str) {
             s.convert.offers.push(Offer { id: part[0u64].clone(), label: part[1u64].clone(), note: part[2u64].clone() })
         }
     }
+    // Read again in another language, the one going on takes its new name.
+    for o in s.convert.offers {
+        if s.convert.stage == Stage.Working && o.id == s.convert.format { s.convert.to = o.label.clone() }
+    }
+}
+
+/// The language changed: what is on the view and came written is asked for
+/// again, or swapped for its other version.
+pub fn convert_retell(mut s: State) {
+    if s.convert.count > 0u64 { s.orders.push(Order.Convert(.Load)) }
+    if s.convert.job == 0u64 {
+        // Written on this side, with both at hand.
+        let why = std.mem.replace(mut s.convert.why, "")
+        s.convert.why = std.mem.replace(mut s.convert.why_other, move why)
+    } else if s.convert.stage == Stage.Done || s.convert.stage == Stage.Failed {
+        s.orders.push(Order.Convert(.Retell { job: s.convert.job }))
+    }
+}
+
+/// The reason in the second line of a result, empty when nothing failed.
+pub fn take_why(mut s: State, text: str) {
+    let lines = text.split("\n")
+    s.convert.why = if lines.len() > 1u64 { lines[1u64].clone() } else { "" }
 }
 
 /// The job being watched ended: "downloads<tab>count<tab>first" and why it
@@ -250,7 +280,8 @@ pub fn take_result(mut s: State, status: u64, text: str) {
             s.convert.first = part[2u64].clone()
         }
     }
-    if lines.len() > 1u64 { s.convert.why = lines[1u64].clone() }
+    take_why(mut s, text)
+    s.convert.why_other = ""
     s.convert.stage = if s.convert.made > 0u64 { Stage.Done } else { Stage.Failed }
     // The island says it is ready, when there is no panel to show it.
     if !s.want_open || !s.convert.on {
@@ -260,28 +291,29 @@ pub fn take_result(mut s: State, status: u64, text: str) {
 }
 
 /// Where the results are, in words.
-pub fn where_words(made: u64, downloads: bool) -> str {
-    if downloads { "Guardado en Descargas" }
-    else if made == 1u64 { "Guardado junto al original" }
-    else { "Guardados junto a los originales" }
+pub fn where_words(t: Tongue, made: u64, downloads: bool) -> str {
+    if downloads { say(t, "Saved to Downloads", "Guardado en Descargas") }
+    else if made == 1u64 { say(t, "Saved next to the original", "Guardado junto al original") }
+    else { say(t, "Saved next to the originals", "Guardados junto a los originales") }
 }
 
 /// What a screen reader hears of the converter, empty when there is nothing.
 pub fn convert_words(s: State) -> str {
     if !s.convert.on { return "" }
     match s.convert.stage {
-        .Choosing => if s.convert.offers.is_empty() { "" } else { "Convertir ${s.convert.name}. Elige un formato." }
-        .Working => "Convirtiendo a ${s.convert.to}."
-        .Done => "Listo: ${s.convert.first}. ${where_words(s.convert.made, s.convert.downloads)}."
-        .Failed => "No se pudo convertir. ${s.convert.why}."
+        .Choosing => if s.convert.offers.is_empty() { "" } else { say(s.tongue, "Convert ${s.convert.name}. Choose a format.", "Convertir ${s.convert.name}. Elige un formato.") }
+        .Working => say(s.tongue, "Converting to ${s.convert.to}.", "Convirtiendo a ${s.convert.to}.")
+        .Done => say(s.tongue, "Done: ${s.convert.first}. ${where_words(s.tongue, s.convert.made, s.convert.downloads)}.", "Listo: ${s.convert.first}. ${where_words(s.tongue, s.convert.made, s.convert.downloads)}.")
+        .Failed => say(s.tongue, "Couldn't convert. ${s.convert.why}.", "No se pudo convertir. ${s.convert.why}.")
     }
 }
 
-/// The name a text leaves with: "Texto 2026-12-23 17.24".
-pub fn text_name(at: u64) -> str {
+/// The name a text leaves with: "Text 2026-12-23 17.24".
+pub fn text_name(t: Tongue, at: u64) -> str {
     let (y, m, d) = civil(at / DAY)
     let minute = at / 60000u64
-    "Texto ${y}-${two(m)}-${two(d)} ${two(minute / 60u64 % 24u64)}.${two(minute % 60u64)}"
+    let what = say(t, "Text", "Texto")
+    "${what} ${y}-${two(m)}-${two(d)} ${two(minute / 60u64 % 24u64)}.${two(minute % 60u64)}"
 }
 
 /// Whether a copied text reads as Markdown: a heading with something else
@@ -313,9 +345,9 @@ pub fn source_of(c: Clip) -> Option<u64> {
     }
 }
 
-/// The menu of a card with its formats hanging from "Convertir a", above the
+/// The menu of a card with its formats hanging from "Convert To", above the
 /// first separator. "targets" are "id<tab>label<tab>note" lines.
-pub fn with_targets(menu: str, targets: str) -> str {
+pub fn with_targets(t: Tongue, menu: str, targets: str) -> str {
     let under = ""
     let offers = targets.split("\n")
     let at = 0u64
@@ -328,7 +360,7 @@ pub fn with_targets(menu: str, targets: str) -> str {
         at += 1u64
     }
     if under.is_empty() { return menu.clone() }
-    let all = "${ACT_CONVERT_TO}\tConvertir a\n"
+    let all = "${ACT_CONVERT_TO}\t${say(t, "Convert To", "Convertir a")}\n"
     all.push(under)
     let out = ""
     let placed = false

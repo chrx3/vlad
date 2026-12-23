@@ -31,7 +31,7 @@ fn push_cuts(c: Clip, mut out: Vec<Line>, top: f32, size: f32, face: u8, alpha: 
 }
 
 /// What a card says about its text, top to bottom. A colour says it otherwise.
-pub fn text_lines(c: Clip) -> Vec<Line> {
+pub fn text_lines(tongue: Tongue, c: Clip) -> Vec<Line> {
     let out: Vec<Line> = []
     let t = type_of(c.fit_letter)
     if c.look == Look.Link {
@@ -41,7 +41,7 @@ pub fn text_lines(c: Clip) -> Vec<Line> {
     } else if c.kind == Kind.Files {
         push_cuts(c, mut out, 10.0, t.size, ui.FACE_SEMIBOLD, 1.0)
         let count = c.text.split("\n").len()
-        let what = if count == 1u64 { "Archivo" } else { "y ${count - 1u64} más" }
+        let what = if count == 1u64 { say(tongue, "File", "Archivo") } else { say(tongue, "and ${count - 1u64} more", "y ${count - 1u64} más") }
         let y = 10.0 + line_count(c).to_f32() * t.line
         out.push(Line { y, size: t.size - 0.5, face: ui.FACE_REGULAR, alpha: 0.72, text: what, h: t.line })
     } else if c.look == Look.Code {

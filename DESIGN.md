@@ -1,274 +1,306 @@
-# Reglas de diseño de Vlad
+# Vlad's design rules
 
-Todo cambio visual o de movimiento tiene que cumplirlas. Las marcadas con
-**[prueba]** las comprueba `blood test`; las demás se revisan mirando.
+Every change to what is seen or how it moves has to follow them. `blood test`
+checks the ones marked **[test]**; the rest are checked by looking.
 
-## 1. Vidrio y contenido son una sola pieza
+## 1. Glass and content are one piece
 
-- El contenido se ubica desde los bordes de su cuerpo (`spots` en
-  `motion.blood`), nunca en coordenadas fijas de la ventana. **[prueba]**
-- Aparece mientras el cuerpo crece y se va mientras se encoge. Nada queda
-  visible fuera de su vidrio, ni un solo cuadro. **[prueba]**
-- Si todavía no hay espacio para algo, espera (`Spots.show`). No se encima, y
-  nada queda bajo el notch. **[prueba]**
-- Vidrio, color y contenido avanzan en el mismo cuadro: un solo `step` por
-  dibujo, dentro de `Native.hold`.
-- Los bordes caen en puntos enteros. Entre píxeles titilan.
+- Content is placed from the edges of its body (`spots` in `motion.blood`),
+  never at fixed coordinates of the window. **[test]**
+- It appears while the body grows and leaves while it shrinks. Nothing stays in
+  sight outside its glass, not for a single frame. **[test]**
+- While there is no room for something yet, it waits (`Spots.show`). Nothing
+  overlaps, and nothing ends up under the notch. **[test]**
+- Glass, colour and content move in the same frame: a single `step` per draw,
+  inside `Native.hold`.
+- Edges fall on whole points. Between pixels they shimmer.
 
-## 2. Hay dos cuerpos, y se funden
+## 2. There are two bodies, and they melt into each other
 
-- El **borde** (arriba al centro, o el notch) y la **gota**. Uno nace del otro y
-  vuelve a él; nunca se reemplazan de golpe. **[prueba]**
-- Unirse: el borde se asoma, la gota pierde color, aparece un cuello de vidrio y
-  el borde la absorbe con un pequeño rebote.
-- Soltarse: lo mismo al revés. El cuello resiste hasta `TEAR` y se corta.
-- El botón, el arrastre y el imán usan ese mismo recorrido.
-- Todo recorrido se puede agarrar a medio camino. **[prueba]**
-- La barra de filtros también sale del cuerpo y vuelve a entrar en él.
+- The **edge** (top centre, or the notch) and the **drop**. One is born from the
+  other and goes back to it; they are never swapped all at once. **[test]**
+- Joining: the edge peeks out, the drop loses its colour, a neck of glass shows
+  up and the edge takes it in with a small bounce.
+- Coming off: the same backwards. The neck holds up to `TEAR` and breaks.
+- The button, dragging and the magnet follow that same path.
+- Any path can be caught halfway. **[test]**
+- The filter bar also comes out of the body and goes back into it.
 
-## 3. Legibilidad sobre vidrio transparente
+## 3. Legibility over clear glass
 
-| Elemento | Tratamiento |
+| Element | Treatment |
 |---|---|
-| Filtro elegido | Almohadilla: relleno blanco al 34 % sobre la barra |
-| Botones y buscador | Almohadilla esmerilada: desenfoque y relleno blanco al 20 % |
-| Barra de filtros | Esmerilada y oscurecida (negro al 42 %, o lo elegido en Apariencia): lleva palabras |
-| Historial | Esmerilado y oscurecido (lo mismo) solo detrás; los bordes del vidrio quedan transparentes |
-| Tarjetas | Velo blanco al 13 %, y 22 % con el puntero encima |
-| Puntero encima de un botón | Velo blanco al 16 % |
+| Chosen filter | A pad: white fill at 34 % over the bar |
+| Buttons and search field | A frosted pad: blur and white fill at 20 % |
+| Filter bar | Frosted and darkened (black at 42 %, or what was chosen in Appearance): it holds words |
+| History | Frosted and darkened (the same) only behind it; the edges of the glass stay clear |
+| Cards | A white veil at 13 %, and 22 % under the pointer |
+| Pointer on a button | A white veil at 16 % |
 
-- Íconos y textos blancos, sin sombra propia: el contraste lo da lo de atrás.
-- Los íconos los dibuja macOS (`icons_of` y `vlad_icons`), en píxeles enteros. Los
-  de Blood salen borrosos en pantallas que no son Retina.
-- Nunca vidrio sobre vidrio. Encima del vidrio van rellenos y desenfoque. La
-  única excepción es la perilla de un control **mientras se toca** (ver §6).
-- El color del cuerpo (rojo de fábrica) también es el de lo encendido en
-  Ajustes. No se usa para marcar selección.
+- White icons and text, with no shadow of their own: the contrast comes from
+  what is behind.
+- macOS draws the icons (`icons_of` and `vlad_icons`), on whole pixels.
+  Blood's come out blurry on screens that are not Retina.
+- Never glass over glass. Over the glass go fills and blur. The only exception
+  is the knob of a control **while it is being touched** (see §6).
+- The colour of the body (red as it comes) is also that of what is on in
+  Settings. It is not used to mark a selection.
 
-## 4. El historial
+## 4. The history
 
-- Tantas columnas como quepan (tarjetas de 180 pt o más, de 2 a 6), siempre de
-  borde a borde; lo último primero y agrupado por día. Las tarjetas no se
-  enciman. **[prueba]**
-- Las tarjetas se ensanchan con el vidrio mientras crece; el texto no cambia de
-  línea. Arriba y abajo se desvanecen, no se cortan.
-- Un clic copia y lo dice sobre la misma tarjeta. Nada se mueve bajo el puntero:
-  lo copiado sube al abrir otra vez. **[prueba]**
-- Mover más de 5 pt con el botón apretado saca la tarjeta: no copia ni despega
-  la isla. **[prueba]** Siempre se copia, nunca se mueve, y lo que sale tiene un
-  nombre legible.
-- Mientras se arrastra, el panel se aparta apenas el puntero sale de él, para
-  dejar ver lo de atrás, y el cierre por tiempo espera. **[prueba]**
-- Clic derecho o Control-clic abren el menú de la tarjeta. Qué ofrece cada tipo
-  lo decide `menu_of`. **[prueba]** Con el menú abierto el panel no se cierra.
-- Borrar y fijar aparecen solo con el puntero encima. Lo que borra muchas cosas
-  pregunta antes. **[prueba]**
-- Borrar se puede deshacer: la pastilla «Borrado · Deshacer» dura 6 s, y del
-  disco no sale nada hasta que se va, se borra otra, se cierra el panel o se
-  sale. Toda ella deshace y va sobre la franja que se desvanece. **[prueba]**
-- Las fijadas van arriba, en «Fijadas», con un alfiler junto a la hora, y la
-  limpieza no las toca. El alfiler se dibuja con Blood: los íconos nativos no se
-  mueven con las tarjetas. **[prueba]**
-- El teclado se toma al abrir con ⌃⌥V o al hacer clic en «Buscar»; al abrir con
-  el puntero, no: se puede estar escribiendo en otra app. Al cerrar siempre
-  vuelve a la app de antes. **[prueba]** Un clic en otra app cierra el panel.
-- Lo que un gestor de contraseñas marca como secreto no se lee ni se guarda.
-- Nada se borra solo y nada sale del Mac.
-- De una app ignorada no se lee nada: ni su texto ni sus imágenes.
-- Si algo no se puede guardar, se dice en el panel y Vlad sigue. Media copia no
-  se guarda como si fuera entera. **[prueba]**
+- As many columns as fit (cards of 180 pt or more, from 2 to 6), always from
+  edge to edge; the newest first and grouped by day. Cards do not overlap.
+  **[test]**
+- Cards widen with the glass as it grows; their text does not change lines. At
+  the top and bottom they fade out, they are not cut.
+- A click copies and says so on the card itself. Nothing moves under the
+  pointer: what was copied goes up the next time it opens. **[test]**
+- Moving more than 5 pt with the button down takes the card out: it neither
+  copies nor detaches the island. **[test]** It always copies, never moves, and
+  what comes out has a readable name.
+- While dragging, the panel gets out of the way as soon as the pointer leaves
+  it, to show what is behind, and closing by time waits. **[test]**
+- Right click or Control-click opens the menu of the card. What each kind offers
+  is decided by `menu_of`. **[test]** With the menu open the panel does not
+  close.
+- Delete and pin show only under the pointer. What deletes many things asks
+  first. **[test]**
+- A deletion can be undone: the "Deleted · Undo" pill lasts 6 s, and nothing
+  leaves the disk until it goes, something else is deleted, the panel closes or
+  Vlad quits. All of it undoes, and it sits on the strip that fades. **[test]**
+- Pinned cards go on top, under "Pinned", with a pin next to the time, and the
+  clean-up leaves them alone. The pin is drawn by Blood: native icons do not
+  move with the cards. **[test]**
+- The keyboard is taken when it opens with ⌃⌥V or on a click on "Search";
+  opening it with the pointer does not: the person may be typing in another app.
+  On closing it always goes back to the app from before. **[test]** A click on
+  another app closes the panel.
+- What a password manager marks as secret is neither read nor saved.
+- Nothing deletes itself and nothing leaves the Mac.
+- Nothing is read from an ignored app: neither its text nor its images.
+- If something cannot be saved, the panel says so and Vlad goes on. Half a copy
+  is not saved as if it were whole. **[test]**
 
-### Con el teclado
+### With the keyboard
 
-- Escribir busca de inmediato, sin perder la primera letra. Esc deshace un paso a
-  la vez: vista previa, búsqueda, ajustes, selección, panel. **[prueba]**
-- La elegida lleva un marco blanco fino y un velo leve, que se deslizan de una
-  tarjeta a otra con resortes; con «Reducir movimiento», saltan. Solo existe al
-  usar el teclado: mover el puntero no la cambia. **[prueba]**
-- Los números de ⌘1 a ⌘9 aparecen solo mientras se mantiene ⌘.
+- Typing searches at once, without losing the first letter. Esc undoes one step
+  at a time: preview, search, settings, selection, panel. **[test]**
+- The chosen one has a thin white frame and a slight veil, which slide from card
+  to card on springs; with Reduce Motion, they jump. It only exists while the
+  keyboard is in use: moving the pointer does not change it. **[test]**
+- The numbers of ⌘1 to ⌘9 show only while ⌘ is held.
 
-### Vista previa
+### Preview
 
-- La tarjeta crece desde su lugar hasta llenar la zona del mosaico y vuelve a
-  él, sin salir del vidrio. **[prueba]**
-- Muestra todo el contenido. De un texto enorme, el comienzo (200 KB o 3.000
-  líneas), y lo dice; copiar entrega el texto completo. **[prueba]**
-- Una imagen nunca se agranda más de un punto por píxel.
+- The card grows from its place until it fills the area of the mosaic and goes
+  back to it, never leaving the glass. **[test]**
+- It shows all the content. Of a huge text, the beginning (200 KB or 3,000
+  lines), and it says so; copying gives the whole text. **[test]**
+- An image is never enlarged beyond one point per pixel.
 
-## 5. Texto con emojis
+## 5. Text with emoji
 
-- Blood pinta los emojis como siluetas. Una tarjeta que muestra alguno se dibuja
-  con CoreText a una imagen (`native/letters.m`), a píxeles exactos.
-- Qué dice cada línea y dónde va se decide una sola vez (`text_lines`), para
-  Blood y para la imagen: misma fuente, línea base, peso y opacidad.
-- Cuentan los emojis a color; no «1», «#», «©», «→» ni las tildes. **[prueba]**
+- Blood paints emoji as silhouettes. A card that shows one is drawn with
+  CoreText into an image (`native/letters.m`), at exact pixels.
+- What each line says and where it goes is decided only once (`text_lines`),
+  for Blood and for the image: same font, baseline, weight and opacity.
+- Colour emoji count; "1", "#", "©", "→" and accents do not. **[test]**
 
-## 6. Ajustes
+## 6. Settings
 
-### La ventana
+### The window
 
-- Una sola ventana de vidrio aparte, flotante, junto a la isla y sin traer a
-  Vlad al frente (`native/sheet.m`). Se mueve desde su cabecera. Se abre con el
-  engranaje o ⌘, y se cierra con ✕, Esc o ⌘W.
-- Secciones: General, Apariencia, Historial y Atajos (⌘1 a ⌘4).
-- Mientras está abierta la isla no se cierra sola, para ver cada cambio al
-  instante. **[prueba]** Al cerrarla, la isla recupera el teclado si lo tenía.
-  **[prueba]**
-- Qué muestra lo decide Blood (`sheet_text` en `settings.blood`); lo nativo
-  solo dibuja y avisa. Una fila nueva se agrega ahí. **[prueba]**
-- Por grupos, cada uno sobre su velo (blanco al 11 %): nombre y, debajo, qué
-  hace. Ningún texto se corta ni llega a un control (`tools/check_sheet.m`).
-- La versión va al pie de General, discreta.
+- A single window of glass apart, floating, beside the island and without
+  bringing Vlad to the front (`native/sheet.m`). It moves by its header. It
+  opens with the gear or ⌘, and closes with ✕, Esc or ⌘W.
+- Sections: General, Appearance, History and Shortcuts (⌘1 to ⌘4).
+- While it is open the island does not close by itself, to show every change at
+  once. **[test]** On closing it, the island gets the keyboard back if it had
+  it. **[test]**
+- Blood decides what it shows (`sheet_text` in `settings.blood`); the native
+  side only draws and reports. A new row is added there. **[test]**
+- In groups, each on its veil (white at 11 %): a name and, under it, what it
+  does. No text is cut or reaches a control (`tools/check_sheet.m`).
+- The version goes at the foot of General, discreet.
 
-### Interruptores y deslizantes: una sola familia
+### Switches and sliders: one family
 
-- La perilla es una cápsula ancha (31×20), blanca y sólida en reposo.
-- Al apretarla o arrastrarla crece y se vuelve de vidrio, dejando ver la pista
-  que pasa por debajo; al soltar vuelve a ser blanca, con resorte. Un toque
-  también la muestra un instante.
-- El vidrio es **uno solo para todos** y existe únicamente sobre la perilla que
-  se está tocando: en reposo no hay vidrio sobre vidrio ni nada que se dibuje.
-- Interruptor encendido: pista llena del color de Apariencia y perilla a la
-  derecha. Apagado: pista hueca con borde claro y perilla a la izquierda. Se
-  distinguen sin color, por posición y relleno; con «Diferenciar sin color»
-  además llevan «|» y «○».
-- Se toca, se arrastra, o se usa con Espacio y Enter. Lo que no está disponible
-  se atenúa y lo explica.
-- Deslizante: se salta con un clic en la pista; con el teclado, flechas, Inicio,
-  Fin, RePág y AvPág.
+- The knob is a wide capsule (31×20), white and solid at rest.
+- Pressed or dragged it grows and turns into glass, showing the track that
+  passes under it; let go, it is white again, on a spring. A tap shows it for a
+  moment too.
+- The glass is **a single one for all** and exists only on the knob being
+  touched: at rest there is no glass over glass and nothing that draws.
+- A switch that is on: a track filled with the colour of Appearance and the
+  knob on the right. Off: a hollow track with a light edge and the knob on the
+  left. They differ without colour, by place and fill; with Differentiate
+  Without Color they also carry "|" and "○".
+- It is tapped, dragged, or used with Space and Return. What is not available is
+  dimmed and says why.
+- Slider: a click on the track jumps there; with the keyboard, arrows, Home,
+  End, Page Up and Page Down.
 
-### Apariencia
+### Appearance
 
-- Todo se ve en vivo y hay «Volver al original». Con lo original, Vlad se ve
-  exactamente como sin estos ajustes. **[prueba]**
-- El color nunca es más claro que lo que deja leer texto blanco (5 a 1 sobre
-  el color liso): uno muy claro se oscurece, y se dice. **[prueba]**
-- Lo oscurecido detrás de las palabras va de 30 % a 80 %; nunca menos, y
-  siempre va con su esmerilado. **[prueba]**
-- Esmerilar es un material sobre todo el cuerpo, no otro vidrio; en cero no se
-  construye.
-- Otro tamaño de texto reacomoda el mosaico; los cortes de línea guardados no se
-  tocan. **[prueba]**
-- «Movimiento» cambia la rapidez y el rebote; «Reducir movimiento» manda sobre
-  él. **[prueba]**
+- Everything is seen live and there is "Restore Defaults". With the defaults,
+  Vlad looks exactly as it did without these settings. **[test]**
+- The colour is never lighter than what lets white text be read (5 to 1 on the
+  plain colour): a very light one is darkened, and it says so. **[test]**
+- The shading behind the words goes from 30 % to 80 %; never less, and it always
+  comes with its frost. **[test]**
+- Frosting is a material over the whole body, not another glass; at zero it is
+  not built.
+- Another size of text lays the mosaic out again; the saved line breaks are not
+  touched. **[test]**
+- "Motion" changes the speed and the bounce; Reduce Motion rules over it.
+  **[test]**
 
-## 7. Avisos
+## 7. Notices
 
-- Con el panel cerrado, una copia guardada asoma el borde a medias y lo suelta
-  (flotando, un pulso de la gota). Dura menos de un segundo, se puede apagar y
-  con «Reducir movimiento» no existe. **[prueba]**
-- La bienvenida sale una sola vez, la primera: tres pasos y «Entendido».
-  **[prueba]**
+- With the panel closed, a saved copy makes the edge peek out halfway and lets
+  it go (floating, a pulse of the drop). It lasts under a second, can be turned
+  off and does not exist with Reduce Motion. **[test]**
+- The welcome shows only once, the first time: three steps and "Got It".
+  **[test]**
 
-## 8. El tamaño
+## 8. Size
 
-- El panel abierto se tira de los costados, del borde de abajo y de las dos
-  esquinas de abajo (8 pt; 20 en las esquinas). La cabecera no: ahí se cierra y
-  se despega. La barra de filtros queda fuera de la zona. **[prueba]**
-- Acoplado crece parejo desde el centro. Flotando, el lado opuesto y el borde de
-  arriba se quedan quietos. **[prueba]**
-- De 460×320 (más ancho si el notch lo pide) al menor entre 1240×900 y lo que
-  cabe en la pantalla con la barra. Pasado un límite resiste como elástico y
-  vuelve; con «Reducir movimiento», tope seco. **[prueba]**
-- ⌘+, ⌘- y ⌘0 (con el teclado tomado) y el doble clic en una esquina
-  cambian el tamaño con el mismo resorte. **[prueba]**
-- Mientras se tira, las tarjetas solo cambian de sitio y se recorta lo visible.
-  La primera tarjeta a la vista no se mueve. **[prueba]**
-- Se nota con un arco corto dentro de la esquina cercana al puntero, y con las
-  flechas del puntero. Nada más.
-- La ventana crece en escalones, o al máximo mientras se tira; nunca en cada
-  cuadro.
+- The open panel is pulled by its sides, its bottom edge and the two bottom
+  corners (8 pt; 20 at the corners). Not by the header: that is where it closes
+  and detaches. The filter bar stays out of the zone. **[test]**
+- Docked, it grows evenly from the centre. Floating, the opposite side and the
+  top edge stay put. **[test]**
+- From 460×320 (wider if the notch asks for it) to the lesser of 1240×900 and
+  what fits on the screen with the bar. Past a limit it resists like a rubber
+  band and comes back; with Reduce Motion, a hard stop. **[test]**
+- ⌘+, ⌘- and ⌘0 (with the keyboard taken) and a double click on a corner change
+  the size on the same spring. **[test]**
+- While pulling, cards only change place and what shows is clipped. The first
+  card in view does not move. **[test]**
+- It shows with a short arc inside the corner nearest the pointer, and with the
+  arrows of the pointer. Nothing else.
+- The window grows in steps, or to the most while pulling; never on every frame.
 
-## 9. Lo que se recuerda
+## 9. What is remembered
 
-- En `ajustes`, dentro de la carpeta del historial: `clave=valor` por línea
-  (`ancho`, `alto`, `modo`, `gota_x`, `gota_y`, `latido`, `bienvenida`, un
-  `ignorar.<bundle>=<nombre>` por app y, de Apariencia, `color`, `intensidad`,
-  `degradado`, `vidrio`, `oscurecido`, `letra` y `movimiento`). Lo que no se
-  entiende se conserva. Se escribe cuando un cambio termina. **[prueba]**
-- Lo que está como vino no se escribe. Un valor roto o fuera de rango deja solo
-  su propio ajuste en el original. **[prueba]**
-- Los cortes de línea del registro son siempre los de la tarjeta original (172 pt
-  de texto). Los de otro ancho se calculan en memoria y no se guardan: así el
-  formato no cambia y los historiales viejos se leen igual.
-- Lo nuevo del registro va en líneas aparte (`*` fijar, `@` app de una copia),
-  que las versiones anteriores se saltan. Una línea a medias se sella antes de
-  escribir otra. **[prueba]**
+- In `ajustes`, inside the folder of the history: a `key=value` per line
+  (`ancho`, `alto`, `modo`, `gota_x`, `gota_y`, `latido`, `bienvenida`,
+  `idioma` (`en` or `es`), an `ignorar.<bundle>=<name>` per app and, from
+  Appearance, `color`, `intensidad`, `degradado`, `vidrio`, `oscurecido`,
+  `letra` and `movimiento`). What is not understood is kept. It is written when
+  a change ends. **[test]**
+- What is as it came is not written. A value that is broken or out of range
+  leaves only its own setting as it came. **[test]**
+- The line breaks in the log are always those of the original card (172 pt of
+  text). Those for other widths are worked out in memory and not saved: so the
+  format does not change and old histories read the same.
+- What is new in the log goes on lines of its own (`*` pin, `@` app of a copy),
+  which older versions skip. A half line is sealed before another is written.
+  **[test]**
+- The names on disk are in Spanish and stay so, whatever the language of the
+  interface: `historial.log`, `ajustes` and its keys and values, `images/`,
+  `texts/` and `arrastre/`.
 
-## 10. Accesibilidad
+## 10. Accessibility
 
-- «Reducir movimiento»: sin rebotes ni estiramientos; las perillas saltan.
-- «Reducir transparencia»: vidrio normal en vez del transparente, y más color.
-  La perilla crece pero sigue sólida.
-- «Aumentar contraste»: lo oscurecido detrás de las palabras pasa a 80 % como
-  mínimo, y las pistas de Ajustes se marcan más.
-- VoiceOver: cada control tiene nombre y rol en español, los interruptores dicen
-  su estado y los avisos se anuncian sin mover el foco. **[prueba]**
+- Reduce Motion: no bounces or stretching; knobs jump.
+- Reduce Transparency: regular glass instead of clear, and more colour. The
+  knob grows but stays solid.
+- Increase Contrast: the shading behind the words goes to 80 % at least, and the
+  tracks in Settings are marked more.
+- VoiceOver: every control has a name and a role in the language of the
+  interface, switches say their state and notices are announced without moving
+  the focus. **[test]**
 
-## 11. Buscar en el Mac
+## 11. Searching the Mac
 
-- Es el mismo campo «Buscar». El filtro **Mac** muestra la lista completa, por
-  grupos (Apps, Ajustes, Carpetas, Documentos, Imágenes, Otros). En **Todo**, con
-  2 letras o más, van primero las copias y debajo «En tu Mac» con 6 resultados y
-  «Ver N resultados más». En los otros filtros no se busca. **[prueba]**
-- Filas, no tarjetas: 44 pt, sin relleno hasta que el puntero está encima (velo
-  blanco al 11 %). La elegida lleva el mismo marco que una tarjeta. Van en la
-  misma lista que las tarjetas: se desplazan y se desvanecen con ellas.
-- Cada fila: el ícono real del archivo (32 pt, lo dibuja macOS), el nombre con lo
-  encontrado en negrita sobre un velo, y la carpeta como la nombra el Finder con
-  la fecha. De una app la fecha no se muestra.
-- ↑ y ↓ pasan de las tarjetas a las filas y vuelven. ⌘1 a ⌘9 siguen siendo de
-  las copias. **[prueba]**
-- Se abre al soltar; tirar de una fila se lleva el archivo. Un panel de Ajustes
-  solo se abre: no se copia, no se arrastra ni tiene vista previa. **[prueba]**
-- Los resultados llegan en tandas y no mueven la elección: la fila elegida sigue
-  siéndolo aunque cambie de lugar. Una letra nueva la suelta. **[prueba]**
-- «Buscando», «sin resultados», «escribe 2 letras» y «Spotlight está desactivado»
-  tienen cada uno su texto, en el centro del panel. Con copias a la vista, «Buscando»
-  y «Spotlight está desactivado» van debajo de ellas. **[prueba]**
-- El orden lo decide `mac_rank`: cómo calza el nombre (entero, comienzo, palabra,
-  trozo, letras sueltas; sin mayúsculas ni tildes), y suben las apps, los
-  ajustes, lo usado hace poco y las carpetas del usuario; bajan cachés,
-  librerías, dependencias y lo oculto. **[prueba]**
-- Nada de lo buscado se guarda ni sale del Mac, y Vlad no abre archivos para
-  leerlos. La vista rápida solo si se pide.
+- It is the same "Search" field. The **Mac** filter shows the whole list, in
+  groups (Apps, Settings, Folders, Documents, Images, Other). In **All**, with 2
+  letters or more, the copies go first and under them "On Your Mac" with 6
+  results and "Show N More Results". The other filters do not search. **[test]**
+- Rows, not cards: 44 pt, with no fill until the pointer is on one (white veil
+  at 11 %). The chosen one has the same frame as a card. They are in the same
+  list as the cards: they scroll and fade with them.
+- Each row: the real icon of the file (32 pt, drawn by macOS), the name with
+  what was found in bold over a veil, and the folder as the Finder names it,
+  with the date. An app's date is not shown.
+- ↑ and ↓ go from the cards to the rows and back. ⌘1 to ⌘9 stay with the copies.
+  **[test]**
+- It opens on release; pulling a row takes the file with it. A pane of System
+  Settings only opens: it is not copied, dragged or previewed. **[test]**
+- Results arrive in batches and do not move the choice: the chosen row stays
+  chosen even if it changes place. A new letter lets it go. **[test]**
+- "Searching", "no results", "type 2 letters" and "Spotlight Is Off" each have
+  their own text, in the middle of the panel. With copies in view, "Searching"
+  and "Spotlight Is Off" go under them. **[test]**
+- `mac_rank` decides the order: how the name matches (whole, start, word, part,
+  loose letters; ignoring case and accents), and apps, settings, what was used
+  lately and the user's folders go up; caches, libraries, dependencies and what
+  is hidden go down. **[test]**
+- Nothing searched for is saved or leaves the Mac, and Vlad does not open files
+  to read them. Quick Look only when asked.
 
-## 12. Convertir
+## 12. Converting
 
-- La vista «Convertir» ocupa el cuerpo, en lugar del historial; no es una ventana
-  ni vidrio sobre vidrio. Sale con «Volver», Esc, un filtro o buscar, y
-  el trabajo sigue. **[prueba]**
-- Con archivos encima, la isla se abre y muestra «Suelta para convertir», y no se
-  cierra mientras estén ahí. La zona vacía de la ventana los deja pasar, como los
-  clics. Una tarjeta de Vlad soltada sobre la isla no hace nada. **[prueba]**
-- Los formatos son pastillas de 96×40 en filas centradas; caben todas a 460×320.
-  **[prueba]**
-- Lo que pierde algo lo dice en la misma pastilla. Lo que no se puede, no se
-  ofrece. **[prueba]** (`tools/check_convert.m`)
-- El avance es una sola barra con su porcentaje y «Cancelar»; no hay animaciones
-  que corran solas: en reposo no se dibuja nada.
-- «Listo» dice dónde quedó, con una tarjeta que se arrastra y «Mostrar en el
-  Finder». Si termina sin que nadie mire, la isla se asoma y lo muestra al
-  abrirse, una vez. **[prueba]**
-- El original no se toca, nada se sobrescribe y no queda un archivo a medias: ni
-  con el disco lleno ni al cancelar o salir. **[prueba]** (`tools/check_convert.m`)
+- The "Convert" view takes the body, in place of the history; it is neither a
+  window nor glass over glass. It goes with "Back", Esc, a filter or a search,
+  and the work goes on. **[test]**
+- With files over it, the island opens and shows "Drop to Convert", and does not
+  close while they are there. The empty part of the window lets them through, as
+  it does clicks. A card of Vlad's dropped on the island does nothing. **[test]**
+- The formats are pills of 96×40 in centred rows; all of them fit at 460×320.
+  **[test]**
+- What loses something says so in the pill itself. What cannot be done is not
+  offered. **[test]** (`tools/check_convert.m`)
+- Progress is a single bar with its percentage and "Cancel"; no animations run
+  by themselves: at rest nothing is drawn.
+- "Done" says where it ended up, with a card that can be dragged and "Show in
+  Finder". If it ends with nobody watching, the island peeks out and shows it on
+  opening, once. **[test]**
+- The original is not touched, nothing is overwritten and no half file is left:
+  not with a full disk, nor on cancelling or quitting. **[test]**
+  (`tools/check_convert.m`)
 
-## De dónde sale
+## 13. Two languages
 
-De Apple:
+- English as it comes; Spanish from Settings → General → Language. The island,
+  the window of the settings, the menus and what VoiceOver says change at once,
+  with no restart. **[test]**
+- **Every new text carries both**, side by side where it is used:
+  `say(tongue, "English", "Español")` in Blood (`tongue.blood`) and
+  `vlad_say(@"English", @"Español")` in the native side (`native/tongue.m`);
+  `vlad_both` for what is kept and read later, such as why a conversion failed.
+  No keys, translation files or libraries.
+- `tongue_tests.blood` walks the screens in each language and fails on a word
+  of the other. **[test]** A new screen is added to its walk.
+- English is short and written as a Mac app writes it, with Apple's
+  capitalisation; it is not a word for word translation.
+- "English" and "Español" are each named in its own language.
+- Dates, numbers, sizes and plurals follow the language ("Yesterday", "3.4 MB",
+  "42%"; "Ayer", "3,4 MB", "42 %"). Time is on 24 hours in both. **[test]**
+- Both languages fit at 460×320. A width that comes from words depends on the
+  language: the filter bar has its own for each, with the same total.
+- Names on disk do not change (see §9), and the log is written in English.
+- What macOS draws by itself follows the language of the Mac, not Vlad's: the
+  permission questions, the buttons of system panels, Quick Look and the names
+  of files and folders that Spotlight gives.
 
-- El vidrio transparente necesita una capa que oscurezca lo de atrás; en
-  elementos pequeños, solo donde hace falta.
-- No se pone vidrio sobre vidrio, y el tinte se reserva para lo principal.
-- El vidrio se transforma; no aparece y desaparece. Los elementos cercanos se
-  funden dentro de un mismo contenedor.
-- El movimiento es breve, sigue el gesto y se puede interrumpir.
+## Where it comes from
 
-Fuentes: [Materials](https://developer.apple.com/design/human-interface-guidelines/materials),
+From Apple:
+
+- Clear glass needs a layer that dims what is behind it; on small elements, only
+  where it is needed.
+- Glass is not put over glass, and tint is kept for what matters most.
+- Glass transforms; it does not appear and disappear. Elements that are close
+  melt together inside one container.
+- Movement is brief, follows the gesture and can be interrupted.
+
+Sources: [Materials](https://developer.apple.com/design/human-interface-guidelines/materials),
 [Motion](https://developer.apple.com/design/human-interface-guidelines/motion),
 [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons),
 [Applying Liquid Glass to custom views](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
-y [Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/).
+and [Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/).
 
-Las medidas exactas (20 %, 30 %, `TEAR`, rebotes, tamaños) y la regla de una almohadilla
-por elemento elegido son decisiones de Vlad, no cifras de Apple.
+The exact measures (20 %, 30 %, `TEAR`, bounces, sizes) and the rule of one pad
+per chosen element are Vlad's decisions, not Apple's figures.

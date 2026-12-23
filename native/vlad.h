@@ -15,7 +15,19 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
 // How a reading of an image ended.
 enum { VLAD_NOTHING = 0, VLAD_FOUND = 1, VLAD_UNREADABLE = 2 };
 
-// skin.m: what was chosen in "Apariencia".
+// tongue.m: the language of the interface, English or Spanish.
+uint64_t vlad_tongue(uint64_t spanish);
+BOOL vlad_in_spanish(void);
+/// The one of the two for the language of now.
+NSString *vlad_say(NSString *english, NSString *spanish);
+/// The same, chosen whenever it is read: for what is kept and shown later.
+NSString *vlad_both(NSString *english, NSString *spanish);
+/// One language of a text of "vlad_both"; any other text as it is.
+NSString *vlad_in(NSString *said, BOOL spanish);
+/// "name: why", in both languages.
+NSString *vlad_about(NSString *name, NSString *why);
+
+// skin.m: what was chosen in Appearance.
 enum { VLAD_RED = 0xD90D21 };
 typedef struct { CGFloat red, green, blue, tint, frost, dim; int pace; } VladSkin;
 #define VLAD_SKIN_ORIGINAL ((VladSkin){0.85, 0.05, 0.13, 1, 0, 0.42, 1})

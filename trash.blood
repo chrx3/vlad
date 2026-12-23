@@ -60,7 +60,8 @@ pub fn sweep(mut s: State, before: u64) {
     rearrange(mut s)
 }
 
-/// What the pill says next to "Deshacer".
+/// What the pill says next to "Undo".
 pub fn trash_words(s: State) -> str {
-    if s.trash.len() == 1u64 { "Borrado" } else { "${s.trash.len()} imágenes borradas" }
+    let n = s.trash.len()
+    if n == 1u64 { say(s.tongue, "Deleted", "Borrado") } else { say(s.tongue, "${n} images deleted", "${n} imágenes borradas") }
 }

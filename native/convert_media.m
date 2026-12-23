@@ -32,8 +32,8 @@ static void vlad_load(id<AVAsynchronousKeyValueLoading> from, NSArray<NSString *
 static NSString *vlad_audio(VladJob *job, AVURLAsset *asset, NSString *format, NSString *out) {
     NSError *error = nil;
     NSArray<AVAssetTrack *> *tracks = vlad_tracks(asset, AVMediaTypeAudio, &error);
-    if (!tracks) return vlad_why(error, @"El archivo está dañado o no se puede leer");
-    if (!tracks.count) return @"No tiene audio";
+    if (!tracks) return vlad_why(error, vlad_both(@"The file is damaged or can't be read", @"El archivo está dañado o no se puede leer"));
+    if (!tracks.count) return vlad_both(@"It has no audio", @"No tiene audio");
     vlad_load(tracks[0], @[@"formatDescriptions"]);
     vlad_load(asset, @[@"duration"]);
     CMAudioFormatDescriptionRef about = (__bridge CMAudioFormatDescriptionRef)tracks[0].formatDescriptions.firstObject;
@@ -54,18 +54,18 @@ static NSString *vlad_audio(VladJob *job, AVURLAsset *asset, NSString *format, N
         @"caf": AVFileTypeCoreAudioFormat};
 
     AVAssetReader *reader = [AVAssetReader assetReaderWithAsset:asset error:&error];
-    if (!reader) return vlad_why(error, @"El archivo está dañado o no se puede leer");
+    if (!reader) return vlad_why(error, vlad_both(@"The file is damaged or can't be read", @"El archivo está dañado o no se puede leer"));
     AVAssetReaderAudioMixOutput *from = [AVAssetReaderAudioMixOutput assetReaderAudioMixOutputWithAudioTracks:tracks audioSettings:decoded];
-    if (![reader canAddOutput:from]) return @"Este audio no se puede leer";
+    if (![reader canAddOutput:from]) return vlad_both(@"This audio can't be read", @"Este audio no se puede leer");
     [reader addOutput:from];
     AVAssetWriter *writer = [AVAssetWriter assetWriterWithURL:[NSURL fileURLWithPath:out] fileType:types[format] error:&error];
-    if (!writer) return vlad_why(error, @"No se pudo crear el archivo");
+    if (!writer) return vlad_why(error, vlad_both(@"Couldn't create the file", @"No se pudo crear el archivo"));
     AVAssetWriterInput *to = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio outputSettings:written];
     to.expectsMediaDataInRealTime = NO;
-    if (![writer canAddInput:to]) return @"Este audio no se puede guardar así";
+    if (![writer canAddInput:to]) return vlad_both(@"This audio can't be saved this way", @"Este audio no se puede guardar así");
     [writer addInput:to];
-    if (![reader startReading]) return vlad_why(reader.error, @"El archivo está dañado o no se puede leer");
-    if (![writer startWriting]) return vlad_why(writer.error, @"No se pudo crear el archivo");
+    if (![reader startReading]) return vlad_why(reader.error, vlad_both(@"The file is damaged or can't be read", @"El archivo está dañado o no se puede leer"));
+    if (![writer startWriting]) return vlad_why(writer.error, vlad_both(@"Couldn't create the file", @"No se pudo crear el archivo"));
     [writer startSessionAtSourceTime:kCMTimeZero];
 
     double length = CMTimeGetSeconds(asset.duration);
@@ -97,24 +97,24 @@ static NSString *vlad_audio(VladJob *job, AVURLAsset *asset, NSString *format, N
         NSError *failed = writer.error;
         [reader cancelReading];
         [writer cancelWriting];
-        return job.cancelled ? @"Cancelado" : vlad_why(failed, @"No se pudo guardar el audio");
+        return job.cancelled ? vlad_both(@"Canceled", @"Cancelado") : vlad_why(failed, vlad_both(@"Couldn't save the audio", @"No se pudo guardar el audio"));
     }
     BOOL whole = reader.status == AVAssetReaderStatusCompleted;
     dispatch_semaphore_t closed = dispatch_semaphore_create(0);
     [writer finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(closed); }];
     dispatch_semaphore_wait(closed, DISPATCH_TIME_FOREVER);
-    if (!whole) return vlad_why(reader.error, @"El audio está dañado");
-    if (writer.status != AVAssetWriterStatusCompleted) return vlad_why(writer.error, @"No se pudo guardar el audio");
-    return any ? nil : @"No tiene audio";
+    if (!whole) return vlad_why(reader.error, vlad_both(@"The audio is damaged", @"El audio está dañado"));
+    if (writer.status != AVAssetWriterStatusCompleted) return vlad_why(writer.error, vlad_both(@"Couldn't save the audio", @"No se pudo guardar el audio"));
+    return any ? nil : vlad_both(@"It has no audio", @"No tiene audio");
 }
 
 // Without touching the pictures when the new box takes them as they are.
 static NSString *vlad_video(VladJob *job, AVURLAsset *asset, NSString *format, NSString *out) {
     NSError *error = nil;
     NSArray *pictures = vlad_tracks(asset, AVMediaTypeVideo, &error);
-    if (!pictures.count) return vlad_why(error, @"El video está dañado o no se puede leer");
+    if (!pictures.count) return vlad_why(error, vlad_both(@"The video is damaged or can't be read", @"El video está dañado o no se puede leer"));
     AVFileType type = @{@"mp4": AVFileTypeMPEG4, @"mov": AVFileTypeQuickTimeMovie, @"m4v": AVFileTypeAppleM4V}[format];
-    if (!type) return @"Ese formato no está disponible";
+    if (!type) return vlad_both(@"That format isn't available", @"Ese formato no está disponible");
     __block BOOL as_is = NO;
     dispatch_semaphore_t asked = dispatch_semaphore_create(0);
     [AVAssetExportSession determineCompatibilityOfExportPreset:AVAssetExportPresetPassthrough withAsset:asset outputFileType:type
@@ -123,7 +123,7 @@ static NSString *vlad_video(VladJob *job, AVURLAsset *asset, NSString *format, N
         dispatch_semaphore_signal(asked);
     }];
     dispatch_semaphore_wait(asked, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC));
-    NSString *why = @"No se pudo convertir el video";
+    NSString *why = vlad_both(@"Couldn't convert the video", @"No se pudo convertir el video");
     for (NSString *preset in as_is ? @[AVAssetExportPresetPassthrough, AVAssetExportPresetHighestQuality]
                                    : @[AVAssetExportPresetHighestQuality]) {
         [NSFileManager.defaultManager removeItemAtPath:out error:nil];
@@ -136,9 +136,9 @@ static NSString *vlad_video(VladJob *job, AVURLAsset *asset, NSString *format, N
         [job onStop:^{ [session cancelExport]; }];
         while (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 5))) [job report:session.progress];
         [job onStop:nil];
-        if (job.cancelled) return @"Cancelado";
+        if (job.cancelled) return vlad_both(@"Canceled", @"Cancelado");
         if (session.status == AVAssetExportSessionStatusCompleted) return nil;
-        why = vlad_why(session.error, @"No se pudo convertir el video");
+        why = vlad_why(session.error, vlad_both(@"Couldn't convert the video", @"No se pudo convertir el video"));
     }
     return why;
 }
@@ -173,7 +173,7 @@ NSString *vlad_external(VladJob *job, NSString *source, NSString *format, NSStri
     if ([format isEqualToString:@"pdf+lo"] || [format isEqualToString:@"xlsx"]
         || vlad_kind(source) == VladSheets || vlad_kind(source) == VladSlides) {
         NSString *office = vlad_tool(@"soffice");
-        if (!office) return @"LibreOffice ya no está instalado";
+        if (!office) return vlad_both(@"LibreOffice is no longer installed", @"LibreOffice ya no está instalado");
         NSString *to = [format isEqualToString:@"pdf+lo"] ? @"pdf" : format;
         NSString *folder = [scratch stringByAppendingPathComponent:@"office"];
         // A profile of its own: one already open would take the order and ignore it.
@@ -184,11 +184,11 @@ NSString *vlad_external(VladJob *job, NSString *source, NSString *format, NSStri
         if (why) return why;
         NSString *made = [[folder stringByAppendingPathComponent:source.lastPathComponent.stringByDeletingPathExtension]
             stringByAppendingPathExtension:to];
-        return [NSFileManager.defaultManager moveItemAtPath:made toPath:out error:nil] ? nil : @"LibreOffice no pudo convertirlo";
+        return [NSFileManager.defaultManager moveItemAtPath:made toPath:out error:nil] ? nil : vlad_both(@"LibreOffice couldn't convert it", @"LibreOffice no pudo convertirlo");
     }
     if ([format isEqualToString:@"epub"]) {
         NSString *pandoc = vlad_tool(@"pandoc");
-        if (!pandoc) return @"pandoc ya no está instalado";
+        if (!pandoc) return vlad_both(@"pandoc is no longer installed", @"pandoc ya no está instalado");
         NSString *own = vlad_format_of(source);
         NSString *from = [@[@"docx", @"odt", @"html"] containsObject:own] ? own : @"markdown";
         // Sandboxed: a document must not make it read other files or the network.
@@ -197,9 +197,9 @@ NSString *vlad_external(VladJob *job, NSString *source, NSString *format, NSStri
             @"-o", out, source], scratch, OFFICE_MOST);
     }
     NSString *ffmpeg = vlad_tool(@"ffmpeg");
-    if (!ffmpeg) return @"ffmpeg ya no está instalado";
+    if (!ffmpeg) return vlad_both(@"ffmpeg is no longer installed", @"ffmpeg ya no está instalado");
     NSArray *codecs = vlad_codecs(format);
-    if (!codecs) return @"Ese formato no está disponible";
+    if (!codecs) return vlad_both(@"That format isn't available", @"Ese formato no está disponible");
     NSMutableArray *arguments = [NSMutableArray arrayWithArray:@[@"-nostdin", @"-hide_banner", @"-loglevel", @"error", @"-y",
         // A list of files or addresses inside must not take it to the network.
         @"-protocol_whitelist", @"file,pipe,crypto,data", @"-i", source]];

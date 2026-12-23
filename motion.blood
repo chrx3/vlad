@@ -65,6 +65,8 @@ pub struct State {
     /// Whether the panel had the keyboard when the window took it, to give it
     /// back when the window is closed.
     settings_keys: bool = false
+    /// The language of the interface: see "tongue.blood".
+    tongue: Tongue = Tongue.English
     /// What was chosen in "Apariencia": see "skin.blood".
     skin: Skin = Skin {}
     /// Files being turned into another format: see "convert.blood".
@@ -197,7 +199,10 @@ pub const PANEL_W: f32 = 640.0
 pub const PANEL_H: f32 = 460.0
 /// The filters: a capsule of its own, under the body.
 pub const FILTERS: [Filter; 5] = [Filter.All, Filter.Texts, Filter.Images, Filter.Links, Filter.Mac]
-const TABS: [f32; 5] = [54.0, 66.0, 84.0, 74.0, 52.0]
+/// The widths of the filters in each language: about the same air around each
+/// word, and the two add up to the same bar.
+const TABS_EN: [f32; 5] = [55.0, 63.0, 81.0, 69.0, 62.0]
+const TABS_ES: [f32; 5] = [54.0, 66.0, 84.0, 74.0, 52.0]
 pub const BAR_W: f32 = 338.0
 pub const BAR_H: f32 = 36.0
 pub const BAR_GAP: f32 = 10.0
@@ -261,10 +266,11 @@ pub fn filter_index(f: Filter) -> u64 {
 }
 
 /// Where a filter starts and ends inside the bar.
-pub fn tab_at(i: u64) -> (f32, f32) {
+pub fn tab_at(i: u64, t: Tongue = Tongue.English) -> (f32, f32) {
+    let tabs = if t == Tongue.Spanish { TABS_ES } else { TABS_EN }
     let x = 4.0
-    for k in 0u64..i { x += TABS[k] }
-    (x, x + TABS[i])
+    for k in 0u64..i { x += tabs[k] }
+    (x, x + tabs[i])
 }
 
 /// The edge is the body in use, and not the drop. Once the drop is out, a last
@@ -701,7 +707,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     s.bar = settle(s, s.bar, out, if out > 0.5 { 200.0 } else { 480.0 }, if out > 0.5 { 17.0 } else { 42.0 }, dt)
 
     // The tab highlight: its leading edge is quicker than its trailing one.
-    let (left, right) = tab_at(filter_index(s.filter))
+    let (left, right) = tab_at(filter_index(s.filter), s.tongue)
     let forward = left > s.tab_left.x
     s.tab_left = pull_to(s.tab_left, left, if forward { 180.0 } else { 420.0 }, if forward { 25.0 } else { 38.0 }, dt)
     s.tab_right = pull_to(s.tab_right, right, if forward { 420.0 } else { 180.0 }, if forward { 38.0 } else { 25.0 }, dt)
@@ -743,7 +749,7 @@ fn swell_goal(s: State) -> f32 {
 pub fn animating(s: State) -> bool {
     let docked = s.mode == Mode.Docked
     let wide: f32 = if s.want_open { 1.0 } else { 0.0 }
-    let (left, right) = tab_at(filter_index(s.filter))
+    let (left, right) = tab_at(filter_index(s.filter), s.tongue)
     s.press_requested || s.woke || s.pressed || s.follow || s.trip != Trip.None
         || s.size.asked != Grip.None || s.size.held != Grip.None || (s.want_open && !size_settled(s))
         || !resting(s.open, if docked { 0.0 } else { wide }, 0.001) || !resting(s.edge, if docked { wide } else { 0.0 }, 0.001)

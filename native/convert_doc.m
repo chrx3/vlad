@@ -34,10 +34,10 @@ NSString *vlad_decode(NSData *data, NSString **encoding) {
 
 static NSData *vlad_bytes(NSString *path, NSString **why) {
     NSDictionary *about = [NSFileManager.defaultManager attributesOfItemAtPath:path.stringByResolvingSymlinksInPath error:nil];
-    if (about.fileSize > MOST_BYTES) { *why = @"El documento es demasiado grande"; return nil; }
+    if (about.fileSize > MOST_BYTES) { *why = vlad_both(@"The document is too large", @"El documento es demasiado grande"); return nil; }
     NSError *error = nil;
     NSData *data = [NSData dataWithContentsOfFile:path options:0 error:&error];
-    if (!data) *why = vlad_why(error, @"No se pudo leer el archivo");
+    if (!data) *why = vlad_why(error, vlad_both(@"Couldn't read the file", @"No se pudo leer el archivo"));
     return data;
 }
 
@@ -72,7 +72,7 @@ static NSString *vlad_no_pictures(NSString *html) {
 static NSString *vlad_clean_html(NSData *data, NSString *to) {
     const uint8_t *b = data.bytes;
     if (data.length >= 2 && ((b[0] == 0xFF && b[1] == 0xFE) || (b[0] == 0xFE && b[1] == 0xFF))) {
-        return [data writeToFile:to atomically:NO] ? nil : @"No se pudo preparar el documento";
+        return [data writeToFile:to atomically:NO] ? nil : vlad_both(@"Couldn't prepare the document", @"No se pudo preparar el documento");
     }
     NSString *html = [[NSString alloc] initWithData:data encoding:NSISOLatin1StringEncoding];
     html = vlad_no_pictures(html);
@@ -82,7 +82,7 @@ static NSString *vlad_clean_html(NSData *data, NSString *to) {
         html = [@"<meta charset=\"utf-8\">" stringByAppendingString:html];
     }
     NSData *clean = [html dataUsingEncoding:NSISOLatin1StringEncoding];
-    return [clean writeToFile:to atomically:NO] ? nil : @"No se pudo preparar el documento";
+    return [clean writeToFile:to atomically:NO] ? nil : vlad_both(@"Couldn't prepare the document", @"No se pudo preparar el documento");
 }
 
 // ---- Markdown to HTML ----
@@ -435,7 +435,7 @@ static NSString *vlad_print(VladJob *job, NSAttributedString *text, NSString *ou
     CGDataConsumerRef into = CGDataConsumerCreateWithCFData((__bridge CFMutableDataRef)made);
     CGContextRef pdf = into ? CGPDFContextCreate(into, &box, NULL) : NULL;
     if (into) CGDataConsumerRelease(into);
-    if (!pdf) return @"No se pudo crear el PDF";
+    if (!pdf) return vlad_both(@"Couldn't create the PDF", @"No se pudo crear el PDF");
     __block NSString *why = nil;
     // Ink for light paper, whatever the system wears.
     [[NSAppearance appearanceNamed:NSAppearanceNameAqua] performAsCurrentDrawingAppearance:^{
@@ -452,7 +452,7 @@ static NSString *vlad_print(VladJob *job, NSAttributedString *text, NSString *ou
                 [layout addTextContainer:container];
                 [layout ensureLayoutForTextContainer:container];
                 NSRange glyphs = [layout glyphRangeForTextContainer:container];
-                if (!glyphs.length && page) { if (laid < layout.numberOfGlyphs) why = @"Algo no cabe en una página"; break; }
+                if (!glyphs.length && page) { if (laid < layout.numberOfGlyphs) why = vlad_both(@"Something doesn't fit on a page", @"Algo no cabe en una página"); break; }
                 CGPDFContextBeginPage(pdf, NULL);
                 CGContextSaveGState(pdf);
                 CGContextTranslateCTM(pdf, 0, paper.height);
@@ -583,7 +583,7 @@ static NSString *vlad_prepare(NSString *source, NSString *scratch, NSMutableArra
         if (!data) return why;
         if (kind == VladMarkdown) {
             NSString *markdown = vlad_decode(data, NULL);
-            if (!markdown) return @"No parece un archivo de texto";
+            if (!markdown) return vlad_both(@"It doesn't look like a text file", @"No parece un archivo de texto");
             NSString *html = vlad_markdown_html(markdown, source.lastPathComponent.stringByDeletingPathExtension);
             data = [html dataUsingEncoding:NSUTF8StringEncoding];
         }
@@ -595,12 +595,12 @@ static NSString *vlad_prepare(NSString *source, NSString *scratch, NSMutableArra
         NSData *data = vlad_bytes(source, &why);
         if (!data) return why;
         NSString *encoding = nil;
-        if (!vlad_decode(data, &encoding)) return @"No parece un archivo de texto";
+        if (!vlad_decode(data, &encoding)) return vlad_both(@"It doesn't look like a text file", @"No parece un archivo de texto");
         [arguments addObjectsFromArray:@[@"-format", @"txt", @"-inputencoding", encoding,
             @"-font", vlad_code(source) ? @"Menlo" : @"Helvetica", @"-fontsize", vlad_code(source) ? @"11" : @"12"]];
         return nil;
     }
-    if (!vlad_looks_right(source, format)) return @"El archivo está dañado o no es lo que dice su nombre";
+    if (!vlad_looks_right(source, format)) return vlad_both(@"The file is damaged or isn't what its name says", @"El archivo está dañado o no es lo que dice su nombre");
     [arguments addObjectsFromArray:@[@"-format", format]];
     return nil;
 }
@@ -614,9 +614,9 @@ static NSString *vlad_textutil(VladJob *job, NSString *source, NSString *format,
     if ([format isEqualToString:@"html"]) [arguments addObject:@"-nostore"];
     [arguments addObjectsFromArray:@[@"-output", out, @"--", input]];
     why = vlad_run(job, @"/usr/bin/textutil", arguments, scratch, TEXTUTIL_MOST);
-    if (why) return [why isEqualToString:@"textutil no pudo convertirlo"] ? @"No se pudo leer el documento" : why;
+    if (why) return [vlad_in(why, NO) isEqualToString:@"textutil couldn't convert it"] ? vlad_both(@"Couldn't read the document", @"No se pudo leer el documento") : why;
     // It can end well having written nothing.
-    if (![NSFileManager.defaultManager fileExistsAtPath:out]) return @"No se pudo leer el documento";
+    if (![NSFileManager.defaultManager fileExistsAtPath:out]) return vlad_both(@"Couldn't read the document", @"No se pudo leer el documento");
     return nil;
 }
 
@@ -628,7 +628,7 @@ static NSAttributedString *vlad_read(VladJob *job, NSString *source, NSString *s
         NSData *data = vlad_bytes(source, why);
         if (!data) return nil;
         NSString *text = vlad_decode(data, NULL);
-        if (!text) { *why = @"No parece un archivo de texto"; return nil; }
+        if (!text) { *why = vlad_both(@"It doesn't look like a text file", @"No parece un archivo de texto"); return nil; }
         text = [text stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"];
         NSFont *font = vlad_code(source) ? [NSFont fontWithName:@"Menlo" size:10] : [NSFont fontWithName:@"Helvetica" size:11.5];
         return [[NSAttributedString alloc] initWithString:text attributes:@{NSFontAttributeName: font}];
@@ -640,14 +640,14 @@ static NSAttributedString *vlad_read(VladJob *job, NSString *source, NSString *s
         if (*why) return nil;
         format = @"rtfd";
     } else if (!vlad_looks_right(source, format)) {
-        *why = @"El archivo está dañado o no es lo que dice su nombre";
+        *why = vlad_both(@"The file is damaged or isn't what its name says", @"El archivo está dañado o no es lo que dice su nombre");
         return nil;
     }
     NSError *error = nil;
     NSAttributedString *text = [[NSAttributedString alloc] initWithURL:[NSURL fileURLWithPath:path]
         options:@{NSDocumentTypeDocumentOption: [format isEqualToString:@"rtfd"] ? NSRTFDTextDocumentType : NSRTFTextDocumentType}
         documentAttributes:nil error:&error];
-    if (!text) *why = vlad_why(error, @"No se pudo leer el documento");
+    if (!text) *why = vlad_why(error, vlad_both(@"Couldn't read the document", @"No se pudo leer el documento"));
     return text;
 }
 
@@ -661,9 +661,9 @@ NSString *vlad_document(VladJob *job, NSString *source, NSString *format, NSStri
             NSData *data = vlad_bytes(source, &why);
             if (!data) return why;
             NSString *text = vlad_decode(data, NULL);
-            if (!text) return @"No parece un archivo de texto";
+            if (!text) return vlad_both(@"It doesn't look like a text file", @"No parece un archivo de texto");
             return [text writeToFile:out atomically:NO encoding:NSUTF8StringEncoding error:&error] ? nil
-                : vlad_why(error, @"No se pudo guardar");
+                : vlad_why(error, vlad_both(@"Couldn't save", @"No se pudo guardar"));
         }
         NSAttributedString *text = vlad_read(job, source, scratch, &why);
         if (!text) return why;
@@ -671,7 +671,7 @@ NSString *vlad_document(VladJob *job, NSString *source, NSString *format, NSStri
         if ([format isEqualToString:@"pdf"]) return vlad_print(job, text, out);
         NSString *markdown = text.length ? vlad_markdown_of(text) : @"";
         return [markdown writeToFile:out atomically:NO encoding:NSUTF8StringEncoding error:&error] ? nil
-            : vlad_why(error, @"No se pudo guardar");
+            : vlad_why(error, vlad_both(@"Couldn't save", @"No se pudo guardar"));
     }
     // HTML from Markdown keeps its headings and lists as they are.
     if (kind == VladMarkdown && [format isEqualToString:@"html"]) {
@@ -679,10 +679,10 @@ NSString *vlad_document(VladJob *job, NSString *source, NSString *format, NSStri
         NSData *data = vlad_bytes(source, &why);
         if (!data) return why;
         NSString *markdown = vlad_decode(data, NULL);
-        if (!markdown) return @"No parece un archivo de texto";
+        if (!markdown) return vlad_both(@"It doesn't look like a text file", @"No parece un archivo de texto");
         NSString *html = vlad_markdown_html(markdown, source.lastPathComponent.stringByDeletingPathExtension);
         return [html writeToFile:out atomically:NO encoding:NSUTF8StringEncoding error:&error] ? nil
-            : vlad_why(error, @"No se pudo guardar");
+            : vlad_why(error, vlad_both(@"Couldn't save", @"No se pudo guardar"));
     }
     // textutil ends well on a full disk having cut a docx or an odt short.
     if ([@[@"docx", @"doc", @"odt"] containsObject:format]) {
@@ -695,7 +695,7 @@ NSString *vlad_document(VladJob *job, NSString *source, NSString *format, NSStri
             @"odt": NSOpenDocumentTextDocumentType};
         NSData *data = [text dataFromRange:NSMakeRange(0, text.length)
             documentAttributes:@{NSDocumentTypeDocumentAttribute: types[format]} error:&error];
-        return data ? vlad_store(data, out) : vlad_why(error, @"No se pudo guardar");
+        return data ? vlad_store(data, out) : vlad_why(error, vlad_both(@"Couldn't save", @"No se pudo guardar"));
     }
     NSString *why = vlad_textutil(job, source, format, out, scratch);
     if (why) return why;
@@ -706,7 +706,7 @@ NSString *vlad_document(VladJob *job, NSString *source, NSString *format, NSStri
             made = [format isEqualToString:@"html"] ? vlad_no_pictures(made)
                 : [made stringByReplacingOccurrencesOfString:@"\uFFFC" withString:@""];
             if (![made writeToFile:out atomically:NO encoding:NSUTF8StringEncoding error:&error]) {
-                return vlad_why(error, @"No se pudo guardar");
+                return vlad_why(error, vlad_both(@"Couldn't save", @"No se pudo guardar"));
             }
         }
     }
@@ -725,7 +725,7 @@ static NSString *vlad_page_image(PDFPage *page, BOOL png, NSString *out) {
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef to = CGBitmapContextCreate(NULL, wide, high, 8, 0, space, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
     CGColorSpaceRelease(space);
-    if (!to) return @"La página es demasiado grande";
+    if (!to) return vlad_both(@"The page is too large", @"La página es demasiado grande");
     CGContextSetRGBFillColor(to, 1, 1, 1, 1);
     CGContextFillRect(to, CGRectMake(0, 0, wide, high));
     CGContextScaleCTM(to, k, k);
@@ -743,21 +743,21 @@ static NSString *vlad_page_image(PDFPage *page, BOOL png, NSString *out) {
     }
     if (file) CFRelease(file);
     if (image) CGImageRelease(image);
-    return done ? vlad_store(made, out) : @"No se pudo guardar la imagen";
+    return done ? vlad_store(made, out) : vlad_both(@"Couldn't save the image", @"No se pudo guardar la imagen");
 }
 
 NSString *vlad_from_pdf(VladJob *job, NSString *source, NSString *format, NSString *out) {
     PDFDocument *pdf = [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:source]];
-    if (!pdf) return @"El PDF está dañado";
-    if (pdf.isLocked) return @"El PDF tiene contraseña";
+    if (!pdf) return vlad_both(@"The PDF is damaged", @"El PDF está dañado");
+    if (pdf.isLocked) return vlad_both(@"The PDF is password-protected", @"El PDF tiene contraseña");
     NSUInteger count = pdf.pageCount;
-    if (!count) return @"El PDF no tiene páginas";
+    if (!count) return vlad_both(@"The PDF has no pages", @"El PDF no tiene páginas");
     NSError *error = nil;
     if ([format isEqualToString:@"png"] || [format isEqualToString:@"jpg"]) {
         BOOL png = [format isEqualToString:@"png"];
         NSString *folder = [out.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"paginas"];
         if (count > 1 && ![NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:NO
-                attributes:nil error:&error]) return vlad_why(error, @"No se pudo crear la carpeta");
+                attributes:nil error:&error]) return vlad_why(error, vlad_both(@"Couldn't create the folder", @"No se pudo crear la carpeta"));
         NSString *name = source.lastPathComponent.stringByDeletingPathExtension;
         if (name.length > 60) name = [name substringWithRange:[name rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 60)]];
         NSString *why = nil;
@@ -781,15 +781,15 @@ NSString *vlad_from_pdf(VladJob *job, NSString *source, NSString *format, NSStri
             [job report:0.8 * (i + 1) / count];
         }
     }
-    if (job.cancelled) return @"Cancelado";
-    if (!words) return @"El PDF no tiene texto: parece escaneado";
+    if (job.cancelled) return vlad_both(@"Canceled", @"Cancelado");
+    if (!words) return vlad_both(@"The PDF has no text: it looks scanned", @"El PDF no tiene texto: parece escaneado");
     if ([format isEqualToString:@"txt"]) {
         return [[pages componentsJoinedByString:@"\n\n"] writeToFile:out atomically:NO encoding:NSUTF8StringEncoding error:&error]
-            ? nil : vlad_why(error, @"No se pudo guardar");
+            ? nil : vlad_why(error, vlad_both(@"Couldn't save", @"No se pudo guardar"));
     }
     NSAttributedString *text = [[NSAttributedString alloc] initWithString:[pages componentsJoinedByString:@"\n\f"]
         attributes:@{NSFontAttributeName: [NSFont fontWithName:@"Helvetica" size:11]}];
     NSData *data = [text dataFromRange:NSMakeRange(0, text.length) documentAttributes:@{NSDocumentTypeDocumentAttribute:
         [format isEqualToString:@"docx"] ? NSOfficeOpenXMLTextDocumentType : NSRTFTextDocumentType} error:&error];
-    return data ? vlad_store(data, out) : vlad_why(error, @"No se pudo guardar");
+    return data ? vlad_store(data, out) : vlad_why(error, vlad_both(@"Couldn't save", @"No se pudo guardar"));
 }
