@@ -1,0 +1,314 @@
+// Checks the window of the settings without ever putting it on screen: what a
+// screen reader finds, what the keyboard and the pointer do to its controls and
+// that nothing is cut off. See tools/check.sh.
+#import <AppKit/AppKit.h>
+#include <stdint.h>
+
+#import "vlad.h"
+
+uint64_t vlad_heard(uint64_t *out, size_t cap);
+
+// What the controls of sheet.m answer to.
+@interface NSView (Checks)
+- (NSRect)knob;
+- (BOOL)performKeyEquivalent:(NSEvent *)e;
+- (void)show:(NSString *)all;
+@end
+
+static int failures;
+
+static void expect(BOOL ok, const char *what) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    failures += !ok;
+}
+
+// As "sheet_text" in settings.blood writes it, with its longest words.
+static NSString *const SHEET =
+    @"look\t14224673\t1\n"
+    @"page\tGeneral\ngroup\t\n"
+    @"switch\t1\t0\t0\tAbrir al iniciar sesión\tDisponible al instalarlo en Aplicaciones.\n"
+    @"switch\t3\t1\t1\tLatido al guardar\tEl borde se asoma cuando entra una copia.\n"
+    @"switch\t2\t0\t1\tGuardar lo que copias\tNo se puede escribir en el disco: al salir se pierde.\n"
+    @"foot\tVlad 0.1.0 · Todo se queda en este Mac.\n"
+    @"page\tApariencia\ngroup\tColor\n"
+    @"swatches\t10\t0\t14224673\t14224673,13179504,11750661,881991,28800,1204697,7551193,6054251\tRojo,Frambuesa,Naranja,Verde,Turquesa,Azul,Violeta,Grafito\n"
+    @"note\tEse color es muy claro\tVlad lo oscurece para que el texto se lea.\n"
+    @"slider\t12\t100\t0\t100\t5\tIntensidad del color\t100 %\t\t\n"
+    @"slider\t15\t42\t30\t80\t2\tOscurecido detrás de las palabras\t42 %\tClaro\tOscuro\n"
+    @"group\tTexto y movimiento\n"
+    @"segments\t16\t1\tTexto de las tarjetas\tChico|Normal|Grande\n"
+    @"action\t18\t0\tVolver al original\n"
+    @"page\tHistorial\ngroup\t\n"
+    @"button\t4\tSí, borrar\tSí, borrar imágenes antiguas\tImágenes de hace más de 30 días\t¿Borrar 9999 imágenes? Se liberan 999,0 GB.\n"
+    @"note\t25 copias · 3,4 MB\tLo marcado como secreto no se guarda.\n"
+    @"group\tApps que no se guardan\n"
+    @"button\t100\tQuitar\tQuitar Llavero de la oficina central de Santiago\tLlavero de la oficina central de Santiago\t\n"
+    @"page\tAtajos\ngroup\t\n"
+    @"key\t⌃⌥V\tControl + Opción + V: abre y cierra\n"
+    @"key\tArrastrar\tSaca una tarjeta; desde arriba, despega\n";
+
+// Every view under one, itself too.
+static void walk(NSView *view, NSMutableArray<NSView *> *out) {
+    [out addObject:view];
+    for (NSView *sub in view.subviews) walk(sub, out);
+}
+
+static NSArray<NSView *> *all_of(NSWindow *window) {
+    NSMutableArray<NSView *> *out = [NSMutableArray array];
+    walk(window.contentView, out);
+    return out;
+}
+
+static BOOL ours(NSView *view) { return [NSStringFromClass(view.class) hasPrefix:@"Vlad"]; }
+
+static NSView *named(NSWindow *window, NSString *label) {
+    for (NSView *view in all_of(window)) {
+        if (ours(view) && [view.accessibilityLabel isEqualToString:label]) return view;
+    }
+    return nil;
+}
+
+static NSUInteger lenses(NSWindow *window) {
+    NSUInteger n = 0;
+    for (NSView *view in all_of(window)) n += [NSStringFromClass(view.class) isEqualToString:@"VladLens"];
+    return n;
+}
+
+// The oldest news, as "id:value"; empty if there is none.
+static NSString *heard(void) {
+    uint64_t news[3];
+    if (!vlad_heard(news, 3)) return @"";
+    if (news[0] != VLAD_SHEET) return @"other";
+    return [NSString stringWithFormat:@"%llu:%llu", news[1], news[2]];
+}
+
+static NSString *last_heard(void) {
+    NSString *last = @"", *next;
+    while ((next = heard()).length) last = next;
+    return last;
+}
+
+static NSEvent *key(unsigned short code, NSEventModifierFlags held, NSString *chars) {
+    return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:held timestamp:0
+        windowNumber:0 context:nil characters:chars charactersIgnoringModifiers:chars isARepeat:NO keyCode:code];
+}
+
+static void press_key(NSView *view, unsigned short code) { [view keyDown:key(code, 0, @"")]; }
+
+// A pointer event at a point of the view. Handed to it, not to the system.
+static NSEvent *pointer(NSEventType type, NSView *view, CGFloat x) {
+    NSPoint at = [view convertPoint:NSMakePoint(x, view.bounds.size.height / 2) toView:nil];
+    return [NSEvent mouseEventWithType:type location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil
+        eventNumber:0 clickCount:1 pressure:1];
+}
+
+static void drag(NSView *view, CGFloat from, CGFloat to) {
+    [view mouseDown:pointer(NSEventTypeLeftMouseDown, view, from)];
+    if (to != from) [view mouseDragged:pointer(NSEventTypeLeftMouseDragged, view, to)];
+    [view mouseUp:pointer(NSEventTypeLeftMouseUp, view, to)];
+}
+
+// Each control says its name, its role and how it stands.
+static void names(void) {
+    BOOL all = YES;
+    NSUInteger controls = 0;
+    for (NSInteger tab = 0; tab < 4; tab++) {
+        NSWindow *window = vlad_sheet_unseen(SHEET, tab, 0);
+        for (NSView *view in all_of(window)) {
+            if (!ours(view) || !view.isAccessibilityElement) continue;
+            controls++;
+            if (!view.accessibilityLabel.length || !view.accessibilityRole) {
+                all = NO;
+                printf("     no name: %s\n", NSStringFromClass(view.class).UTF8String);
+            }
+        }
+        all = all && named(window, @"Cerrar ajustes") && named(window, @"Secciones");
+    }
+    expect(all && controls > 30, "every control has a name for VoiceOver");
+}
+
+static void switches(void) {
+    NSWindow *window = vlad_sheet_unseen(SHEET, 0, 0);
+    NSView *beat = named(window, @"Latido al guardar"), *keep = named(window, @"Guardar lo que copias");
+    NSView *login = named(window, @"Abrir al iniciar sesión");
+    expect([beat.accessibilitySubrole isEqualToString:NSAccessibilitySwitchSubrole] && [beat.accessibilityValue boolValue]
+        && ![keep.accessibilityValue boolValue] && beat.accessibilityHelp.length, "a switch says it is one, and whether it is on");
+    expect(NSMidX([beat knob]) - NSMidX([keep knob]) >= 17, "on and off differ by the place of the knob");
+    expect([beat knob].size.width > [beat knob].size.height * 1.4, "the knob is a wide capsule");
+    expect(lenses(window) == 0, "at rest there is no glass on any knob");
+    last_heard();
+
+    press_key(keep, 49);
+    expect([heard() isEqualToString:@"2:1"] && [keep.accessibilityValue boolValue], "space turns a switch on and tells");
+    press_key(keep, 36);
+    expect([heard() isEqualToString:@"2:0"] && ![keep.accessibilityValue boolValue], "Return turns it off");
+    expect([beat accessibilityPerformPress] && [heard() isEqualToString:@"3:0"], "VoiceOver can press it");
+    expect(!login.isAccessibilityEnabled && ![login accessibilityPerformPress] && !login.acceptsFirstResponder
+        && !heard().length, "one that is not available does nothing");
+    press_key(login, 49);
+    drag(login, 20, 20);
+    expect(!heard().length, "nor by the keyboard or the pointer");
+
+    drag(keep, 20, 20);
+    expect([heard() isEqualToString:@"2:1"], "a click turns it over");
+    drag(keep, 40, 6);
+    expect([heard() isEqualToString:@"2:0"], "and it can be dragged to the other side");
+    drag(keep, 20, 26);
+    expect(!heard().length && ![keep.accessibilityValue boolValue], "a short drag stays where it was");
+    drag(keep, 20, 200);
+    expect([heard() isEqualToString:@"2:1"], "a long one past the end stays on that side");
+
+    // The glass of the knob, with the springs still so that it is there at once.
+    [keep mouseDown:pointer(NSEventTypeLeftMouseDown, keep, 45)];
+    expect(lenses(window) == 1 && [keep knob].size.height > 24, "pressed, the knob grows and turns to glass");
+    [keep mouseUp:pointer(NSEventTypeLeftMouseUp, keep, 45)];
+    expect(lenses(window) == 0 && [keep knob].size.height == 20, "let go, it is solid again");
+    [beat mouseDown:pointer(NSEventTypeLeftMouseDown, beat, 20)];
+    [keep mouseDown:pointer(NSEventTypeLeftMouseDown, keep, 45)];
+    expect(lenses(window) == 1, "one glass for all of them");
+    [keep mouseUp:pointer(NSEventTypeLeftMouseUp, keep, 45)];
+    [beat mouseUp:pointer(NSEventTypeLeftMouseUp, beat, 20)];
+    last_heard();
+
+    vlad_sheet_pretend(1, 1);
+    [keep mouseDown:pointer(NSEventTypeLeftMouseDown, keep, 45)];
+    expect(lenses(window) == 0 && [keep knob].size.height > 24, "with less transparency it grows and stays solid");
+    [keep mouseUp:pointer(NSEventTypeLeftMouseUp, keep, 45)];
+    vlad_sheet_pretend(1, 0);
+    last_heard();
+}
+
+static void sliders(void) {
+    NSWindow *window = vlad_sheet_unseen(SHEET, 1, 0);
+    NSView *dim = named(window, @"Oscurecido detrás de las palabras");
+    expect([dim.accessibilityRole isEqualToString:NSAccessibilitySliderRole] && [dim.accessibilityValue integerValue] == 42
+        && [dim.accessibilityMinValue integerValue] == 30 && [dim.accessibilityMaxValue integerValue] == 80
+        && [dim.accessibilityValueDescription isEqualToString:@"42 %"], "a slider says its value and its ends");
+    last_heard();
+    press_key(dim, 124);
+    expect([heard() isEqualToString:@"15:44"] && [heard() isEqualToString:@"19:0"], "an arrow moves a step, and is written down");
+    press_key(dim, 123);
+    expect([heard() isEqualToString:@"15:42"], "and back");
+    press_key(dim, 119);
+    expect([last_heard() isEqualToString:@"19:0"] && [dim.accessibilityValue integerValue] == 80, "End goes to the end");
+    press_key(dim, 124);
+    expect([dim.accessibilityValue integerValue] == 80, "never past it");
+    press_key(dim, 115);
+    expect([dim.accessibilityValue integerValue] == 30, "Home to the start");
+    press_key(dim, 116);
+    expect([dim.accessibilityValue integerValue] == 40, "Page Up moves five steps");
+    expect([dim accessibilityPerformIncrement] && [dim.accessibilityValue integerValue] == 42
+        && [dim accessibilityPerformDecrement] && [dim.accessibilityValue integerValue] == 40, "VoiceOver moves it");
+    last_heard();
+    CGFloat width = dim.bounds.size.width;
+    [dim mouseDown:pointer(NSEventTypeLeftMouseDown, dim, width - 2)];
+    expect([dim.accessibilityValue integerValue] == 80 && lenses(window) == 1, "a click on the track goes there, under glass");
+    // Blood answers while the hand is still on it, with a value already old.
+    [window.contentView show:SHEET];
+    expect(named(window, @"Oscurecido detrás de las palabras") == dim && [dim.accessibilityValue integerValue] == 80
+        && lenses(window) == 1, "what Blood says meanwhile does not take it from the hand");
+    [dim mouseDragged:pointer(NSEventTypeLeftMouseDragged, dim, -40)];
+    expect([dim.accessibilityValue integerValue] == 30, "and it follows the hand");
+    [dim mouseUp:pointer(NSEventTypeLeftMouseUp, dim, -40)];
+    expect([last_heard() isEqualToString:@"19:0"] && lenses(window) == 0, "letting go writes it down");
+}
+
+static void choices(void) {
+    NSWindow *window = vlad_sheet_unseen(SHEET, 1, 0);
+    NSView *size = named(window, @"Texto de las tarjetas"), *colour = named(window, @"Color");
+    NSView *large = named(window, @"Grande"), *normal = named(window, @"Normal");
+    expect([size.accessibilityRole isEqualToString:NSAccessibilityRadioGroupRole]
+        && [large.accessibilityRole isEqualToString:NSAccessibilityRadioButtonRole]
+        && [normal.accessibilityValue boolValue] && ![large.accessibilityValue boolValue], "segments are a group of options");
+    last_heard();
+    press_key(size, 124);
+    expect([heard() isEqualToString:@"16:2"] && [large.accessibilityValue boolValue], "an arrow chooses the next");
+    press_key(size, 124);
+    expect(!heard().length, "and stops at the last");
+    expect([named(window, @"Color Azul") accessibilityPerformPress] && [heard() isEqualToString:@"10:5"], "a colour is chosen");
+    press_key(colour, 123);
+    expect([heard() isEqualToString:@"10:4"], "and the arrows go along them");
+    expect(named(window, @"Otro color…") != nil, "another colour has its button");
+    NSView *back = named(window, @"Volver al original");
+    expect(!back.isAccessibilityEnabled && ![back accessibilityPerformPress], "with nothing chosen there is nothing to undo");
+}
+
+static void closing(void) {
+    NSWindow *window = vlad_sheet_unseen(SHEET, 2, 0);
+    last_heard();
+    expect([named(window, @"Quitar Llavero de la oficina central de Santiago") accessibilityPerformPress]
+        && [heard() isEqualToString:@"100:0"], "an ignored app can be taken off");
+    press_key(named(window, @"Sí, borrar imágenes antiguas"), 49);
+    expect([heard() isEqualToString:@"4:0"], "space presses a button");
+    press_key(named(window, @"Sí, borrar imágenes antiguas"), 53);
+    expect([heard() isEqualToString:@"0:0"], "Escape closes the window");
+    expect([window performKeyEquivalent:key(13, NSEventModifierFlagCommand, @"w")] && [heard() isEqualToString:@"0:0"], "and Command W");
+    expect([window performKeyEquivalent:key(43, NSEventModifierFlagCommand, @",")] && !heard().length, "Command comma opens no other");
+    expect([named(window, @"Cerrar ajustes") accessibilityPerformPress] && [heard() isEqualToString:@"0:0"], "and its button");
+    expect([window performKeyEquivalent:key(21, NSEventModifierFlagCommand, @"4")] && named(window, @"Atajos")
+        && [named(window, @"Atajos").accessibilityValue boolValue], "Command and a number go to a section");
+    expect(window.canBecomeKeyWindow && !window.visible, "it takes the keyboard, and was never shown");
+}
+
+// Nothing is cut off, and nothing sits on top of something else.
+static void layout(void) {
+    BOOL whole = YES, apart = YES, inside = YES;
+    for (NSInteger tab = 0; tab < 4; tab++) {
+        NSWindow *window = vlad_sheet_unseen(SHEET, tab, 0);
+        NSMutableArray<NSView *> *things = [NSMutableArray array];
+        for (NSView *view in all_of(window)) {
+            if (![view isKindOfClass:NSTextField.class] && ![NSStringFromClass(view.superview.class) isEqualToString:@"VladFlipped"]) continue;
+            if ([NSStringFromClass(view.class) isEqualToString:@"VladCard"]) continue;
+            [things addObject:view];
+        }
+        for (NSView *view in things) {
+            NSView *page = view.superview;
+            if (NSMinX(view.frame) < 0 || NSMaxX(view.frame) > page.bounds.size.width) inside = NO;
+            if ([view isKindOfClass:NSTextField.class]) {
+                NSTextField *label = (NSTextField *)view;
+                NSSize fits = [label.cell cellSizeForBounds:NSMakeRect(0, 0, label.frame.size.width, 1000)];
+                if (ceil(fits.height) > label.frame.size.height + 0.5) whole = NO;
+            }
+            for (NSView *other in things) {
+                if (other == view || other.superview != page) continue;
+                // The air around a switch or a slider, for its glass to grow into, holds no words.
+                NSRect mine = NSInsetRect(view.frame, 6, 6), theirs = NSInsetRect(other.frame, 6, 6);
+                if (NSIntersectsRect(mine, theirs)) {
+                    apart = NO;
+                    printf("     overlap in section %ld: %s on %s\n", (long)tab, NSStringFromRect(view.frame).UTF8String,
+                        NSStringFromRect(other.frame).UTF8String);
+                }
+            }
+        }
+    }
+    expect(whole, "no words are cut off");
+    expect(inside, "nothing sticks out of the window");
+    expect(apart, "nothing sits on top of something else");
+}
+
+// What Blood sends with nothing chosen (see "skin_of") gives the very numbers
+// the layers were painted with before there was anything to choose.
+static void original(void) {
+    const float came[5] = {VLAD_RED, 1, 0, 0.42f, 1};
+    vlad_skin(came, 5);
+    VladSkin a = vlad_skin_now();
+    expect(a.red == 0.85 && a.green == 0.05 && a.blue == 0.13 && a.tint == 1 && a.frost == 0 && a.dim == 0.42 && a.pace == 1,
+        "with nothing chosen the layers are painted as they always were");
+}
+
+int main(void) {
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        // Still springs: what a press does is there to be looked at at once.
+        vlad_sheet_pretend(1, 0);
+        names();
+        switches();
+        sliders();
+        choices();
+        closing();
+        layout();
+        original();
+        printf("%d failed\n", failures);
+    }
+    return failures != 0;
+}

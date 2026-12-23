@@ -121,7 +121,7 @@ pub fn image_name(at: u64) -> str {
 
 /// The card under a point of the window, from its top left. Zero if none.
 pub fn card_at(s: State, x: f32, y: f32) -> u64 {
-    if !s.want_open || s.settings || s.welcome { return 0u64 }
+    if !s.want_open || s.welcome { return 0u64 }
     let l = layout(s)
     let b = if on_edge(s) { l.edge } else { l.drop }
     let head = head_of(s)
@@ -154,9 +154,6 @@ fn slide(s: State, b: Pane) -> f32 { if b.h < view_h(s) { whole((b.h - view_h(s)
 
 /// How far down the history is what shows at the top of a body.
 pub fn scrolled(s: State, b: Pane) -> f32 { whole(s.scroll.x) - slide(s, b) }
-
-/// The same for the settings.
-pub fn paged(s: State, b: Pane) -> f32 { whole(s.page.x) - slide(s, b) }
 
 /// Closes the panel at once: it was already taken off the screen, and it must
 /// not be seen closing again when it comes back.
@@ -195,6 +192,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         cmds.after(std.time.millis(1400), Msg.Forget)
     } else if what == HEARD_UNSAVED {
         s.unsaved = true
+    } else if what == HEARD_SHEET {
+        sheet_said(mut s, a, b, mut cmds)
     }
 }
 

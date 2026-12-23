@@ -46,6 +46,9 @@ extern service Native {
     fn since(id: u64) -> u64 = "vlad_since";
     fn flow(text: [u8], width: f32, size: f32, mono: u64, mut cuts: [u32]) -> u64 = "vlad_flow";
     fn cmd() -> u64 = "vlad_cmd";
+    fn skin(look: [f32]) -> u64 = "vlad_skin";
+    fn sheet(text: [u8], beside: [f32]) -> u64 = "vlad_sheet";
+    fn sheet_shot(text: [u8], path: [u8], tab: u64, tall: u64) -> u64 = "vlad_sheet_shot";
 }
 
 fn screen_at(x: f32, y: f32, want_notch: u64, fallback: Screen) -> Screen needs { Native } {
@@ -74,7 +77,7 @@ fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
     if s.door_fd >= 0i32 { sh.fd(s.door_fd, Msg.Knock) }
     if animating(s) {
         sh.every("frame", std.time.millis(8), Msg.Tick)
-    } else if s.hover || s.want_open {
+    } else if s.hover || (s.want_open && !s.settings) {
         // Notices the pointer leaving even if the window is not told, and
         // closes the panel after a while.
         sh.every("hover", std.time.millis(200), Msg.Wake)
@@ -119,6 +122,8 @@ fn place(mut r: ui.app.Runner<ui.app.Main, Msg>, s: State) needs { ui.WindowHost
         spacing, plain
     ]
     let _ = Native.glass(mut panes)
+    let look = skin_of(s)
+    let _ = Native.skin([look[0u64], look[1u64], look[2u64], look[3u64], look[4u64]])
     let pts: Vec<f32> = []
     if edge_shows(s) { edge_outline(l, mut pts) }
     let _ = Native.fall(0u64, pts.view_of(), edge_fall(s, l))
@@ -218,6 +223,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let moving = false
     let last = r.now_ns()
     let told = Told {}
+    let shown = ""
     while r.next(mut s, shell, view, update) {
         let _ = Native.hold(0u64)
         // One step per drawn frame: an extra one would move the glass ahead of
@@ -285,6 +291,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
         if !news.is_empty() {
             let _ = r.with_window(ui.app.MAIN) { mut w => let _ = w.a11y_announce(news, true) }
         }
+        sync_sheet(s, mut shown)
         // Written once a change is over, never while it moves.
         if !animating(s) && !s.pressed && s.size.held == Grip.None { remember(s, home, mut prefs, mut kept) }
     }

@@ -60,8 +60,13 @@ pub struct State {
     filter: Filter = Filter.All
     tab_left: Spring = Spring {}
     tab_right: Spring = Spring { x: 54.0 }
-    /// The settings are showing instead of the history.
+    /// The window of the settings is open: see "settings.blood".
     settings: bool = false
+    /// Whether the panel had the keyboard when the window took it, to give it
+    /// back when the window is closed.
+    settings_keys: bool = false
+    /// What was chosen in "Apariencia": see "skin.blood".
+    skin: Skin = Skin {}
 
     history: History = History {}
     mosaic: Mosaic = Mosaic {}
@@ -131,13 +136,6 @@ pub struct State {
     choices: u64 = 0u64
     /// The last thing to save could not be saved.
     unsaved: bool = false
-    /// How far the settings are scrolled, and where to.
-    page: Spring = Spring {}
-    page_goal: f32 = 0.0
-    /// The knobs of the settings' switches: 0 off, 1 on.
-    knob_login: Spring = Spring {}
-    knob_keep: Spring = Spring {}
-    knob_beat: Spring = Spring {}
 
     /// Accessibility settings: less motion, less transparency.
     calm: bool = false
@@ -448,9 +446,6 @@ pub fn set_open(mut s: State, open: bool) {
     s.size.held = Grip.None
     if open {
         snap_size(mut s)
-        s.settings = false
-        s.page = Spring {}
-        s.page_goal = 0.0
         s.copied = 0u64
         s.keys.picked = 0u64
         s.keys.show = Spring {}
@@ -588,9 +583,10 @@ fn drag(mut s: State, io: Input, dt: f32) {
     }
 }
 
-/// A spring that does not bounce when the system asks for less motion.
+/// A spring that does not bounce when the system asks for less motion, and more
+/// or less as chosen.
 fn settle(s: State, v: Spring, target: f32, stiffness: f32, damping: f32, dt: f32) -> Spring {
-    pull_to(v, target, stiffness, if s.calm { 2.0 * stiffness.sqrt() } else { damping }, dt)
+    pull_to(v, target, stiffness, if s.calm { 2.0 * stiffness.sqrt() } else { damping * damped(s) }, dt)
 }
 
 /// Opens a free drop on "here", the screen that holds it. If its screen is gone
@@ -606,7 +602,9 @@ pub fn find_drop(mut s: State, here: Screen, there: Screen) {
 }
 
 /// Advances every spring by `dt` seconds.
-pub fn step(mut s: State, io: Input, dt: f32) {
+pub fn step(mut s: State, io: Input, real_dt: f32) {
+    // As quick as chosen in "Apariencia".
+    let dt = paced(s, real_dt)
     s.t += dt
     s.woke = false
     if s.follow {
@@ -699,45 +697,20 @@ pub fn step(mut s: State, io: Input, dt: f32) {
     s.tab_right = pull_to(s.tab_right, right, if forward { 420.0 } else { 180.0 }, if forward { 38.0 } else { 25.0 }, dt)
 
     s.scroll = pull_to(s.scroll, s.scroll_goal, 320.0, 36.0, dt)
-    s.page = pull_to(s.page, s.page_goal, 320.0, 36.0, dt)
-    if s.settings && s.want_open {
-        let (login, on, beat) = knob_goals(s)
-        s.knob_login = settle(s, s.knob_login, login, 420.0, 27.0, dt)
-        s.knob_keep = settle(s, s.knob_keep, on, 420.0, 27.0, dt)
-        s.knob_beat = settle(s, s.knob_beat, beat, 420.0, 27.0, dt)
-    }
     mark_step(mut s, dt)
     peek_step(mut s, dt)
 
     if s.trip == Trip.Dock && s.mass.x < 0.12 && gap < 8.0 { arrive(mut s) }
 
     // Close by itself once the pointer has visited and then left, unless the
-    // keyboard is in use (see "keys_hold"), a copy is on its way out or a menu
-    // is open.
-    if s.want_open && s.visited && !s.hover && !s.pressed && !keys_hold(s) && !s.carrying && !s.menu && s.size.held == Grip.None {
-        s.away += most(dt, s.elapsed)
+    // keyboard is in use (see "keys_hold"), a copy is on its way out, a menu is
+    // open or the settings are, so that what they change is in sight.
+    if s.want_open && s.visited && !s.hover && !s.pressed && !keys_hold(s) && !s.carrying && !s.menu && !s.settings && s.size.held == Grip.None {
+        s.away += most(real_dt, s.elapsed)
         if s.away > 1.2 { set_open(mut s, false) }
     } else {
         s.away = 0.0
     }
-}
-
-/// Where the knobs of the switches go: opening at login, keeping, beating.
-pub fn knob_goals(s: State) -> (f32, f32, f32) {
-    (if s.login == 2u64 { 1.0 } else { 0.0 }, if s.history.paused { 0.0 } else { 1.0 }, if s.no_beat { 0.0 } else { 1.0 })
-}
-
-/// Puts the knobs where they belong, without sliding: they are not in sight.
-pub fn snap_knobs(mut s: State) {
-    let (login, on, beat) = knob_goals(s)
-    s.knob_login = Spring { x: login }
-    s.knob_keep = Spring { x: on }
-    s.knob_beat = Spring { x: beat }
-}
-
-fn knobs_still(s: State) -> bool {
-    let (login, on, beat) = knob_goals(s)
-    resting(s.knob_login, login, 0.02) && resting(s.knob_keep, on, 0.02) && resting(s.knob_beat, beat, 0.02)
 }
 
 /// How hard a new copy pushes the closed island: it peeks out about halfway.
@@ -766,7 +739,6 @@ pub fn animating(s: State) -> bool {
         || !resting(s.open, if docked { 0.0 } else { wide }, 0.001) || !resting(s.edge, if docked { wide } else { 0.0 }, 0.001)
         || !resting(s.bar, wide, 0.004)
         || !resting(s.tab_left, left, 0.2) || !resting(s.tab_right, right, 0.2) || !resting(s.scroll, s.scroll_goal, 0.3)
-        || !resting(s.page, s.page_goal, 0.3) || (s.settings && s.want_open && !knobs_still(s))
         || !resting(s.swell, swell_goal(s), 0.01) || !resting(s.mass, if docked { 0.0 } else { 1.0 }, 0.004)
         || !resting(s.stretch_x, 0.0, 0.004) || !resting(s.stretch_y, 0.0, 0.004)
         || magnitude(s.reach.v) > 0.05 || magnitude(s.stub.v) > 0.05

@@ -1,0 +1,221 @@
+namespace vlad
+
+// The settings, in a window of their own (native/sheet.m). What it shows is
+// written here, one line per thing with tabs in between, and what is touched
+// comes back as news: see "sheet_said".
+
+/// The news of the window, after those of "carry.blood": VLAD_SHEET.
+pub const HEARD_SHEET: u64 = 6u64
+
+// The controls, as they come back.
+pub const SHEET_CLOSE: u64 = 0u64
+pub const SHEET_LOGIN: u64 = 1u64
+pub const SHEET_KEEP: u64 = 2u64
+pub const SHEET_BEAT: u64 = 3u64
+pub const SHEET_SWEEP: u64 = 4u64
+pub const SHEET_COLOR: u64 = 10u64
+pub const SHEET_CUSTOM: u64 = 11u64
+pub const SHEET_TINT: u64 = 12u64
+pub const SHEET_REACH: u64 = 13u64
+pub const SHEET_FROST: u64 = 14u64
+pub const SHEET_DIM: u64 = 15u64
+pub const SHEET_LETTER: u64 = 16u64
+pub const SHEET_PACE: u64 = 17u64
+pub const SHEET_RESET: u64 = 18u64
+/// A change of appearance is over: it can be written down.
+pub const SHEET_SETTLED: u64 = 19u64
+/// "Quitar" of the i-th ignored app is SHEET_APP + i.
+pub const SHEET_APP: u64 = 100u64
+
+/// One line: its fields, none of which may hold a tab or a line break.
+fn row(mut out: str, fields: Vec<str>) {
+    for i in 0u64..fields.len() {
+        if i > 0u64 { out.push("\t") }
+        out.push(fields[i].replace("\t", " ").replace("\n", " "))
+    }
+    out.push("\n")
+}
+
+fn flag(on: bool) -> str { if on { "1" } else { "0" } }
+
+fn switch_row(mut out: str, id: u64, on: bool, enabled: bool, title: str, about: str) {
+    row(mut out, ["switch", "${id}", flag(on), flag(enabled), title.clone(), about.clone()])
+}
+
+/// "unit" says the value; "low" and "high" name the ends, empty when the title
+/// is enough.
+fn slider_row(mut out: str, id: u64, value: u64, lo: u64, hi: u64, step: u64, title: str, low: str, high: str) {
+    row(mut out, ["slider", "${id}", "${value}", "${lo}", "${hi}", "${step}", title.clone(), "${value} %", low.clone(), high.clone()])
+}
+
+fn general_page(s: State, mut out: str) {
+    row(mut out, ["page", "General"])
+    row(mut out, ["group", ""])
+    switch_row(mut out, SHEET_LOGIN, s.login == 2u64, s.login != 0u64, "Abrir al iniciar sesión", login_words(s.login))
+    switch_row(mut out, SHEET_BEAT, !s.no_beat, true, "Latido al guardar", "El borde se asoma cuando entra una copia.")
+    let name = if s.version.is_empty() { "Vlad" } else { "Vlad ${s.version}" }
+    row(mut out, ["foot", "${name} · Todo se queda en este Mac."])
+}
+
+fn look_page(s: State, mut out: str) {
+    let k = s.skin
+    row(mut out, ["page", "Apariencia"])
+    row(mut out, ["group", "Color"])
+    let hexes = ""
+    let names = ""
+    for i in 0u64..8u64 {
+        if i > 0u64 {
+            hexes.push(",")
+            names.push(",")
+        }
+        hexes.push("${legible(SWATCHES[i])}")
+        names.push(swatch_name(i))
+    }
+    let chosen = match swatch_of(k.color) {
+        .Some(i) => "${i}"
+        .None => "-1"
+    }
+    row(mut out, ["swatches", "${SHEET_COLOR}", chosen, "${k.color}", hexes, names])
+    if legible(k.color) != k.color {
+        row(mut out, ["note", "Ese color es muy claro", "Vlad lo oscurece para que el texto se lea."])
+    }
+    slider_row(mut out, SHEET_TINT, k.tint, 0u64, TINT_HI, 5u64, "Intensidad del color", "", "")
+    slider_row(mut out, SHEET_REACH, k.reach, REACH_LO, REACH_HI, 5u64, "Hasta dónde baja", "", "")
+    row(mut out, ["group", "Vidrio"])
+    slider_row(mut out, SHEET_FROST, k.frost, 0u64, FROST_HI, 5u64, "Esmerilado", "Transparente", "Esmerilado")
+    slider_row(mut out, SHEET_DIM, k.dim, DIM_LO, DIM_HI, 2u64, "Oscurecido detrás de las palabras", "Claro", "Oscuro")
+    row(mut out, ["group", "Texto y movimiento"])
+    row(mut out, ["segments", "${SHEET_LETTER}", "${k.letter}", "Texto de las tarjetas", "Chico|Normal|Grande"])
+    row(mut out, ["segments", "${SHEET_PACE}", "${k.pace}", "Movimiento", "Tranquilo|Normal|Vivo"])
+    row(mut out, ["action", "${SHEET_RESET}", flag(k != Skin {}), "Volver al original"])
+}
+
+fn history_page(s: State, mut out: str) {
+    let month = 30u64 * DAY
+    let (all, old, count) = weigh(s.history, s.now.saturating_sub(month))
+    row(mut out, ["page", "Historial"])
+    row(mut out, ["group", ""])
+    switch_row(mut out, SHEET_KEEP, !s.history.paused, true, "Guardar lo que copias", keep_words(s.history.paused, s.unsaved))
+    if count > 0u64 {
+        let words = if s.sweeping { "Sí, borrar" } else { "Borrar" }
+        row(mut out, ["button", "${SHEET_SWEEP}", words, "${words} imágenes antiguas", "Imágenes de hace más de 30 días", old_words(count, old, s.sweeping)])
+    } else {
+        row(mut out, ["note", "Imágenes de hace más de 30 días", old_words(count, old, s.sweeping)])
+    }
+    let copies = s.history.clips.len()
+    let held = if copies == 1u64 { "1 copia" } else { "${copies} copias" }
+    row(mut out, ["note", "${held} · ${size_name(all)}", "Lo marcado como secreto no se guarda."])
+    row(mut out, ["group", "Apps que no se guardan"])
+    if s.ignored.is_empty() {
+        row(mut out, ["note", "Ninguna", "Agrégalas con clic derecho en una tarjeta."])
+    }
+    for i in 0u64..s.ignored.len() {
+        row(mut out, ["button", "${SHEET_APP + i}", "Quitar", "Quitar ${s.ignored[i].name}", s.ignored[i].name.clone(), ""])
+    }
+}
+
+fn keys_page(mut out: str) {
+    row(mut out, ["page", "Atajos"])
+    row(mut out, ["group", ""])
+    for (key, does) in shortcuts() { row(mut out, ["key", key.clone(), does.clone()]) }
+}
+
+/// Everything the window shows, empty while it is closed.
+pub fn sheet_text(s: State) -> str {
+    let out = ""
+    if !s.settings { return out }
+    // The colour of what is on, and how lively the knobs move.
+    row(mut out, ["look", "${accent(s.skin.color)}", "${s.skin.pace}"])
+    general_page(s, mut out)
+    look_page(s, mut out)
+    history_page(s, mut out)
+    keys_page(mut out)
+    out
+}
+
+fn wear(mut s: State, k: Skin) {
+    if k == s.skin { return }
+    let letter = k.letter != s.skin.letter
+    s.skin = k
+    // The mosaic is laid out again; the lines saved in the log stay as they are.
+    if letter { rearrange(mut s) }
+}
+
+/// What was touched in the window.
+pub fn sheet_said(mut s: State, id: u64, value: u64, mut cmds: ui.Cmds<Msg>) {
+    // News of a window already closed says nothing.
+    if !s.settings { return }
+    let k = s.skin
+    if id == SHEET_CLOSE {
+        update(mut s, Msg.Settings, mut cmds)
+        s.choices += 1u64
+        if s.settings_keys && s.want_open {
+            take_keys(mut s)
+            cmds.focus(search_id())
+        }
+        return
+    }
+    if id >= SHEET_APP {
+        update(mut s, Msg.Unignore { at: id - SHEET_APP }, mut cmds)
+    } else if id == SHEET_LOGIN {
+        if s.login != 0u64 { update(mut s, Msg.OpenAtLogin, mut cmds) }
+    } else if id == SHEET_KEEP {
+        update(mut s, Msg.Pause, mut cmds)
+    } else if id == SHEET_BEAT {
+        update(mut s, Msg.Beat, mut cmds)
+    } else if id == SHEET_SWEEP {
+        update(mut s, Msg.Sweep, mut cmds)
+    } else if id == SHEET_SETTLED {
+        s.choices += 1u64
+    } else if id == SHEET_COLOR {
+        if value < 8u64 {
+            k.color = SWATCHES[value]
+            wear(mut s, k)
+            s.choices += 1u64
+        }
+    } else if id == SHEET_CUSTOM {
+        if value <= 0xFFFFFFu64 {
+            k.color = value.to_u32()
+            wear(mut s, k)
+        }
+    } else if id == SHEET_TINT {
+        if value <= TINT_HI { k.tint = value; wear(mut s, k) }
+    } else if id == SHEET_REACH {
+        if value >= REACH_LO && value <= REACH_HI { k.reach = value; wear(mut s, k) }
+    } else if id == SHEET_FROST {
+        if value <= FROST_HI { k.frost = value; wear(mut s, k) }
+    } else if id == SHEET_DIM {
+        if value >= DIM_LO && value <= DIM_HI { k.dim = value; wear(mut s, k) }
+    } else if id == SHEET_LETTER {
+        if value <= LETTER_LARGE {
+            k.letter = value
+            wear(mut s, k)
+            s.choices += 1u64
+        }
+    } else if id == SHEET_PACE {
+        if value <= PACE_LIVELY {
+            k.pace = value
+            wear(mut s, k)
+            s.choices += 1u64
+        }
+    } else if id == SHEET_RESET {
+        wear(mut s, Skin {})
+        s.choices += 1u64
+    }
+    // So that the island draws it at once.
+    s.woke = true
+}
+
+/// Opens, updates or closes the window when what it says changes. "shown" is
+/// what it says now.
+pub fn sync_sheet(s: State, mut shown: str) needs { Native } {
+    if !s.settings && shown.is_empty() { return }
+    let text = sheet_text(s)
+    if text == shown { return }
+    // The island's body on the screen: the window opens beside it.
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let beside: [f32; 4] = [l.frame.x + b.x, l.frame.y + l.frame.h - b.y, b.w, b.h]
+    let _ = Native.sheet(std.bytes.of_str(text), beside)
+    shown = text
+}

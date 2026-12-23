@@ -1,0 +1,249 @@
+namespace vlad
+
+// How Vlad looks, as chosen in "Apariencia": the colour of the glass, the glass
+// itself, the size of the text on the cards and how lively things move. With
+// nothing chosen everything is as it came. Pure.
+
+/// The red Vlad came with.
+pub const ORIGINAL: u32 = 0xD90D21u32
+/// The colours offered, the original first. All of them take white text.
+pub const SWATCHES: [u32; 8] = [ORIGINAL, 0xC91A70u32, 0xB34D05u32, 0x0D7547u32, 0x007080u32, 0x1261D9u32, 0x7338D9u32, 0x5C616Bu32]
+
+pub const LETTER_SMALL: u64 = 0u64
+pub const LETTER_NORMAL: u64 = 1u64
+pub const LETTER_LARGE: u64 = 2u64
+
+pub const PACE_CALM: u64 = 0u64
+pub const PACE_NORMAL: u64 = 1u64
+pub const PACE_LIVELY: u64 = 2u64
+
+// Percentages, and the least and most of each.
+pub const TINT_HI: u64 = 100u64
+pub const REACH_LO: u64 = 25u64
+pub const REACH_HI: u64 = 300u64
+pub const FROST_HI: u64 = 100u64
+/// How dark it is behind the words. Below the least they could not be read.
+pub const DIM_LO: u64 = 30u64
+pub const DIM_HI: u64 = 80u64
+pub const DIM_ORIGINAL: u64 = 42u64
+
+@derive(Copy, Eq)
+pub struct Skin {
+    /// The colour chosen, as 0xRRGGBB. What is painted is "legible" of it.
+    color: u32 = ORIGINAL
+    /// How much of the colour there is.
+    tint: u64 = 100u64
+    /// How far down it falls, of what it did.
+    reach: u64 = 100u64
+    /// How frosted the whole of the glass is.
+    frost: u64 = 0u64
+    dim: u64 = DIM_ORIGINAL
+    letter: u64 = LETTER_NORMAL
+    pace: u64 = PACE_NORMAL
+}
+
+pub fn swatch_name(i: u64) -> str {
+    match i {
+        0u64 => "Rojo"
+        1u64 => "Frambuesa"
+        2u64 => "Naranja"
+        3u64 => "Verde"
+        4u64 => "Turquesa"
+        5u64 => "Azul"
+        6u64 => "Violeta"
+        _ => "Grafito"
+    }
+}
+
+/// Which of the colours offered is chosen; none for one of the person's own.
+pub fn swatch_of(color: u32) -> Option<u64> {
+    for i in 0u64..8u64 { if SWATCHES[i] == color { return .Some(i) } }
+    .None
+}
+
+// ---- legibility ----
+
+/// The brightest the colour may be: white on it keeps a contrast of 5 to 1.
+pub const BRIGHTEST: f32 = 0.16
+/// The dimmest a switch that is on may be, or it would look like one that is off.
+const DIMMEST: f32 = 0.08
+
+/// One channel as light, close to the sRGB curve.
+fn linear(x: f32) -> f32 { if x <= 0.04045 { x / 12.92 } else { x * x * x.sqrt().sqrt() } }
+
+fn channel(color: u32, shift: u32) -> f32 { ((color >> shift) & 255u32).to_f32() / 255.0 }
+
+fn byte_of(x: f32) -> u32 { whole(clamp01(x) * 255.0).to_u32_sat() }
+
+fn packed(r: f32, g: f32, b: f32) -> u32 {
+    (byte_of(r) << 16u32) | (byte_of(g) << 8u32) | byte_of(b)
+}
+
+/// How bright a colour looks, from 0 to 1.
+pub fn luminance(color: u32) -> f32 {
+    0.2126 * linear(channel(color, 16u32)) + 0.7152 * linear(channel(color, 8u32)) + 0.0722 * linear(channel(color, 0u32))
+}
+
+/// The colour mixed towards black ("to" 0) or white ("to" 1) by "k".
+fn towards(color: u32, to: f32, k: f32) -> u32 {
+    packed(mix(channel(color, 16u32), to, k), mix(channel(color, 8u32), to, k), mix(channel(color, 0u32), to, k))
+}
+
+/// The nearest colour that white text can be read on: itself, or darker.
+pub fn legible(color: u32) -> u32 {
+    if luminance(color) <= BRIGHTEST { return color }
+    let lo = 0.0
+    let hi = 1.0
+    for _i in 0u64..16u64 {
+        let k = (lo + hi) / 2.0
+        if luminance(towards(color, 0.0, k)) <= BRIGHTEST { hi = k } else { lo = k }
+    }
+    towards(color, 0.0, hi)
+}
+
+/// The colour of a switch that is on: the one of the glass, lifted if it is so
+/// dark that it would not stand out.
+pub fn accent(color: u32) -> u32 {
+    let c = legible(color)
+    let k: f32 = 0.0
+    while k < 0.9 && luminance(towards(c, 1.0, k)) < DIMMEST { k += 0.05 }
+    towards(c, 1.0, k)
+}
+
+// ---- the text of the cards ----
+
+@derive(Copy)
+pub struct Type {
+    /// Point sizes of text and of code.
+    size: f32
+    code: f32
+    /// Height of a line.
+    line: f32
+}
+
+pub fn type_of(letter: u64) -> Type {
+    if letter == LETTER_SMALL { Type { size: 11.0, code: 10.0, line: 15.0 } }
+    else if letter == LETTER_LARGE { Type { size: 14.5, code: 13.0, line: 20.0 } }
+    else { Type { size: TEXT_SIZE, code: CODE_SIZE, line: LINE } }
+}
+
+// ---- movement ----
+
+/// The time the springs see. Never a longer step than the longest there was, or
+/// the stiffest of them would not settle.
+pub fn paced(s: State, dt: f32) -> f32 {
+    if s.calm || s.skin.pace == PACE_NORMAL { return dt }
+    if s.skin.pace == PACE_CALM { return dt * 0.75 }
+    let quick = dt * 1.25
+    if quick <= 0.033 { quick } else { most(dt, 0.033) }
+}
+
+/// What the damping of the bodies is multiplied by: less of it bounces more.
+pub fn damped(s: State) -> f32 {
+    if s.skin.pace == PACE_CALM { 1.3 } else if s.skin.pace == PACE_LIVELY { 0.75 } else { 1.0 }
+}
+
+// ---- what the native side draws with ----
+
+/// Colour, strength of it, frost, darkness and pace: see "vlad_skin".
+pub fn skin_of(s: State) -> [f32; 5] {
+    let k = s.skin
+    [legible(k.color).to_f32(), k.tint.to_f32() / 100.0, k.frost.to_f32() / 100.0, k.dim.to_f32() / 100.0, k.pace.to_f32()]
+}
+
+/// How far down the colour falls, in points, on a body tall enough.
+pub fn fall_depth(s: State) -> f32 { 200.0 * s.skin.reach.to_f32() / 100.0 }
+
+// ---- what is remembered ----
+
+/// A number written with digits and nothing else, between "lo" and "hi".
+fn within(text: str, lo: u64, hi: u64) -> Option<u64> {
+    if text.is_empty() || text.len() > 6u64 { return .None }
+    let n = 0u64
+    for i in 0u64..text.len() {
+        let b = text.byte(i)
+        if b < 48u8 || b > 57u8 { return .None }
+        n = n * 10u64 + (b - 48u8).to_u64()
+    }
+    if n < lo || n > hi { .None } else { .Some(n) }
+}
+
+/// "#RRGGBB" and nothing else.
+pub fn parse_color(text: str) -> Option<u32> {
+    if text.len() != 7u64 || text.byte(0u64) != 35u8 { return .None }
+    let n = 0u32
+    for i in 1u64..7u64 {
+        let c = text.byte(i).to_u32()
+        let d = if c >= 48u32 && c <= 57u32 { c - 48u32 }
+            else if c >= 65u32 && c <= 70u32 { c - 55u32 }
+            else if c >= 97u32 && c <= 102u32 { c - 87u32 }
+            else { return .None }
+        n = n * 16u32 + d
+    }
+    .Some(n)
+}
+
+pub fn color_text(color: u32) -> str {
+    let out = "#"
+    for i in 0u32..6u32 {
+        let d = (color >> (20u32 - 4u32 * i)) & 15u32
+        std.text.push_scalar(mut out, if d < 10u32 { 48u32 + d } else { 55u32 + d })
+    }
+    out
+}
+
+fn letter_word(letter: u64) -> str {
+    if letter == LETTER_SMALL { "chica" } else if letter == LETTER_LARGE { "grande" } else { "normal" }
+}
+
+fn pace_word(pace: u64) -> str {
+    if pace == PACE_CALM { "tranquilo" } else if pace == PACE_LIVELY { "vivo" } else { "normal" }
+}
+
+fn word_at(text: str, a: str, b: str, c: str) -> Option<u64> {
+    if text == a { .Some(0u64) } else if text == b { .Some(1u64) } else if text == c { .Some(2u64) } else { .None }
+}
+
+/// Each line that is broken or out of range leaves its own thing as it came,
+/// and takes nothing else with it.
+pub fn skin_from(p: Prefs) -> Skin {
+    let k = Skin {}
+    if pref(p, "color") is .Some(t) { k.color = parse_color(t) ?? k.color }
+    if pref(p, "intensidad") is .Some(t) { k.tint = within(t, 0u64, TINT_HI) ?? k.tint }
+    if pref(p, "degradado") is .Some(t) { k.reach = within(t, REACH_LO, REACH_HI) ?? k.reach }
+    if pref(p, "vidrio") is .Some(t) { k.frost = within(t, 0u64, FROST_HI) ?? k.frost }
+    if pref(p, "oscurecido") is .Some(t) { k.dim = within(t, DIM_LO, DIM_HI) ?? k.dim }
+    if pref(p, "letra") is .Some(t) { k.letter = word_at(t, "chica", "normal", "grande") ?? k.letter }
+    if pref(p, "movimiento") is .Some(t) { k.pace = word_at(t, "tranquilo", "normal", "vivo") ?? k.pace }
+    k
+}
+
+fn drop_pref(mut p: Prefs, key: str) {
+    let rest: Vec<str> = [line.clone() for line in p.lines if !sets(line, key)]
+    p.lines = move rest
+}
+
+/// What is as it came is not written down. A line this version does not
+/// understand stays, unless something else was chosen over it.
+fn keep_one(mut p: Prefs, key: str, value: str, original: bool, understood: bool) {
+    if !original { set_pref(mut p, key, value) }
+    else if understood { drop_pref(mut p, key) }
+}
+
+pub fn keep_skin(mut p: Prefs, k: Skin) {
+    let was = Skin {}
+    let color = pref(p, "color") ?? ""
+    keep_one(mut p, "color", color_text(k.color), k.color == was.color, parse_color(color) is .Some(_))
+    let tint = pref(p, "intensidad") ?? ""
+    keep_one(mut p, "intensidad", "${k.tint}", k.tint == was.tint, within(tint, 0u64, TINT_HI) is .Some(_))
+    let reach = pref(p, "degradado") ?? ""
+    keep_one(mut p, "degradado", "${k.reach}", k.reach == was.reach, within(reach, REACH_LO, REACH_HI) is .Some(_))
+    let frost = pref(p, "vidrio") ?? ""
+    keep_one(mut p, "vidrio", "${k.frost}", k.frost == was.frost, within(frost, 0u64, FROST_HI) is .Some(_))
+    let dim = pref(p, "oscurecido") ?? ""
+    keep_one(mut p, "oscurecido", "${k.dim}", k.dim == was.dim, within(dim, DIM_LO, DIM_HI) is .Some(_))
+    let letter = pref(p, "letra") ?? ""
+    keep_one(mut p, "letra", letter_word(k.letter), k.letter == was.letter, word_at(letter, "chica", "normal", "grande") is .Some(_))
+    let pace = pref(p, "movimiento") ?? ""
+    keep_one(mut p, "movimiento", pace_word(k.pace), k.pace == was.pace, word_at(pace, "tranquilo", "normal", "vivo") is .Some(_))
+}

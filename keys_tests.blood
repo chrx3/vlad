@@ -194,14 +194,17 @@ test "after clicking a filter or the gear, typing still searches" {
     assert d.s.query == "1"
     let at = spots(d.s, l.edge)
     click_at(mut d, l.edge.x + at.gear + 14.0, l.edge.y + at.y + 14.0)
-    assert d.s.settings && d.s.typing
-    types(mut d, "2")
-    assert d.s.query == "12" && !d.s.settings
+    // The gear opens a window, which takes the keyboard with it.
+    assert d.s.settings && !d.s.typing
+    // Closing the window gives it back.
+    send(mut d.s, Msg.Heard { what: HEARD_SHEET, a: SHEET_CLOSE, b: 0u64 })
+    still(mut d)
+    assert !d.s.settings && d.s.typing
     // A press on the panel between two cards, too.
     click_at(mut d, l.edge.x + 4.0, l.edge.y + l.edge.h - 6.0)
     still(mut d)
-    types(mut d, "3")
-    assert d.s.query == "123"
+    types(mut d, "2")
+    assert d.s.query == "12"
 }
 
 // ---- moving through the cards ----
@@ -400,16 +403,11 @@ test "a choice that is filtered away leaves something chosen" {
     assert d.s.keys.picked == 0u64
 }
 
-test "Command and comma open and close the settings" {
+test "Command and comma open the window of the settings, and the keyboard goes to it" {
     let d = at_work(12u64, 640.0)
     command(mut d, ui.KeyIn.Char { ch: 44u32 })
-    assert d.s.settings && d.s.typing
-    press(mut d, .Down)
-    press(mut d, .Enter)
-    press(mut d, .Backspace)
-    assert d.s.keys.picked == 0u64 && d.s.orders.len() == 1u64 && d.s.history.clips.len() == 12u64
-    command(mut d, ui.KeyIn.Char { ch: 44u32 })
-    assert !d.s.settings
+    assert d.s.settings && !d.s.typing && d.s.want_open
+    assert d.s.history.clips.len() == 12u64
 }
 
 test "Backspace deletes the chosen card and chooses the next" {
@@ -473,9 +471,6 @@ test "Escape undoes one thing at a time" {
     let d = at_work(12u64, 640.0)
     types(mut d, "g")
     press(mut d, .Down)
-    command(mut d, ui.KeyIn.Char { ch: 44u32 })
-    d.s.settings = false
-    show_it(mut d)
     press(mut d, .Space)
     assert d.s.peek.on
     d.s.settings = true
@@ -750,22 +745,6 @@ test "Command W closes and gives the keyboard back" {
     let d = at_work(12u64, 640.0)
     command(mut d, ui.KeyIn.Char { ch: 119u32 })
     assert !d.s.want_open && !d.s.typing
-}
-
-test "the settings scroll with the arrows" {
-    let s = closed(12u64, 460.0)
-    s.size.want_h = 320.0
-    let d = desk(move s)
-    shortcut(mut d)
-    still(mut d)
-    command(mut d, ui.KeyIn.Char { ch: 44u32 })
-    still(mut d)
-    press(mut d, .Down)
-    still(mut d)
-    assert d.s.page.x > 0.0
-    press(mut d, .Up)
-    still(mut d)
-    assert d.s.page.x < 0.3
 }
 
 test "Escape and Enter dismiss the welcome before anything else" {

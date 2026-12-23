@@ -164,7 +164,7 @@ fn erase(home: str, id: u64) needs { std.sys.Fs } {
 
 /// Finds where the lines of a card break, for a text of this width. Says
 /// whether there is more text than shows.
-fn wrap_at(c: Clip, width: f32, mut out: Vec<u32>) -> bool needs { Native } {
+fn wrap_at(c: Clip, width: f32, mut out: Vec<u32>, letter: u64 = LETTER_NORMAL) -> bool needs { Native } {
     out.clear()
     let max = lines_for(c)
     if max == 0u64 || c.kind == Kind.Image { return false }
@@ -172,7 +172,7 @@ fn wrap_at(c: Clip, width: f32, mut out: Vec<u32>) -> bool needs { Native } {
     let to = if c.text.len() - from > 700u64 { c.text.floor_char_boundary(from + 700u64) } else { c.text.len() }
     let cuts: [u32; 14] = [0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32]
     let code = c.look == Look.Code
-    let size = if code { CODE_SIZE } else { TEXT_SIZE }
+    let size = if code { type_of(letter).code } else { type_of(letter).size }
     let mono: u64 = if code { 1u64 } else { 0u64 }
     let got = Native.wrap(std.bytes.of_str(c.text[from..to]), width, size, mono, mut cuts[0u64..max * 2u64])
     let count = got % 1000u64
@@ -188,14 +188,16 @@ fn break_lines(mut c: Clip) needs { Native } {
     c.more = more
 }
 
-fn fit_lines(mut c: Clip, width: f32) needs { Native } {
-    if width == TEXT_W {
+fn fit_lines(mut c: Clip, width: f32, letter: u64) needs { Native } {
+    c.fit_letter = letter
+    // The log's own lines serve.
+    if width == TEXT_W && letter == LETTER_NORMAL {
         c.fit.clear()
         c.fit_w = 0.0
         return
     }
     let cuts: Vec<u32> = []
-    c.fit_more = wrap_at(c, width, mut cuts)
+    c.fit_more = wrap_at(c, width, mut cuts, letter)
     c.fit = move cuts
     c.fit_w = width
 }
@@ -207,7 +209,7 @@ pub fn fit_text(mut s: State) -> bool needs { Native } {
     let todo: Vec<u64> = []
     due(mut s, mut todo)
     let width = s.fit_for
-    for i in todo { fit_lines(mut s.history.clips[i], width) }
+    for i in todo { fit_lines(mut s.history.clips[i], width, s.skin.letter) }
     if !todo.is_empty() { reflow(mut s, s.mosaic.w) }
     !todo.is_empty() || (fit_pending(s) && !resizing(s))
 }
@@ -390,7 +392,7 @@ fn draw_letters(lines: Vec<Line>, top: f32, w: u64, h: u64, scale: u64, mut rgba
     for i in 0u64..lines.len() {
         if i > 0u64 { text.push("\n") }
         text.push(lines[i].text)
-        for v in [BLEED, lines[i].y - top, LINE, lines[i].size, lines[i].face.to_f32(), lines[i].alpha] { each.push(v) }
+        for v in [BLEED, lines[i].y - top, lines[i].h, lines[i].size, lines[i].face.to_f32(), lines[i].alpha] { each.push(v) }
     }
     Native.letters(std.bytes.of_str(text), each.view_of(), w, h, scale.to_f32(), mut rgba)
 }

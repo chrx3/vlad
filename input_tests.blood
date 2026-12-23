@@ -119,31 +119,3 @@ test "the search takes what is typed" {
     assert s.query == "gato"
     assert s.mosaic.cards.is_empty()
 }
-
-test "the switches answer a click, on the knob too, and a disabled one does not" {
-    let shell = ui.Window.headless(.Dark)
-    let text = ui.OutlineText {}
-    let s = open_state()
-    s.settings = true
-    let l = layout(s)
-    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
-    scene.invalidate()
-    let _ = scene.step_with(s, mut shell, text, draw)
-
-    // The knob of "Guardar lo que copias", on the right while it is on.
-    let x = l.edge.x + l.edge.w - 44.0
-    let top = l.edge.y + head_of(s)
-    click(mut scene, mut s, x, top + 136.0)
-    assert s.orders.len() == 1u64 && s.orders[0u64] is .Pause
-    s.orders.clear()
-
-    // Not an app: opening at login cannot be turned on.
-    click(mut scene, mut s, x - 16.0, top + 52.0)
-    assert s.orders.is_empty()
-    s.login = 1u64
-    scene.invalidate()
-    let _ = scene.step_with(s, mut shell, text, draw)
-    click(mut scene, mut s, x - 16.0, top + 52.0)
-    assert s.orders.len() == 1u64 && s.orders[0u64] is .SwitchLogin
-    assert !s.pressed && !s.press_requested
-}

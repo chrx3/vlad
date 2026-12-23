@@ -62,7 +62,9 @@ NSPanel *vlad_panel(void) {
     static __weak NSPanel *mine;
     if (mine) return mine;
     for (NSWindow *window in NSApp.windows) {
-        if ([window isKindOfClass:[NSPanel class]] && ![window isKindOfClass:NSSavePanel.class]) return mine = (NSPanel *)window;
+        // Nor are the settings or the colours the island.
+        if ([window isKindOfClass:[NSPanel class]] && ![window isKindOfClass:NSSavePanel.class]
+            && ![window isKindOfClass:NSColorPanel.class] && !vlad_is_sheet(window)) return mine = (NSPanel *)window;
     }
     return nil;
 }
@@ -292,6 +294,7 @@ uint64_t vlad_fall(uint64_t which, const float *pts, size_t n, const float *f, s
     CGPathRelease(path);
 
     enum { STOPS = 16 };
+    VladSkin skin = vlad_skin_now();
     BOOL notch = f[1] > f[0];
     CGFloat span = MAX(f[2] - f[1], 1);
     NSMutableArray *colors = [NSMutableArray arrayWithCapacity:STOPS];
@@ -304,8 +307,11 @@ uint64_t vlad_fall(uint64_t which, const float *pts, size_t n, const float *f, s
         // It starts black under a notch and dark red elsewhere, and glows as it thins.
         CGFloat red = pow(notch ? warm : 0.3 + 0.7 * warm, 1 / 2.2) * f[3];
         CGFloat clear = 1 - fade + fade * f[4];
-        [colors addObject:(id)[NSColor colorWithSRGBRed:0.85 * red green:0.05 * red blue:0.13 * red
-                                                  alpha:1 - f[3] + f[3] * clear].CGColor];
+        // Less colour lets the glass through, but the black that passes for the
+        // notch stays.
+        CGFloat thin = 1 - f[3] * (1 - skin.tint) * (notch ? warm : 1);
+        [colors addObject:(id)[NSColor colorWithSRGBRed:skin.red * red green:skin.green * red blue:skin.blue * red
+                                                  alpha:(1 - f[3] + f[3] * clear) * thin].CGColor];
         [places addObject:@(MIN(MAX((f[1] + span * t) / height, 0), 1))];
     }
     fill.colors = colors;
@@ -317,7 +323,8 @@ uint64_t vlad_fall(uint64_t which, const float *pts, size_t n, const float *f, s
 // How much the backs that carry words are darkened. With "Increase contrast"
 // enough for the faintest text to reach 4.5:1 over a mid grey.
 static CGFloat vlad_dimmed(void) {
-    return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast ? 0.8 : 0.42;
+    CGFloat chosen = vlad_skin_now().dim;
+    return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast ? MAX(0.8, chosen) : chosen;
 }
 
 // A square whose alpha grows from its border inwards; its middle stretches.
@@ -377,6 +384,7 @@ uint64_t vlad_shade(const float *in, size_t cap) {
         mask.endPoint = CGPointMake(0.5, 1);
     }
     vlad_layer(vlad_back, root, vlad_glasses ?: root.subviews.firstObject);
+    vlad_frost_bodies(root, vlad_glasses, vlad_panes);
     CGFloat height = root.bounds.size.height;
     BOOL off = in[4] <= 0.01f || in[2] < 2 * EDGE + 2 || in[3] < 2 * EDGE + 2;
     vlad_back.hidden = off;

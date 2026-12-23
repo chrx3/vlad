@@ -41,14 +41,15 @@ permisos después de cada compilación.
 | Copiar de nuevo | Clic en una tarjeta |
 | Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |
 | Fijar o soltar | El alfiler, al pasar el puntero, o clic derecho |
-| No guardar lo de una app | Clic derecho en una tarjeta suya; se quita en Ajustes |
+| No guardar lo de una app | Clic derecho en una tarjeta suya; se quita en Ajustes → Historial |
+| Ajustes | El engranaje, o ⌘, |
 | Agrandar el panel | Arrastrar sus esquinas o bordes |
 | Ver completa una copia | Clic derecho → Ver |
 | Buscar | Clic en «Buscar» |
 | Despegar del borde o volver | Arrastrar su parte de arriba |
 
 Cuando entra una copia con el panel cerrado, la isla se asoma apenas; se apaga en
-Ajustes (**Latido al guardar**). Las copias fijadas quedan arriba y la limpieza de
+Ajustes → General (**Latido al guardar**). Las copias fijadas quedan arriba y la limpieza de
 imágenes antiguas no las borra. Qué app se ignora lo decide la que está al frente
 al copiar: lo que copie una app que trabaja por detrás no se distingue.
 
@@ -73,6 +74,22 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega al tiro.
 | Volver un paso o cerrar | Esc |
 | Cerrar el panel (Vlad sigue abierto) | ⌘W o ⌘Q |
 
+## Ajustes
+
+Se abren en una ventana flotante junto a la isla, que se mueve desde su cabecera
+y se cierra con ✕, Esc o ⌘W. Mientras está abierta, la isla no se cierra sola.
+
+| Sección | Qué tiene |
+|---|---|
+| General | Abrir al iniciar sesión, latido al guardar, versión |
+| Apariencia | Color (8 muestras u «Otro…»), intensidad y largo del degradado, esmerilado y oscurecido del vidrio, tamaño del texto, movimiento, «Volver al original» |
+| Historial | Guardar o no lo que copias, borrar imágenes antiguas, apps ignoradas |
+| Atajos | La lista de atajos |
+
+Los cambios de Apariencia se ven al instante y quedan guardados. ⌘1 a ⌘4
+cambian de sección; Tab recorre los controles, Espacio activa y las flechas
+mueven los deslizantes.
+
 ## Dónde quedan los datos
 
 - Historial e imágenes: `~/Library/Application Support/Vlad/`, legible solo por tu
@@ -83,7 +100,8 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega al tiro.
 
 ```sh
 blood test               # la lógica y la vista, sin ventana
-sh tools/check.sh        # el lado nativo, con un portapapeles privado
+sh tools/check.sh        # el lado nativo, con un portapapeles privado, y la
+                         # ventana de Ajustes sin mostrarla
 ```
 
 ## Variables para probar

@@ -90,7 +90,7 @@ pub fn news_of(s: State, mut t: Told) -> str {
     if s.copied != 0u64 && (s.copied != t.copied || s.said != t.said) { add(mut out, "${said_words(s.said)}.") }
     t.copied = s.copied
     t.said = s.said
-    let chosen = if s.typing && s.want_open && !s.settings { s.keys.picked } else { 0u64 }
+    let chosen = if s.typing && s.want_open { s.keys.picked } else { 0u64 }
     if chosen != 0u64 && chosen != t.picked && find(s.history, chosen) is .Some(i) {
         add(mut out, card_name(s.history.clips[i], false))
     }

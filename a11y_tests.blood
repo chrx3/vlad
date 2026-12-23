@@ -103,46 +103,40 @@ test "floating, the settings open and the empty history keep their names" {
     assert none.mute == 0u64 && spoke(none, "Ajustes, button")
 }
 
-test "each switch says its name and whether it is on" {
+/// The lines of the window of the settings that start so.
+fn lines_of(s: State, kind: str) -> Vec<str> {
+    [line.clone() for line in sheet_text(s).split("\n") if line.starts_with("${kind}\t")]
+}
+
+fn has_line(s: State, start: str) -> bool {
+    for line in sheet_text(s).split("\n") { if line.starts_with(start) { return true } }
+    false
+}
+
+// The window of the settings is native: what each control is called and how it
+// stands is what Blood tells it, and tools/check_sheet.m reads it back as
+// VoiceOver does.
+test "each switch of the settings goes out with its name and whether it is on" {
     let s = kinds()
     s.settings = true
     s.login = 2u64
     s.no_beat = true
     s.ignored.push(Ignored { bundle: "com.apple.Notes", name: "Notas" })
     s.history.clips[1u64].at = s.now - 40u64 * DAY
-    snap_knobs(mut s)
-    let h = listen(s)
-    assert h.mute == 0u64
-    assert spoke(h, "Cerrar ajustes, button")
-    assert spoke(h, "Abrir al iniciar sesión, switch, checked")
-    assert spoke(h, "Guardar lo que copias, switch, checked")
-    assert spoke(h, "Latido al guardar, switch")
-    assert spoke(h, "Borrar imágenes antiguas, button")
-    assert spoke(h, "Quitar Notas, button")
+    assert has_line(s, "switch\t1\t1\t1\tAbrir al iniciar sesión\t")
+    assert has_line(s, "switch\t2\t1\t1\tGuardar lo que copias\t")
+    assert has_line(s, "switch\t3\t0\t1\tLatido al guardar\t")
+    assert has_line(s, "button\t4\tBorrar\tBorrar imágenes antiguas\t")
+    assert has_line(s, "button\t100\tQuitar\tQuitar Notas\t")
+    assert lines_of(s, "switch").len() == 3u64
 
     s.history.paused = true
     s.login = 0u64
     s.sweeping = true
-    snap_knobs(mut s)
-    let off = listen(s)
-    assert spoke(off, "Abrir al iniciar sesión, switch, dimmed")
-    assert spoke(off, "Guardar lo que copias, switch")
-    assert spoke(off, "Sí, borrar imágenes antiguas, button")
-}
-
-test "a switch still answers a click, and one that is not available does not" {
-    let s = kinds()
-    s.settings = true
-    s.login = 0u64
-    snap_knobs(mut s)
-    let l = layout(s)
-    let scene = drawn(s)
-    let x = l.edge.x + l.edge.w - GROUP_X - INSET - 8.0
-    let y = l.edge.y + head_of(s)
-    click(mut scene, mut s, x, y + 52.0)
-    assert s.orders.is_empty()
-    click(mut scene, mut s, x, y + 136.0)
-    assert s.orders.len() == 1u64 && s.orders[0u64] is .Pause
+    // Not available: said so, and drawn dimmed.
+    assert has_line(s, "switch\t1\t0\t0\tAbrir al iniciar sesión\t")
+    assert has_line(s, "switch\t2\t0\t1\tGuardar lo que copias\t")
+    assert has_line(s, "button\t4\tSí, borrar\tSí, borrar imágenes antiguas\t")
 }
 
 test "the welcome, the pill and the preview have their controls named" {

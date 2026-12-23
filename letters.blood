@@ -11,39 +11,43 @@ pub struct Line {
     face: u8
     alpha: f32
     text: str
+    /// How tall the line is: a card's grows with the size of text chosen.
+    h: f32 = LINE
 }
 
 /// Air around the lines in their picture: emoji reach past their line.
 pub const BLEED: f32 = 4.0
 
 fn push_cuts(c: Clip, mut out: Vec<Line>, top: f32, size: f32, face: u8, alpha: f32) {
+    let h = type_of(c.fit_letter).line
     let count = line_count(c)
     for i in 0u64..count {
         let from = cut_at(c, i * 2u64)
         let to = cut_at(c, i * 2u64 + 1u64)
         let cut_off = goes_on(c) && i + 1u64 == count
         let text = if cut_off { "${c.text[from..to]}…" } else { c.text[from..to].clone() }
-        out.push(Line { y: top + i.to_f32() * LINE, size, face, alpha, text })
+        out.push(Line { y: top + i.to_f32() * h, size, face, alpha, text, h })
     }
 }
 
 /// What a card says about its text, top to bottom. A colour says it otherwise.
 pub fn text_lines(c: Clip) -> Vec<Line> {
     let out: Vec<Line> = []
+    let t = type_of(c.fit_letter)
     if c.look == Look.Link {
         let (from, to) = host_of(c.text)
-        out.push(Line { y: 10.0, size: 12.5, face: ui.FACE_SEMIBOLD, alpha: 1.0, text: c.text[from..to].clone() })
-        push_cuts(c, mut out, 10.0 + LINE, TEXT_SIZE, ui.FACE_REGULAR, 0.72)
+        out.push(Line { y: 10.0, size: t.size, face: ui.FACE_SEMIBOLD, alpha: 1.0, text: c.text[from..to].clone(), h: t.line })
+        push_cuts(c, mut out, 10.0 + t.line, t.size, ui.FACE_REGULAR, 0.72)
     } else if c.kind == Kind.Files {
-        push_cuts(c, mut out, 10.0, TEXT_SIZE, ui.FACE_SEMIBOLD, 1.0)
+        push_cuts(c, mut out, 10.0, t.size, ui.FACE_SEMIBOLD, 1.0)
         let count = c.text.split("\n").len()
         let what = if count == 1u64 { "Archivo" } else { "y ${count - 1u64} más" }
-        let y = 10.0 + line_count(c).to_f32() * LINE
-        out.push(Line { y, size: 12.0, face: ui.FACE_REGULAR, alpha: 0.72, text: what })
+        let y = 10.0 + line_count(c).to_f32() * t.line
+        out.push(Line { y, size: t.size - 0.5, face: ui.FACE_REGULAR, alpha: 0.72, text: what, h: t.line })
     } else if c.look == Look.Code {
-        push_cuts(c, mut out, 11.0, CODE_SIZE, ui.FACE_MONO, 0.95)
+        push_cuts(c, mut out, 11.0, t.code, ui.FACE_MONO, 0.95)
     } else if c.look != Look.Color {
-        push_cuts(c, mut out, 10.0, TEXT_SIZE, ui.FACE_REGULAR, 1.0)
+        push_cuts(c, mut out, 10.0, t.size, ui.FACE_REGULAR, 1.0)
     }
     out
 }
@@ -106,5 +110,6 @@ pub fn picture_box(lines: Vec<Line>, card_w: f32) -> (f32, f32, f32, f32) {
     if lines.is_empty() { return (0.0, 0.0, 0.0, 0.0) }
     let x = INSET - BLEED
     let y = lines[0u64].y - BLEED
-    (x, y, card_w - x, lines[lines.len() - 1u64].y + LINE + BLEED - y)
+    let last = lines.len() - 1u64
+    (x, y, card_w - x, lines[last].y + lines[last].h + BLEED - y)
 }

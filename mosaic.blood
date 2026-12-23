@@ -100,7 +100,9 @@ pub fn lines_for(c: Clip) -> u64 {
 }
 
 pub fn card_h(c: Clip, col: f32) -> f32 {
-    let lines = line_count(c).to_f32() * LINE
+    // As tall as the lines it has now: see "fit_letter".
+    let line = type_of(c.fit_letter).line
+    let lines = line_count(c).to_f32() * line
     match c.kind {
         .Image => {
             if c.w == 0u64 || c.h == 0u64 { return 120.0 }
@@ -108,9 +110,9 @@ pub fn card_h(c: Clip, col: f32) -> f32 {
             if c.w.to_f32() < col { return clamp(c.h.to_f32() + 40.0, 84.0, 300.0) }
             clamp(whole(col * c.h.to_f32() / c.w.to_f32()), 64.0, 300.0)
         }
-        .Files => 10.0 + lines + LINE + 26.0
+        .Files => 10.0 + lines + line + 26.0
         .Text => match c.look {
-            .Link => 10.0 + LINE + lines + 26.0
+            .Link => 10.0 + line + lines + 26.0
             .Color => 88.0
             _ => 10.0 + lines + 26.0
         }
@@ -218,13 +220,13 @@ pub fn refit(mut s: State) {
         let n = columns(width)
         if !resizing(s) || n != s.mosaic.cols || text_w(col_w(width, n)) != text_w(s.mosaic.col) { reflow(mut s, width) }
     }
-    // Only past the end: anything else would cut its spring short on every step.
-    if s.page_goal > most(page_h(s) - view_h(s), 0.0) { page_by(mut s, 0.0, true) }
     // A taller view can leave the scroll past the end.
     if s.scroll_goal > most(s.mosaic.h - view_h(s), 0.0) { scroll_by(mut s, 0.0, true) }
 }
 
-fn stale(c: Clip, width: f32) -> bool { c.kind != Kind.Image && lines_for(c) > 0u64 && wrapped_w(c) != width }
+fn stale(c: Clip, width: f32, letter: u64) -> bool {
+    c.kind != Kind.Image && lines_for(c) > 0u64 && (wrapped_w(c) != width || c.fit_letter != letter)
+}
 
 /// Cards broken in one go, and the most of the same day looked after first.
 const BATCH: u64 = 120u64
@@ -250,7 +252,7 @@ pub fn due(mut s: State, mut out: Vec<u64>) {
         if c.y > end { continue }
         let seen = c.y + c.h >= top
         if !seen && (!still || c.y < day_top || ahead >= AHEAD) { continue }
-        if stale(s.history.clips[c.clip], width) {
+        if stale(s.history.clips[c.clip], width, s.skin.letter) {
             out.push(c.clip)
             if !seen { ahead += 1u64 }
         }
@@ -258,7 +260,7 @@ pub fn due(mut s: State, mut out: Vec<u64>) {
     if !still || !out.is_empty() { return }
     while s.fit_at < s.mosaic.cards.len() && out.len() < BATCH {
         let i = s.mosaic.cards[s.fit_at].clip
-        if stale(s.history.clips[i], width) { out.push(i) }
+        if stale(s.history.clips[i], width, s.skin.letter) { out.push(i) }
         s.fit_at += 1u64
     }
 }

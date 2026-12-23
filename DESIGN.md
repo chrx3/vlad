@@ -32,16 +32,18 @@ Todo cambio visual o de movimiento tiene que cumplirlas. Las marcadas con
 |---|---|
 | Filtro elegido | Almohadilla: relleno blanco al 34 % sobre la barra |
 | Botones y buscador | Almohadilla esmerilada: desenfoque y relleno blanco al 20 % |
-| Barra de filtros | Esmerilada y oscurecida (negro al 42 %): lleva palabras |
-| Historial | Esmerilado y oscurecido (negro al 42 %) solo detrás; los bordes del vidrio quedan transparentes |
+| Barra de filtros | Esmerilada y oscurecida (negro al 42 %, o lo elegido en Apariencia): lleva palabras |
+| Historial | Esmerilado y oscurecido (lo mismo) solo detrás; los bordes del vidrio quedan transparentes |
 | Tarjetas | Velo blanco al 13 %, y 22 % con el puntero encima |
 | Puntero encima de un botón | Velo blanco al 16 % |
 
 - Íconos y textos blancos, sin sombra propia: el contraste lo da lo de atrás.
 - Los íconos los dibuja macOS (`icons_of` y `vlad_icons`), en píxeles enteros. Los
   de Blood salen borrosos en pantallas que no son Retina.
-- Nunca vidrio sobre vidrio. Encima del vidrio van rellenos y desenfoque.
-- El rojo es del cuerpo. No se usa para marcar selección.
+- Nunca vidrio sobre vidrio. Encima del vidrio van rellenos y desenfoque. La
+  única excepción es la perilla de un control **mientras se toca** (ver §6).
+- El color del cuerpo (rojo de fábrica) también es el de lo encendido en
+  Ajustes. No se usa para marcar selección.
 
 ## 4. El historial
 
@@ -103,14 +105,52 @@ Todo cambio visual o de movimiento tiene que cumplirlas. Las marcadas con
 
 ## 6. Ajustes
 
-- Por grupos, cada uno sobre su velo (blanco al 11 %), con filas de 52 puntos:
-  nombre y, debajo, qué hace.
-- Lo que se activa usa un interruptor: pastilla blanca sobre velo, al 48 %
-  encendido y al 14 % apagado. La perilla se desliza con resorte. Lo que no está
-  disponible se atenúa y lo explica.
-- La página se desplaza como el historial, y se desvanece igual. A 460 de ancho
-  ningún texto llega a un control. **[prueba]**
-- La versión va al pie, discreta.
+### La ventana
+
+- Una sola ventana de vidrio aparte, flotante, junto a la isla y sin traer a
+  Vlad al frente (`native/sheet.m`). Se mueve desde su cabecera. Se abre con el
+  engranaje o ⌘, y se cierra con ✕, Esc o ⌘W.
+- Secciones: General, Apariencia, Historial y Atajos (⌘1 a ⌘4).
+- Mientras está abierta la isla no se cierra sola, para ver cada cambio al
+  instante. **[prueba]** Al cerrarla, la isla recupera el teclado si lo tenía.
+  **[prueba]**
+- Qué muestra lo decide Blood (`sheet_text` en `settings.blood`); lo nativo
+  solo dibuja y avisa. Una fila nueva se agrega ahí. **[prueba]**
+- Por grupos, cada uno sobre su velo (blanco al 11 %): nombre y, debajo, qué
+  hace. Ningún texto se corta ni llega a un control (`tools/check_sheet.m`).
+- La versión va al pie de General, discreta.
+
+### Interruptores y deslizantes: una sola familia
+
+- La perilla es una cápsula ancha (31×20), blanca y sólida en reposo.
+- Al apretarla o arrastrarla crece y se vuelve de vidrio, dejando ver la pista
+  que pasa por debajo; al soltar vuelve a ser blanca, con resorte. Un toque
+  también la muestra un instante.
+- El vidrio es **uno solo para todos** y existe únicamente sobre la perilla que
+  se está tocando: en reposo no hay vidrio sobre vidrio ni nada que se dibuje.
+- Interruptor encendido: pista llena del color de Apariencia y perilla a la
+  derecha. Apagado: pista hueca con borde claro y perilla a la izquierda. Se
+  distinguen sin color, por posición y relleno; con «Diferenciar sin color»
+  además llevan «|» y «○».
+- Se toca, se arrastra, o se usa con Espacio y Enter. Lo que no está disponible
+  se atenúa y lo explica.
+- Deslizante: se salta con un clic en la pista; con el teclado, flechas, Inicio,
+  Fin, RePág y AvPág.
+
+### Apariencia
+
+- Todo se ve en vivo y hay «Volver al original». Con lo original, Vlad se ve
+  exactamente como sin estos ajustes. **[prueba]**
+- El color nunca es más claro que lo que deja leer texto blanco (5 a 1 sobre
+  el color liso): uno muy claro se oscurece, y se dice. **[prueba]**
+- Lo oscurecido detrás de las palabras va de 30 % a 80 %; nunca menos, y
+  siempre va con su esmerilado. **[prueba]**
+- Esmerilar es un material sobre todo el cuerpo, no otro vidrio; en cero no se
+  construye.
+- Otro tamaño de texto reacomoda el mosaico; los cortes de línea guardados no se
+  tocan. **[prueba]**
+- «Movimiento» cambia la rapidez y el rebote; «Reducir movimiento» manda sobre
+  él. **[prueba]**
 
 ## 7. Avisos
 
@@ -142,8 +182,12 @@ Todo cambio visual o de movimiento tiene que cumplirlas. Las marcadas con
 ## 9. Lo que se recuerda
 
 - En `ajustes`, dentro de la carpeta del historial: `clave=valor` por línea
-  (`ancho`, `alto`, `modo`, `gota_x`, `gota_y`, `latido`, `bienvenida` y un
-  `ignorar.<bundle>=<nombre>` por app). Lo que no se entiende se conserva. Se escribe cuando un cambio termina. **[prueba]**
+  (`ancho`, `alto`, `modo`, `gota_x`, `gota_y`, `latido`, `bienvenida`, un
+  `ignorar.<bundle>=<nombre>` por app y, de Apariencia, `color`, `intensidad`,
+  `degradado`, `vidrio`, `oscurecido`, `letra` y `movimiento`). Lo que no se
+  entiende se conserva. Se escribe cuando un cambio termina. **[prueba]**
+- Lo que está como vino no se escribe. Un valor roto o fuera de rango deja solo
+  su propio ajuste en el original. **[prueba]**
 - Los cortes de línea del registro son siempre los de la tarjeta original (172 pt
   de texto). Los de otro ancho se calculan en memoria y no se guardan: así el
   formato no cambia y los historiales viejos se leen igual.
@@ -153,9 +197,11 @@ Todo cambio visual o de movimiento tiene que cumplirlas. Las marcadas con
 
 ## 10. Accesibilidad
 
-- «Reducir movimiento»: sin rebotes ni estiramientos.
+- «Reducir movimiento»: sin rebotes ni estiramientos; las perillas saltan.
 - «Reducir transparencia»: vidrio normal en vez del transparente, y más color.
-- «Aumentar contraste»: lo oscurecido detrás de las palabras pasa del 42 % al 80 %.
+  La perilla crece pero sigue sólida.
+- «Aumentar contraste»: lo oscurecido detrás de las palabras pasa a 80 % como
+  mínimo, y las pistas de Ajustes se marcan más.
 - VoiceOver: cada control tiene nombre y rol en español, los interruptores dicen
   su estado y los avisos se anuncian sin mover el foco. **[prueba]**
 

@@ -80,7 +80,6 @@ fn search_id() -> ui.Id { ui.key("surface").child("search-at").child("search") }
 
 fn show_from_the_top(mut s: State) {
     s.welcome = false
-    s.settings = false
     s.sweeping = false
     s.scroll_goal = 0.0
     // If the chosen card is not among these, the first one is.
@@ -118,9 +117,7 @@ fn step_back(mut s: State) {
     } else if !s.query.is_empty() {
         s.query = ""
         s.keys.finding = false
-        let was = s.settings
         show_from_the_top(mut s)
-        s.settings = was
         follow_pick(mut s)
     } else if s.settings {
         s.settings = false
@@ -200,7 +197,6 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Scroll { dy, precise } => {
             s.keys.hands = false
             if s.peek.on { peek_scroll(mut s, dy, precise) }
-            else if s.settings { page_by(mut s, dy, precise) }
             else { scroll_by(mut s, dy, precise) }
         }
         .Copy { id } => take_back(mut s, id, mut cmds)
@@ -245,7 +241,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .PinChosen => {
             by_hand(mut s)
             let id = if s.peek.on { s.peek.id } else { s.keys.picked }
-            if id != 0u64 && !s.settings { pin_card(mut s, id) }
+            if id != 0u64 { pin_card(mut s, id) }
         }
         .CopyChosen => {
             let id = if s.peek.on { s.peek.id } else { taken(s) }
@@ -301,33 +297,23 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             step_back(mut s)
             refocus(s, mut cmds)
         }
+        // The window of the settings: see "settings.blood".
         .Settings => {
             s.settings = !s.settings
             s.sweeping = false
-            s.keys.finding = false
-            s.page = Spring {}
-            s.page_goal = 0.0
-            snap_knobs(mut s)
-            close_peek(mut s)
-            refocus(s, mut cmds)
-            // It may have been changed in System Settings.
-            if s.settings { s.orders.push(Order.AskLogin) }
+            // Its keyboard is its own; the island stays, to show the changes.
+            if s.settings {
+                s.settings_keys = s.typing
+                drop_keys(mut s)
+                // It may have been changed in System Settings.
+                s.orders.push(Order.AskLogin)
+            }
+            s.woke = true
         }
         .Nav(way) => {
             by_hand(mut s)
             if s.peek.on {
                 peek_key(mut s, way)
-            } else if s.settings {
-                let room = view_h(s) - 40.0
-                match way {
-                    .Up => page_by(mut s, 0.0 - 60.0, false)
-                    .Down => page_by(mut s, 60.0, false)
-                    .PageUp => page_by(mut s, 0.0 - room, false)
-                    .PageDown => page_by(mut s, room, false)
-                    .Home => page_by(mut s, 0.0 - 100000.0, false)
-                    .End => page_by(mut s, 100000.0, false)
-                    .Left | .Right => {}
-                }
             } else if way == Way.Down && s.keys.finding {
                 leave_search(mut s)
             } else {
@@ -335,7 +321,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             }
         }
         .Take => if s.welcome { s.welcome = false } else { take_and_close(mut s, if s.peek.on { s.peek.id } else { taken(s) }, mut cmds) }
-        .Nth { n } => if !s.settings && !s.peek.on {
+        .Nth { n } => if !s.peek.on {
             let ids = numbered(s)
             if n >= 1u64 && n <= ids.len() { take_and_close(mut s, ids[n - 1u64], mut cmds) }
         }
@@ -350,14 +336,15 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Erase => {
             by_hand(mut s)
             let id = if s.peek.on { s.peek.id } else { s.keys.picked }
-            if id != 0u64 && !s.settings { drop_card(mut s, id) }
+            if id != 0u64 { drop_card(mut s, id) }
         }
         .Back => {
             close_peek(mut s)
             refocus(s, mut cmds)
         }
         .CopyShown => if s.peek.on { take_back(mut s, s.peek.id, mut cmds) }
-        .LostKeys => if s.typing { set_open(mut s, false) }
+        // To the settings it is no reason to go: they change what it shows.
+        .LostKeys => if s.typing { if s.settings { drop_keys(mut s) } else { set_open(mut s, false) } }
         .Touch => refocus(s, mut cmds)
         .Knock => {
             s.knocked = true
@@ -426,9 +413,9 @@ fn place_at(x: f32, y: f32) -> ui.Box {
 
 /// One line of text at (x, y). It never breaks, however narrow its card gets
 /// while the panel grows.
-fn line_at(mut v: ui.View<Msg>, key: str, x: f32, y: f32, text: str, size: f32, weight: u8, alpha: f32) {
+fn line_at(mut v: ui.View<Msg>, key: str, x: f32, y: f32, text: str, size: f32, weight: u8, alpha: f32, tall: f32 = LINE) {
     let style = v.style(ui.Style { color: .Some(white(alpha)), font: ui.Font.sized(size, weight), skip_text_measure: true })
-    v.col(key, place_at(x, y)) { mut v => v.text_box("t", text, .Fixed(560.0), .Fixed(LINE), style) }
+    v.col(key, place_at(x, y)) { mut v => v.text_box("t", text, .Fixed(560.0), .Fixed(tall), style) }
 }
 
 /// The area of a control that answers clicks. Its icon and its pad are native:
@@ -441,22 +428,6 @@ fn hit(mut v: ui.View<Msg>, key: str, name: str, x: f32, y: f32, w: f32, h: f32,
         opacity: fade
     }
     v.col("${key}-at", place_at(x, y)) { mut v => named(mut v, key, name, w, h, face, move msg) }
-}
-
-/// A button with words, for the settings. "name" says which one it is, where the
-/// words alone would not.
-fn word_button(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, text: str, name: str, move msg: Msg) {
-    let face = ui.Style { bg: .Some(veil(0.16)), hover_bg: .Some(veil(0.26)), corners: .Capsule }
-    let words = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(12.5, ui.FACE_MEDIUM, .Center) })
-    v.col("${key}-at", place_at(x, y)) { mut v =>
-        v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(30.0) }) { mut v =>
-            named(mut v, "press", name, w, 30.0, face, move msg)
-            v.col("words", ui.Box { w: .Fixed(w), h: .Fixed(30.0), justify: .Center }) { mut v =>
-                v.decorative()
-                v.text_box("t", text, .Fill, .Hug, words)
-            }
-        }
-    }
 }
 
 fn thumb_of(s: State, id: u64) -> Option<Thumb> {
@@ -505,7 +476,7 @@ fn words(s: State, c: Clip, mut v: ui.View<Msg>) {
         return
     }
     for i in 0u64..lines.len() {
-        line_at(mut v, "l${i}", INSET, lines[i].y, lines[i].text, lines[i].size, lines[i].face, lines[i].alpha)
+        line_at(mut v, "l${i}", INSET, lines[i].y, lines[i].text, lines[i].size, lines[i].face, lines[i].alpha, lines[i].h)
         v.decorative()
     }
 }
@@ -693,58 +664,7 @@ fn history(s: State, mut v: ui.View<Msg>, b: Pane, room: f32, live: bool) {
     v.end(move g)
 }
 
-/// A switch like the system's, in Vlad's colours: a white pill on a veil. "k"
-/// is where its knob is: 0 off, 1 on, a little past either while it settles.
-/// "on" is what it says, already there while the knob slides.
-fn switch_at(mut v: ui.View<Msg>, key: str, name: str, x: f32, y: f32, k: f32, on: bool, enabled: bool, move msg: Msg) {
-    let lit = mix(0.14, 0.48, clamp01(k))
-    let fade = v.style(ui.Style { opacity: if enabled { 1.0 } else { 0.35 } })
-    let track = ui.Style { bg: .Some(veil(lit)), hover_bg: .Some(veil(if enabled { lit + 0.08 } else { lit })), corners: .Capsule }
-    let knob = v.style(ui.Style { bg: .Some(veil(if enabled { 1.0 } else { 0.35 })), corners: .Capsule })
-    v.col("${key}-at", place_at(x, y)) { mut v =>
-        v.stack(key, ui.Box { style: fade, w: .Fixed(SWITCH_W), h: .Fixed(22.0) }) { mut v =>
-            // One that is not available only gives the keyboard back.
-            named(mut v, "press", name, SWITCH_W, 22.0, track, if enabled { msg } else { Msg.Touch })
-            v.describe_switch(on)
-            if !enabled { v.describe(ui.DISABLED, "") }
-            v.col("knob-at", place_at(whole(clamp(2.0 + (SWITCH_W - 24.0) * k, 1.0, SWITCH_W - 23.0)), 2.0)) { mut v =>
-                v.col("knob", ui.Box { style: knob, w: .Fixed(22.0), h: .Fixed(18.0) }) { mut v => v.decorative() }
-            }
-        }
-    }
-}
-
-const SWITCH_W: f32 = 40.0
-/// The settings come in groups: a name, and rows on a card of their own.
-const GROUP_X: f32 = 20.0
-const ROW_H: f32 = 52.0
-const APP_ROW: f32 = 40.0
-const KEY_ROW: f32 = 30.0
-const BUTTON_W: f32 = 100.0
-/// Where the shortcuts say what they do, from the start of their row.
-const DOES_X: f32 = 110.0
-
-fn group(mut v: ui.View<Msg>, name: str, y: f32, w: f32, rows: u64, row_h: f32) {
-    line_at(mut v, "${name}-name", GROUP_X + INSET, y, name, 11.5, ui.FACE_SEMIBOLD, 0.62)
-    let face = v.style(ui.Style { bg: .Some(veil(0.11)), radius: 14.0 })
-    v.col("${name}-at", place_at(GROUP_X, y + 20.0)) { mut v =>
-        v.col(name, ui.Box { style: face, w: .Fixed(w - 2.0 * GROUP_X), h: .Fixed(rows.to_f32() * row_h) }) { mut v => v.decorative() }
-    }
-    let rule = v.style(ui.Style { bg: .Some(veil(0.1)) })
-    for i in 1u64..rows {
-        v.col("${name}-rule${i}-at", place_at(GROUP_X + INSET, y + 20.0 + i.to_f32() * row_h)) { mut v =>
-            v.col("${name}-rule${i}", ui.Box { style: rule, w: .Fixed(w - 2.0 * (GROUP_X + INSET)), h: .Fixed(1.0) }) { mut v => v.decorative() }
-        }
-    }
-}
-
-/// What a row says: its name and what it does.
-fn row_words(mut v: ui.View<Msg>, key: str, y: f32, name: str, about: str) {
-    line_at(mut v, "${key}-name", GROUP_X + INSET, y + 9.0, name, 13.0, ui.FACE_MEDIUM, 1.0)
-    line_at(mut v, "${key}-about", GROUP_X + INSET, y + 27.0, about, 12.0, ui.FACE_REGULAR, 0.72)
-}
-
-// What the rows say. Each fits beside its control on the narrowest panel.
+// What the settings say: see "settings.blood".
 
 pub fn login_words(login: u64) -> str {
     match login {
@@ -783,88 +703,6 @@ pub fn shortcuts() -> Vec<(str, str)> {
     ]
 }
 
-/// Height of the list of ignored apps, or of the row that says there are none.
-fn apps_h(s: State) -> f32 { if s.ignored.is_empty() { ROW_H } else { s.ignored.len().to_f32() * APP_ROW } }
-
-/// Where the groups after that list start.
-fn keys_y(s: State) -> f32 { 330.0 + 20.0 + apps_h(s) + 12.0 }
-
-/// The whole settings page, from its top to the air under the version.
-pub fn page_h(s: State) -> f32 { keys_y(s) + 20.0 + 6.0 * KEY_ROW + 12.0 + LINE + 16.0 }
-
-/// Scrolls the settings, staying inside them.
-pub fn page_by(mut s: State, dy: f32, precise: bool) {
-    let last = most(page_h(s) - view_h(s), 0.0)
-    s.page_goal = clamp(s.page_goal + dy, 0.0, last)
-    if precise || s.calm { s.page = Spring { x: s.page_goal } }
-}
-
-/// The settings, in a list of one tall row: like the history, they can start
-/// above their box.
-fn settings(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
-    let h = most(page_h(s), room)
-    let top = 0.0 - paged(s, b)
-    let at = ui.ListAt { first: 0u64, end: 1u64, anchor: 0u64, top, ..ui.ListAt.none() }
-    let g = v.open_list("page", ui.Box { w: .Fixed(b.w), h: .Fixed(room) }, ui.ListAt { count: 1u64, ..at })
-    v.stack("all", ui.Box { w: .Fixed(b.w), h: .Fixed(h) }) { mut v => settings_page(s, mut v, b) }
-    v.end(move g)
-}
-
-fn settings_page(s: State, mut v: ui.View<Msg>, b: Pane) {
-    let month = 30u64 * DAY
-    let (all, old, count) = weigh(s.history, s.now.saturating_sub(month))
-    // Where the controls of the rows end.
-    let right = b.w - GROUP_X - INSET
-
-    group(mut v, "General", 6.0, b.w, 1u64, ROW_H)
-    row_words(mut v, "login", 26.0, "Abrir al iniciar sesión", login_words(s.login))
-    switch_at(mut v, "login", "Abrir al iniciar sesión", right - SWITCH_W, 41.0, s.knob_login.x, s.login == 2u64, s.login != 0u64, Msg.OpenAtLogin)
-
-    group(mut v, "Historial", 90.0, b.w, 4u64, ROW_H)
-    row_words(mut v, "keep", 110.0, "Guardar lo que copias", keep_words(s.history.paused, s.unsaved))
-    switch_at(mut v, "pause", "Guardar lo que copias", right - SWITCH_W, 125.0, s.knob_keep.x, !s.history.paused, true, Msg.Pause)
-
-    row_words(mut v, "beat", 162.0, "Latido al guardar", "El borde se asoma cuando entra una copia.")
-    switch_at(mut v, "beat", "Latido al guardar", right - SWITCH_W, 177.0, s.knob_beat.x, !s.no_beat, true, Msg.Beat)
-
-    row_words(mut v, "old", 214.0, "Imágenes de hace más de 30 días", old_words(count, old, s.sweeping))
-    if count > 0u64 {
-        let words = if s.sweeping { "Sí, borrar" } else { "Borrar" }
-        word_button(mut v, "sweep", right - BUTTON_W, 225.0, BUTTON_W, words, "${words} imágenes antiguas", Msg.Sweep)
-    }
-
-    let copies = s.history.clips.len()
-    let held = if copies == 1u64 { "1 copia" } else { "${copies} copias" }
-    row_words(mut v, "sum", 266.0, "${held} · ${size_name(all)}", "Lo marcado como secreto no se guarda.")
-
-    group(mut v, "Apps que no se guardan", 330.0, b.w, if s.ignored.is_empty() { 1u64 } else { s.ignored.len() }, if s.ignored.is_empty() { ROW_H } else { APP_ROW })
-    if s.ignored.is_empty() {
-        row_words(mut v, "noapps", 350.0, "Ninguna", "Agrégalas con clic derecho en una tarjeta.")
-    }
-    for i in 0u64..s.ignored.len() {
-        let y = 350.0 + i.to_f32() * APP_ROW
-        line_at(mut v, "app${i}", GROUP_X + INSET, y + 12.0, s.ignored[i].name, 13.0, ui.FACE_MEDIUM, 1.0)
-        word_button(mut v, "forget${i}", right - BUTTON_W, y + 5.0, BUTTON_W, "Quitar", "Quitar ${s.ignored[i].name}", Msg.Unignore { at: i })
-    }
-
-    let keys = keys_y(s)
-    let list = shortcuts()
-    group(mut v, "Atajos", keys, b.w, list.len(), KEY_ROW)
-    for i in 0u64..list.len() {
-        let y = keys + 20.0 + i.to_f32() * KEY_ROW + 7.0
-        line_at(mut v, "key${i}", GROUP_X + INSET, y, list[i].0, 12.0, ui.FACE_SEMIBOLD, 1.0)
-        line_at(mut v, "does${i}", GROUP_X + INSET + DOES_X, y, list[i].1, 12.0, ui.FACE_REGULAR, 0.72)
-    }
-
-    let foot = v.style(ui.Style { color: .Some(white(0.5)), font: ui.Font.aligned(11.0, ui.FACE_REGULAR, .Center) })
-    let name = if s.version.is_empty() { "Vlad" } else { "Vlad ${s.version}" }
-    v.col("version-at", place_at(0.0, keys + 20.0 + list.len().to_f32() * KEY_ROW + 12.0)) { mut v =>
-        v.col("version", ui.Box { w: .Fixed(b.w), h: .Fixed(LINE) }) { mut v =>
-            v.text_box("t", "${name} · Todo se queda en este Mac.", .Fill, .Hug, foot)
-        }
-    }
-}
-
 /// What a body holds, clipped to it and hanging from its edges, so that both
 /// move as one.
 fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
@@ -878,9 +716,7 @@ fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
         v.stack(key, ui.Box { style: clip, w: .Fixed(b.w), h: .Fixed(b.h) }) { mut v =>
             v.col("below-at", place_at(0.0, head)) { mut v =>
                 v.stack("below", ui.Box { style: below, w: .Fixed(b.w), h: .Fixed(b.h - head) }) { mut v =>
-                    if s.settings {
-                        settings(s, mut v, b, b.h - head)
-                    } else if s.welcome {
+                    if s.welcome {
                         welcome(mut v, b, b.h - head)
                     } else {
                         // The history gives way while the preview grows over it.
@@ -964,7 +800,7 @@ fn filters(s: State, mut v: ui.View<Msg>, b: Pane) {
             for f in FILTERS {
                 let (from, to) = tab_at(filter_index(f))
                 let x = b.w / 2.0 + (from - BAR_W / 2.0) * k
-                let on = f == s.filter && !s.settings
+                let on = f == s.filter
                 let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(if on { 0.0 } else { 0.12 })), corners: .Capsule }
                 let words = v.style(ui.Style {
                     color: .Some(white(if on { 1.0 } else { 0.86 }))
