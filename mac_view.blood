@@ -1,0 +1,183 @@
+namespace vlad
+
+// The rows of the search of the Mac, under the cards in the same list: they
+// scroll with them, on the same glass. Rows and not cards.
+
+const ICON: f32 = 32.0
+/// Where the words of a row start, and the air after them.
+const WORDS_X: f32 = 50.0
+const WORDS_END: f32 = 10.0
+
+/// What a gesture on a row asks for: like a card, it opens on release and
+/// leaves with its file when pulled.
+pub fn mac_drag_msg(key: u64, e: ui.DragEvent) -> Option<Msg> {
+    let .Some(msg) = drag_msg(key, e) else { return .None }
+    match msg {
+        .Grab { id } => .Some(Msg.MacGrab { key: id })
+        .Pull => .Some(Msg.MacPull)
+        .Release { inside } => .Some(Msg.MacRelease { key, inside })
+        _ => .Some(Msg.LetGo)
+    }
+}
+
+fn mac_name_font(marked: bool) -> ui.Font { ui.Font.sized(13.0, if marked { ui.FACE_BOLD } else { ui.FACE_REGULAR }) }
+
+/// As much of a name as fits, with an ellipsis when it is cut: the end of what
+/// is kept, and whether something was left out.
+fn fit_end(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> (u64, bool) {
+    if v.measure_text(text, font) <= room { return (text.len(), false) }
+    let lo = 0u64
+    let hi = text.len()
+    while hi - lo > 1u64 {
+        let mid = text.floor_char_boundary(lo + (hi - lo) / 2u64)
+        if mid <= lo { break }
+        if v.measure_text("${text[0u64..mid]}…", font) <= room { lo = mid } else { hi = mid }
+    }
+    (lo, true)
+}
+
+/// A long folder keeps its start and its end.
+fn fit_middle(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> str {
+    if v.measure_text(text, font) <= room { return text.clone() }
+    let keep = text.len()
+    while keep > 4u64 {
+        keep = keep * 4u64 / 5u64
+        let head = text.floor_char_boundary(keep / 3u64)
+        let tail = text.floor_char_boundary(text.len() - (keep - keep / 3u64))
+        let out = "${text[0u64..head]}…${text[tail..text.len()]}"
+        if v.measure_text(out, font) <= room { return out }
+    }
+    "…"
+}
+
+/// The name, with what the search found in it lit.
+fn mac_name(mut v: ui.View<Msg>, name: str, words: Vec<Vec<u32>>, room: f32) {
+    let (end, cut) = fit_end(mut v, name, mac_name_font(true), room)
+    let shown = name[0u64..end].clone()
+    let plain = v.style(ui.Style { color: .Some(white(0.86)), font: mac_name_font(false) })
+    let lit = v.style(ui.Style { color: .Some(white(1.0)), font: mac_name_font(true), bg: .Some(veil(0.2)), radius: 3.0 })
+    v.col("name-at", place_at(WORDS_X, 5.0)) { mut v =>
+        v.row("name", ui.Box { w: .Fixed(room), h: .Fixed(LINE) }) { mut v =>
+            v.decorative()
+            let at = 0u64
+            let i = 0u64
+            for (from, to) in mac_marks(shown, words) {
+                if from > at { v.text("p${i}", shown[at..from], plain) }
+                v.text("m${i}", shown[from..to], lit)
+                at = to
+                i += 1u64
+            }
+            let rest = if cut { "${shown[at..shown.len()]}…" } else { shown[at..shown.len()].clone() }
+            if !rest.is_empty() { v.text("rest", rest, plain) }
+        }
+    }
+}
+
+fn mac_icon_of(s: State, key: u64) -> Option<ui.ImageId> {
+    for i in s.mac.icons { if i.key == key && !i.image.is_none() { return .Some(i.image) } }
+    .None
+}
+
+fn mac_picture_of(s: State, key: u64) -> Option<ui.ImageId> {
+    for i in s.mac.names { if i.key == key && !i.image.is_none() { return .Some(i.image) } }
+    .None
+}
+
+/// How wide the name of a row can be.
+pub fn mac_name_w(width: f32) -> f32 { most(width - 2.0 * MAC_SIDE - WORDS_X - WORDS_END, 40.0) }
+
+fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f32, y: f32, live: bool) {
+    let key = h.key
+    let file = h.kind != MacKind.Setting
+    let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.11)), radius: 12.0 }
+    let room = most(w - WORDS_X - WORDS_END, 40.0)
+    v.col("${key}-at", place_at(MAC_SIDE, y)) { mut v =>
+        v.stack("${key}", ui.Box { w: .Fixed(w), h: .Fixed(MAC_ROW) }) { mut v =>
+            if live {
+                named(mut v, "row", mac_spoken(h, s.mac.home, s.now), w, MAC_ROW - 2.0, face, Msg.MacOpen { key })
+                v.on_drag { e => mac_drag_msg(key, e) }
+                if s.typing && s.mac.picked == key { v.describe(ui.SELECTED, "elegida") }
+            }
+            if mac_icon_of(s, key) is .Some(image) {
+                v.col("icon-at", place_at(8.0, 5.0)) { mut v =>
+                    v.image_styled("icon", ui.Size { w: ICON, h: ICON }, image, ui.StyleId.none())
+                    v.decorative()
+                }
+            }
+            // With emoji the name is a picture, like a card's: see letters.blood.
+            if has_emoji(h.name) && mac_picture_of(s, key) is .Some(image) {
+                v.col("name-at", place_at(WORDS_X - BLEED, 5.0 - BLEED)) { mut v =>
+                    v.image_styled("name", ui.Size { w: room + 2.0 * BLEED, h: LINE + 2.0 * BLEED }, image, ui.StyleId.none())
+                    v.decorative()
+                }
+            } else {
+                mac_name(mut v, h.name, words, room)
+            }
+            let font = ui.Font.sized(11.5, ui.FACE_REGULAR)
+            let when = mac_date(if h.used > 0u64 { h.used } else { h.changed }, s.now)
+            // Of an app the date says little.
+            let tail = if when.is_empty() || h.kind == MacKind.App { "" } else { " · ${when}" }
+            let folder = fit_middle(mut v, mac_folder(h, s.mac.home), font, most(room - v.measure_text(tail, font), 30.0))
+            line_at(mut v, "where", WORDS_X, 23.0, "${folder}${tail}", 11.5, ui.FACE_REGULAR, 0.68)
+            v.decorative()
+            if s.copied == key {
+                let over = v.style(ui.Style { bg: .Some(shade(0.9)), corners: .Capsule, fade_enter: true, fade_exit: true })
+                let done = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(12.0, ui.FACE_SEMIBOLD, .Center) })
+                v.col("done-at", place_at(w - 100.0, 9.0)) { mut v =>
+                    v.col("done", ui.Box { style: over, w: .Fixed(92.0), h: .Fixed(24.0), justify: .Center }) { mut v =>
+                        v.decorative()
+                        v.text_box("t", said_words(s.said), .Fill, .Hug, done)
+                    }
+                }
+            }
+        }
+        // The wheel over a row goes on to the history, as over a card.
+        if live {
+            v.on_input { move e =>
+                match e.kind {
+                    .Wheel { dy, precise, .. } => .Send(Msg.Scroll { dy, precise })
+                    _ => .Pass
+                }
+            }
+        }
+    }
+}
+
+/// The section, inside the tall row of the history: "width" is that of the
+/// body, and only what shows between "from" and "from + room" is declared.
+pub fn mac_section(s: State, mut v: ui.View<Msg>, width: f32, from: f32, room: f32, live: bool) {
+    if s.mac.h <= 0.0 { return }
+    let top = mac_top(s)
+    let w = width - 2.0 * MAC_SIDE
+    for i in 0u64..s.mac.heads.len() {
+        let y = top + s.mac.heads[i].y
+        if y + 30.0 < from || y > from + room { continue }
+        line_at(mut v, "mac-head${i}", MAC_SIDE + 3.0, y + 5.0, s.mac.heads[i].text, 12.0, ui.FACE_SEMIBOLD, 0.85)
+    }
+    let words = mac_words(s.query)
+    for r in s.mac.rows {
+        let y = top + r.y
+        if y + MAC_ROW < from || y > from + room { continue }
+        mac_row(s, mut v, s.mac.hits[r.hit], words, w, y, live)
+    }
+    if s.mac.more > 0u64 {
+        let y = top + s.mac.more_y
+        if y + 30.0 >= from && y <= from + room {
+            let name = if s.mac.more == 1u64 { "Ver 1 resultado más" } else { "Ver ${s.mac.more} resultados más" }
+            let face = ui.Style { bg: .Some(veil(0.11)), hover_bg: .Some(veil(0.22)), corners: .Capsule }
+            let ink = v.style(ui.Style { color: .Some(white(0.92)), font: ui.Font.aligned(12.0, ui.FACE_MEDIUM, .Center) })
+            v.col("mac-more-at", place_at(MAC_SIDE + 3.0, y)) { mut v =>
+                v.stack("mac-more", ui.Box { w: .Fixed(180.0), h: .Fixed(24.0) }) { mut v =>
+                    if live { named(mut v, "press", "${name} de tu Mac", 180.0, 24.0, face, Msg.Pick(Filter.Mac)) }
+                    v.col("words", ui.Box { w: .Fixed(180.0), h: .Fixed(24.0), justify: .Center }) { mut v =>
+                        v.decorative()
+                        v.text_box("t", name, .Fill, .Hug, ink)
+                    }
+                }
+            }
+        }
+    }
+    if !s.mac.note.is_empty() {
+        line_at(mut v, "mac-note", MAC_SIDE + 3.0, top + s.mac.note_y + 4.0, s.mac.note, 12.0, ui.FACE_REGULAR, 0.66)
+    }
+}

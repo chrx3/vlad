@@ -170,16 +170,18 @@ fn vanish(mut s: State) {
 pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
     if what == HEARD_MENU_AT {
         let id = card_at(s, a.to_f32(), b.to_f32())
-        if id == 0u64 || s.menu || s.carrying { return }
+        let row = if id == 0u64 { mac_at(s, a.to_f32(), b.to_f32()) } else { 0u64 }
+        if (id == 0u64 && row == 0u64) || s.menu || s.carrying { return }
         s.menu = true
         // Whatever was held is no longer a click: the menu takes the release.
         s.held = 0u64
+        s.mac.held = 0u64
         s.let_go = true
-        s.orders.push(Order.Menu { id })
+        if row != 0u64 { s.mac.orders.push(MacOrder.Menu { key: row }) } else { s.orders.push(Order.Menu { id }) }
     } else if what == HEARD_MENU_DONE {
         s.menu = false
         s.away = 0.0
-        choose(mut s, a, b, mut cmds)
+        if a >= MAC_KEY { mac_chosen(mut s, a, b, mut cmds) } else { choose(mut s, a, b, mut cmds) }
         // The right click left the focus on the card.
         if s.typing { cmds.focus(search_id()) }
     } else if what == HEARD_DRAG_DONE {
@@ -194,6 +196,9 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         s.unsaved = true
     } else if what == HEARD_SHEET {
         sheet_said(mut s, a, b, mut cmds)
+    } else if what == HEARD_MAC {
+        // New results, an icon that is ready or Quick Look gone.
+        if b == 0u64 { s.mac.fresh = true } else if b == 2u64 { s.mac.looking = false }
     }
 }
 

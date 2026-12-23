@@ -28,6 +28,7 @@ fn shot(move s: State, path: str, over: Option<(f32, f32)> = .None, home: str = 
         let _ = r.with_window(ui.app.MAIN) { mut w =>
             more = load_images(mut state, home, 2u64, mut w)
             if load_peek(mut state, home, 2u64, mut w) { more = true }
+            if load_mac_icons(mut state, 2u64, mut w) { more = true }
         }
         if more { r.invalidate(ui.app.MAIN) }
     }
@@ -199,6 +200,84 @@ pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys
     loose.bar = Spring { x: 1.0 }
     settle_all(mut loose)
     shot(move loose, "${dir}/32-flotando-vista.png")
+
+    mac_shots(dir)
+}
+
+/// The search of the Mac, with made-up results. The apps are those of the
+/// system, so that their icons are real.
+fn mac_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
+    for (w, h, filter, name) in [
+        (PANEL_W, PANEL_H, Filter.All, "33-mac-todo"), (PANEL_W, PANEL_H, Filter.Mac, "34-mac-filtro")
+        (MIN_W, MIN_H, Filter.Mac, "35-mac-minimo"), (MAX_W, MAX_H, Filter.Mac, "36-mac-ancho")
+    ] {
+        let s = mac_sample(w, h, filter, MAC_DONE)
+        shot(move s, "${dir}/${name}.png")
+    }
+    let low = mac_sample(PANEL_W, PANEL_H, Filter.All, MAC_DONE)
+    move_pick(mut low, .End)
+    settle_all(mut low)
+    shot(move low, "${dir}/37-mac-elegida.png")
+    let done = mac_sample(PANEL_W, PANEL_H, Filter.Mac, MAC_DONE)
+    let cmds = ui.Cmds<Msg>.new()
+    mac_copy(mut done, mac_key_at(done, 1u64), true, mut cmds)
+    shot(move done, "${dir}/38-mac-copiado.png")
+    for (state, name) in [(MAC_SEARCHING, "39-mac-buscando"), (MAC_DONE, "40-mac-nada"), (MAC_OFF, "41-mac-sin-spotlight")] {
+        let s = mac_sample(PANEL_W, PANEL_H, Filter.Mac, state)
+        s.mac.hits.clear()
+        rearrange(mut s)
+        shot(move s, "${dir}/${name}.png")
+    }
+    let off = mac_sample(PANEL_W, PANEL_H, Filter.All, MAC_OFF)
+    shot(move off, "${dir}/42-mac-sin-spotlight-todo.png")
+}
+
+fn mac_sample(w: f32, h: f32, filter: Filter, state: u64) -> State needs { Native } {
+    let s = sized(w, h)
+    s.history.clips.clear()
+    for (id, text) in [(1u64, "Lista para la casa: café, canela y cacao"), (2u64, "https://ejemplo.cl/catalogo")] {
+        let c = copy_of(text, look_of(text), Kind.Text)
+        c.id = id
+        s.history.clips.push(move c)
+    }
+    take_keys(mut s)
+    s.filter = filter
+    s.query = "ca"
+    s.keys.finding = true
+    s.mac.asked = "ca"
+    s.mac.number = 1u64
+    let home = "/Users/ana"
+    s.now = 20810u64 * DAY + 52000000u64
+    let at = s.now
+    let text = "1\t${state}\t${home}\n"
+    let rows = [
+        (0u64, "Calculadora", "/System/Applications/Calculator.app", at - 3600000u64)
+        (0u64, "Calendario", "/System/Applications/Calendar.app", 0u64)
+        (1u64, "Cámara de Continuidad", "x-apple.systempreferences:com.apple.ejemplo", 0u64)
+        (2u64, "Casa nueva", "${home}/Documents/Proyectos/Casa nueva", at - DAY)
+        (2u64, "capturas", "${home}/Desktop/capturas", 0u64)
+        (3u64, "Carta al municipio — versión final con las correcciones de la última reunión del comité.pdf", "${home}/Documents/Trámites/2027/Municipalidad de Providencia/Permisos de obra/Carta al municipio.pdf", at - 5u64 * DAY)
+        (3u64, "Catálogo de materiales.xlsx", "${home}/Downloads/Catálogo de materiales.xlsx", at - 40u64 * DAY)
+        (4u64, "cascada.jpg", "${home}/Pictures/Viajes/cascada.jpg", 0u64)
+        (4u64, "Cartel 🎉 de cumpleaños.png", "${home}/Downloads/cartel.png", at - 2u64 * DAY)
+        (5u64, "cambios.patch", "${home}/dev/sitio/cambios.patch", 0u64)
+    ]
+    for (kind, name, path, used) in rows {
+        text.push("${kind}\t${used}\t${used}\t0\t${name}\t${name}\t${path}\n")
+    }
+    let _ = mac_read(mut s, text)
+    rearrange(mut s)
+    while fit_text(mut s) {}
+    // The icons are drawn away from here: wait for them before the picture.
+    let rgba = std.Vec.with_capacity<u8>(64u64 * 64u64 * 4u64)
+    for _i in 0u64..64u64 * 64u64 * 4u64 { rgba.push(0u8) }
+    for hit in s.mac.hits {
+        for _again in 0u64..2000000u64 {
+            if Native.mac_icon(std.bytes.of_str(hit.path), 64u64, mut rgba.items.slice_mut(0u64, 64u64 * 64u64 * 4u64)) == 1u64 { break }
+        }
+    }
+    settle_all(mut s)
+    s
 }
 
 /// The settings, with a couple of apps ignored.

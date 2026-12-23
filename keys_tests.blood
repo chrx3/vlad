@@ -373,10 +373,12 @@ test "closing forgets that Command was held" {
 
 test "Tab goes around the filters, both ways" {
     let d = at_work(12u64, 640.0)
-    for want in [Filter.Texts, Filter.Images, Filter.Links, Filter.All] {
+    for want in [Filter.Texts, Filter.Images, Filter.Links, Filter.Mac, Filter.All] {
         press(mut d, .Tab)
         assert d.s.filter == want
     }
+    event(mut d, .Key { key: ui.KeyIn.Tab, mods: ui.Mods { shift: true } })
+    assert d.s.filter == Filter.Mac && d.s.mosaic.cards.is_empty()
     event(mut d, .Key { key: ui.KeyIn.Tab, mods: ui.Mods { shift: true } })
     assert d.s.filter == Filter.Links && d.s.mosaic.cards.is_empty()
     // The field kept the keyboard through it all.

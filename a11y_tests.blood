@@ -76,6 +76,7 @@ test "every control of the history has a name" {
         "Filtro: Textos, button"
         "Filtro: Imágenes, button"
         "Filtro: Enlaces, button"
+        "Filtro: Mac, button"
         "Texto: una nota, ${time}, Notas, button"
         "Imagen de 800 por 200 píxeles, ${time}, Vista Previa, button"
         "Enlace: ejemplo.cl, ${time}, fijada, button"
