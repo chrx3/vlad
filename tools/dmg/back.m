@@ -38,24 +38,24 @@ static void hill(CGContextRef c, CGFloat top, CGFloat swell, CGFloat seed, uint3
 }
 
 static void draw(CGContextRef c) {
-    NSArray *sky = @[(__bridge_transfer id)rgb(0x0E1A33, 1), (__bridge_transfer id)rgb(0x1E4468, 1), (__bridge_transfer id)rgb(0x477A98, 1)];
+    NSArray *sky = @[(__bridge_transfer id)rgb(0x25060E, 1), (__bridge_transfer id)rgb(0x640E1A, 1), (__bridge_transfer id)rgb(0xC2303A, 1)];
     CGGradientRef g = CGGradientCreateWithColors(NULL, (__bridge CFArrayRef)sky, NULL);
     CGContextDrawLinearGradient(c, g, CGPointMake(0, H), CGPointMake(0, H - 250), 3);
     CGGradientRelease(g);
     CGPoint moon = CGPointMake(596, H - 62);
-    NSArray *halo = @[(__bridge_transfer id)rgb(0xF3EFDD, 0.30), (__bridge_transfer id)rgb(0xF3EFDD, 0.08), (__bridge_transfer id)rgb(0xF3EFDD, 0)];
+    NSArray *halo = @[(__bridge_transfer id)rgb(0xFF7A62, 0.62), (__bridge_transfer id)rgb(0xFF6A55, 0.16), (__bridge_transfer id)rgb(0xFF6A55, 0)];
     g = CGGradientCreateWithColors(NULL, (__bridge CFArrayRef)halo, NULL);
     CGContextDrawRadialGradient(c, g, moon, 0, moon, 90, 0);
     CGGradientRelease(g);
-    CGColorRef pale = rgb(0xF3EFDD, 1);
+    CGColorRef pale = rgb(0xFFE3D6, 1);
     CGContextSetFillColorWithColor(c, pale);
     CGColorRelease(pale);
     CGContextFillEllipseInRect(c, CGRectMake(moon.x - 17, moon.y - 17, 34, 34));
     // The names of the icons fall on this one: Finder writes them in black or in
     // white, and both read on it.
-    hill(c, 222, 12, 0.6, 0x5C8191, 0x587C8C);
-    hill(c, 318, 9, 2.4, 0x37586B, 0x2A485B);
-    hill(c, 372, 8, 4.4, 0x1D3A4C, 0x142C3C);
+    hill(c, 222, 12, 0.6, 0xD0585A, 0xC85054);
+    hill(c, 318, 9, 2.4, 0x7A1B26, 0x5E131D);
+    hill(c, 372, 8, 4.4, 0x3E0C14, 0x26070D);
 
     // The way from one icon to the other.
     CGFloat y = H - 186;
