@@ -281,7 +281,7 @@ fn walk(start: u64, screen: Screen, count: u64, ops: u64) needs { Native, std.sy
     }
     if animating(d.s) {
         let s = d.s
-        dbg("seed ${start} never rests: open ${s.want_open} trip ${s.trip is .None} scroll ${s.scroll.x}/${s.scroll_goal} page ${s.page.x}/${s.page_goal} w ${s.size.w.x} x.v ${s.x.v} mass ${s.mass.x} reach.v ${s.reach.v} woke ${s.woke} mark ${mark_moving(s)} peek ${peek_moving(s)}")
+        dbg("seed ${start} never rests: open ${s.want_open} trip ${s.trip is .None} scroll ${s.scroll.x}/${s.scroll_goal} w ${s.size.w.x} x.v ${s.x.v} mass ${s.mass.x} reach.v ${s.reach.v} woke ${s.woke} mark ${mark_moving(s)} peek ${peek_moving(s)}")
     }
     assert !animating(d.s)
 }

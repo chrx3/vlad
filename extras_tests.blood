@@ -1,6 +1,6 @@
 namespace vlad
 
-// Taking a deletion back, pinned cards, ignored apps, the settings page, the
+// Taking a deletion back, pinned cards, ignored apps, the
 // beat and the welcome.
 
 /// An open panel with five texts from two apps, the latest first.
@@ -443,92 +443,21 @@ test "copies kept before bundles were noted learn theirs from the app's name" {
     assert h.clips[0u64].bundle == "com.apple.Notes" && h.clips[2u64].bundle.is_empty()
 }
 
-// ---- settings ----
-
-test "the settings reach their end on the smallest panel, by wheel" {
-    let shell = ui.Window.headless(.Dark)
-    let text = ui.OutlineText {}
-    let s = five()
-    s.size.want_w = MIN_W
-    s.size.want_h = MIN_H
-    snap_size(mut s)
-    s.ignored.push(Ignored { bundle: "com.example.Keys", name: "Claves" })
-    s.ignored.push(Ignored { bundle: "com.apple.Notes", name: "Notas" })
-    send(mut s, Msg.Settings)
-    assert page_h(s) > view_h(s)
-    let l = layout(s)
-    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
-    scene.invalidate()
-    let _ = scene.step_with(s, mut shell, text, draw)
-    scene.input_with(mut s, .Wheel { x: l.edge.x + 200.0, y: l.edge.y + 150.0, dy: 5000.0, precise: false }, draw, apply)
-    // A wheel moves it little by little, and the history stays put.
-    assert s.page.x == 0.0 && s.page_goal == page_h(s) - view_h(s) && s.scroll_goal == 0.0
-    assert animating(s)
-    // It gets there on its spring, not at once.
-    run_for(mut s, l.frame.x + l.edge.x + 200.0, l.frame.y + l.frame.h - l.edge.y - 150.0, false, 3u64)
-    assert s.page.x > 0.0 && s.page.x < s.page_goal * 0.5
-    run_for(mut s, l.frame.x + l.edge.x + 200.0, l.frame.y + l.frame.h - l.edge.y - 150.0, false, 300u64)
-    assert magnitude(s.page.x + view_h(s) - page_h(s)) < 1.0 && !animating(s)
-
-    // Back up: the second app's button, scrolled into view, answers.
-    page_by(mut s, 200.0 - s.page_goal, true)
-    s.orders.clear()
-    scene.invalidate()
-    let _ = scene.step_with(s, mut shell, text, draw)
-    let top = l.edge.y + head_of(s) - paged(s, l.edge)
-    click(mut scene, mut s, l.edge.x + l.edge.w - 70.0, top + 350.0 + APP_ROW + 20.0)
-    assert s.ignored.len() == 1u64 && s.ignored[0u64].name == "Claves"
-
-    // A taller panel leaves nothing to scroll.
-    s.size.want_h = MAX_H
-    run_for(mut s, l.frame.x + l.edge.x + 200.0, l.frame.y + l.frame.h - l.edge.y - 150.0, false, 300u64)
-    assert s.page_goal == most(page_h(s) - view_h(s), 0.0)
-    send(mut s, Msg.Settings)
-    send(mut s, Msg.Settings)
-    assert s.page.x == 0.0 && s.page_goal == 0.0
-}
-
 /// One line at this size, in this width.
 fn fits(text: str, size: f32, width: f32) -> bool needs { Native } {
     let cuts: [u32; 4] = [0u32, 0u32, 0u32, 0u32]
     Native.wrap(std.bytes.of_str(text), width, size, 0u64, mut cuts) == 1u64
 }
 
-test "at 460 wide no text of the settings or the welcome reaches a control" {
+// The text of the settings wraps in their own window: see tools/check_sheet.m.
+test "at 460 wide no text of the welcome reaches a control" {
     provide { std.sys.Host } { provide { Native } {
-        // Inside a card of the settings, and beside a switch or a button.
-        let row = MIN_W - 2.0 * (GROUP_X + INSET)
-        let by_switch = row - SWITCH_W - 8.0
-        let by_button = row - BUTTON_W - 8.0
-        for login in [0u64, 1u64, 3u64] { assert fits(login_words(login), 12.0, by_switch) }
-        for (paused, unsaved) in [(false, false), (true, false), (false, true)] { assert fits(keep_words(paused, unsaved), 12.0, by_switch) }
-        for asking in [false, true] { assert fits(old_words(9999u64, 999000000000u64, asking), 12.0, by_button) }
-        assert fits("Imágenes de hace más de 30 días", 13.0, by_button)
-        assert fits("El borde se asoma cuando entra una copia.", 12.0, by_switch)
-        assert fits("Agrégalas con clic derecho en una tarjeta.", 12.0, row)
-        for (key, does) in shortcuts() {
-            assert fits(key, 12.0, DOES_X - 8.0) && fits(does, 12.0, row - DOES_X)
-        }
         let names = step_names()
         let about = step_words()
         for i in 0u64..3u64 { assert fits(names[i], 13.0, WELCOME_W - 36.0) && fits(about[i], 12.0, WELCOME_W - 36.0) }
         for said in 0u64..=6u64 { assert fits(said_words(said), 13.0, 180.0) }
     } }
 }
-
-test "the knob of a switch slides there with a spring" {
-    let s = five()
-    send(mut s, Msg.Settings)
-    assert s.knob_keep.x == 1.0 && s.knob_beat.x == 1.0 && s.knob_login.x == 0.0
-    send(mut s, Msg.Beat)
-    assert animating(s)
-    run_for(mut s, 720.0, 800.0, false, 6u64)
-    assert s.knob_beat.x > 0.05 && s.knob_beat.x < 0.95
-    run_for(mut s, 720.0, 800.0, false, 300u64)
-    assert magnitude(s.knob_beat.x) < 0.02 && !animating(s)
-}
-
-// ---- the beat ----
 
 test "a kept copy makes the closed island peek out, and it goes back to sleep" {
     for floating in [false, true] {

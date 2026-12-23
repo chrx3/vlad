@@ -203,7 +203,7 @@ pub fn follow_card(mut s: State, id: u64) {
 /// Moves the choice. The first key chooses the first card.
 pub fn move_pick(mut s: State, way: Way) {
     // Nothing is chosen, so nothing deleted or copied, among cards out of sight.
-    if s.settings || s.welcome { return }
+    if s.welcome { return }
     s.keys.finding = false
     let n = s.mosaic.cards.len()
     if n == 0u64 { return }
@@ -240,7 +240,7 @@ pub fn leave_search(mut s: State) {
 
 /// What Enter copies: the chosen card, or the first one while searching.
 pub fn taken(s: State) -> u64 {
-    if s.settings || s.welcome { return 0u64 }
+    if s.welcome { return 0u64 }
     if place_of(s, s.keys.picked) is .Some(_) { return s.keys.picked }
     if (s.keys.finding || !s.query.is_empty()) && !s.mosaic.cards.is_empty() { return id_of(s, 0u64) }
     0u64

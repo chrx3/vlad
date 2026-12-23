@@ -83,9 +83,6 @@ pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys
     open.edge = Spring { x: 1.0 }
     open.bar = Spring { x: 1.0 }
     shot(move open, "${dir}/1-historial.png")
-    let first = State { screen: notch, want_open: true, settings: true, login: 1u64, version: "0.1.0", edge: Spring { x: 1.0 }, bar: Spring { x: 1.0 } }
-    snap_knobs(mut first)
-    shot(move first, "${dir}/2-ajustes.png")
     let said: Vec<Clip> = [
         said_clip(1u64, "Hola 🎉 equipo, llegamos 👋🏽 a las 9 ❤️ desde 🇨🇱 con la familia 👨‍👩‍👧 y el gjpq de áéíóúñ", Look.Plain)
         said_clip(2u64, "const listo = () => { return \"✅\"; } // 🚀", Look.Code)
@@ -99,16 +96,27 @@ pub fn render_shots(dir: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys
     shot(sized(MIN_W, MIN_H), "${dir}/4-minimo.png")
     shot(sized(PANEL_W, PANEL_H), "${dir}/5-original.png")
     shot(sized(MAX_W, 780.0), "${dir}/6-ancho.png")
-    let small = sized(MIN_W, MIN_H)
-    ignoring(mut small)
-    shot(move small, "${dir}/7-ajustes-minimo.png")
-    let low = sized(MIN_W, MIN_H)
-    ignoring(mut low)
-    page_by(mut low, 10000.0, true)
-    shot(move low, "${dir}/8-ajustes-minimo-abajo.png")
-    let tall = sized(PANEL_W, MAX_H)
-    ignoring(mut tall)
-    shot(move tall, "${dir}/9-ajustes-alto.png")
+    // The window of the settings, a tab at a time and at its whole height.
+    let shown = sized(PANEL_W, PANEL_H)
+    ignoring(mut shown)
+    for (tab, name) in [(0u64, "2-ajustes-general"), (1u64, "7-ajustes-apariencia"), (2u64, "8-ajustes-historial"), (3u64, "9-ajustes-atajos")] {
+        window_shot(shown, "${dir}/${name}.png", tab)
+    }
+    // Something else chosen: a light colour, frosted glass and large text.
+    shown.skin = Skin { color: 0xFFE066u32, tint: 60u64, reach: 200u64, frost: 70u64, dim: 70u64, letter: LETTER_LARGE, pace: PACE_LIVELY }
+    shown.no_beat = true
+    shown.login = 2u64
+    window_shot(shown, "${dir}/33-ajustes-apariencia-elegida.png", 1u64)
+    window_shot(shown, "${dir}/34-ajustes-general-elegido.png", 0u64)
+    for (letter, name) in [(LETTER_SMALL, "35-letra-chica"), (LETTER_LARGE, "36-letra-grande")] {
+        for (w, h, size) in [(MIN_W, MIN_H, "-minimo"), (PANEL_W, PANEL_H, "")] {
+            let chosen = sized(w, h)
+            chosen.skin.letter = letter
+            rearrange(mut chosen)
+            while fit_text(mut chosen) {}
+            shot(move chosen, "${dir}/${name}${size}.png")
+        }
+    }
 
     for (w, h, name) in [(MIN_W, MIN_H, "10-deshacer-minimo"), (PANEL_W, PANEL_H, "11-deshacer")] {
         let gone = sized(w, h)
@@ -203,7 +211,12 @@ fn ignoring(mut s: State) {
     s.settings = true
     s.login = 3u64
     s.version = "0.1.0"
-    snap_knobs(mut s)
+}
+
+/// The window of the settings drawn into a picture, without its glass.
+fn window_shot(s: State, path: str, tab: u64) needs { Native, std.sys.Stdio } {
+    let ok = Native.sheet_shot(std.bytes.of_str(sheet_text(s)), std.bytes.of_str(path), tab, 0u64) == 1u64
+    std.sys.Stdio.eprintln("${path}: ${ok}")
 }
 
 /// Time goes by until nothing moves, the pointer away.

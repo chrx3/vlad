@@ -74,7 +74,7 @@ pub fn peek_room(s: State) -> (f32, f32) {
 fn shown_clip(s: State) -> Option<u64> { find(s.history, s.peek.id) }
 
 /// There is a preview to draw, or what is left of it.
-pub fn peeking(s: State) -> bool { (s.peek.on || s.peek.grow.x > 0.01) && shown_clip(s) is .Some(_) && !s.settings }
+pub fn peeking(s: State) -> bool { (s.peek.on || s.peek.grow.x > 0.01) && shown_clip(s) is .Some(_) }
 
 /// Where the card it came from is now, from the top left of the history.
 fn card_box(s: State, b: Pane, room: f32) -> Pane {
@@ -127,7 +127,7 @@ pub fn fit_image(c: Clip, w: f32, h: f32) -> (f32, f32) {
 // ---- opening and moving ----
 
 pub fn open_peek(mut s: State, id: u64) {
-    if s.settings || find(s.history, id) is .None { return }
+    if find(s.history, id) is .None { return }
     if !s.peek.on && s.peek.grow.x <= 0.01 { s.peek.grow = Spring {} }
     s.peek.on = true
     show_in_peek(mut s, id)

@@ -46,9 +46,8 @@ fn corner(mut out: Vec<f32>, cx: f32, cy: f32, r: f32, from: f32) {
     }
 }
 
-/// In a tall body the colour ends long before the bottom.
-fn falls(h: f32) -> f32 { if h < FALL { h } else { FALL } }
-const FALL: f32 = 200.0
+/// In a tall body the colour ends long before the bottom: see "fall_depth".
+fn falls(s: State, h: f32) -> f32 { if h < fall_depth(s) { h } else { fall_depth(s) } }
 
 /// Top of the shape, end of the black, end of the colour, heat, how much colour
 /// is left at the end, and strength. See `vlad_fall`.
@@ -57,14 +56,14 @@ pub fn edge_fall(s: State, l: Layout) -> [f32; 6] {
     // would dissolve and it would look cut off. Next to a drop it lets go of
     // it: the neck between them is clear glass.
     let small = 0.6 * (1.0 - smooth(s.edge.x * 1.6)) * (1.0 - clamp01(s.reach.x * 1.4))
-    [l.edge.y, l.edge.y + s.screen.notch_h, l.edge.y + falls(l.edge.h), heat_of(s), if s.plain { 0.92 } else { small }, 1.0]
+    [l.edge.y, l.edge.y + s.screen.notch_h, l.edge.y + falls(s, l.edge.h), heat_of(s), if s.plain { 0.92 } else { small }, 1.0]
 }
 
 /// Near the edge the drop's colour drains, so that both can become one.
 pub fn drop_fall(s: State, l: Layout) -> [f32; 6] {
     let b = l.drop
     let kept = 1.0 - smooth(s.reach.x * 1.2)
-    [b.y, b.y, b.y + falls(b.h * 0.92), 1.0, if s.plain { 0.92 } else { 0.0 }, most(kept, clamp01(s.open.x))]
+    [b.y, b.y, b.y + falls(s, b.h * 0.92), 1.0, if s.plain { 0.92 } else { 0.0 }, most(kept, clamp01(s.open.x))]
 }
 
 /// The pads: search, settings, float or dock, quit, and the lens over the chosen
@@ -82,7 +81,7 @@ pub fn pads_of(s: State, l: Layout) -> [f32; 25] {
         b.x + at.gear, y, ACTION, ACTION, at.show,
         b.x + at.mode, y, ACTION, ACTION, at.show,
         b.x + at.quit, y, ACTION, ACTION, at.show,
-        from, l.bar.y + 4.0, to - from, BAR_H - 8.0, if s.settings { 0.0 } else { tabs_show(s) }
+        from, l.bar.y + 4.0, to - from, BAR_H - 8.0, tabs_show(s)
     ]
 }
 

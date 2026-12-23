@@ -6,10 +6,24 @@
 // How a copy is carried: the kinds of clips.blood, and links apart.
 enum { VLAD_TEXT = 1, VLAD_IMAGE = 2, VLAD_FILES = 3, VLAD_LINK = 4 };
 // News for Blood: see "hear" in carry.blood.
-enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE = 4, VLAD_UNSAVED = 5 };
+enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE = 4, VLAD_UNSAVED = 5, VLAD_SHEET = 6 };
 
 // How a reading of an image ended.
 enum { VLAD_NOTHING = 0, VLAD_FOUND = 1, VLAD_UNREADABLE = 2 };
+
+// skin.m: what was chosen in "Apariencia".
+enum { VLAD_RED = 0xD90D21 };
+typedef struct { CGFloat red, green, blue, tint, frost, dim; int pace; } VladSkin;
+#define VLAD_SKIN_ORIGINAL ((VladSkin){0.85, 0.05, 0.13, 1, 0, 0.42, 1})
+VladSkin vlad_skin_now(void);
+uint64_t vlad_skin(const float *in, size_t cap);
+void vlad_frost_bodies(NSView *root, NSView *glasses, const float *panes);
+
+// sheet.m: the window of the settings.
+BOOL vlad_is_sheet(NSWindow *window);
+// For tools/check_sheet.m and the pictures: built and never put on screen.
+NSWindow *vlad_sheet_unseen(NSString *all, NSInteger tab, CGFloat tall);
+void vlad_sheet_pretend(int calm, int solid);
 
 // pointer.m
 NSPanel *vlad_panel(void);

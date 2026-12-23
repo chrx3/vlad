@@ -1,0 +1,231 @@
+namespace vlad
+
+// The window of the settings and what "Apariencia" changes. How its controls
+// look, are read out and answer is native: see tools/check_sheet.m.
+
+/// Says to Blood what a touch of the window says.
+fn touch(mut s: State, id: u64, value: u64) {
+    let cmds = ui.Cmds<Msg>.new()
+    sheet_said(mut s, id, value, mut cmds)
+}
+
+/// The panel open with its window, the pointer elsewhere.
+fn with_window() -> State {
+    let s = five()
+    send(mut s, Msg.Settings)
+    s
+}
+
+fn chosen() -> Skin {
+    Skin { color: 0x1261D9u32, tint: 60u64, reach: 210u64, frost: 45u64, dim: 70u64, letter: LETTER_LARGE, pace: PACE_LIVELY }
+}
+
+test "with nothing chosen everything is as it came" {
+    let s = State {}
+    let look = skin_of(s)
+    assert s.skin == Skin {} && s.skin.color == ORIGINAL
+    assert look[0u64] == ORIGINAL.to_f32() && look[1u64] == 1.0 && look[2u64] == 0.0 && look[3u64] == 0.42 && look[4u64] == 1.0
+    assert fall_depth(s) == 200.0 && damped(s) == 1.0 && paced(s, 0.008) == 0.008 && paced(s, 0.033) == 0.033
+    let t = type_of(s.skin.letter)
+    assert t.size == TEXT_SIZE && t.code == CODE_SIZE && t.line == LINE
+}
+
+test "what was chosen is written down and read back" {
+    let p = parse_prefs("ancho=800")
+    keep_skin(mut p, chosen())
+    let text = prefs_text(p)
+    for line in ["color=#1261D9", "intensidad=60", "degradado=210", "vidrio=45", "oscurecido=70", "letra=grande", "movimiento=vivo", "ancho=800"] {
+        assert text.contains("${line}\n")
+    }
+    assert skin_from(parse_prefs(text)) == chosen()
+    // Written again, one line for each.
+    keep_skin(mut p, chosen())
+    assert prefs_text(p) == text
+}
+
+test "a broken or out of range line leaves its own thing as it came, and no other" {
+    let good = "color=#1261D9\nintensidad=60\ndegradado=210\nvidrio=45\noscurecido=70\nletra=grande\nmovimiento=vivo"
+    for bad in ["color=azul", "color=#12", "color=#GGGGGG", "color=1261D9"] {
+        let k = skin_from(parse_prefs("${good}\n${bad}"))
+        assert k.color == ORIGINAL && k.tint == 60u64 && k.pace == PACE_LIVELY
+    }
+    for bad in ["intensidad=101", "intensidad=-1", "intensidad=mucha", "intensidad=", "intensidad=9999999999999999999999"] {
+        let k = skin_from(parse_prefs("${good}\n${bad}"))
+        assert k.tint == 100u64 && k.color == 0x1261D9u32 && k.reach == 210u64
+    }
+    let k = skin_from(parse_prefs("${good}\ndegradado=10\nvidrio=200\noscurecido=5\nletra=enorme\nmovimiento=loco"))
+    assert k.reach == 100u64 && k.frost == 0u64 && k.dim == DIM_ORIGINAL && k.letter == LETTER_NORMAL && k.pace == PACE_NORMAL
+    assert k.color == 0x1261D9u32 && k.tint == 60u64
+}
+
+test "back to the original takes its lines away, and leaves what it does not know" {
+    let p = parse_prefs("latido=no\nfuturo=1")
+    keep_skin(mut p, chosen())
+    keep_skin(mut p, Skin {})
+    assert prefs_text(p) == "latido=no\nfuturo=1\n"
+    // A value of another version stays until something else is chosen over it.
+    let newer = parse_prefs("letra=enorme")
+    keep_skin(mut newer, skin_from(newer))
+    assert prefs_text(newer) == "letra=enorme\n"
+}
+
+test "it is kept with the rest of what was chosen" {
+    let s = State {}
+    s.skin = chosen()
+    let p = parse_prefs("")
+    keep_choices(mut p, s)
+    let back = State {}
+    restore_choices(mut back, parse_prefs(prefs_text(p)))
+    assert back.skin == chosen()
+}
+
+test "every colour offered takes white text as it is, and a light one is darkened" {
+    for i in 0u64..8u64 {
+        assert legible(SWATCHES[i]) == SWATCHES[i] && swatch_of(SWATCHES[i]) is .Some(_) && !swatch_name(i).is_empty()
+    }
+    for color in [0xFFFFFFu32, 0xFFE066u32, 0x00FF00u32, 0x7FDBFFu32] {
+        let shown = legible(color)
+        // White on it: at least 4.5 to 1.
+        assert shown != color && 1.05 / (luminance(shown) + 0.05) >= 4.5
+    }
+    assert legible(0x000000u32) == 0x000000u32
+    // A switch that is on never looks like one that is off.
+    for color in [0x000000u32, 0x10002Au32, ORIGINAL] { assert luminance(accent(color)) >= 0.079 }
+}
+
+test "what the window says is checked before it is worn" {
+    let s = with_window()
+    touch(mut s, SHEET_COLOR, 5u64)
+    touch(mut s, SHEET_TINT, 40u64)
+    touch(mut s, SHEET_REACH, 300u64)
+    touch(mut s, SHEET_FROST, 100u64)
+    touch(mut s, SHEET_DIM, 30u64)
+    touch(mut s, SHEET_PACE, PACE_CALM)
+    let k = Skin { color: SWATCHES[5u64], tint: 40u64, reach: 300u64, frost: 100u64, dim: 30u64, pace: PACE_CALM }
+    assert s.skin == k
+    touch(mut s, SHEET_COLOR, 8u64)
+    touch(mut s, SHEET_CUSTOM, 0x1000000u64)
+    touch(mut s, SHEET_TINT, 101u64)
+    touch(mut s, SHEET_REACH, 24u64)
+    touch(mut s, SHEET_FROST, 101u64)
+    touch(mut s, SHEET_DIM, 29u64)
+    touch(mut s, SHEET_DIM, 81u64)
+    touch(mut s, SHEET_LETTER, 3u64)
+    touch(mut s, SHEET_PACE, 3u64)
+    touch(mut s, 99u64, 1u64)
+    assert s.skin == k
+    touch(mut s, SHEET_CUSTOM, 0xFFE066u64)
+    assert s.skin.color == 0xFFE066u32 && sheet_text(s).contains("Ese color es muy claro")
+    touch(mut s, SHEET_RESET, 0u64)
+    assert s.skin == Skin {}
+}
+
+test "a slider is written down once it is let go" {
+    let s = with_window()
+    let before = s.choices
+    for v in [90u64, 80u64, 70u64] { touch(mut s, SHEET_TINT, v) }
+    assert s.choices == before
+    touch(mut s, SHEET_SETTLED, 0u64)
+    assert s.choices == before + 1u64
+}
+
+test "the switches of the window do what the ones of the panel did" {
+    let s = with_window()
+    s.orders.clear()
+    touch(mut s, SHEET_KEEP, 0u64)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Pause
+    s.orders.clear()
+    touch(mut s, SHEET_BEAT, 0u64)
+    assert s.no_beat
+    // Not an app: opening at login cannot be turned on.
+    s.orders.clear()
+    touch(mut s, SHEET_LOGIN, 1u64)
+    assert s.orders.is_empty()
+    s.login = 1u64
+    touch(mut s, SHEET_LOGIN, 1u64)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .SwitchLogin
+    assert ignore_app(mut s, 2u64) && s.ignored.len() == 1u64
+    touch(mut s, SHEET_APP, 0u64)
+    assert s.ignored.is_empty()
+}
+
+test "the window closed says nothing and does nothing" {
+    let s = five()
+    assert sheet_text(s).is_empty()
+    touch(mut s, SHEET_TINT, 10u64)
+    touch(mut s, SHEET_CLOSE, 0u64)
+    assert s.skin == Skin {} && !s.settings
+}
+
+test "its button and Escape close it, and so does the gear" {
+    let s = with_window()
+    let text = sheet_text(s)
+    for page in ["General", "Apariencia", "Historial", "Atajos"] { assert text.contains("page\t${page}\n") }
+    touch(mut s, SHEET_CLOSE, 0u64)
+    assert !s.settings && s.want_open && sheet_text(s).is_empty()
+    send(mut s, Msg.Settings)
+    send(mut s, Msg.Settings)
+    assert !s.settings
+}
+
+test "while it is open the island stays, to show what changes" {
+    let s = with_window()
+    s.visited = true
+    run_for(mut s, 0.0, 0.0, false, 3000u64)
+    assert s.want_open && s.settings
+    touch(mut s, SHEET_CLOSE, 0u64)
+    s.visited = true
+    run_for(mut s, 0.0, 0.0, false, 3000u64)
+    assert !s.want_open
+}
+
+test "another size of text lays the cards out again and leaves the saved lines" {
+    provide { std.sys.Host } { provide { Native } {
+        let s = sized(PANEL_W, PANEL_H)
+        send(mut s, Msg.Settings)
+        let cuts = [c.cuts.clone() for c in s.history.clips]
+        let tall = [card.h for card in s.mosaic.cards]
+        touch(mut s, SHEET_LETTER, LETTER_LARGE)
+        while fit_text(mut s) {}
+        let larger = [card.h for card in s.mosaic.cards]
+        assert larger != tall && s.mosaic.cards.len() == tall.len()
+        for i in 0u64..s.history.clips.len() { assert s.history.clips[i].cuts == cuts[i] }
+        for c in s.history.clips {
+            for l in text_lines(c) { assert l.h == 20.0 }
+        }
+        touch(mut s, SHEET_LETTER, LETTER_NORMAL)
+        while fit_text(mut s) {}
+        let back = [card.h for card in s.mosaic.cards]
+        assert back == tall
+        for c in s.history.clips { assert c.fit_w == 0.0 }
+    } }
+}
+
+test "calm is slower and does not bounce more, lively is quicker and still settles" {
+    let s = State {}
+    s.skin.pace = PACE_CALM
+    assert paced(s, 0.008) < 0.008 && damped(s) > 1.0
+    s.skin.pace = PACE_LIVELY
+    assert paced(s, 0.008) > 0.008 && damped(s) < 1.0
+    // Never a longer step than the longest there was.
+    assert paced(s, 0.033) == 0.033
+    // Asked for less motion, the system has the last word.
+    s.calm = true
+    assert paced(s, 0.008) == 0.008
+    for pace in [PACE_CALM, PACE_LIVELY] {
+        let s = five()
+        s.skin.pace = pace
+        set_open(mut s, false)
+        set_open(mut s, true)
+        run_for(mut s, 720.0, 800.0, false, 600u64)
+        assert !animating(s) && magnitude(s.edge.x - 1.0) < 0.02
+    }
+}
+
+test "the colour falls as far as chosen" {
+    let s = State {}
+    s.skin.reach = REACH_LO
+    assert fall_depth(s) == 50.0
+    s.skin.reach = REACH_HI
+    assert fall_depth(s) == 600.0
+}

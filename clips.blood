@@ -34,6 +34,8 @@ pub struct Clip {
     fit: Vec<u32> = []
     fit_more: bool = false
     fit_w: f32 = 0.0
+    /// And the size of text they are for: the log's is the normal one.
+    fit_letter: u64 = LETTER_NORMAL
     /// The bundle of the app it came from, empty when unknown.
     bundle: str = ""
     /// Kept on top, and never swept away.

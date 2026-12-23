@@ -1,7 +1,8 @@
 namespace vlad
 
 // What was chosen by hand and is remembered in "ajustes": the apps whose copies
-// are not kept, the beat and whether the welcome was shown. Pure.
+// are not kept, the beat, the look (see "skin.blood") and whether the welcome
+// was shown. Pure.
 
 pub struct Ignored {
     bundle: str
@@ -56,6 +57,7 @@ pub fn restore_choices(mut s: State, p: Prefs) {
         let shown = if name.is_empty() { bundle.clone() } else { name }
         s.ignored.push(Ignored { bundle: move bundle, name: move shown })
     }
+    s.skin = skin_from(p)
     s.no_beat = (pref(p, "latido") ?? "") == "no"
     s.welcomed = pref(p, "bienvenida") is .Some(_)
 }
@@ -67,6 +69,7 @@ pub fn keep_choices(mut p: Prefs, s: State) {
     // What is as it came is not written down.
     if s.no_beat || pref(p, "latido") is .Some(_) { set_pref(mut p, "latido", if s.no_beat { "no" } else { "si" }) }
     if s.welcomed { set_pref(mut p, "bienvenida", "vista") }
+    keep_skin(mut p, s.skin)
 }
 
 /// Nothing copied and nothing chosen: Vlad has never run here.
