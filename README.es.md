@@ -9,7 +9,7 @@
   <a href="LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-1f2a37"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> · <b>Español</b></p>
+<p align="center"><a href="https://vlad.chrsx3.com/es/">vlad.chrsx3.com</a> · <a href="README.md">English</a> · <b>Español</b></p>
 
 Vlad guarda cada texto, imagen y archivo que copias, y con un clic lo vuelve a
 copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dejes.

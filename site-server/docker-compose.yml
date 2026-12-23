@@ -1,0 +1,25 @@
+# vlad.chrsx3.com: the files of ../site behind the server's Traefik.
+services:
+  vlad-web:
+    image: nginx:stable-alpine
+    container_name: vlad-web
+    restart: unless-stopped
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [coolify]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.middlewares.vlad-web-https.redirectscheme.scheme=https
+      - traefik.http.routers.vlad-web-http.entrypoints=http
+      - traefik.http.routers.vlad-web-http.middlewares=vlad-web-https
+      - traefik.http.routers.vlad-web-http.rule=Host(`vlad.chrsx3.com`)
+      - traefik.http.routers.vlad-web.entrypoints=https
+      - traefik.http.routers.vlad-web.rule=Host(`vlad.chrsx3.com`)
+      - traefik.http.routers.vlad-web.tls=true
+      - traefik.http.routers.vlad-web.tls.certresolver=letsencrypt
+      - traefik.http.services.vlad-web.loadbalancer.server.port=8080
+networks:
+  coolify:
+    external: true

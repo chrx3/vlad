@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vlad: clipboard history for Mac, in a glass island</title>
+<meta name="description" content="Vlad keeps every text, image and file you copy in an island of Liquid Glass under the notch. Free and open source, for macOS 26.">
+<meta name="theme-color" content="#0b1a33">
+<link rel="canonical" href="https://vlad.chrsx3.com/">
+<link rel="alternate" hreflang="en" href="https://vlad.chrsx3.com/">
+<link rel="alternate" hreflang="es" href="https://vlad.chrsx3.com/es/">
+<link rel="icon" href="media/icon.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://vlad.chrsx3.com/">
+<meta property="og:title" content="Vlad: clipboard history for Mac, in a glass island">
+<meta property="og:description" content="Vlad keeps every text, image and file you copy in an island of Liquid Glass under the notch. Free and open source, for macOS 26.">
+<meta property="og:image" content="https://vlad.chrsx3.com/media/card-en.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+<section class="scene">
+  <div class="tour">
+    <video muted loop playsinline preload="metadata" poster="media/tour-es.webp" width="1600" height="1380" aria-label="A recording of Vlad: the island opens from the notch, scrolls and searches the history, comes loose as a drop, opens floating and goes back."><source src="media/tour-es.mp4" type="video/mp4"></video>
+    <button class="pause" type="button" aria-pressed="false" aria-label="Pause the recording" data-pause="Pause the recording" data-play="Play the recording"><svg class="stop" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1" width="4" height="14" rx="1.3"/><rect x="10" y="1" width="4" height="14" rx="1.3"/></svg><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.8v12.4a.8.8 0 0 0 1.2.7l10-6.2a.8.8 0 0 0 0-1.4l-10-6.2a.8.8 0 0 0-1.2.7z"/></svg></button>
+  </div>
+  <div class="words">
+    <nav><a class="mark" href="./"><img src="media/icon.png" width="32" height="32" alt="">Vlad</a><a href="https://github.com/chrx3/vlad">GitHub</a><a href="es/" lang="es" hreflang="es">Español</a></nav>
+    <div class="lead">
+      <h1>Everything you copy, in a glass island.</h1>
+      <p>Vlad keeps your texts, images, links and files right under the notch. Press Control + Option + V, type, and it is back on your clipboard.</p>
+      <div class="get"><a class="btn" href="https://github.com/chrx3/vlad/releases/latest/download/Vlad.dmg">Download for Mac</a><a href="https://github.com/chrx3/vlad">View the code</a></div>
+      <p class="small">Free and open source. For macOS 26 or later on Apple Silicon. Version 0.1.0 is in Spanish. English comes with the next one.</p>
+    </div>
+  </div>
+</section>
+<section class="pair">
+  <figure><img src="media/float-es.webp" width="1920" height="1280" loading="lazy" alt="Vlad open as a floating panel"></figure>
+  <div><h2>Pull it off the edge</h2><p>Drag the island down and it stretches, lets go and floats as a drop of glass. Leave it wherever it suits you, or throw it back at the notch and it melts in again.</p></div>
+</section>
+<section class="pair back">
+  <figure><img src="media/peek-es.webp" width="1920" height="1200" loading="lazy" alt="A copied image enlarged inside Vlad"></figure>
+  <div><h2>See the whole thing</h2><p>Press the space bar and a card grows into a full preview: long texts, code, images. Vlad can also copy the text inside a picture, and drag any card straight into another app.</p></div>
+</section>
+<section class="keys">
+  <h2>Your hands stay on the keyboard</h2>
+  <dl>
+    <div><dt>Open or close</dt><dd><kbd>⌃</kbd><kbd>⌥</kbd><kbd>V</kbd></dd></div>
+    <div><dt>Search</dt><dd>just type</dd></div>
+    <div><dt>Choose</dt><dd><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></dd></div>
+    <div><dt>Copy and close</dt><dd><kbd>Enter</kbd></dd></div>
+    <div><dt>Copy a recent one</dt><dd><kbd>⌘</kbd><kbd>1–9</kbd></dd></div>
+    <div><dt>Preview</dt><dd><kbd>Space</kbd></dd></div>
+    <div><dt>Pin on top</dt><dd><kbd>⌘</kbd><kbd>P</kbd></dd></div>
+    <div><dt>Undo a deletion</dt><dd><kbd>⌘</kbd><kbd>Z</kbd></dd></div>
+  </dl>
+</section>
+<section class="plain">
+  <h2>It stays on your Mac</h2>
+  <ul>
+    <li><strong>Nothing leaves.</strong> No account, no cloud, no tracking. The history is a folder only your user can read. It is not encrypted.</li>
+    <li><strong>Secrets are skipped.</strong> What a password manager marks as secret is never kept. A password copied from anywhere else is, so delete it or ignore that app.</li>
+    <li><strong>It stays out of the way.</strong> The app weighs 3 MB, and at rest it uses next to no processor.</li>
+    <li><strong>It keeps everything else.</strong> There is no limit, and nothing is deleted unless you ask.</li>
+  </ul>
+</section>
+<section class="install" id="install">
+  <div>
+    <header><h2>Install</h2><p>Vlad is not notarized by Apple, so macOS asks you to allow it once.</p></header>
+    <div>
+      <h3>With Homebrew</h3>
+      <div class="cmd"><code>brew tap chrx3/vlad https://github.com/chrx3/vlad<br>brew install --cask chrx3/vlad/vlad</code><button type="button" data-copy="Copy" data-done="Copied" data-select="Selected" aria-live="polite">Copy</button></div>
+      <p>Homebrew takes care of the permission.</p>
+    </div>
+    <div>
+      <h3>By hand</h3>
+      <ol>
+        <li><a href="https://github.com/chrx3/vlad/releases/latest/download/Vlad.dmg">Download Vlad</a>, open the file and drag it to Applications.</li>
+        <li>Open it. macOS will say it could not verify it.</li>
+        <li>Go to <strong>System Settings, Privacy &amp; Security</strong>, scroll down to Vlad and choose <strong>Open Anyway</strong>.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+</main>
+<footer><div><p>Made by <a href="https://chrsx3.com/en/">Chrsx3</a> in Santiago, Chile. Written in <a href="https://github.com/anomalyco/blood">Blood</a>.</p><a href="https://github.com/chrx3/vlad">GitHub</a><a href="https://github.com/chrx3/vlad/blob/main/LICENSE">MIT license</a></div></footer>
+</body>
+</html>
