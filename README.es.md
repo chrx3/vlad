@@ -25,6 +25,13 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
 - **Arrastra una tarjeta** a otra app, al Finder o a la terminal.
 - **Vista previa** con la barra espaciadora, y copia el texto que aparece en una imagen.
 - **Fija** lo que usas siempre y **deshaz** lo que borraste sin querer.
+- **Encuentra lo que sea en tu Mac** desde el mismo buscador: apps, carpetas, archivos, lo
+  escrito dentro de los documentos y los ajustes del sistema.
+- **Convierte archivos** soltándolos en la isla: imágenes, documentos, PDF, tablas, audio
+  y video.
+- **A tu gusto:** color, intensidad, vidrio, tamaño del texto y movimiento, con el cambio a
+  la vista.
+- **En inglés y en español.**
 - **Privado:** todo queda en tu Mac. No guarda lo que los gestores de contraseñas marcan
   como secreto, y puedes ignorar las apps que elijas.
 - **Liviano:** pesa 3 MB, y en reposo casi no usa procesador.
@@ -62,6 +69,8 @@ Vlad no aparece en el Dock: búscalo en el borde superior de la pantalla. Si ya 
 abierto y lo abres otra vez, muestra su panel. Para que parta solo al encender el Mac,
 activa **Abrir al iniciar sesión** en Ajustes (viene apagado).
 
+Vlad parte en inglés. Para verlo en español, elige **Español** en Settings → General.
+
 ## Atajos
 
 | Acción | Cómo |
@@ -97,6 +106,47 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega donde es
 | Volver un paso o cerrar | Esc |
 | Cerrar el panel (Vlad sigue abierto) | ⌘W o ⌘Q |
 
+## Buscar en el Mac
+
+Escribe dos letras o más. **Todo** muestra primero tus copias y debajo lo mejor de tu Mac;
+el filtro **Mac** muestra la lista completa, por grupos. Desde la tercera letra también
+busca dentro de los documentos.
+
+| Con un resultado elegido | Tecla o gesto |
+|---|---|
+| Abrir | Enter o clic |
+| Vista rápida | Barra espaciadora |
+| Mostrar en el Finder | ⌘Enter |
+| Copiar el archivo | ⌘C |
+| Copiar la ruta | ⌘⌥C |
+| Llevarlo a otra app | Arrastrarlo |
+| Todo lo anterior | Clic derecho |
+
+Vlad no arma un índice propio: le pregunta a Spotlight. Por eso es liviano, y tiene sus
+mismos límites: no aparecen los archivos ocultos, `/opt` (Homebrew), `/private`, el
+interior de las apps ni lo que excluyas de Spotlight. Si faltan archivos recientes,
+`mdutil -s /` dice cómo está el índice. macOS puede preguntar antes de dejarlo ver
+Escritorio, Documentos o Descargas. Lo que buscas no se guarda ni sale del Mac.
+
+## Convertir archivos
+
+Suelta uno o varios archivos sobre la isla y elige un formato, o haz clic derecho en una
+tarjeta y entra en **Convertir a**.
+
+| De | A |
+|---|---|
+| PNG, JPG, HEIC, TIFF, GIF, BMP, WebP, AVIF, SVG, RAW, ICNS, ICO, PSD, TGA, EXR | PNG, JPG, HEIC, TIFF, GIF, BMP, PDF, ICNS, AVIF, JPEG 2000, PSD, ICO, TGA; varias imágenes, a un solo PDF |
+| TXT, Markdown, RTF, RTFD, DOC, DOCX, ODT, HTML, webarchive | Entre sí, y a PDF por páginas |
+| PDF | TXT, PNG y JPG por página, DOCX y RTF (solo el texto) |
+| CSV, TSV, JSON | Entre sí, y a tabla HTML |
+| Audio | M4A, WAV, AIFF, CAF |
+| Video | MOV, MP4, M4V y su audio |
+
+Lo que se pierde aparece escrito bajo cada formato. En DOC y DOCX, las listas, los enlaces
+y las tablas quedan como texto. El resultado queda junto al original, o en Descargas si ahí
+no se puede escribir, y nunca se sobrescribe nada. Si tienes `ffmpeg`, `pandoc` o
+LibreOffice, aparecen además sus formatos; Vlad no instala nada. Todo ocurre en tu Mac.
+
 ## Bueno saber
 
 - **Tus datos** están en `~/Library/Application Support/Vlad/`, legibles solo por tu
@@ -111,7 +161,7 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega donde es
 - **Apps que solo aceptan archivos** no reciben un texto arrastrado: cópialo y pégalo.
 - **El vidrio** usa una opción de macOS que Apple no documenta, porque la pública empaña
   el fondo. Una actualización del sistema podría cambiar cómo se ve.
-- Vlad está solo en español y es una versión temprana.
+- Es una versión temprana.
 
 ## Compilar
 
@@ -140,6 +190,7 @@ El ícono ya viene hecho en `tools/Vlad.icns`; si cambias `tools/icon.m`,
 | `VLAD_BOARD` | Un portapapeles privado con ese nombre |
 | `VLAD_FLOAT` | Parte flotando |
 | `VLAD_SHOTS` | Dibuja PNG en esa carpeta, sin ventana |
+| `VLAD_DOWNLOADS` | Otra carpeta en lugar de Descargas para lo convertido |
 
 ## Licencia
 

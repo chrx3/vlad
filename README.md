@@ -25,6 +25,12 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 - **Drag a card** into another app, the Finder or a terminal.
 - **Preview** with the space bar, and copy the text inside an image.
 - **Pin** what you use all the time and **undo** a deletion.
+- **Find anything on your Mac** from the same search: apps, folders, files, what is
+  written inside documents, and system settings.
+- **Convert files** by dropping them on the island: images, documents, PDF, tables, audio
+  and video.
+- **Make it yours:** colour, strength, glass, text size and motion, seen as you change them.
+- **English and Spanish.**
 - **Private:** everything stays on your Mac. What password managers mark as secret is not
   kept, and you can ignore any app.
 - **Light:** 3 MB, and next to no processor use at rest.
@@ -36,7 +42,6 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 ## Install
 
 It needs **macOS 26 or later** on **Apple Silicon**. There is no Windows version.
-The interface of 0.1.0 is in Spanish; English comes with the next release.
 
 **With Homebrew**
 
@@ -61,7 +66,7 @@ xattr -dr com.apple.quarantine /Applications/Vlad.app
 
 Vlad does not show in the Dock: look for it at the top edge of the screen. If it is
 already open and you open it again, it shows its panel. To start it with your Mac, turn on
-**Abrir al iniciar sesión** (open at login) in its settings; it comes turned off.
+**Open at login** in its settings; it comes turned off.
 
 ## Shortcuts
 
@@ -97,6 +102,47 @@ click the search field. Closing gives it back, so ⌘V pastes where you were.
 | Size | ⌘+, ⌘- and ⌘0 |
 | One step back, or close | Esc |
 | Close the panel (Vlad stays open) | ⌘W or ⌘Q |
+
+## Find things on your Mac
+
+Type two letters or more. **All** shows your copies first and the best of your Mac below;
+the **Mac** filter shows the whole list, in groups. From the third letter it also looks
+inside documents.
+
+| With a result chosen | Key or gesture |
+|---|---|
+| Open | Enter, or click |
+| Quick Look | Space bar |
+| Show in the Finder | ⌘Enter |
+| Copy the file | ⌘C |
+| Copy its path | ⌘⌥C |
+| Take it to another app | Drag it |
+| All of the above | Right click |
+
+Vlad keeps no index of its own: it asks Spotlight, so it stays light, and it shares its
+limits. Hidden files, `/opt` (Homebrew), `/private` and the inside of apps are not there,
+nor what you exclude from Spotlight. If recent files are missing, `mdutil -s /` tells how
+the index is doing. macOS may ask before letting it see Desktop, Documents or Downloads.
+What you search is neither kept nor sent anywhere.
+
+## Convert files
+
+Drop one or more files on the island and choose a format, or right click a card and go to
+**Convert to**.
+
+| From | To |
+|---|---|
+| PNG, JPG, HEIC, TIFF, GIF, BMP, WebP, AVIF, SVG, RAW, ICNS, ICO, PSD, TGA, EXR | PNG, JPG, HEIC, TIFF, GIF, BMP, PDF, ICNS, AVIF, JPEG 2000, PSD, ICO, TGA; several images into one PDF |
+| TXT, Markdown, RTF, RTFD, DOC, DOCX, ODT, HTML, webarchive | Each other, and PDF in pages |
+| PDF | TXT, PNG and JPG by page, DOCX and RTF (text only) |
+| CSV, TSV, JSON | Each other, and an HTML table |
+| Audio | M4A, WAV, AIFF, CAF |
+| Video | MOV, MP4, M4V, and its sound |
+
+What gets lost is written under each format. In DOC and DOCX, lists, links and tables end
+up as plain text. The result stays next to the original, or in Downloads when it cannot be
+written there, and nothing is ever overwritten. With `ffmpeg`, `pandoc` or LibreOffice
+installed, their formats show up too; Vlad installs nothing. It all happens on your Mac.
 
 ## Good to know
 
@@ -138,6 +184,7 @@ draws it again. Read [`DESIGN.md`](DESIGN.md) before touching the interface.
 | `VLAD_BOARD` | A private pasteboard with that name |
 | `VLAD_FLOAT` | Starts floating |
 | `VLAD_SHOTS` | Draws PNGs into that folder, without a window |
+| `VLAD_DOWNLOADS` | Another folder instead of Downloads for what is converted |
 
 ## License
 
