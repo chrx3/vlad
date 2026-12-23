@@ -4,3 +4,5 @@
 *.icns binary
 *.png binary
 *.webp binary
+*.tiff binary
+DS_Store binary
