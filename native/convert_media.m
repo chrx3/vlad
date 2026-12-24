@@ -205,5 +205,12 @@ NSString *vlad_external(VladJob *job, NSString *source, NSString *format, NSStri
         @"-protocol_whitelist", @"file,pipe,crypto,data", @"-i", source]];
     [arguments addObjectsFromArray:codecs];
     [arguments addObject:out];
-    return vlad_run(job, ffmpeg, arguments, scratch, FFMPEG_MOST);
+    NSString *why = vlad_run(job, ffmpeg, arguments, scratch, FFMPEG_MOST);
+    // Asked for the first sound of a file that has none: say that, as for the rest.
+    if (why && [codecs containsObject:@"0:a:0"]) {
+        NSString *said = [NSString stringWithContentsOfFile:[scratch stringByAppendingPathComponent:@"vlad-errores.txt"]
+            encoding:NSUTF8StringEncoding error:nil];
+        if ([said containsString:@"matches no streams"]) return vlad_both(@"It has no audio", @"No tiene audio");
+    }
+    return why;
 }

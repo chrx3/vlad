@@ -824,7 +824,7 @@ static void check_programs(void) {
     NSString *script = [NSString stringWithFormat:@"#!/bin/sh\nfor a in \"$@\"; do printf '%%s\\n' \"$a\"; done > '%@/args'\n"
         "out=''; dir=''; prev=''; src=''\nfor a in \"$@\"; do\n  [ \"$prev\" = -o ] && out=$a; [ \"$prev\" = --outdir ] && dir=$a; prev=$a; last=$a\ndone\n"
         "case \"$(basename \"$0\")\" in\n  pandoc) echo epub > \"$out\";;\n  soffice) mkdir -p \"$dir\"; b=$(basename \"$last\"); echo pdf > \"$dir/${b%%.*}.pdf\";;\n"
-        "  ffmpeg) case \"$last\" in *.flac) exit 3;; *.webm) sleep 30;; esac; echo sound > \"$last\";;\nesac\n", home];
+        "  ffmpeg) case \"$last\" in *.flac) exit 3;; *.m4a) echo \"Stream map '' matches no streams.\" >&2; exit 1;; *.webm) sleep 30;; esac; echo sound > \"$last\";;\nesac\n", home];
     for (NSString *name in @[@"ffmpeg", @"pandoc", @"soffice"]) {
         NSString *path = [bin stringByAppendingPathComponent:name];
         put(path, script);
@@ -840,6 +840,11 @@ static void check_programs(void) {
         && ![disk fileExistsAtPath:[home stringByAppendingPathComponent:@"PWNED"]], @"the file arrives as one argument, through no shell");
     VladJob *bad = convert(@[wav], @"flac", nil);
     expect(bad.status == VLAD_DONE_NONE && says(bad.failures.firstObject, @"ffmpeg no pudo") && tidy(home), @"a program that fails is told");
+    NSString *mute = [home stringByAppendingPathComponent:@"mudo.mkv"];
+    put(mute, @"x");
+    VladJob *none = convert(@[mute], @"m4a", nil);
+    expect(none.status == VLAD_DONE_NONE && says(none.failures.firstObject, @"No tiene audio"),
+        [@"a film without sound says so: " stringByAppendingString:none.failures.firstObject ?: @""]);
     NSString *film = [home stringByAppendingPathComponent:@"f.mov"];
     [disk copyItemAtPath:[work stringByAppendingPathComponent:@"de-mov/clip.mov"] toPath:film error:nil];
     __block BOOL over = NO;
