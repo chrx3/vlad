@@ -992,6 +992,21 @@ static void check_bridge(void) {
     NSString *made = [downloads stringByAppendingPathComponent:@"Texto 2026-12-23 09.05.docx"];
     expect(says(words_of(made), @"Canción") && ![words_of(made) containsString:@"##"], @"Markdown of a card arrives formatted");
 
+    // Quitting halfway: the copied text does not stay behind.
+    NSSet *(^texts)(void) = ^{
+        NSArray *all = [disk contentsOfDirectoryAtPath:NSTemporaryDirectory() error:nil];
+        return [NSSet setWithArray:[all filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"self BEGINSWITH 'vlad-texto-'"]]];
+    };
+    NSSet *before = texts();
+    NSMutableData *long_copy = [NSMutableData data];
+    for (int i = 0; i < 20000; i++) [long_copy appendData:[@"Renglón de un texto copiado.\n" dataUsingEncoding:NSUTF8StringEncoding]];
+    vlad_select(VLAD_FROM_TEXT, long_copy.bytes, long_copy.length, named.bytes, named.length);
+    vlad_convert((const uint8_t *)"pdf", 3);
+    vlad_convert_quit();
+    NSMutableSet *left = [texts() mutableCopy];
+    [left minusSet:before];
+    expect(!left.count, @"quitting halfway leaves no copied text in temporary files");
+
     // Dropping files on the island.
     NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
     NSView *other = [[NSView alloc] initWithFrame:view.frame];

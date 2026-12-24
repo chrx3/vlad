@@ -122,6 +122,9 @@ uint64_t vlad_convert(const uint8_t *format, size_t n) {
             if (made) [NSFileManager.defaultManager removeItemAtPath:made error:nil];
             vlad_tell(VLAD_CONVERTED, j.number, j.status);
         });
+        // Quitting halfway never reaches the end above: the copied text goes with
+        // the rest of what the job made.
+        if (made) @synchronized (job) { [job.scratch addObject:made]; }
         vlad_jobs[@(job.number)] = job;
         return job.number;
     }
