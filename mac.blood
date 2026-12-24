@@ -175,6 +175,20 @@ fn mac_kind_of(code: u64) -> MacKind {
     }
 }
 
+/// Adds to a batch the files of the one before that it lacks and that answer
+/// by their name what is searched now.
+fn keep_found(s: State, mut hits: Vec<MacHit>) {
+    let words = mac_words(s.query)
+    for i in 0u64..s.mac.found {
+        let h = s.mac.hits[i]
+        if !is_file(h.kind) || h.inside { continue }
+        if mac_tier(h.name, words) == TIER_NONE && mac_tier(h.other, words) == TIER_NONE { continue }
+        let here = false
+        for n in hits { if n.key == h.key { here = true } }
+        if !here { hits.push(h.clone()) }
+    }
+}
+
 /// Takes in a batch from the native side: a first line with the number of the
 /// question, how it stands and the home folder, and then one line per result.
 /// One of an earlier question is left aside.
@@ -194,6 +208,10 @@ pub fn mac_read(mut s: State, text: str) -> bool {
             inside: f[3u64] == "1", name: f[4u64].clone(), other: f[5u64].clone(), path: f[6u64].clone()
         })
     }
+    // While a new question is being answered, its first batches bring only apps
+    // and panes: the files already found stay until it ends, or they would leave
+    // the list and come back with every letter.
+    if s.mac.state == MAC_SEARCHING && s.mac.asked != ONLY_APPS { keep_found(s, mut hits) }
     s.mac.found = hits.len()
     s.mac.hits = move hits
     true

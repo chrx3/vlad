@@ -479,3 +479,24 @@ test "an app is found by its initials and with a slip of the fingers" {
     // And the letters that found it are lit.
     assert mac_marks("Visual Studio Code", mac_words("vsc")) == [(0u64, 1u64), (7u64, 8u64), (14u64, 15u64)]
 }
+
+test "the files found stay while the next letter is still being answered" {
+    let s = looking_for(0u64, Filter.Mac, 0u64, 0u64)
+    s.mac.number = 5u64
+    s.mac.asked = "info"
+    let apps = result_line(0u64, "/Applications/Infographic.app", "Infographic")
+    let file = result_line(3u64, "${HOME_A}/Documents/informe.pdf", "informe.pdf")
+    let other = result_line(3u64, "${HOME_A}/Documents/notes.txt", "notes.txt")
+    assert mac_read(mut s, "5\t${MAC_DONE}\t${HOME_A}\n${apps}${file}${other}")
+    s.query = "infor"
+    s.mac.number = 6u64
+    s.mac.asked = "infor"
+    // The first batch of a question brings no files yet.
+    assert mac_read(mut s, "6\t${MAC_SEARCHING}\t${HOME_A}\n${apps}")
+    assert [h.name.clone() for h in s.mac.hits] == ["Infographic", "informe.pdf"]
+    assert mac_read(mut s, "6\t${MAC_SEARCHING}\t${HOME_A}\n${apps}${file}")
+    assert s.mac.hits.len() == 2u64 && s.mac.found == 2u64
+    // What has not come back by the end is gone.
+    assert mac_read(mut s, "6\t${MAC_DONE}\t${HOME_A}\n${apps}")
+    assert s.mac.hits.len() == 1u64
+}
