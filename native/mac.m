@@ -49,6 +49,7 @@ static atomic_uint_fast64_t mac_asked;
 static NSMutableArray *mac_queries;     // VladQuery, the running ones
 static NSMutableArray<NSString *> *mac_lines;
 static NSMutableDictionary<NSString *, NSNumber *> *mac_places;  // path to line
+static NSMutableDictionary<NSString *, NSNumber *> *mac_used;    // path of an app to when
 static uint64_t mac_telling;     // the question with a telling on its way, or 0
 
 // What the main thread takes, under its own lock.
@@ -313,6 +314,8 @@ static void mac_soon(uint64_t asked) {
 static void mac_date(NSUInteger place, uint64_t used) {
     if (!used || place >= mac_lines.count) return;
     NSMutableArray<NSString *> *fields = [[mac_lines[place] componentsSeparatedByString:@"\t"] mutableCopy];
+    // An app is listed again without its date at every question: kept for then.
+    if (fields[0].intValue == MAC_APP) mac_used[[fields[6] substringToIndex:fields[6].length - 1]] = @(used);
     fields[1] = [NSString stringWithFormat:@"%llu", used];
     mac_lines[place] = [fields componentsJoinedByString:@"\t"];
 }
@@ -353,6 +356,7 @@ static void mac_gather(VladQuery *q) {
             if (!line) continue;
             mac_places[path] = @(mac_lines.count);
             [mac_lines addObject:line];
+            if (kind == MAC_APP) mac_date(mac_lines.count - 1, mac_when(MAC_VALUE(kMDItemLastUsedDate)));
         }
     }
 }
@@ -402,6 +406,7 @@ static void mac_run(uint64_t asked, NSString *text) {
         mac_queries = [NSMutableArray array];
         mac_lines = [NSMutableArray array];
         mac_places = [NSMutableDictionary dictionary];
+        mac_used = [NSMutableDictionary dictionary];
     }
     mac_stop();
     [mac_lines removeAllObjects];
@@ -414,8 +419,10 @@ static void mac_run(uint64_t asked, NSString *text) {
     // Apps and settings first: they need no index and are what is wanted most.
     for (NSString *line in mac_catalog()) {
         // Its path, the last field, so that the index does not bring it twice.
-        mac_places[[[line substringToIndex:line.length - 1] componentsSeparatedByString:@"\t"].lastObject] = @(mac_lines.count);
+        NSString *path = [[line substringToIndex:line.length - 1] componentsSeparatedByString:@"\t"].lastObject;
+        mac_places[path] = @(mac_lines.count);
         [mac_lines addObject:line];
+        mac_date(mac_lines.count - 1, mac_used[path].unsignedLongLongValue);
     }
     mac_publish(asked, MAC_SEARCHING);
     if (!mac_index_answers()) {

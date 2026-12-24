@@ -266,6 +266,29 @@ static void tongues(void) {
     ask(@"");
 }
 
+// The dates the apps came with stay with them in the questions that follow.
+static void dates(void) {
+    double first, end;
+    NSMutableSet<NSString *> *dated = [NSMutableSet set];
+    for (NSArray<NSString *> *f in results(answer(@"\x01", &first, &end))) {
+        if (f[0].intValue == 0 && f[1].longLongValue > 0) [dated addObject:f[6]];
+    }
+    // The first batch of a question, before the index says anything.
+    uint64_t number = ask(@"ca");
+    double start = now_ms();
+    NSArray<NSString *> *lines = @[];
+    while (now_ms() - start < 3000) {
+        pump(0.001);
+        lines = take();
+        if ([[lines.firstObject componentsSeparatedByString:@"\t"].firstObject longLongValue] == (long long)number) break;
+    }
+    NSUInteger lost = dated.count;
+    for (NSArray<NSString *> *f in results(lines)) if (f[1].longLongValue > 0 && [dated containsObject:f[6]]) lost--;
+    printf("     %lu apps with a date, %lu without it at the next question\n", (unsigned long)dated.count, (unsigned long)lost);
+    check(!lost, "a typed question keeps when each app was used");
+    ask(@"");
+}
+
 int main(void) {
     @autoreleasepool {
         NSString *work = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
@@ -275,6 +298,7 @@ int main(void) {
         searching();
         launcher();
         tongues();
+        dates();
         printf("     memory: %.1f MB before, %.1f MB after searching\n", before, resident_mb());
         pump(1.0);
         double cpu = cpu_ms();
