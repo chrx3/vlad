@@ -58,6 +58,15 @@ test "a search ignores case and accents" {
     assert !matches(c, Filter.All, "gato")
 }
 
+test "a search finds accents written as a letter and a mark" {
+    // The way the names of files come from the Mac.
+    let c = text_clip(1u64, 1u64, "/tmp/Cancio\u{301}n del N\u{303}andu\u{301}.pdf")
+    assert matches(c, Filter.All, fold("cancion"))
+    assert matches(c, Filter.All, fold("Canción del ñandú"))
+    assert matches(c, Filter.All, fold("cancio\u{301}n"))
+    assert !matches(c, Filter.All, fold("canciin"))
+}
+
 test "days have their names" {
     // Wednesday, 23 December 2026.
     let today = 20810u64

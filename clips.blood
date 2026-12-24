@@ -122,8 +122,19 @@ fn fold_char(ch: u32) -> u32 {
 /// Lower case and without accents, so that a search finds "canción" in "Cancion".
 pub fn fold(text: str) -> str {
     let out = ""
-    for ch in text.chars() { std.text.push_scalar(mut out, fold_char(ch)) }
+    for ch in text.chars() {
+        // An accent may be a mark of its own, after its letter: the names of
+        // files come from the Mac that way.
+        if ch >= 0x300u32 && ch <= 0x36Fu32 { continue }
+        std.text.push_scalar(mut out, fold_char(ch))
+    }
     out
+}
+
+/// Whether one of those marks, U+0300 to U+036F, starts at "i".
+@inline
+fn mark_at(b: [u8], i: u64) -> bool {
+    (b[i] == 0xCCu8 || (b[i] == 0xCDu8 && i + 1u64 < b.len && b[i + 1u64] <= 0xAFu8)) && i + 1u64 < b.len
 }
 
 /// The byte "fold" writes for what starts at "i", and how many bytes of the
@@ -153,6 +164,10 @@ pub fn folded_contains(text: str, query: str) -> bool {
         let i = start
         let k = 0u64
         while k < q.len && i < b.len {
+            if mark_at(b, i) {
+                i += 2u64
+                continue
+            }
             let (got, took) = folded_byte(b, i)
             if got != q[k] { break }
             i += took
