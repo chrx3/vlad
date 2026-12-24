@@ -27,6 +27,8 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 - **Pin** what you use all the time and **undo** a deletion.
 - **Find anything on your Mac** from the same search: apps, folders, files, what is
   written inside documents, and system settings.
+- **Launch things** with Option + Space: apps, files, copies, sums, commands and the web,
+  in a single field.
 - **Convert files** by dropping them on the island: images, documents, PDF, tables, audio
   and video.
 - **Make it yours:** colour, strength, glass, text size and motion, seen as you change them.
@@ -75,6 +77,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Action | How |
 |---|---|
 | Open or close | Control + Option + V (⌃⌥V), or click the island |
+| Open or close the launcher | Option + Space (⌥Space) |
 | Copy again | Click a card |
 | Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |
 | Pin or unpin | The pin, when the pointer is over it, or right click |
@@ -105,6 +108,23 @@ click the search field. Closing gives it back, so ⌘V pastes where you were.
 | One step back, or close | Esc |
 | Close the panel (Vlad stays open) | ⌘W or ⌘Q |
 
+## The launcher
+
+Option + Space opens the island as a launcher, with your last used apps and the commands.
+Type and press Enter:
+
+| What you type | What Enter does |
+|---|---|
+| An app, a folder, a file or a system setting | Opens it; ⌘Enter shows it in the Finder |
+| A sum: `200+19%`, `(3+4)*2`, `2^10` | Copies the answer |
+| Something you copied | Copies it again |
+| Lock Screen, Turn Off Display, Sleep, Clipboard History, Vlad Settings | Runs it |
+| Anything else | Searches it on Google, always the last row |
+
+↑ and ↓ (or Tab) choose, ⌘1 to ⌘9 open one of those in view, ⌘Y is Quick Look, ⌘⌥C copies
+the path and Esc clears the text and then closes. ⌃⌥V goes from the launcher to the
+history. If another app already uses Option + Space, the launcher does not open.
+
 ## Find things on your Mac
 
 Type two letters or more. **All** shows your copies first and the best of your Mac below;
@@ -125,7 +145,8 @@ Vlad keeps no index of its own: it asks Spotlight, so it stays light, and it sha
 limits. Hidden files, `/opt` (Homebrew), `/private` and the inside of apps are not there,
 nor what you exclude from Spotlight. If recent files are missing, `mdutil -s /` tells how
 the index is doing. macOS may ask before letting it see Desktop, Documents or Downloads.
-What you search is neither kept nor sent anywhere.
+What you search is neither kept nor sent anywhere, unless you choose the row of the
+launcher that searches the web.
 
 ## Convert files
 
@@ -150,7 +171,7 @@ installed, their formats show up too; Vlad installs nothing. It all happens on y
 
 - **Your data** is in `~/Library/Application Support/Vlad/`, readable only by your user and
   **not encrypted**. The error log is `~/Library/Logs/Vlad.log` (64 KB at most). Nothing
-  leaves your Mac.
+  leaves your Mac but what you choose to search on the web.
 - **Passwords** are skipped only when their app marks them as secret.
 - **Ignored apps:** what counts is the app in front when something is copied. Copies made by
   an app in the background cannot be told apart.

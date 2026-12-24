@@ -55,7 +55,14 @@ pub fn obey_mac(mut s: State) needs { Native, std.sys.Stdio } {
         match order {
             .Open { key } => {
                 let .Some(i) = mac_hit(s, key) else { continue }
-                if Native.mac_open(std.bytes.of_str(s.mac.hits[i].path)) != 1u64 { complain("could not open that") }
+                let what = std.bytes.of_str(s.mac.hits[i].path)
+                let done = match s.mac.hits[i].kind {
+                    .Sum => Native.put(kind_code(Kind.Text), what)
+                    .Command => Native.mac_run(what)
+                    .Web => Native.open(what)
+                    _ => Native.mac_open(what)
+                }
+                if done != 1u64 { complain("could not open that") }
             }
             .Reveal { key } => {
                 let .Some(i) = mac_hit(s, key) else { continue }
@@ -117,6 +124,9 @@ fn name_picture(name: str, wide: f32, scale: u64, mut w: ui.Window) -> ui.ImageI
     w.upload_image(rgba, pw, ph)
 }
 
+/// What its icon is asked for by: its file, or a symbol.
+fn icon_of(h: MacHit) -> str { if h.icon.is_empty() { h.path.clone() } else { h.icon.clone() } }
+
 /// Loads the icons of the rows in view, a few each time, and lets go of the
 /// rest. Says whether it changed what there is to draw.
 pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs { ui.WindowHost, Native } {
@@ -149,14 +159,14 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
             let rgba = std.Vec.with_capacity<u8>(side * side * 4u64)
             for _i in 0u64..side * side * 4u64 { rgba.push(0u8) }
             // Not ready yet: it says when it is.
-            if Native.mac_icon(std.bytes.of_str(s.mac.hits[at].path), side, mut rgba.items.slice_mut(0u64, side * side * 4u64)) == 1u64 {
+            if Native.mac_icon(std.bytes.of_str(icon_of(s.mac.hits[at])), side, mut rgba.items.slice_mut(0u64, side * side * 4u64)) == 1u64 {
                 s.mac.icons.push(MacIcon { key, image: w.upload_image(rgba, side, side), side, seen: true })
                 done += 1u64
                 new = true
             }
         }
         if has_emoji(s.mac.hits[at].name) {
-            let wide = mac_name_w(panel_w(s))
+            let wide = mac_name_w(s, panel_w(s))
             let found = false
             for i in 0u64..s.mac.names.len() {
                 if s.mac.names[i].key == key && s.mac.names[i].side == wide.to_u32_sat().to_u64() {

@@ -6,6 +6,7 @@
 #import <AppKit/AppKit.h>
 #import <CoreServices/CoreServices.h>
 #import <Quartz/Quartz.h>
+#include <dlfcn.h>
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -387,6 +388,13 @@ static void mac_start(uint64_t asked, NSString *text, NSArray *scopes, BOOL insi
     if (!MDQueryExecute(query, 0)) q.done = YES;
 }
 
+// The apps of the Mac and when each was last used: what the launcher opens on.
+static void mac_run_apps(uint64_t asked) {
+    NSArray *scopes = @[@"/Applications", @"/System/Applications", @"/System/Library/CoreServices",
+        [NSHomeDirectory() stringByAppendingPathComponent:@"Applications"]];
+    mac_start(asked, @"kMDItemContentTypeTree == \"com.apple.application-bundle\"", scopes, NO, MOST_NAMES);
+}
+
 static void mac_run(uint64_t asked, NSString *text) {
     if (!mac_queries) {
         mac_queries = [NSMutableArray array];
@@ -396,6 +404,8 @@ static void mac_run(uint64_t asked, NSString *text) {
     mac_stop();
     [mac_lines removeAllObjects];
     [mac_places removeAllObjects];
+    // Only the apps: see "launch_wanted" in launch.blood.
+    BOOL apps = [text isEqualToString:@"\x01"];
     NSArray<NSString *> *words = mac_words(text);
     if (asked != atomic_load(&mac_asked) || !words.count) return;
 
@@ -413,20 +423,21 @@ static void mac_run(uint64_t asked, NSString *text) {
 
     NSArray *home = @[NSHomeDirectory()];
     NSArray *computer = @[(__bridge id)kMDQueryScopeComputer];
+    if (apps) mac_run_apps(asked);
     // Names that start like this, in the user's folders: what is meant, mostly,
     // even when the question of the whole Mac has to leave some out.
-    mac_start(asked, mac_by_name(words, YES), home, NO, MOST_HOME);
+    if (!apps) mac_start(asked, mac_by_name(words, YES), home, NO, MOST_HOME);
     // Two letters are in half of the names there are: then only as a start, and
     // not inside files, or the index takes many seconds.
     BOOL narrow = text.length > 2;
-    mac_start(asked, mac_by_name(words, !narrow), computer, NO, MOST_NAMES);
+    if (!apps) mac_start(asked, mac_by_name(words, !narrow), computer, NO, MOST_NAMES);
     // With nothing running the question is over.
     if (!mac_queries.count) {
         mac_publish(asked, MAC_DONE);
         return;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, INSIDE_AFTER), mac_queue(), ^{
-        if (asked != atomic_load(&mac_asked)) return;
+        if (apps || asked != atomic_load(&mac_asked)) return;
         if (narrow) mac_start(asked, mac_inside(words), home, YES, MOST_INSIDE);
         NSUInteger named = 0;
         for (VladQuery *q in mac_queries) if (!q.inside) named += q.read;
@@ -474,11 +485,28 @@ uint64_t vlad_mac_take(uint8_t *out, size_t cap) {
 
 // ---- icons ----
 
+// The icon of what is not a file, by the name of its symbol: white on a veil, as
+// large as the icon of an app.
+static NSImage *mac_symbol(NSString *name, size_t side) {
+    return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect r) {
+        CGFloat inset = round(side * 0.09);
+        NSRect plate = NSInsetRect(r, inset, inset);
+        [[NSColor colorWithWhite:1 alpha:0.16] setFill];
+        [[NSBezierPath bezierPathWithRoundedRect:plate xRadius:side * 0.2 yRadius:side * 0.2] fill];
+        NSImageSymbolConfiguration *look = [[NSImageSymbolConfiguration configurationWithPointSize:side * 0.4 weight:NSFontWeightMedium]
+            configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[NSColor.whiteColor]]];
+        NSImage *symbol = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil] imageWithSymbolConfiguration:look];
+        NSSize size = symbol.size;
+        [symbol drawInRect:NSMakeRect((side - size.width) / 2, (side - size.height) / 2, size.width, size.height)];
+        return symbol != nil;
+    }];
+}
+
 // The system draws them away from the main thread, at exact pixels, and a few
 // are kept here. The colours come out as Blood takes them: not multiplied.
 static NSData *mac_draw_icon(NSString *path, size_t side) {
     NSString *file = [path hasPrefix:@"x-apple.systempreferences:"] ? @"/System/Applications/System Settings.app" : path;
-    NSImage *icon = [NSWorkspace.sharedWorkspace iconForFile:file];
+    NSImage *icon = [path hasPrefix:@"symbol:"] ? mac_symbol([path substringFromIndex:7], side) : [NSWorkspace.sharedWorkspace iconForFile:file];
     if (!icon) return nil;
     NSMutableData *data = [NSMutableData dataWithLength:side * side * 4];
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -568,6 +596,41 @@ uint64_t vlad_mac_open(const uint8_t *path, size_t n) {
         if (!url) return 0;
         NSWorkspaceOpenConfiguration *how = [NSWorkspaceOpenConfiguration configuration];
         [NSWorkspace.sharedWorkspace openURL:url configuration:how completionHandler:nil];
+        return 1;
+    }
+}
+
+// ---- commands ----
+
+// Starts one of the system's own tools, without waiting for it.
+static BOOL mac_launch(NSString *tool, NSArray<NSString *> *with) {
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:tool];
+    task.arguments = with;
+    return [task launchAndReturnError:nil];
+}
+
+// The system gives no public way to lock the screen at once; this is the one its
+// own menu uses. Without it there is nothing to run, and 0 says so.
+static int (*mac_locker(void))(void) {
+    static void *login;
+    if (!login) login = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY);
+    return login ? (int (*)(void))dlsym(login, "SACLockScreenImmediate") : NULL;
+}
+
+// For tools/check_search.m, which must not lock anything.
+int vlad_can_lock(void) { return mac_locker() != NULL; }
+
+// The commands of the launcher: these three and no other, whatever comes.
+uint64_t vlad_mac_run(const uint8_t *text, size_t n) {
+    @autoreleasepool {
+        NSString *what = vlad_string(text, n);
+        if ([what isEqualToString:@"sleep"]) return mac_launch(@"/usr/bin/pmset", @[@"sleepnow"]);
+        if ([what isEqualToString:@"dark"]) return mac_launch(@"/usr/bin/pmset", @[@"displaysleepnow"]);
+        if (![what isEqualToString:@"lock"]) return 0;
+        int (*lock)(void) = mac_locker();
+        if (!lock) return 0;
+        lock();
         return 1;
     }
 }

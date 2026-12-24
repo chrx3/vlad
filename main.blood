@@ -3,6 +3,7 @@ namespace vlad
 // Window setup and the loop that moves it.
 
 const HOTKEY_V: u32 = 9u32
+const HOTKEY_SPACE: u32 = 49u32
 
 extern service Native {
     fn pointer(mut out: [f32]) -> u64 = "vlad_pointer";
@@ -56,6 +57,7 @@ extern service Native {
     fn mac_open(path: [u8]) -> u64 = "vlad_mac_open";
     fn mac_look(path: [u8]) -> u64 = "vlad_mac_look";
     fn mac_looking() -> u64 = "vlad_mac_looking";
+    fn mac_run(what: [u8]) -> u64 = "vlad_mac_run";
     fn convert_select(kind: u64, what: [u8], named: [u8]) -> u64 = "vlad_select";
     fn convert_offer(mut out: [u8]) -> u64 = "vlad_offer";
     fn convert_targets(kind: u64, what: [u8], mut out: [u8]) -> u64 = "vlad_targets";
@@ -229,8 +231,10 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     shell(s, mut r.sh)
     r.reconcile_windows()
     let hotkey = false
+    let launcher = false
     let opened = r.with_window(ui.app.MAIN) { mut w =>
         hotkey = w.register_hotkey(1u32, HOTKEY_V, ui.Mods { ctrl: true, opt: true })
+        launcher = w.register_hotkey(2u32, HOTKEY_SPACE, ui.Mods { opt: true })
         let _ = w.set_dock_icon_visible(false)
     }
     if !opened { return 2u8 }
@@ -239,6 +243,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let _ = Native.drag_ready(std.bytes.of_str(if home.is_empty() { "" } else { "${home}/arrastre" }))
     let _ = Native.drop_ready()
     if !hotkey { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+V shortcut is taken") }
+    if !launcher { std.sys.Stdio.eprintln("vlad: the Option+Space shortcut is taken") }
     place(mut r, s)
 
     let moving = false

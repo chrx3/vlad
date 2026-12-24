@@ -75,7 +75,7 @@ pub fn keys_pointer(mut s: State, px: f32, py: f32) {
 
 /// The panel stays open for the keyboard.
 pub fn keys_hold(s: State) -> bool {
-    s.typing && (s.keys.hands || s.keys.finding || !s.query.is_empty() || s.mac.looking)
+    s.typing && (s.launch || s.keys.hands || s.keys.finding || !s.query.is_empty() || s.mac.looking)
 }
 
 // ---- the chosen card ----

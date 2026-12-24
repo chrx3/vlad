@@ -221,6 +221,7 @@ fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.
     shot(move loose, "${dir}/32-flotando-vista.png")
 
     mac_shots(dir, t)
+    launch_shots(dir, t)
     converter_shots(dir, t)
 }
 
@@ -295,6 +296,59 @@ fn mac_sample(w: f32, h: f32, filter: Filter, state: u64, t: Tongue) -> State ne
     for hit in s.mac.hits {
         for _again in 0u64..2000000u64 {
             if Native.mac_icon(std.bytes.of_str(hit.path), 64u64, mut rgba.items.slice_mut(0u64, 64u64 * 64u64 * 4u64)) == 1u64 { break }
+        }
+    }
+    settle_all(mut s)
+    s
+}
+
+/// The launcher: just opened, looking for something, a sum, with Command held,
+/// floating, without a notch, and with only the web to offer.
+fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    shot(launch_sample("", t), "${dir}/53-lanzador.png")
+    shot(launch_sample("ca", t), "${dir}/54-lanzador-buscar.png")
+    shot(launch_sample(say(t, "200+19%", "12*1,19"), t), "${dir}/55-lanzador-calculo.png")
+    let numbers = launch_sample("ca", t)
+    numbers.keys.cmd = true
+    shot(move numbers, "${dir}/56-lanzador-numeros.png")
+    let drop = launch_sample("ca", t)
+    float_at(mut drop, 600.0, 700.0)
+    drop.want_open = true
+    drop.open = Spring { x: 1.0 }
+    drop.edge = Spring {}
+    settle_all(mut drop)
+    shot(move drop, "${dir}/57-lanzador-gota.png")
+    // The others are under a notch.
+    let flat = launch_sample("ca", t)
+    flat.screen.notch_w = 0.0
+    flat.screen.notch_h = 0.0
+    settle_all(mut flat)
+    shot(move flat, "${dir}/58-lanzador-sin-notch.png")
+    let web = launch_sample(say(t, "how to grow tomatoes", "cómo cultivar tomates"), t)
+    shot(move web, "${dir}/59-lanzador-web.png")
+}
+
+/// The results of "mac_sample" in the launcher, with "query" typed.
+fn launch_sample(query: str, t: Tongue) -> State needs { Native } {
+    let from = mac_sample(PANEL_W, PANEL_H, Filter.All, MAC_DONE, t)
+    let hits: Vec<MacHit> = [h.clone() for h in from.mac.hits]
+    let s = move from
+    launch_on(mut s)
+    snap_size(mut s)
+    s.query = query.clone()
+    for i in 0u64..s.history.clips.len() { s.history.clips[i].at = s.now - 3600000u64 }
+    s.mac.home = "/Users/ana"
+    s.mac.found = hits.len()
+    s.mac.hits = move hits
+    if query.is_empty() { for i in 0u64..3u64 { s.mac.hits[i].used = s.now - (i + 1u64) * 60000u64 } }
+    s.mac.asked = mac_wanted(s)
+    s.mac.state = MAC_DONE
+    rearrange(mut s)
+    let rgba = std.Vec.with_capacity<u8>(64u64 * 64u64 * 4u64)
+    for _i in 0u64..64u64 * 64u64 * 4u64 { rgba.push(0u8) }
+    for hit in s.mac.hits {
+        for _again in 0u64..2000000u64 {
+            if Native.mac_icon(std.bytes.of_str(icon_of(hit)), 64u64, mut rgba.items.slice_mut(0u64, 64u64 * 64u64 * 4u64)) == 1u64 { break }
         }
     }
     settle_all(mut s)

@@ -118,6 +118,7 @@ pub fn convert_opened(mut s: State, open: bool) {
 
 /// Shows the view, over whatever the panel had.
 fn show_converter(mut s: State) {
+    launch_off(mut s)
     s.convert.on = true
     s.convert.unseen = false
     s.welcome = false
@@ -189,6 +190,7 @@ pub fn convert_heard(mut s: State, what: u64, a: u64, b: u64) {
     if what == HEARD_DROP_OVER {
         if a == 1u64 {
             set_open(mut s, true)
+            launch_off(mut s)
             s.welcome = false
             close_peek(mut s)
             s.convert.over = true

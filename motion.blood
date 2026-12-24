@@ -149,6 +149,8 @@ pub struct State {
 
     /// The search of the whole Mac: see mac.blood.
     mac: Mac = Mac {}
+    /// The open panel is the launcher and not the history: see launch.blood.
+    launch: bool = false
 }
 
 /// Needs the system: files, the clipboard or the graphics card.
@@ -377,12 +379,16 @@ pub struct Spots {
     /// Top of the row.
     y: f32
     search_x: f32
+    search_y: f32
     search_w: f32
+    search_h: f32
     gear: f32
     mode: f32
     quit: f32
     /// They wait until there is room for them beside the notch.
     show: f32
+    /// The same for the three buttons, which the launcher does not have.
+    tools: f32
 }
 
 pub const ACTION: f32 = 28.0
@@ -392,26 +398,36 @@ pub fn spots(s: State, body: Pane) -> Spots {
     let taken = if on_edge(s) && s.screen.notch_h > 0.0 { s.screen.notch_w / 2.0 + 8.0 } else { 8.0 }
     let room = body.w / 2.0 - taken - MARGIN
     let last = body.w - MARGIN - ACTION
+    let y = whole((head_of(s) - ACTION) / 2.0)
+    // Past 90 the three buttons clear the notch.
+    let show = show_of(openness(s)) * smooth((room - 90.0) / 14.0)
     Spots {
-        y: whole((head_of(s) - ACTION) / 2.0)
+        y
         search_x: MARGIN
-        search_w: whole(clamp(room, ACTION, 176.0))
+        search_y: if s.launch { launch_top(s) } else { y }
+        search_w: if s.launch { whole(most(body.w - 2.0 * MARGIN, ACTION)) } else { whole(clamp(room, ACTION, 176.0)) }
+        search_h: if s.launch { LAUNCH_FIELD } else { ACTION }
         gear: last - 2.0 * (ACTION + 6.0)
         mode: last - ACTION - 6.0
         quit: last
-        // Past 90 the three buttons clear the notch.
-        show: show_of(openness(s)) * smooth((room - 90.0) / 14.0)
+        show
+        tools: if s.launch { 0.0 } else { show }
     }
 }
 
 /// Room for the controls, above the history.
-pub fn head_of(s: State) -> f32 { if on_edge(s) { head_room(s.screen) } else { 48.0 } }
+pub fn head_of(s: State) -> f32 { if s.launch { launch_top(s) + LAUNCH_FIELD + 10.0 } else { plain_head(s) } }
+
+fn plain_head(s: State) -> f32 { if on_edge(s) { head_room(s.screen) } else { FLOAT_HEAD } }
 
 /// How visible what a body holds is. It comes and goes with the growth itself.
 pub fn show_of(open: f32) -> f32 { smooth((open - 0.35) / 0.5) }
 
 /// The height of the part that scrolls, once open. The same on both bodies.
-pub fn view_h(s: State) -> f32 { panel_h(s) - FLOAT_HEAD }
+pub fn view_h(s: State) -> f32 {
+    let room = panel_h(s) - FLOAT_HEAD
+    if s.launch { room + plain_head(s) - head_of(s) - LAUNCH_FOOT } else { room }
+}
 
 /// Moves the history, staying inside it.
 pub fn scroll_by(mut s: State, dy: f32, precise: bool) {
@@ -425,7 +441,8 @@ pub fn scroll_by(mut s: State, dy: f32, precise: bool) {
 
 /// Lays the history out again, after something in it changed.
 pub fn rearrange(mut s: State) {
-    s.mosaic = arrange_at(s.history, s.filter, fold(s.query.trim()), panel_w(s))
+    // The launcher has rows and no cards.
+    s.mosaic = if s.launch { arrange_at(History {}, s.filter, "", panel_w(s)) } else { arrange_at(s.history, s.filter, fold(s.query.trim()), panel_w(s)) }
     s.anchor = 0u64
     s.fit_for = 0.0
     mac_compose(mut s)
@@ -460,7 +477,11 @@ pub fn set_open(mut s: State, open: bool) {
     s.size.held = Grip.None
     convert_opened(mut s, open)
     if open {
-        snap_size(mut s)
+        // Opened again as the history while the launcher was still leaving: it
+        // goes on from the size it has.
+        let leaving = s.launch && openness(s) >= 0.02
+        s.launch = false
+        if !leaving { snap_size(mut s) }
         s.copied = 0u64
         s.keys.picked = 0u64
         s.keys.show = Spring {}
@@ -703,7 +724,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     let docked = s.mode == Mode.Docked
     s.edge = settle(s, s.edge, if s.want_open && docked { 1.0 } else { 0.0 }, 230.0, 20.0, dt)
     s.open = settle(s, s.open, if s.want_open && !docked { 1.0 } else { 0.0 }, 230.0, 20.0, dt)
-    let out: f32 = if s.want_open && openness(s) > 0.55 { 1.0 } else { 0.0 }
+    let out: f32 = if s.want_open && !s.launch && openness(s) > 0.55 { 1.0 } else { 0.0 }
     s.bar = settle(s, s.bar, out, if out > 0.5 { 200.0 } else { 480.0 }, if out > 0.5 { 17.0 } else { 42.0 }, dt)
 
     // The tab highlight: its leading edge is quicker than its trailing one.
@@ -753,7 +774,7 @@ pub fn animating(s: State) -> bool {
     s.press_requested || s.woke || s.pressed || s.follow || s.trip != Trip.None
         || s.size.asked != Grip.None || s.size.held != Grip.None || (s.want_open && !size_settled(s))
         || !resting(s.open, if docked { 0.0 } else { wide }, 0.001) || !resting(s.edge, if docked { wide } else { 0.0 }, 0.001)
-        || !resting(s.bar, wide, 0.004)
+        || !resting(s.bar, if s.launch { 0.0 } else { wide }, 0.004)
         || !resting(s.tab_left, left, 0.2) || !resting(s.tab_right, right, 0.2) || !resting(s.scroll, s.scroll_goal, 0.3)
         || !resting(s.swell, swell_goal(s), 0.01) || !resting(s.mass, if docked { 0.0 } else { 1.0 }, 0.004)
         || !resting(s.stretch_x, 0.0, 0.004) || !resting(s.stretch_y, 0.0, 0.004)

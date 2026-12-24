@@ -15,6 +15,8 @@ uint64_t vlad_mac_ask(const uint8_t *text, size_t n);
 uint64_t vlad_mac_take(uint8_t *out, size_t cap);
 uint64_t vlad_mac_icon(const uint8_t *path, size_t n, uint64_t side, uint8_t *out, size_t cap);
 uint64_t vlad_mac_looking(void);
+uint64_t vlad_mac_run(const uint8_t *what, size_t n);
+int vlad_can_lock(void);
 NSURL *vlad_mac_target(NSString *path);
 NSString *vlad_mac_escape(NSString *word);
 uint64_t vlad_heard(uint64_t *out, size_t cap);
@@ -89,6 +91,39 @@ static NSArray<NSArray<NSString *> *> *results(NSArray<NSString *> *lines) {
 static BOOL holds(NSArray<NSArray<NSString *> *> *all, NSString *path) {
     for (NSArray<NSString *> *f in all) if ([f[6] isEqualToString:path]) return YES;
     return NO;
+}
+
+// The opaque pixels of an icon of 64, waiting for it to be drawn.
+static int drawn(NSString *name) {
+    NSData *path = [name dataUsingEncoding:NSUTF8StringEncoding];
+    static uint8_t pixels[64 * 64 * 4];
+    double start = now_ms();
+    while (!vlad_mac_icon(path.bytes, path.length, 64, pixels, sizeof pixels) && now_ms() - start < 5000) pump(0.01);
+    int solid = 0;
+    for (int i = 0; i < 64 * 64; i++) solid += pixels[i * 4 + 3] > 200;
+    return solid;
+}
+
+// The launcher. Its commands are never run here: they would lock this Mac.
+static void launcher(void) {
+    int blank = 0;
+    for (NSString *name in @[@"doc.on.clipboard", @"gearshape", @"lock", @"display", @"moon", @"doc.on.doc", @"link", @"paintpalette", @"equal", @"globe"]) {
+        int solid = drawn([@"symbol:" stringByAppendingString:name]);
+        // The veil behind is faint: what is solid is the symbol.
+        if (solid < 40 || solid > 1600) { blank++; printf("     %s: %d\n", name.UTF8String, solid); }
+    }
+    check(!blank, "every symbol of the launcher is drawn");
+    check(vlad_can_lock(), "this system can lock the screen");
+    check(!vlad_mac_run((const uint8_t *)"rm", 2) && !vlad_mac_run(NULL, 0), "nothing but its commands is run");
+    double first, end;
+    NSArray *found = results(answer(@"\x01", &first, &end));
+    NSUInteger used = 0, others = 0;
+    for (NSArray<NSString *> *f in found) {
+        used += f[0].intValue == 0 && f[1].longLongValue > 0;
+        others += f[0].intValue > 1;
+    }
+    printf("     only apps: first results %.0f ms, done %.0f ms, %lu with a date\n", first, end, (unsigned long)used);
+    check(end > 0 && !others, "asked for the apps, it brings no files");
 }
 
 static void pure(NSString *work) {
@@ -214,6 +249,7 @@ int main(void) {
         double before = resident_mb();
         pure(work);
         searching();
+        launcher();
         tongues();
         printf("     memory: %.1f MB before, %.1f MB after searching\n", before, resident_mb());
         pump(1.0);

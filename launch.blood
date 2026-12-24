@@ -1,0 +1,400 @@
+namespace vlad
+
+// The launcher: the same island opened with Option + Space to find and do
+// things. Its rows are those of the search of the Mac (see mac.blood) with a few
+// that are Vlad's own: a sum, the commands, the copies and the web. Pure;
+// mac_io.blood does what needs the system.
+
+pub const LAUNCH_W: f32 = 640.0
+pub const LAUNCH_H: f32 = 520.0
+/// The field, and the strip at the foot that says what the keys do.
+pub const LAUNCH_FIELD: f32 = 40.0
+pub const LAUNCH_FOOT: f32 = 36.0
+/// Room at the end of a row for what kind of thing it is.
+pub const LAUNCH_KIND: f32 = 104.0
+/// Asks the native side for the apps and when each was used, and no more.
+const ONLY_APPS: str = "\u{1}"
+const RECENTS: u64 = 8u64
+/// The best results; then some copies, and then the rest.
+const LAUNCH_BEST: u64 = 7u64
+const LAUNCH_CLIPS: u64 = 4u64
+const LAUNCH_REST: u64 = 24u64
+
+// What "vlad_mac_run" does, as in native/mac.m.
+pub const RUN_LOCK: str = "lock"
+pub const RUN_SLEEP: str = "sleep"
+pub const RUN_DARK: str = "dark"
+/// These two are the island's own.
+const RUN_COPIES: str = "copies"
+const RUN_SETTINGS: str = "settings"
+
+/// A result that is something on the disk, and not a pane or Vlad's own.
+pub fn is_file(kind: MacKind) -> bool {
+    match kind {
+        .App | .Folder | .Document | .Image | .Other => true
+        .Setting | .Sum | .Command | .Clip | .Web => false
+    }
+}
+
+// ---- opening and leaving it ----
+
+/// Turns the open panel into the launcher, with the keyboard.
+pub fn launch_on(mut s: State) {
+    // The chance to take back a deletion went with the history.
+    lose(mut s)
+    s.launch = true
+    s.welcome = false
+    s.convert.on = false
+    s.sweeping = false
+    s.query = ""
+    s.filter = Filter.All
+    s.keys.picked = 0u64
+    s.scroll_goal = 0.0
+    reset_peek(mut s)
+    mac_reset(mut s)
+    take_keys(mut s)
+    s.keys.finding = true
+    // Already in sight, it grows into its size.
+    if openness(s) < 0.02 { snap_size(mut s) }
+    rearrange(mut s)
+}
+
+/// Back to the history, in the same panel.
+pub fn launch_off(mut s: State) {
+    if !s.launch { return }
+    s.launch = false
+    s.query = ""
+    s.keys.finding = false
+    s.scroll_goal = 0.0
+    mac_reset(mut s)
+    rearrange(mut s)
+}
+
+// ---- where things go ----
+
+/// Top of the field: under the notch, if there is one.
+pub fn launch_top(s: State) -> f32 {
+    if on_edge(s) && s.screen.notch_h > 0.0 { head_room(s.screen) + 4.0 } else { 14.0 }
+}
+
+/// What does not scroll at the foot of the body.
+pub fn foot_of(s: State) -> f32 { if s.launch { LAUNCH_FOOT } else { 0.0 } }
+
+// ---- what is asked ----
+
+pub fn launch_wanted(s: State) -> str {
+    if letters_in(s.query.trim()) >= MAC_LETTERS { s.query.trim().clone() } else { ONLY_APPS }
+}
+
+/// Everything there is to find has been found.
+fn launch_settled(s: State) -> bool {
+    s.mac.asked == mac_wanted(s) && (s.mac.state == MAC_DONE || s.mac.state == MAC_OFF)
+}
+
+// ---- the rows that are Vlad's own ----
+
+/// They go after what the native side found, and are made anew each time.
+fn add_own(mut s: State, move h: MacHit) -> u64 {
+    s.mac.hits.push(move h)
+    s.mac.hits.len() - 1u64
+}
+
+pub fn drop_own(mut s: State) {
+    while s.mac.hits.len() > s.mac.found {
+        let _ = try { let _gone = s.mac.hits.pop()?; true } catch { _ => return }
+    }
+}
+
+struct Deed {
+    code: str
+    icon: str
+    english: str
+    spanish: str
+    /// What it does, under its name.
+    about: str
+}
+
+fn deeds(t: Tongue) -> Vec<Deed> {
+    [
+        Deed { code: RUN_COPIES, icon: "symbol:doc.on.clipboard", english: "Clipboard History", spanish: "Historial de copias", about: say(t, "Everything you have copied", "Todo lo que has copiado") }
+        Deed { code: RUN_SETTINGS, icon: "symbol:gearshape", english: "Vlad Settings", spanish: "Ajustes de Vlad", about: say(t, "Appearance, language and shortcuts", "Apariencia, idioma y atajos") }
+        Deed { code: RUN_LOCK, icon: "symbol:lock", english: "Lock Screen", spanish: "Bloquear pantalla", about: say(t, "Asks for your password to come back", "Pide tu contraseña para volver") }
+        Deed { code: RUN_DARK, icon: "symbol:display", english: "Turn Off Display", spanish: "Apagar pantalla", about: say(t, "Your Mac keeps working", "Tu Mac sigue trabajando") }
+        Deed { code: RUN_SLEEP, icon: "symbol:moon", english: "Sleep", spanish: "Poner en reposo", about: say(t, "Your Mac rests until you wake it", "Tu Mac descansa hasta que lo despiertes") }
+    ]
+}
+
+fn add_deeds(mut s: State) {
+    let t = s.tongue
+    for d in deeds(t) {
+        let _ = add_own(mut s, MacHit {
+            key: mac_key("vlad:${d.code}"), kind: MacKind.Command, name: say(t, d.english, d.spanish), other: say(t, d.spanish, d.english)
+            path: d.code.clone(), icon: d.icon.clone(), about: d.about.clone()
+        })
+    }
+}
+
+/// The start of a copy, on one line.
+fn clip_hit(s: State, c: Clip) -> MacHit {
+    let when = mac_date(s.tongue, c.at, s.now)
+    let icon = if c.look == Look.Link { "symbol:link" } else if c.look == Look.Color { "symbol:paintpalette" } else { "symbol:doc.on.doc" }
+    MacHit {
+        key: mac_key("vlad:clip:${c.id}"), kind: MacKind.Clip, name: gist(c.text, if c.look == Look.Link { 0u64 } else { body_from(c) })
+        path: "${c.id}", icon, about: if c.app.is_empty() { when } else { "${c.app} · ${when}" }
+    }
+}
+
+/// The latest copies of text that hold what was typed.
+fn add_clips(mut s: State) -> Vec<u64> {
+    let query = fold(s.query.trim())
+    let found: Vec<MacHit> = []
+    let i = s.history.clips.len()
+    while i > 0u64 && found.len() < LAUNCH_CLIPS {
+        i -= 1u64
+        let c = s.history.clips[i]
+        if c.kind == Kind.Text && folded_contains(c.text, query) { found.push(clip_hit(s, c)) }
+    }
+    let out: Vec<u64> = []
+    for h in found { out.push(add_own(mut s, h.clone())) }
+    out
+}
+
+/// The address of a search in the web. What was typed goes as bytes.
+pub fn web_address(text: str) -> str {
+    let hex = "0123456789ABCDEF"
+    let out = "https://www.google.com/search?q="
+    for i in 0u64..text.len() {
+        let b = text.byte(i)
+        let plain = (b >= 48u8 && b <= 57u8) || (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || b == 45u8 || b == 46u8 || b == 95u8 || b == 126u8
+        if plain {
+            std.text.push_scalar(mut out, b.to_u32())
+        } else {
+            out.push("%")
+            std.text.push_scalar(mut out, hex.byte((b / 16u8).to_u64()).to_u32())
+            std.text.push_scalar(mut out, hex.byte((b % 16u8).to_u64()).to_u32())
+        }
+    }
+    out
+}
+
+/// The last used apps, kept so that the launcher opens on them at once.
+fn remember_recents(mut s: State) {
+    if s.mac.asked != ONLY_APPS || !launch_settled(s) || s.mac.found == 0u64 { return }
+    let keys: Vec<(u64, u64)> = []
+    for i in 0u64..s.mac.found {
+        let h = s.mac.hits[i]
+        if h.kind == MacKind.App && h.used > 0u64 { keys.push((h.used, i)) }
+    }
+    s.mac.recent.clear()
+    while s.mac.recent.len() < RECENTS && s.mac.recent.len() < keys.len() {
+        let best = 0u64
+        for k in 1u64..keys.len() { if keys[k].0 > keys[best].0 { best = k } }
+        s.mac.recent.push(s.mac.hits[keys[best].1].clone())
+        keys[best] = (0u64, keys[best].1)
+    }
+}
+
+// ---- where the rows go ----
+
+fn put_row(mut s: State, hit: u64, mut y: f32) {
+    s.mac.rows.push(MacRow { hit, y })
+    y += MAC_ROW
+}
+
+fn put_head(mut s: State, move text: str, mut y: f32) {
+    s.mac.heads.push(MacHead { y, text: move text })
+    y += MAC_HEAD
+}
+
+/// Lays out the launcher and says how tall it is, without the air at its end.
+pub fn launch_compose(mut s: State) -> f32 {
+    let t = s.tongue
+    let typed = s.query.trim().clone()
+    let y: f32 = 4.0
+    if typed.is_empty() {
+        remember_recents(mut s)
+        // The commands do not show first to be pushed down a moment later.
+        if s.mac.recent.is_empty() && !launch_settled(s) { return 0.0 }
+        let recent: Vec<MacHit> = [h.clone() for h in s.mac.recent]
+        if !recent.is_empty() { put_head(mut s, say(t, "Recent Apps", "Apps recientes"), mut y) }
+        for h in recent {
+            let at = add_own(mut s, h.clone())
+            put_row(mut s, at, mut y)
+        }
+        put_head(mut s, say(t, "Commands", "Comandos"), mut y)
+        let from = s.mac.hits.len()
+        add_deeds(mut s)
+        for i in from..s.mac.hits.len() { put_row(mut s, i, mut y) }
+        return y
+    }
+    add_deeds(mut s)
+    let order = mac_order(s)
+    if sum_of(t, typed) is .Some(sum) {
+        let at = add_own(mut s, MacHit {
+            key: mac_key("vlad:sum"), kind: MacKind.Sum, name: sum.answer.clone(), path: sum.answer.clone(), icon: "symbol:equal", about: sum.said.clone()
+        })
+        put_row(mut s, at, mut y)
+    }
+    for i in 0u64..order.len() {
+        if i == LAUNCH_BEST { break }
+        put_row(mut s, order[i], mut y)
+    }
+    let clips = add_clips(mut s)
+    if !clips.is_empty() { put_head(mut s, say(t, "Copies", "Copias"), mut y) }
+    for at in clips { put_row(mut s, at, mut y) }
+    if order.len() > LAUNCH_BEST { put_head(mut s, say(t, "More on Your Mac", "Más en tu Mac"), mut y) }
+    for i in LAUNCH_BEST..order.len() {
+        if i == LAUNCH_BEST + LAUNCH_REST { break }
+        put_row(mut s, order[i], mut y)
+    }
+    let web = add_own(mut s, MacHit {
+        key: mac_key("vlad:web"), kind: MacKind.Web, name: say(t, "Search the Web for “${typed}”", "Buscar “${typed}” en la web"), path: web_address(typed)
+        icon: "symbol:globe", about: "Google"
+    })
+    put_row(mut s, web, mut y)
+    let waiting = order.is_empty() && !launch_settled(s)
+    if s.mac.state == MAC_OFF || waiting {
+        s.mac.note = if waiting { searching_words(t) } else { mac_note(s, 1u64) }
+        s.mac.note_y = y
+        y += MAC_LINE
+    }
+    y
+}
+
+/// The row Enter takes before the arrows are used: the first one. The web only
+/// when nothing else can come: nothing is sent out by surprise.
+pub fn launch_first(s: State) -> u64 {
+    if s.mac.rows.is_empty() { return 0u64 }
+    let h = s.mac.hits[s.mac.rows[0u64].hit]
+    if h.kind == MacKind.Web && !launch_settled(s) { 0u64 } else { h.key }
+}
+
+// ---- the keyboard ----
+
+/// Up from the first row goes to the last one, and back.
+pub fn launch_move(mut s: State, way: Way) {
+    let n = s.mac.rows.len()
+    if n == 0u64 { return }
+    s.keys.finding = false
+    if mac_row_of(s, s.mac.picked) is .Some(i) {
+        if way == Way.Up && i == 0u64 { mac_choose_at(mut s, n - 1u64); return }
+        if way == Way.Down && i + 1u64 == n { mac_choose_at(mut s, 0u64); return }
+    }
+    let _ = mac_move(mut s, way)
+}
+
+/// The rows that take the numbers 1 to 9: the first ones in view.
+pub fn launch_numbered(s: State) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let top = mac_top(s)
+    for r in s.mac.rows {
+        let mid = top + r.y + MAC_ROW / 2.0
+        if out.len() < NUMBERED && mid >= s.scroll_goal && mid < s.scroll_goal + view_h(s) { out.push(s.mac.hits[r.hit].key) }
+    }
+    out
+}
+
+/// The keys of the launcher. The rest go to its field: there is always one row
+/// chosen, so the arrows up and down are the rows' and the others the text's.
+pub fn launch_keys(mut v: ui.View<Msg>) {
+    let none = ui.Mods {}
+    let cmd = ui.Mods { cmd: true }
+    v.key(ui.KeyIn.Enter, none, Msg.Take)
+    v.key(ui.KeyIn.Enter, cmd, Msg.MacReveal)
+    v.key(ui.KeyIn.Up, none, Msg.Nav(Way.Up))
+    v.key(ui.KeyIn.Down, none, Msg.Nav(Way.Down))
+    v.key(ui.KeyIn.PageUp, none, Msg.Nav(Way.PageUp))
+    v.key(ui.KeyIn.PageDown, none, Msg.Nav(Way.PageDown))
+    v.key(ui.KeyIn.Tab, none, Msg.Nav(Way.Down))
+    v.key(ui.KeyIn.Tab, ui.Mods { shift: true }, Msg.Nav(Way.Up))
+    v.key(ui.KeyIn.Char { ch: 99u32 }, ui.Mods { cmd: true, opt: true }, Msg.MacPath)
+    v.key(ui.KeyIn.Char { ch: 121u32 }, cmd, Msg.Look)
+    v.key(ui.KeyIn.Char { ch: 44u32 }, cmd, Msg.Settings)
+    v.key(ui.KeyIn.Char { ch: 119u32 }, cmd, Msg.Launcher)
+    v.key(ui.KeyIn.Char { ch: 113u32 }, cmd, Msg.Launcher)
+    for n in 1u32..=9u32 {
+        v.key(ui.KeyIn.Char { ch: 48u32 + n }, cmd, Msg.Nth { n: n.to_u64() })
+    }
+}
+
+// ---- what is done with a row ----
+
+/// Does what a row is for. True when it was one of the launcher's own.
+pub fn launch_run(mut s: State, i: u64) -> bool {
+    let kind = s.mac.hits[i].kind
+    if kind == MacKind.Command {
+        let code = s.mac.hits[i].path.clone()
+        if code != RUN_COPIES && code != RUN_SETTINGS { return false }
+        launch_off(mut s)
+        if code == RUN_SETTINGS && !s.settings { show_settings(mut s) }
+        return true
+    }
+    if kind != MacKind.Clip { return false }
+    s.orders.push(Order.Copy { id: number(s.mac.hits[i].path) })
+    drop_keys(mut s)
+    set_open(mut s, false)
+    true
+}
+
+/// What Enter does with it, as the foot and the menu say.
+pub fn open_word(t: Tongue, kind: MacKind) -> str {
+    match kind {
+        .Sum | .Clip => say(t, "Copy", "Copiar")
+        .Command => say(t, "Run", "Ejecutar")
+        .Web => say(t, "Search", "Buscar")
+        _ => say(t, "Open", "Abrir")
+    }
+}
+
+// ---- the view ----
+
+/// One of the actions of the foot, ending at "right": what it does and its key.
+/// Says how wide it is.
+fn foot_action(mut v: ui.View<Msg>, key: str, words: str, keys: str, spoken: str, right: f32, move msg: Msg) -> f32 {
+    let font = ui.Font.sized(12.0, ui.FACE_MEDIUM)
+    let side: f32 = 9.0
+    let cap = whole(v.measure_text(keys, font)) + 12.0
+    let said = whole(v.measure_text(words, font)) + 1.0
+    let w = side + said + 7.0 + cap + 5.0
+    let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.16)), radius: 9.0 }
+    let plate = v.style(ui.Style { bg: .Some(veil(0.16)), radius: 6.0 })
+    let ink = v.style(ui.Style { color: .Some(white(0.92)), font: ui.Font.aligned(12.0, ui.FACE_MEDIUM, .Center), skip_text_measure: true })
+    v.col("${key}-at", place_at(right - w, 5.0)) { mut v =>
+        v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(26.0) }) { mut v =>
+            named(mut v, "press", spoken, w, 26.0, face, move msg)
+            line_at(mut v, "words", side, 4.0, words, 12.0, ui.FACE_MEDIUM, 0.92)
+            v.decorative()
+            v.col("cap-at", place_at(w - cap - 5.0, 3.0)) { mut v =>
+                v.col("cap", ui.Box { style: plate, w: .Fixed(cap), h: .Fixed(20.0), justify: .Center }) { mut v =>
+                    v.decorative()
+                    v.text_box("t", keys, .Fill, .Hug, ink)
+                }
+            }
+        }
+    }
+    w
+}
+
+/// The strip at the foot: what the chosen row is and what the keys do with it.
+/// It is placed from the lower edge of the body, "tall" under the head.
+pub fn launch_foot(s: State, mut v: ui.View<Msg>, width: f32, tall: f32) {
+    let line = v.style(ui.Style { bg: .Some(veil(0.14)) })
+    v.col("foot-at", place_at(0.0, tall - LAUNCH_FOOT)) { mut v =>
+        v.stack("foot", ui.Box { w: .Fixed(width), h: .Fixed(LAUNCH_FOOT) }) { mut v =>
+            v.col("line", ui.Box { style: line, w: .Fixed(width), h: .Fixed(1.0) }) { mut v => v.decorative() }
+            if mac_hit(s, mac_taken(s)) is .Some(i) {
+                let kind = s.mac.hits[i].kind
+                line_at(mut v, "kind", 24.0, 9.0, mac_kind_word(s.tongue, kind), 12.0, ui.FACE_REGULAR, 0.72)
+                v.decorative()
+                let right = width - 18.0
+                let does = open_word(s.tongue, kind)
+                let said = say(s.tongue, "${does} the chosen one", "${does} lo elegido")
+                right -= foot_action(mut v, "run", does, "⏎", said, right, Msg.Take) + 4.0
+                if is_file(kind) {
+                    let show = say(s.tongue, "Show in Finder", "Mostrar en el Finder")
+                    let _ = foot_action(mut v, "show", show, "⌘⏎", show, right, Msg.MacReveal)
+                }
+            }
+        }
+    }
+}

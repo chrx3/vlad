@@ -4,7 +4,11 @@ namespace vlad
 // found (native/mac.m), how much each result matches, where its row goes and
 // what the keys and the pointer do with it. Pure; mac_io.blood does the rest.
 
-@derive(Copy, Eq) pub enum MacKind { App, Setting, Folder, Document, Image, Other }
+@derive(Copy, Eq) pub enum MacKind {
+    App, Setting, Folder, Document, Image, Other
+    // Of the launcher only: see launch.blood.
+    Sum, Command, Clip, Web
+}
 
 pub struct MacHit {
     /// Names its row and its icon, and never matches the id of a copy.
@@ -18,7 +22,11 @@ pub struct MacHit {
     name: str
     /// The name of its file; of an app or a pane, the one in the other language.
     other: str = ""
+    /// Of a row of Vlad's own, what it needs to do its thing.
     path: str
+    /// And of those too, the symbol for its icon and its second line.
+    icon: str = ""
+    about: str = ""
 }
 
 /// A row of the section: which result, and how far down from its top.
@@ -63,6 +71,10 @@ pub struct Mac {
     state: u64 = 0u64
     home: str = ""
     hits: Vec<MacHit> = []
+    /// How many of them the native side found: the launcher's own go after.
+    found: u64 = 0u64
+    /// The last used apps, for the launcher to open on.
+    recent: Vec<MacHit> = []
     rows: Vec<MacRow> = []
     heads: Vec<MacHead> = []
     /// Height of the section, and where its last lines go: how many results
@@ -112,8 +124,8 @@ pub const ACT_MAC_COPY: u64 = 22u64
 pub const ACT_MAC_PATH: u64 = 23u64
 
 pub fn mac_menu(t: Tongue, kind: MacKind) -> str {
-    let out = "${ACT_MAC_OPEN}\t${say(t, "Open", "Abrir")}\n"
-    if kind != MacKind.Setting {
+    let out = "${ACT_MAC_OPEN}\t${open_word(t, kind)}\n"
+    if is_file(kind) {
         let reveal = say(t, "Show in Finder", "Mostrar en el Finder")
         let copy = say(t, "Copy", "Copiar")
         let path = say(t, "Copy Path", "Copiar ruta")
@@ -137,7 +149,9 @@ pub fn mac_showing(s: State) -> bool {
 
 /// What the native side should be looking for now, empty for nothing.
 pub fn mac_wanted(s: State) -> str {
-    if s.want_open && !s.welcome && !converting(s) && mac_showing(s) { s.query.trim().clone() } else { "" }
+    if !s.want_open || s.welcome || converting(s) { return "" }
+    if s.launch { return launch_wanted(s) }
+    if mac_showing(s) { s.query.trim().clone() } else { "" }
 }
 
 // ---- what comes back ----
@@ -180,6 +194,7 @@ pub fn mac_read(mut s: State, text: str) -> bool {
             inside: f[3u64] == "1", name: f[4u64].clone(), other: f[5u64].clone(), path: f[6u64].clone()
         })
     }
+    s.mac.found = hits.len()
     s.mac.hits = move hits
     true
 }
@@ -368,7 +383,7 @@ fn installed(path: str, home: str) -> bool {
 
 /// What the place of a result adds or takes away.
 fn mac_place(h: MacHit, home: str) -> i64 {
-    if h.kind == MacKind.Setting || (h.kind == MacKind.App && installed(h.path, home)) { return 0i64 }
+    if !is_file(h.kind) || (h.kind == MacKind.App && installed(h.path, home)) { return 0i64 }
     let points = 0i64
     let under = !home.is_empty() && h.path.starts_with("${home}/")
     if under {
@@ -407,7 +422,7 @@ pub fn mac_rank(h: MacHit, words: Vec<Vec<u32>>, now: u64, home: str) -> i64 {
     if tier < TIER_START && !h.other.is_empty() && h.other != h.name {
         let t = mac_tier(h.other, words)
         // Loosely, only for what can be told apart at a glance.
-        if t > tier && (t > TIER_LOOSE || h.kind == MacKind.App || h.kind == MacKind.Setting) {
+        if t > tier && (t > TIER_LOOSE || h.kind == MacKind.App || !is_file(h.kind)) {
             tier = t
             second = true
         }
@@ -426,7 +441,7 @@ pub fn mac_rank(h: MacHit, words: Vec<Vec<u32>>, now: u64, home: str) -> i64 {
     if tier != TIER_NONE {
         if h.kind == MacKind.App {
             score += if installed(h.path, home) { 4400i64 } else { 800i64 }
-        } else if h.kind == MacKind.Setting {
+        } else if h.kind == MacKind.Setting || h.kind == MacKind.Command {
             score += 3000i64
         } else if h.kind == MacKind.Folder {
             score += 150i64
@@ -456,6 +471,8 @@ pub fn mac_group_name(t: Tongue, kind: MacKind) -> str {
         .Document => say(t, "Documents", "Documentos")
         .Image => say(t, "Images", "Imágenes")
         .Other => say(t, "Other", "Otros")
+        // The launcher names its own groups.
+        .Sum | .Command | .Clip | .Web => ""
     }
 }
 
@@ -497,8 +514,11 @@ pub fn mac_compose(mut s: State) {
     s.mac.more = 0u64
     s.mac.note = ""
     s.mac.h = 0.0
+    drop_own(mut s)
     let y: f32 = 0.0
-    if mac_showing(s) {
+    if s.launch {
+        y = launch_compose(mut s)
+    } else if mac_showing(s) {
         let order = mac_order(s)
         let cards = !s.mosaic.cards.is_empty()
         if s.filter == Filter.All {
@@ -561,6 +581,8 @@ pub fn mac_top(s: State) -> f32 { s.mosaic.h - s.mac.h }
 
 /// What the middle of the panel says when there is nothing to show.
 pub fn mac_empty(s: State) -> Option<(str, str)> {
+    // There is always something to do in the launcher, once it has looked.
+    if s.launch { return .Some((searching_words(s.tongue), "")) }
     if !mac_showing(s) {
         if s.filter != Filter.Mac { return .None }
         return .Some((say(s.tongue, "Search Your Mac", "Busca en tu Mac"), say(s.tongue, "Apps, folders, files and settings: type 2 letters.", "Apps, carpetas, archivos y ajustes: escribe 2 letras.")))
@@ -586,6 +608,7 @@ pub fn mac_show(mut s: State) {
 /// Forgets the results, for a panel that opens anew or is out of sight.
 pub fn mac_reset(mut s: State) {
     s.mac.hits.clear()
+    s.mac.found = 0u64
     s.mac.rows.clear()
     s.mac.heads.clear()
     s.mac.h = 0.0
@@ -611,6 +634,12 @@ fn mac_key_at(s: State, i: u64) -> u64 { s.mac.hits[s.mac.rows[i].hit].key }
 /// After the rows change the chosen one stays chosen, and if it is gone the
 /// one now in its place is.
 fn mac_keep(mut s: State) {
+    // In the launcher it is the best one until the arrows move it.
+    if s.launch && s.typing && (s.keys.finding || s.mac.picked == 0u64) {
+        s.mac.picked = launch_first(s)
+        s.mac.place = 0u64
+        return
+    }
     if s.mac.picked == 0u64 { return }
     if mac_row_of(s, s.mac.picked) is .Some(i) {
         s.mac.place = i
@@ -694,7 +723,7 @@ fn to_first(mut s: State) -> bool {
 pub fn mac_taken(s: State) -> u64 {
     if s.welcome || converting(s) || s.peek.on { return 0u64 }
     if mac_row_of(s, s.mac.picked) is .Some(_) { return s.mac.picked }
-    if s.keys.picked == 0u64 && s.mosaic.cards.is_empty() && !s.mac.rows.is_empty() && (s.keys.finding || !s.query.is_empty()) {
+    if !s.launch && s.keys.picked == 0u64 && s.mosaic.cards.is_empty() && !s.mac.rows.is_empty() && (s.keys.finding || !s.query.is_empty()) {
         return mac_key_at(s, 0u64)
     }
     0u64
@@ -704,7 +733,8 @@ pub fn mac_taken(s: State) -> u64 {
 
 /// Opens it and closes the panel, giving the keyboard back.
 pub fn mac_open(mut s: State, key: u64) {
-    if mac_hit(s, key) is .None { return }
+    let .Some(i) = mac_hit(s, key) else { return }
+    if launch_run(mut s, i) { return }
     s.mac.orders.push(MacOrder.Open { key })
     drop_keys(mut s)
     set_open(mut s, false)
@@ -712,7 +742,7 @@ pub fn mac_open(mut s: State, key: u64) {
 
 pub fn mac_reveal(mut s: State, key: u64) {
     let .Some(i) = mac_hit(s, key) else { return }
-    if s.mac.hits[i].kind == MacKind.Setting { return }
+    if !is_file(s.mac.hits[i].kind) { return }
     s.mac.orders.push(MacOrder.Reveal { key })
     drop_keys(mut s)
     set_open(mut s, false)
@@ -721,7 +751,7 @@ pub fn mac_reveal(mut s: State, key: u64) {
 /// Puts the file, or its path, on the clipboard and says so on its row.
 pub fn mac_copy(mut s: State, key: u64, path: bool, mut cmds: ui.Cmds<Msg>) {
     let .Some(i) = mac_hit(s, key) else { return }
-    if s.mac.hits[i].kind == MacKind.Setting { return }
+    if !is_file(s.mac.hits[i].kind) { return }
     s.mac.orders.push(if path { MacOrder.Path { key } } else { MacOrder.Copy { key } })
     s.copied = key
     s.said = SAID_COPIED
@@ -730,7 +760,7 @@ pub fn mac_copy(mut s: State, key: u64, path: bool, mut cmds: ui.Cmds<Msg>) {
 
 pub fn mac_look(mut s: State, key: u64) {
     let .Some(i) = mac_hit(s, key) else { return }
-    if s.mac.hits[i].kind == MacKind.Setting { return }
+    if !is_file(s.mac.hits[i].kind) { return }
     s.mac.orders.push(MacOrder.Look { key })
 }
 
@@ -740,7 +770,7 @@ pub fn mac_pull(mut s: State) {
     if key == 0u64 || s.mac.pulled { return }
     let .Some(i) = mac_hit(s, key) else { return }
     s.mac.pulled = true
-    if s.mac.hits[i].kind == MacKind.Setting { return }
+    if !is_file(s.mac.hits[i].kind) { return }
     s.carrying = true
     drop_keys(mut s)
     s.let_go = true
@@ -753,7 +783,7 @@ pub fn mac_at(s: State, x: f32, y: f32) -> u64 {
     let l = layout(s)
     let b = if on_edge(s) { l.edge } else { l.drop }
     let head = head_of(s)
-    if x < b.x + MAC_SIDE || x >= b.x + b.w - MAC_SIDE || y < b.y + head || y >= b.y + b.h { return 0u64 }
+    if x < b.x + MAC_SIDE || x >= b.x + b.w - MAC_SIDE || y < b.y + head || y >= b.y + b.h - foot_of(s) { return 0u64 }
     let in_y = y - b.y - head + scrolled(s, b) - mac_top(s)
     for r in s.mac.rows {
         if in_y >= r.y && in_y < r.y + MAC_ROW { return s.mac.hits[r.hit].key }
@@ -833,11 +863,16 @@ fn mac_kind_word(t: Tongue, kind: MacKind) -> str {
         .Document => say(t, "Document", "Documento")
         .Image => say(t, "Image", "Imagen")
         .Other => say(t, "File", "Archivo")
+        .Sum => say(t, "Calculator", "Calculadora")
+        .Command => say(t, "Command", "Comando")
+        .Clip => say(t, "Copy", "Copia")
+        .Web => "Web"
     }
 }
 
 /// The name of a row for a screen reader.
 pub fn mac_spoken(t: Tongue, h: MacHit, home: str, now: u64) -> str {
+    if !h.about.is_empty() { return "${mac_kind_word(t, h.kind)} ${h.name}, ${h.about}" }
     let out = say(t, "${mac_kind_word(t, h.kind)} ${h.name}, in ${mac_folder(t, h, home)}", "${mac_kind_word(t, h.kind)} ${h.name}, en ${mac_folder(t, h, home)}")
     let when = mac_date(t, if h.used > 0u64 { h.used } else { h.changed }, now)
     if !when.is_empty() && h.kind != MacKind.App { out.push(", ${when}") }

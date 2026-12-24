@@ -84,6 +84,8 @@ pub fn rubber(v: f32, lo: f32, hi: f32) -> f32 {
 /// What the asked size comes to on this screen.
 pub fn fitted(s: State) -> (f32, f32) {
     let k = limits(s.screen, s.mode == Mode.Docked)
+    // The launcher has a size of its own, and leaves the chosen one alone.
+    if s.launch { return (clamp(LAUNCH_W, k.lo_w, k.hi_w), clamp(LAUNCH_H, k.lo_h, k.hi_h)) }
     (clamp(s.size.want_w, k.lo_w, k.hi_w), clamp(s.size.want_h, k.lo_h, k.hi_h))
 }
 
@@ -153,7 +155,7 @@ pub fn grip_at(b: Pane, head: f32, x: f32, y: f32) -> Grip {
 }
 
 /// The grips answer once the panel has finished opening.
-pub fn grips_ready(s: State) -> bool { s.want_open && openness(s) > 0.9 && !s.pressed }
+pub fn grips_ready(s: State) -> bool { s.want_open && !s.launch && openness(s) > 0.9 && !s.pressed }
 
 /// The corner the pointer is coming to.
 fn corner_near(b: Pane, x: f32, y: f32) -> Grip {

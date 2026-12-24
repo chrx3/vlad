@@ -172,6 +172,24 @@ fn mac_screens(mut out: Vec<str>, t: Tongue) {
     }
 }
 
+/// The launcher: just opened, with something of each kind, and waiting.
+fn launch_screens(mut out: Vec<str>, t: Tongue) {
+    for (query, state) in [("", MAC_DONE), ("", MAC_SEARCHING), ("u", MAC_OFF), ("uno", MAC_DONE), ("2+2", MAC_DONE), ("zzz", MAC_SEARCHING)] {
+        let s = open_at(t, plain_clips())
+        launch_on(mut s)
+        s.query = query.clone()
+        launch_answer(mut s, state, "0\t9\t0\t0\tUno\tUno\t/Applications/Uno.app\n3\t0\t0\t0\tuno.pdf\tuno.pdf\t/tmp/x/uno.pdf\n")
+        s.size.w = Spring { x: LAUNCH_W }
+        s.size.h = Spring { x: LAUNCH_H }
+        written(mut out, s)
+        for h in s.mac.hits { out.push(mac_spoken(t, h, s.mac.home, s.now)) }
+    }
+    for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Web] {
+        out.push(mac_menu(t, kind))
+        out.push(mac_kind_word(t, kind))
+    }
+}
+
 /// The converter, at every stage.
 fn converter_screens(mut out: Vec<str>, t: Tongue) {
     for offer in ["1\tuno.png\njpg\tJPG\t\npdf\tPDF\t\n", "2\tuno.zip\n"] {
@@ -250,6 +268,7 @@ fn everything(t: Tongue) -> Vec<str> needs { Native } {
     history_screens(mut out, t)
     preview_screens(mut out, t)
     mac_screens(mut out, t)
+    launch_screens(mut out, t)
     converter_screens(mut out, t)
     settings_and_words(mut out, t)
     out

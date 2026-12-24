@@ -84,13 +84,26 @@ fn mac_picture_of(s: State, key: u64) -> Option<ui.ImageId> {
 }
 
 /// How wide the name of a row can be.
-pub fn mac_name_w(width: f32) -> f32 { most(width - 2.0 * MAC_SIDE - WORDS_X - WORDS_END, 40.0) }
+pub fn mac_name_w(s: State, width: f32) -> f32 {
+    most(width - 2.0 * MAC_SIDE - WORDS_X - WORDS_END - if s.launch { LAUNCH_KIND } else { 0.0 }, 40.0)
+}
 
-fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f32, y: f32, live: bool) {
+/// At the end of a row of the launcher, what kind of thing it is; with Command
+/// held, the number that opens it.
+fn mac_end(t: Tongue, mut v: ui.View<Msg>, kind: MacKind, w: f32, number: u64) {
+    let ink = v.style(ui.Style { color: .Some(white(if number > 0u64 { 1.0 } else { 0.66 })), font: ui.Font.aligned(12.0, if number > 0u64 { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }, .Right) })
+    v.col("end-at", place_at(w - LAUNCH_KIND, 0.0)) { mut v =>
+        v.col("end", ui.Box { w: .Fixed(LAUNCH_KIND - 12.0), h: .Fixed(MAC_ROW), justify: .Center }) { mut v =>
+            v.decorative()
+            v.text_box("t", if number > 0u64 { "⌘${number}" } else { mac_kind_word(t, kind) }, .Fill, .Hug, ink)
+        }
+    }
+}
+
+fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f32, y: f32, live: bool, number: u64) {
     let key = h.key
-    let file = h.kind != MacKind.Setting
     let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.11)), radius: 12.0 }
-    let room = most(w - WORDS_X - WORDS_END, 40.0)
+    let room = mac_name_w(s, w + 2.0 * MAC_SIDE)
     v.col("${key}-at", place_at(MAC_SIDE, y)) { mut v =>
         v.stack("${key}", ui.Box { w: .Fixed(w), h: .Fixed(MAC_ROW) }) { mut v =>
             if live {
@@ -117,9 +130,11 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
             let when = mac_date(s.tongue, if h.used > 0u64 { h.used } else { h.changed }, s.now)
             // Of an app the date says little.
             let tail = if when.is_empty() || h.kind == MacKind.App { "" } else { " · ${when}" }
-            let folder = fit_middle(mut v, mac_folder(s.tongue, h, s.mac.home), font, most(room - v.measure_text(tail, font), 30.0))
+            let place = if h.about.is_empty() { mac_folder(s.tongue, h, s.mac.home) } else { h.about.clone() }
+            let folder = fit_middle(mut v, place, font, most(room - v.measure_text(tail, font), 30.0))
             line_at(mut v, "where", WORDS_X, 23.0, "${folder}${tail}", 11.5, ui.FACE_REGULAR, 0.68)
             v.decorative()
+            if s.launch { mac_end(s.tongue, mut v, h.kind, w, number) }
             if s.copied == key {
                 let over = v.style(ui.Style { bg: .Some(shade(0.9)), corners: .Capsule, fade_enter: true, fade_exit: true })
                 let done = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(12.0, ui.FACE_SEMIBOLD, .Center) })
@@ -155,10 +170,13 @@ pub fn mac_section(s: State, mut v: ui.View<Msg>, width: f32, from: f32, room: f
         line_at(mut v, "mac-head${i}", MAC_SIDE + 3.0, y + 5.0, s.mac.heads[i].text, 12.0, ui.FACE_SEMIBOLD, 0.85)
     }
     let words = mac_words(s.query)
+    let numbers: Vec<u64> = if s.launch && s.typing && s.keys.cmd && live { launch_numbered(s) } else { [] }
     for r in s.mac.rows {
         let y = top + r.y
         if y + MAC_ROW < from || y > from + room { continue }
-        mac_row(s, mut v, s.mac.hits[r.hit], words, w, y, live)
+        let number = 0u64
+        for i in 0u64..numbers.len() { if numbers[i] == s.mac.hits[r.hit].key { number = i + 1u64 } }
+        mac_row(s, mut v, s.mac.hits[r.hit], words, w, y, live, number)
     }
     if s.mac.more > 0u64 {
         let y = top + s.mac.more_y

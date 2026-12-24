@@ -76,7 +76,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   On closing it always goes back to the app from before. **[test]** A click on
   another app closes the panel.
 - What a password manager marks as secret is neither read nor saved.
-- Nothing deletes itself and nothing leaves the Mac.
+- Nothing deletes itself and nothing leaves the Mac, but for a search in the web
+  that was asked for (see §14).
 - Nothing is read from an ignored app: neither its text nor its images.
 - If something cannot be saved, the panel says so and Vlad goes on. Half a copy
   is not saved as if it were whole. **[test]**
@@ -284,6 +285,32 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - What macOS draws by itself follows the language of the Mac, not Vlad's: the
   permission questions, the buttons of system panels, Quick Look and the names
   of files and folders that Spotlight gives.
+
+## 14. The launcher
+
+- ⌥Space opens the same island as a launcher; again, or Esc, closes it. ⌃⌥V
+  opens the history as always, and with the launcher open goes to it without
+  closing. **[test]**
+- It is one list of the rows of §11, with a large field above (40 pt) and a foot
+  (36 pt). No cards, filter bar, buttons or grips. Under a notch, the field goes
+  below it. **[test]**
+- It has a size of its own, 640×520 or what fits; the one chosen for the history
+  is left alone. **[test]**
+- Empty: the last used apps and the commands. Typing: a sum, the best 7, up to 4
+  copies, the rest of the Mac and, always last, the web. **[test]**
+- Each row says at its end what kind of thing it is; with ⌘ held, its number.
+  What is not a file has a white symbol on a veil for an icon.
+- The first row is chosen, and follows the results until the arrows are used.
+  **[test]** ↑ from the first goes to the last.
+- The foot says what the keys do with the chosen row: Open, Copy, Run or Search.
+  Only what is a file can be shown in the Finder, copied or dragged. **[test]**
+- What is typed leaves the Mac only through the web row. While there are results
+  to come it is never chosen by itself: Enter cannot send a file name out by
+  surprise. **[test]**
+- Commands are a closed list. None deletes anything. **[test]**
+  (`tools/check_search.m`)
+- Sums read and write numbers as the language of the interface does. What is not
+  a whole sum shows nothing. **[test]**
 
 ## Where it comes from
 

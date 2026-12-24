@@ -13,6 +13,8 @@ pub enum Msg {
     /// Back to the size it came with.
     Natural
     Toggle
+    /// Option + Space: see launch.blood.
+    Launcher
     /// Something was copied somewhere.
     Arrived
     Pick(Filter)
@@ -129,13 +131,13 @@ fn step_back(mut s: State) {
         close_peek(mut s)
     } else if !s.query.is_empty() {
         s.query = ""
-        s.keys.finding = false
+        s.keys.finding = s.launch
         show_from_the_top(mut s)
         follow_pick(mut s)
     } else if s.settings {
         s.settings = false
         s.sweeping = false
-    } else if s.keys.picked != 0u64 || s.mac.picked != 0u64 {
+    } else if !s.launch && (s.keys.picked != 0u64 || s.mac.picked != 0u64) {
         s.keys.picked = 0u64
         s.mac.picked = 0u64
     } else {
@@ -177,6 +179,18 @@ pub fn ignore_card(mut s: State, id: u64, mut cmds: ui.Cmds<Msg>) {
     cmds.after(std.time.millis(1600), Msg.Forget)
 }
 
+/// Opens the window of the settings: see "settings.blood". Its keyboard is its
+/// own; the island stays, to show the changes.
+pub fn show_settings(mut s: State) {
+    s.settings = true
+    s.sweeping = false
+    s.settings_keys = s.typing
+    drop_keys(mut s)
+    // It may have been changed in System Settings.
+    s.orders.push(Order.AskLogin)
+    s.woke = true
+}
+
 pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Tick => s.ticked = true
@@ -195,7 +209,12 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Bigger => step_size(mut s, 1.0)
         .Smaller => step_size(mut s, 0.0 - 1.0)
         .Natural => natural_size(mut s)
-        .Toggle => {
+        // From the launcher it goes to the history, without closing.
+        .Toggle => if s.want_open && s.launch {
+            launch_off(mut s)
+            take_keys(mut s)
+            cmds.focus(search_id())
+        } else {
             // The shortcut brings the docked island to where the pointer is, and
             // a drop only if no screen shows it any more.
             s.follow = !s.want_open
@@ -205,6 +224,14 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 take_keys(mut s)
                 cmds.focus(search_id())
             }
+        }
+        .Launcher => if s.want_open && s.launch {
+            set_open(mut s, false)
+        } else {
+            s.follow = !s.want_open
+            set_open(mut s, true)
+            launch_on(mut s)
+            cmds.focus(search_id())
         }
         .Arrived => s.arrived = true
         .Pick(filter) => pick_filter(mut s, filter, mut cmds)
@@ -319,21 +346,19 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             refocus(s, mut cmds)
         }
         // The window of the settings: see "settings.blood".
-        .Settings => {
-            s.settings = !s.settings
+        .Settings => if s.settings {
+            s.settings = false
             s.sweeping = false
-            // Its keyboard is its own; the island stays, to show the changes.
-            if s.settings {
-                s.settings_keys = s.typing
-                drop_keys(mut s)
-                // It may have been changed in System Settings.
-                s.orders.push(Order.AskLogin)
-            }
             s.woke = true
+        } else {
+            launch_off(mut s)
+            show_settings(mut s)
         }
         .Nav(way) => {
             by_hand(mut s)
-            if s.peek.on {
+            if s.launch {
+                launch_move(mut s, way)
+            } else if s.peek.on {
                 peek_key(mut s, way)
             } else if way == Way.Down && s.keys.finding {
                 leave_search(mut s)
@@ -348,7 +373,10 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         } else {
             take_and_close(mut s, if s.peek.on { s.peek.id } else { taken(s) }, mut cmds)
         }
-        .Nth { n } => if !s.peek.on {
+        .Nth { n } => if s.launch {
+            let keys = launch_numbered(s)
+            if n >= 1u64 && n <= keys.len() { mac_open(mut s, keys[n - 1u64]) }
+        } else if !s.peek.on {
             let ids = numbered(s)
             if n >= 1u64 && n <= ids.len() { take_and_close(mut s, ids[n - 1u64], mut cmds) }
         }
@@ -750,6 +778,7 @@ pub fn old_words(t: Tongue, count: u64, bytes: u64, asking: bool) -> str {
 pub fn shortcuts(t: Tongue) -> Vec<(str, str)> {
     [
         ("⌃⌥V", say(t, "Control + Option + V: open and close", "Control + Opción + V: abre y cierra"))
+        (say(t, "⌥Space", "⌥Espacio"), say(t, "Launcher: apps, files, sums and more", "Lanzador: apps, archivos, cálculos y más"))
         (say(t, "Type", "Escribir"), say(t, "Search right away", "Busca al instante"))
         (say(t, "Arrows, Return", "Flechas y Enter"), say(t, "Choose a card and copy it", "Eligen una tarjeta y la copian"))
         (say(t, "⌘1 to ⌘9", "⌘1 a ⌘9"), say(t, "Copy one of the latest", "Copian una de las recientes"))
@@ -784,11 +813,13 @@ fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
                         let under: f32 = if peeking(s) { 1.0 - clamp01(s.peek.grow.x * 2.5) } else { 1.0 }
                         if under > 0.0 {
                             let gone = v.style(ui.Style { opacity: under })
-                            v.col("history", ui.Box { style: gone, w: .Fixed(b.w), h: .Fixed(b.h - head) }) { mut v =>
-                                history(s, mut v, b, b.h - head, !(s.peek.on && peeking(s)))
+                            let room = most(b.h - head - foot_of(s), 0.0)
+                            v.col("history", ui.Box { style: gone, w: .Fixed(b.w), h: .Fixed(room) }) { mut v =>
+                                history(s, mut v, b, room, !(s.peek.on && peeking(s)))
                             }
                         }
                         peek_view(s, mut v, b)
+                        if s.launch { launch_foot(s, mut v, b.w, b.h - head) }
                     }
                     notices(s, mut v, b)
                 }
@@ -799,12 +830,12 @@ fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
                     }
                 }
             }
-            if at.show > 0.0 {
+            if at.tools > 0.0 {
                 let gear = if s.settings { say(s.tongue, "Close Settings", "Cerrar ajustes") } else { say(s.tongue, "Settings", "Ajustes") }
                 let mode = if s.mode == Mode.Docked { say(s.tongue, "Detach from Edge", "Despegar del borde") } else { say(s.tongue, "Dock to Edge", "Acoplar al borde") }
-                hit(mut v, "gear", gear, at.gear, at.y, ACTION, ACTION, at.show, s.settings, Msg.Settings)
-                hit(mut v, "mode", mode, at.mode, at.y, ACTION, ACTION, at.show, false, Msg.SwitchMode)
-                hit(mut v, "quit", say(s.tongue, "Quit Vlad", "Salir de Vlad"), at.quit, at.y, ACTION, ACTION, at.show, false, Msg.Quit)
+                hit(mut v, "gear", gear, at.gear, at.y, ACTION, ACTION, at.tools, s.settings, Msg.Settings)
+                hit(mut v, "mode", mode, at.mode, at.y, ACTION, ACTION, at.tools, false, Msg.SwitchMode)
+                hit(mut v, "quit", say(s.tongue, "Quit Vlad", "Salir de Vlad"), at.quit, at.y, ACTION, ACTION, at.tools, false, Msg.Quit)
             }
         }
     }
@@ -819,23 +850,27 @@ fn search(s: State, mut v: ui.View<Msg>, b: Pane) {
     if at.show <= 0.0 && !ready { return }
     // Never quite 0: Blood gives no focus to what is not there at all.
     let fade = v.style(ui.Style { opacity: most(at.show, 0.004) })
-    v.stack("search-at", ui.Box { style: fade, pad: ui.Insets { left: b.x + at.search_x, top: b.y + at.y, right: 0.0, bottom: 0.0 } }) { mut v =>
+    v.stack("search-at", ui.Box { style: fade, pad: ui.Insets { left: b.x + at.search_x, top: b.y + at.search_y, right: 0.0, bottom: 0.0 } }) { mut v =>
+        // The field of the launcher is the same, larger.
+        let empty = if s.launch { say(s.tongue, "Search apps, files and copies", "Busca apps, archivos y copias") } else { say(s.tongue, "Search", "Buscar") }
+        let size: f32 = if s.launch { 17.0 } else { 12.5 }
+        let left: f32 = if s.launch { 40.0 } else { 27.0 }
+        let above: f32 = if s.launch { 9.0 } else { 6.0 }
         if s.typing {
             let ink = v.style(ui.Style {
-                pad: ui.Insets { left: 27.0, top: 6.0, right: 10.0, bottom: 6.0 }
+                pad: ui.Insets { left, top: above, right: 10.0, bottom: above }
                 bg: .Some(veil(0.08)), hover_bg: .Some(veil(0.08)), pressed_bg: .Some(veil(0.08)), corners: .Capsule
-                color: .Some(white(1.0)), font: ui.Font.sized(12.5, ui.FACE_REGULAR)
+                color: .Some(white(1.0)), font: ui.Font.sized(size, ui.FACE_REGULAR)
             })
-            v.field("search", say(s.tongue, "Search", "Buscar"), s.query, ui.FieldSpec { w: .Fixed(at.search_w), h: .Fixed(ACTION), style: ink }, |move text| Msg.Query(move text))
+            v.field("search", empty, s.query, ui.FieldSpec { w: .Fixed(at.search_w), h: .Fixed(at.search_h), style: ink }, |move text| Msg.Query(move text))
         } else {
             let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.12)), corners: .Capsule }
             let shown = v.style(ui.Style { opacity: at.show })
-            v.stack("ask", ui.Box { style: shown, w: .Fixed(at.search_w), h: .Fixed(ACTION) }) { mut v =>
-                let empty = say(s.tongue, "Search", "Buscar")
-                named(mut v, "press", if s.query.is_empty() { empty.clone() } else { "${empty}: ${s.query}" }, at.search_w, ACTION, face, Msg.Search)
-                v.row("words", ui.Box { w: .Fixed(at.search_w), h: .Fixed(ACTION), align: .Center, pad: ui.Insets { left: 27.0, top: 0.0, right: 10.0, bottom: 0.0 } }) { mut v =>
+            v.stack("ask", ui.Box { style: shown, w: .Fixed(at.search_w), h: .Fixed(at.search_h) }) { mut v =>
+                named(mut v, "press", if s.query.is_empty() { empty.clone() } else { "${empty}: ${s.query}" }, at.search_w, at.search_h, face, Msg.Search)
+                v.row("words", ui.Box { w: .Fixed(at.search_w), h: .Fixed(at.search_h), align: .Center, pad: ui.Insets { left, top: 0.0, right: 10.0, bottom: 0.0 } }) { mut v =>
                     v.decorative()
-                    label(mut v, "t", if s.query.is_empty() { empty } else { s.query }, 12.5, ui.FACE_REGULAR, 0.85)
+                    label(mut v, "t", if s.query.is_empty() { empty } else { s.query }, size, ui.FACE_REGULAR, 0.85)
                 }
             }
         }
@@ -925,9 +960,10 @@ fn size_keys(mut v: ui.View<Msg>) {
 pub fn draw(s: State, mut v: ui.View<Msg>) {
     let l = layout(s)
     v.key(ui.KeyIn.Hotkey { id: 1u32 }, ui.Mods {}, Msg.Toggle)
+    v.key(ui.KeyIn.Hotkey { id: 2u32 }, ui.Mods {}, Msg.Launcher)
     v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
-    if s.want_open { size_keys(mut v) }
-    if s.want_open && s.typing && !converting(s) { key_bindings(s, mut v) }
+    if s.want_open && !s.launch { size_keys(mut v) }
+    if s.want_open && s.typing && !converting(s) { if s.launch { launch_keys(mut v) } else { key_bindings(s, mut v) } }
 
     v.stack("surface", ui.Box { h: .Fill }) { mut v =>
         // A native surface that changes makes Blood present this frame together

@@ -1,0 +1,227 @@
+namespace vlad
+
+// The sums the launcher answers: what was typed, read as arithmetic. Numbers are
+// read and written as in the language of the interface: 1,234.5 or 1.234,5. Pure.
+
+pub struct Sum {
+    /// What was understood: "1250 × 2".
+    said: str
+    answer: str
+}
+
+/// A longer text is not a sum somebody typed.
+const SUM_MOST: u64 = 120u64
+
+/// A value on its way. "10%" stays a share until it is known of what.
+@derive(Copy)
+struct Part {
+    v: f64
+    share: bool
+}
+
+struct Reader {
+    ch: Vec<u32> = []
+    at: u64 = 0u64
+    /// The signs between two values seen so far: with none it is not a sum.
+    signs: u64 = 0u64
+    said: str = ""
+    /// What marks the decimals, and what the thousands.
+    point: u32 = 46u32
+    group: u32 = 44u32
+}
+
+fn plain_of(p: Part) -> f64 { if p.share { p.v / 100.0 } else { p.v } }
+
+/// The next character that is not a space, 0 at the end.
+fn ahead(mut r: Reader) -> u32 {
+    while r.at < r.ch.len() && (r.ch[r.at] == 32u32 || r.ch[r.at] == 160u32) { r.at += 1u64 }
+    if r.at < r.ch.len() { r.ch[r.at] } else { 0u32 }
+}
+
+fn is_digit(c: u32) -> bool { c >= 48u32 && c <= 57u32 }
+
+fn digits_from(r: Reader, from: u64) -> u64 {
+    let n = 0u64
+    while from + n < r.ch.len() && is_digit(r.ch[from + n]) { n += 1u64 }
+    n
+}
+
+/// Whether the mark at "i" separates thousands: three digits after it, and one to
+/// three before that do not start with a zero.
+fn groups_at(r: Reader, i: u64, before: u64) -> bool {
+    before >= 1u64 && before <= 3u64 && r.ch[i - before] != 48u32 && digits_from(r, i + 1u64) == 3u64
+}
+
+fn read_number(mut r: Reader) -> f64 fails { std.Malformed } {
+    let text = ""
+    let whole = digits_from(r, r.at)
+    for _i in 0u64..whole {
+        std.text.push_scalar(mut text, r.ch[r.at])
+        r.at += 1u64
+    }
+    if r.at < r.ch.len() && r.ch[r.at] == r.group && groups_at(r, r.at, whole) {
+        while r.at < r.ch.len() && r.ch[r.at] == r.group && digits_from(r, r.at + 1u64) == 3u64 {
+            r.at += 1u64
+            for _i in 0u64..3u64 {
+                std.text.push_scalar(mut text, r.ch[r.at])
+                r.at += 1u64
+            }
+        }
+    }
+    let shown = text.clone()
+    if r.at < r.ch.len() && (r.ch[r.at] == r.point || r.ch[r.at] == r.group) {
+        let more = digits_from(r, r.at + 1u64)
+        if more == 0u64 { fail std.Malformed { at: r.at } }
+        r.at += 1u64
+        if text.is_empty() {
+            text = "0"
+            shown = "0"
+        }
+        text.push(".")
+        std.text.push_scalar(mut shown, r.point)
+        for _i in 0u64..more {
+            std.text.push_scalar(mut text, r.ch[r.at])
+            std.text.push_scalar(mut shown, r.ch[r.at])
+            r.at += 1u64
+        }
+    }
+    if text.is_empty() { fail std.Malformed { at: r.at } }
+    r.said.push(shown)
+    std.num.parse_f64(text)?
+}
+
+fn read_value(mut r: Reader) -> Part fails { std.Malformed } {
+    let v: f64 = 0.0
+    if ahead(mut r) == 40u32 {
+        r.at += 1u64
+        r.said.push("(")
+        v = plain_of(read_sum(mut r)?)
+        if ahead(mut r) != 41u32 { fail std.Malformed { at: r.at } }
+        r.at += 1u64
+        r.said.push(")")
+    } else {
+        v = read_number(mut r)?
+    }
+    if ahead(mut r) == 37u32 {
+        r.at += 1u64
+        r.said.push("%")
+        return Part { v, share: true }
+    }
+    Part { v, share: false }
+}
+
+fn read_power(mut r: Reader) -> Part fails { std.Malformed } {
+    let c = ahead(mut r)
+    if c == 45u32 || c == 8722u32 {
+        r.at += 1u64
+        r.said.push("−")
+        let p = read_power(mut r)?
+        return Part { v: 0.0 - p.v, share: p.share }
+    }
+    let base = read_value(mut r)?
+    if ahead(mut r) != 94u32 { return base }
+    r.at += 1u64
+    r.signs += 1u64
+    r.said.push("^")
+    let top = plain_of(read_power(mut r)?)
+    Part { v: raised(plain_of(base), top)?, share: false }
+}
+
+/// Only to whole powers: the rest is for a calculator.
+fn raised(base: f64, top: f64) -> f64 fails { std.Malformed } {
+    let n = if top < 0.0 { 0.0 - top } else { top }
+    if n > 1024.0 || std.f64.floor(n) != n { fail std.Malformed { at: 0u64 } }
+    let out: f64 = 1.0
+    let left = n
+    while left > 0.5 {
+        out = out * base
+        left = left - 1.0
+    }
+    if top < 0.0 { 1.0 / out } else { out }
+}
+
+fn read_product(mut r: Reader) -> Part fails { std.Malformed } {
+    let out = read_power(mut r)?
+    loop {
+        let c = ahead(mut r)
+        let times = c == 42u32 || c == 215u32 || c == 120u32
+        let over = c == 47u32 || c == 247u32
+        if !times && !over { break }
+        r.at += 1u64
+        r.signs += 1u64
+        r.said.push(if times { " × " } else { " ÷ " })
+        let next = plain_of(read_power(mut r)?)
+        out = Part { v: if times { plain_of(out) * next } else { plain_of(out) / next }, share: false }
+    }
+    out
+}
+
+fn read_sum(mut r: Reader) -> Part fails { std.Malformed } {
+    let out = read_product(mut r)?
+    loop {
+        let c = ahead(mut r)
+        let plus = c == 43u32
+        if !plus && c != 45u32 && c != 8722u32 { break }
+        r.at += 1u64
+        r.signs += 1u64
+        r.said.push(if plus { " + " } else { " − " })
+        let next = read_product(mut r)?
+        let had = plain_of(out)
+        // "200 + 19%" adds 19% of the 200, as a calculator does.
+        let by = if next.share { had * next.v / 100.0 } else { next.v }
+        out = Part { v: if plus { had + by } else { had - by }, share: false }
+    }
+    out
+}
+
+/// A number with as many decimals as it can be trusted with, and no more than it
+/// needs. None if it is too big, or too small to be told from nothing.
+pub fn number_words(t: Tongue, x: f64) -> Option<str> {
+    let size = if x < 0.0 { 0.0 - x } else { x }
+    // The second also leaves out what is not a number.
+    if !(size < 1000000000000000.0) { return .None }
+    let whole = std.f64.floor(size)
+    let places = 10u64
+    let lean: f64 = 100000.0
+    while places > 0u64 && whole >= lean {
+        places -= 1u64
+        lean = lean * 10.0
+    }
+    let scale: f64 = 1.0
+    for _i in 0u64..places { scale = scale * 10.0 }
+    let part = std.f64.floor((size - whole) * scale + 0.5)
+    if part >= scale {
+        whole = whole + 1.0
+        part = 0.0
+    }
+    if whole == 0.0 && part == 0.0 && size > 0.0 { return .None }
+    let out = if x < 0.0 { "-" } else { "" }
+    out.push("${whole.to_u64()}")
+    if part > 0.0 {
+        let digits = "${part.to_u64()}"
+        while digits.len() < places { digits = "0${digits}" }
+        let end = digits.len()
+        while end > 0u64 && digits.byte(end - 1u64) == 48u8 { end -= 1u64 }
+        out.push(say(t, ".", ","))
+        out.push(digits[0u64..end])
+    }
+    .Some(out)
+}
+
+/// The answer to what was typed, if it is a sum and nothing else.
+pub fn sum_of(t: Tongue, text: str) -> Option<Sum> {
+    if text.len() > SUM_MOST { return .None }
+    let r = Reader {}
+    if t == Tongue.Spanish {
+        r.point = 44u32
+        r.group = 46u32
+    }
+    for ch in text.chars() {
+        let c: u32 = ch
+        r.ch.push(c)
+    }
+    let got = try { read_sum(mut r)? } catch { _ => return .None }
+    if ahead(mut r) != 0u32 || r.signs == 0u64 { return .None }
+    let .Some(answer) = number_words(t, plain_of(got)) else { return .None }
+    .Some(Sum { said: r.said.clone(), answer })
+}

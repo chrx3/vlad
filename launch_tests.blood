@@ -1,0 +1,290 @@
+namespace vlad
+
+// The launcher without a window: what it shows, the keyboard through the real
+// path of events, and that the history is as it was. The apps are made up.
+
+fn launch_key(mut d: Desk) { event(mut d, .Key { key: ui.KeyIn.Hotkey { id: 2u32 } }) }
+
+/// What the native side would hand over for what is being asked now.
+fn launch_answer(mut s: State, state: u64, lines: str) {
+    s.mac.number += 1u64
+    s.mac.asked = mac_wanted(s)
+    assert mac_read(mut s, "${s.mac.number}\t${state}\t${HOME_A}\n${lines}")
+    mac_show(mut s)
+}
+
+fn some_apps() -> str {
+    let out = ""
+    let at = 20810u64 * DAY
+    for (name, used) in [("Notes", at + 5000u64), ("Safari", at + 9000u64), ("Chess", 0u64), ("Mail", at + 7000u64)] {
+        out.push("0\t${used}\t0\t0\t${name}\t${name}\t/Applications/${name}.app\n")
+    }
+    out
+}
+
+/// The launcher open and still, with its apps, over a history of "n" copies.
+fn launched(n: u64) -> Desk {
+    let d = desk(closed(n, PANEL_W))
+    launch_key(mut d)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    still(mut d)
+    d
+}
+
+fn row_kind(s: State, i: u64) -> MacKind { s.mac.hits[s.mac.rows[i].hit].kind }
+fn row_name(s: State, i: u64) -> str { s.mac.hits[s.mac.rows[i].hit].name.clone() }
+fn chosen_name(s: State) -> str {
+    let .Some(i) = mac_hit(s, s.mac.picked) else { return "" }
+    s.mac.hits[i].name.clone()
+}
+
+test "Option and Space open the launcher on the last used apps, and close it" {
+    let d = launched(3u64)
+    assert d.s.launch && d.s.want_open && d.s.typing && d.s.mosaic.cards.is_empty()
+    assert row_name(d.s, 0u64) == "Safari" && row_name(d.s, 1u64) == "Mail" && row_name(d.s, 2u64) == "Notes"
+    // One never used is not recent; the commands come after.
+    assert d.s.mac.heads.len() == 2u64 && d.s.mac.rows.len() == 3u64 + 5u64
+    for i in 3u64..8u64 { assert row_kind(d.s, i) == MacKind.Command }
+    assert chosen_name(d.s) == "Safari"
+    launch_key(mut d)
+    assert !d.s.want_open && !d.s.typing
+    // The next time they are there at once, before anything is asked.
+    still(mut d)
+    mac_reset(mut d.s)
+    launch_key(mut d)
+    assert d.s.launch && row_name(d.s, 0u64) == "Safari"
+}
+
+test "the shortcut of the history goes on opening the history" {
+    let d = launched(3u64)
+    types(mut d, "x")
+    shortcut(mut d)
+    assert d.s.want_open && !d.s.launch && d.s.typing && d.s.query.is_empty()
+    assert d.s.mosaic.cards.len() == 3u64 && d.s.mac.rows.is_empty() && d.s.mac.hits.is_empty()
+    still(mut d)
+    assert panel_h(d.s) == PANEL_H && d.s.bar.x > 0.9
+    // And from it, the launcher.
+    launch_key(mut d)
+    assert d.s.want_open && d.s.launch && d.s.mosaic.cards.is_empty()
+    still(mut d)
+    assert d.s.bar.x < 0.1 && panel_h(d.s) == LAUNCH_H
+    launch_key(mut d)
+    still(mut d)
+    shortcut(mut d)
+    assert !d.s.launch && d.s.mosaic.cards.len() == 3u64
+    still(mut d)
+    // The size chosen for the history was left alone.
+    assert d.s.size.want_h == PANEL_H && panel_h(d.s) == PANEL_H
+}
+
+test "a sum is the first row, and Enter puts its answer on the clipboard" {
+    let d = launched(0u64)
+    types(mut d, "12*1.5")
+    assert row_kind(d.s, 0u64) == MacKind.Sum && row_name(d.s, 0u64) == "18"
+    assert d.s.mac.hits[d.s.mac.rows[0u64].hit].about == "12 × 1.5"
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && !d.s.typing && d.s.mac.orders.len() == 1u64
+    let MacOrder.Open { key } = d.s.mac.orders[0u64] else { assert false; return }
+    let .Some(i) = mac_hit(d.s, key) else { assert false; return }
+    assert d.s.mac.hits[i].kind == MacKind.Sum && d.s.mac.hits[i].path == "18"
+}
+
+test "copies are found by their text, and Enter copies one and closes" {
+    let d = launched(6u64)
+    types(mut d, "a b c d e f g")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    // The latest four, and the web at the end.
+    assert d.s.mac.rows.len() == 5u64 && row_kind(d.s, 4u64) == MacKind.Web
+    for i in 0u64..4u64 { assert row_kind(d.s, i) == MacKind.Clip }
+    assert row_name(d.s, 0u64).ends_with("6")
+    press(mut d, ui.KeyIn.Down)
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && d.s.mac.orders.is_empty() && d.s.orders.len() == 1u64
+    let Order.Copy { id } = d.s.orders[0u64] else { assert false; return }
+    assert id == 5u64
+}
+
+test "apps and commands come before files, and the web is the last" {
+    let d = launched(0u64)
+    types(mut d, "lo")
+    let lines = "0\t0\t0\t0\tLogic\tLogic\t/Applications/Logic.app\n"
+    for i in 0u64..12u64 { lines.push(result_line(3u64, "${HOME_A}/Documents/lo-${i}.pdf", "lo-${i}.pdf")) }
+    launch_answer(mut d.s, MAC_DONE, lines)
+    assert row_name(d.s, 0u64) == "Logic" && row_name(d.s, 1u64) == "Lock Screen"
+    assert row_kind(d.s, d.s.mac.rows.len() - 1u64) == MacKind.Web
+    assert d.s.mac.rows.len() == 1u64 + 1u64 + 12u64 + 1u64
+    assert d.s.mac.heads.len() == 1u64 && d.s.mac.heads[0u64].text == "More on Your Mac"
+    // A batch that arrives again does not pile up the rows that are Vlad's.
+    let n = d.s.mac.hits.len()
+    mac_show(mut d.s)
+    mac_show(mut d.s)
+    assert d.s.mac.hits.len() == n
+}
+
+test "the web is not taken by surprise while there is more to come" {
+    let d = launched(0u64)
+    types(mut d, "zzyzx & más")
+    launch_answer(mut d.s, MAC_SEARCHING, some_apps())
+    assert d.s.mac.rows.len() == 1u64 && row_kind(d.s, 0u64) == MacKind.Web && d.s.mac.note == "Searching your Mac…"
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.mac.orders.is_empty()
+    // An arrow asks for it.
+    press(mut d, ui.KeyIn.Down)
+    assert mac_taken(d.s) != 0u64
+    types(mut d, "x")
+    assert d.s.mac.picked == 0u64
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && d.s.mac.orders.len() == 1u64
+    assert web_address("a&b ñ/1") == "https://www.google.com/search?q=a%26b%20%C3%B1%2F1"
+}
+
+test "the arrows go round the rows, and the first one stays chosen until then" {
+    let d = launched(0u64)
+    types(mut d, "e")
+    launch_answer(mut d.s, MAC_SEARCHING, "0\t0\t0\t0\tEast\tEast\t/Applications/East.app\n")
+    assert chosen_name(d.s) == "East"
+    // A better one arrives: it takes the place, as nothing was chosen by hand.
+    launch_answer(mut d.s, MAC_DONE, "0\t0\t0\t0\tEast\tEast\t/Applications/East.app\n0\t${NOW_A}\t0\t0\tE\tE\t/Applications/E.app\n")
+    assert chosen_name(d.s) == "E"
+    press(mut d, ui.KeyIn.Up)
+    assert row_kind(d.s, d.s.mac.place) == MacKind.Web
+    press(mut d, ui.KeyIn.Down)
+    assert chosen_name(d.s) == "E"
+    press(mut d, ui.KeyIn.Tab)
+    assert chosen_name(d.s) == "East"
+    // Chosen by hand it stays, whatever comes.
+    launch_answer(mut d.s, MAC_DONE, "0\t0\t0\t0\tEast\tEast\t/Applications/East.app\n0\t${NOW_A}\t0\t0\tE\tE\t/Applications/E.app\n0\t${NOW_A}\t0\t0\te\te\t/Applications/e.app\n")
+    assert chosen_name(d.s) == "East"
+}
+
+test "spaces and the arrows of the text are the field's" {
+    let d = launched(4u64)
+    types(mut d, "a")
+    press(mut d, ui.KeyIn.Down)
+    let picked = d.s.mac.picked
+    press(mut d, ui.KeyIn.Left)
+    press(mut d, ui.KeyIn.Home)
+    assert d.s.mac.picked == picked && !d.s.peek.on
+    types(mut d, " ")
+    assert d.s.query == " a" && !d.s.peek.on
+    press(mut d, ui.KeyIn.End)
+    press(mut d, ui.KeyIn.Backspace)
+    press(mut d, ui.KeyIn.Backspace)
+    // It deletes letters, never a copy.
+    assert d.s.query.is_empty() && d.s.history.clips.len() == 4u64 && d.s.trash.is_empty()
+}
+
+test "Escape clears the text and then closes" {
+    let d = launched(0u64)
+    types(mut d, "saf")
+    press(mut d, ui.KeyIn.Escape)
+    assert d.s.want_open && d.s.launch && d.s.query.is_empty()
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    assert chosen_name(d.s) == "Safari"
+    press(mut d, ui.KeyIn.Escape)
+    assert !d.s.want_open
+}
+
+test "Command and a number open one of the rows in view" {
+    let d = launched(0u64)
+    command(mut d, ui.KeyIn.Char { ch: 50u32 })
+    assert !d.s.want_open && d.s.mac.orders.len() == 1u64
+    let MacOrder.Open { key } = d.s.mac.orders[0u64] else { assert false; return }
+    assert key == mac_key("/Applications/Mail.app")
+}
+
+test "only what is a file is shown in the Finder, copied or dragged" {
+    let d = launched(3u64)
+    types(mut d, "lock")
+    assert row_kind(d.s, 0u64) == MacKind.Command
+    command(mut d, ui.KeyIn.Enter)
+    command(mut d, ui.KeyIn.Char { ch: 121u32 })
+    d.s.mac.held = d.s.mac.picked
+    mac_pull(mut d.s)
+    assert d.s.want_open && d.s.mac.orders.is_empty() && !d.s.carrying
+    assert mac_menu(Tongue.English, MacKind.Command) == "${ACT_MAC_OPEN}\tRun\n"
+    assert mac_menu(Tongue.Spanish, MacKind.Clip) == "${ACT_MAC_OPEN}\tCopiar\n"
+}
+
+test "two of the commands are the island's own" {
+    let d = launched(3u64)
+    types(mut d, "clipboard hist")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && !d.s.launch && d.s.mosaic.cards.len() == 3u64 && d.s.mac.orders.is_empty() && d.s.typing
+    let e = launched(3u64)
+    types(mut e, "vlad set")
+    press(mut e, ui.KeyIn.Enter)
+    assert e.s.settings && !e.s.launch && e.s.want_open
+}
+
+test "it finds a command by its name in the other language" {
+    let d = launched(0u64)
+    d.s.tongue = Tongue.Spanish
+    types(mut d, "lock")
+    assert row_name(d.s, 0u64) == "Bloquear pantalla"
+}
+
+test "files held over the island put the converter in its place" {
+    let d = launched(2u64)
+    convert_heard(mut d.s, HEARD_DROP_OVER, 1u64, 0u64)
+    assert !d.s.launch && converting(d.s) && d.s.mosaic.cards.len() == 2u64
+}
+
+test "everything of the launcher stays inside its glass, on every screen" {
+    for sc in [Screen {}, Screen { notch_w: 185.0, notch_h: 32.0 }, Screen { vw: 700.0, vh: 420.0, center_x: 350.0, top: 430.0 }] {
+        for floating in [false, true] {
+            let s = closed(2u64, PANEL_W)
+            s.screen = sc
+            if floating { float_at(mut s, sc.center_x, sc.top - 200.0) }
+            let d = desk(move s)
+            launch_key(mut d)
+            launch_answer(mut d.s, MAC_DONE, some_apps())
+            still(mut d)
+            let l = layout(d.s)
+            let b = if on_edge(d.s) { l.edge } else { l.drop }
+            let at = spots(d.s, b)
+            assert at.tools == 0.0 && at.show > 0.99
+            assert at.search_y >= d.s.screen.notch_h * if floating { 0.0 } else { 1.0 }
+            assert at.search_y + at.search_h <= head_of(d.s) && at.search_x + at.search_w <= b.w - at.search_x + 0.5
+            // Between the head and the foot there is just the room for the rows.
+            assert magnitude(b.h - head_of(d.s) - LAUNCH_FOOT - view_h(d.s)) < 1.01 && view_h(d.s) > 100.0
+            // The last row can be brought into view.
+            press(mut d, ui.KeyIn.Up)
+            still(mut d)
+            let y = mac_top(d.s) + d.s.mac.rows[d.s.mac.place].y - d.s.scroll.x
+            assert y >= 0.0 && y + MAC_ROW <= view_h(d.s) + 0.5
+            // A row answers where it is, and the foot does not.
+            let x = b.x + 60.0
+            assert mac_at(d.s, x, b.y + head_of(d.s) + y + 20.0) == d.s.mac.picked
+            assert mac_at(d.s, x, b.y + b.h - 10.0) == 0u64
+        }
+    }
+}
+
+test "it does not close by itself while it is being used, and it has no grips" {
+    let d = launched(1u64)
+    assert keys_hold(d.s) && !grips_ready(d.s)
+    command(mut d, ui.KeyIn.Char { ch: 43u32 })
+    assert d.s.size.want_w == PANEL_W && d.s.size.want_h == PANEL_H
+    assert !animating(d.s)
+}
+
+test "every control of the launcher has a name, in both languages" {
+    for (t, words) in [
+        (Tongue.English, ["Search apps, files and copies, text field", "App Safari, in Applications, button, selected, selected", "Command Lock Screen, Asks for your password to come back, button", "Open the chosen one, button", "Show in Finder, button"])
+        (Tongue.Spanish, ["Busca apps, archivos y copias, text field", "App Safari, en Aplicaciones, button, elegida, selected", "Comando Bloquear pantalla, Pide tu contraseña para volver, button", "Abrir lo elegido, button", "Mostrar en el Finder, button"])
+    ] {
+        let d = launched(0u64)
+        d.s.tongue = t
+        rearrange(mut d.s)
+        let h = listen(d.s)
+        assert h.mute == 0u64
+        for w in words {
+            if !spoke(h, w) { for line in h.said { dbg(line.clone()) } }
+            assert spoke(h, w)
+        }
+        // The buttons of the history are not there.
+        assert !spoke(h, "Quit Vlad, button") && !spoke(h, "Salir de Vlad, button")
+    }
+}

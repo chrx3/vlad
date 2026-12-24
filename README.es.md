@@ -27,6 +27,8 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
 - **Fija** lo que usas siempre y **deshaz** lo que borraste sin querer.
 - **Encuentra lo que sea en tu Mac** desde el mismo buscador: apps, carpetas, archivos, lo
   escrito dentro de los documentos y los ajustes del sistema.
+- **Lanza lo que sea** con Opción + Espacio: apps, archivos, copias, cálculos, comandos y
+  la web, en un solo campo.
 - **Convierte archivos** soltándolos en la isla: imágenes, documentos, PDF, tablas, audio
   y video.
 - **A tu gusto:** color, intensidad, vidrio, tamaño del texto y movimiento, con el cambio a
@@ -78,6 +80,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Acción | Cómo |
 |---|---|
 | Abrir o cerrar | Control + Opción + V (⌃⌥V), o clic en la isla |
+| Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
 | Copiar de nuevo | Clic en una tarjeta |
 | Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |
 | Fijar o soltar | El alfiler, al pasar el puntero, o clic derecho |
@@ -108,6 +111,23 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega donde es
 | Volver un paso o cerrar | Esc |
 | Cerrar el panel (Vlad sigue abierto) | ⌘W o ⌘Q |
 
+## El lanzador
+
+Opción + Espacio abre la isla como lanzador, con las últimas apps que usaste y los
+comandos. Escribe y aprieta Enter:
+
+| Lo que escribes | Lo que hace Enter |
+|---|---|
+| Una app, una carpeta, un archivo o un ajuste del sistema | Lo abre; ⌘Enter lo muestra en el Finder |
+| Un cálculo: `12*1,19`, `200+19%`, `2^10` | Copia el resultado |
+| Algo que copiaste | Lo copia de nuevo |
+| Bloquear pantalla, Apagar pantalla, Poner en reposo, Historial de copias, Ajustes de Vlad | Lo ejecuta |
+| Cualquier otra cosa | La busca en Google, siempre en la última fila |
+
+↑ y ↓ (o Tab) eligen, ⌘1 a ⌘9 abren una de las que están a la vista, ⌘Y es la vista
+rápida, ⌘⌥C copia la ruta y Esc borra el texto y después cierra. ⌃⌥V pasa del lanzador al
+historial. Si otra app ya usa Opción + Espacio, el lanzador no se abre.
+
 ## Buscar en el Mac
 
 Escribe dos letras o más. **Todo** muestra primero tus copias y debajo lo mejor de tu Mac;
@@ -128,7 +148,8 @@ Vlad no arma un índice propio: le pregunta a Spotlight. Por eso es liviano, y t
 mismos límites: no aparecen los archivos ocultos, `/opt` (Homebrew), `/private`, el
 interior de las apps ni lo que excluyas de Spotlight. Si faltan archivos recientes,
 `mdutil -s /` dice cómo está el índice. macOS puede preguntar antes de dejarlo ver
-Escritorio, Documentos o Descargas. Lo que buscas no se guarda ni sale del Mac.
+Escritorio, Documentos o Descargas. Lo que buscas no se guarda ni sale del Mac,
+salvo que elijas la fila del lanzador que busca en la web.
 
 ## Convertir archivos
 
@@ -153,7 +174,7 @@ LibreOffice, aparecen además sus formatos; Vlad no instala nada. Todo ocurre en
 
 - **Tus datos** están en `~/Library/Application Support/Vlad/`, legibles solo por tu
   usuario y **sin cifrar**. El registro de errores está en `~/Library/Logs/Vlad.log`
-  (no pasa de 64 KB). Nada sale del Mac.
+  (no pasa de 64 KB). Nada sale del Mac, salvo lo que elijas buscar en la web.
 - **Contraseñas:** solo se saltan las que su app marca como secretas. Una contraseña
   copiada desde otro lugar sí queda guardada.
 - **Apps ignoradas:** cuenta la app que está al frente al copiar. Lo que copie una app
