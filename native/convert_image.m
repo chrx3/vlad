@@ -93,6 +93,36 @@ static CGImageRef vlad_square(CGImageRef image, size_t side) CF_RETURNS_RETAINED
     return done;
 }
 
+// A PNG whose picture data says it goes on past the end of the file.
+static BOOL vlad_cut_png(NSString *path) {
+    NSData *file = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
+    const uint8_t *b = file.bytes;
+    if (file.length < 8 || memcmp(b, "\x89PNG", 4)) return NO;
+    for (uint64_t at = 8; at + 8 <= file.length;) {
+        uint64_t n = (uint64_t)b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3];
+        if (!memcmp(b + at + 4, "IDAT", 4) && at + 8 + n > file.length) return YES;
+        at += n + 12;
+    }
+    return NO;
+}
+
+// ImageIO makes an image of a cut PNG or HEIC, calls it complete and draws
+// nothing: the file and the pixels are asked.
+static CGImageRef vlad_decoded(CGImageSourceRef from, size_t at, NSString *source) CF_RETURNS_RETAINED {
+    NSString *format = vlad_format_of(source);
+    if ([format isEqualToString:@"png"] && vlad_cut_png(source)) return NULL;
+    CGImageRef image = CGImageSourceCreateImageAtIndex(from, at, NULL);
+    if (!image || ![@[@"png", @"heic"] containsObject:format]
+        || (double)CGImageGetWidth(image) * CGImageGetHeight(image) > MOST_PIXELS) return image;
+    CFDataRef pixels = CGDataProviderCopyData(CGImageGetDataProvider(image));
+    if (pixels) {
+        CFRelease(pixels);
+        return image;
+    }
+    CGImageRelease(image);
+    return NULL;
+}
+
 // ---- SVG ----
 
 static NSImage *vlad_drawing(NSString *path) {
@@ -150,7 +180,7 @@ static NSString *vlad_pages(VladJob *job, NSString *source, CGContextRef pdf) {
     for (size_t i = 0; i < count && !why && !job.cancelled; i++) {
         @autoreleasepool {
             NSDictionary *about = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(from, i, NULL));
-            CGImageRef image = CGImageSourceCreateImageAtIndex(from, i, NULL);
+            CGImageRef image = vlad_decoded(from, i, source);
             CGImageRef seen = image ? vlad_upright(image, [about[(id)kCGImagePropertyOrientation] intValue], NO, NO) : NULL;
             if (image) CGImageRelease(image);
             if (!seen) { why = vlad_both(@"The image is damaged", @"La imagen está dañada"); break; }
@@ -227,7 +257,7 @@ NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSStrin
             }
         }
         about = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(from, at, NULL)) ?: @{};
-        CGImageRef image = CGImageSourceCreateImageAtIndex(from, at, NULL);
+        CGImageRef image = vlad_decoded(from, at, source);
         BOOL whole = image && CGImageSourceGetStatusAtIndex(from, at) == kCGImageStatusComplete;
         CFRelease(from);
         if (!whole) {

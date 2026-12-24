@@ -653,6 +653,22 @@ static void check_bad(void) {
         expect(job.status == VLAD_DONE_NONE && !job.outputs.count && job.failures.firstObject.length,
             [NSString stringWithFormat:@"%@ → %@: «%@»", b[0], b[2], job.failures.firstObject ?: @"(converted!)"]);
     }
+    // Cut halfway, as a download that stopped: it must not come out blank.
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:300 pixelsHigh:300
+        bitsPerSample:8 samplesPerPixel:3 hasAlpha:NO isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    arc4random_buf(rep.bitmapData, rep.bytesPerRow * 300);
+    for (NSArray *k in @[@[@"media.png", @(NSBitmapImageFileTypePNG)], @[@"media.heic", @0]]) {
+        NSString *path = [home stringByAppendingPathComponent:k[0]];
+        if ([k[0] hasSuffix:@"png"]) [[rep representationUsingType:[k[1] unsignedIntegerValue] properties:@{}] writeToFile:path atomically:NO];
+        else save_picture(path, @"public.heic", @[(__bridge id)rep.CGImage], @{});
+        NSData *whole = bytes_of(path);
+        [[whole subdataWithRange:NSMakeRange(0, whole.length / 2)] writeToFile:path atomically:NO];
+        for (NSString *format in @[@"jpg", @"pdf"]) {
+            VladJob *job = convert(@[path], format, nil);
+            expect(job.status == VLAD_DONE_NONE && !job.outputs.count && says(job.failures.firstObject, @"dañada"),
+                [NSString stringWithFormat:@"%@ → %@: «%@»", k[0], format, job.failures.firstObject ?: @"(converted!)"]);
+        }
+    }
     for (NSString *name in @[@"v.png", @"v.svg", @"v.txt", @"v.md", @"v.rtf", @"v.docx", @"v.html", @"v.pdf", @"v.csv", @"v.json", @"v.wav", @"v.mov"]) {
         NSString *path = [home stringByAppendingPathComponent:name];
         put(path, @"");
