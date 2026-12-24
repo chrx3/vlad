@@ -292,6 +292,15 @@ static void check_cutting(void) {
         tight = found > 0;
     }
     expect(tight, @"trimmed, it touches the four sides");
+    // Dressed, what shows around it is the backdrop, and its shadow is not a box.
+    VladBackdrop none = VLAD_BACKDROP_USUAL;
+    none.back = VLAD_BACK_NONE;
+    CGImageRef dressed = vlad_backdrop(trimmed, none);
+    size_t w = CGImageGetWidth(dressed), h = CGImageGetHeight(dressed), margin = (w - CGImageGetWidth(trimmed)) / 2;
+    Dot corner = dot_at(dressed, margin + 4, margin + CGImageGetHeight(trimmed) - 4), chin = dot_at(dressed, w / 2, h - margin + 6), middle = dot_at(dressed, w / 2, h / 2);
+    look(vlad_picture_png(dressed, 72), @"cut-dressed.png");
+    expect(middle.a == 255 && corner.a < 60 && corner.r + corner.g + corner.b < 12 && chin.a > corner.a + 20, @"on a backdrop it keeps its shape, and throws its own shadow");
+    CGImageRelease(dressed);
     CGImageRelease(whole);
     CGImageRelease(trimmed);
     CGImageRelease(fox);
