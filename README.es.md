@@ -30,8 +30,10 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
   escrito dentro de los documentos y los ajustes del sistema.
 - **Lanza lo que sea** con Opción + Espacio: apps, archivos, copias, cálculos, comandos y
   la web, en un solo campo.
-- **Captura la pantalla** con Control + Opción + S, o solo el texto que se ve: queda directo
-  en el historial.
+- **Captura la pantalla** con Control + Opción + S, o solo el texto que se ve: vuela al
+  notch, queda ahí un momento para arrastrarla y se guarda en el historial.
+- **Notch o píldora:** donde no hay notch dibuja uno, y como píldora se esconde hasta que
+  subes el puntero.
 - **Convierte archivos** soltándolos en la isla: imágenes, documentos, PDF, tablas, audio
   y video.
 - **A tu gusto:** color, intensidad, vidrio, tamaño del texto y movimiento, con el cambio a
@@ -84,7 +86,9 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 |---|---|
 | Abrir o cerrar | Control + Opción + V (⌃⌥V), o clic en la isla |
 | Ver la última copia sin abrir | Deja el puntero sobre la isla acoplada |
-| Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); arrastra, o Espacio para una ventana |
+| Esconder la isla hasta que la necesites | Ajustes → Apariencia → Píldora flotante; sale al acercar el puntero |
+| Ver de nuevo la bienvenida | Ajustes → General → Bienvenida |
+| Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); arrastra, o Espacio para una ventana. Queda unos segundos colgando del notch: arrástrala adonde quieras |
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
 | Copiar de nuevo | Clic en una tarjeta |
 | Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |

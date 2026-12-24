@@ -64,7 +64,7 @@ NSPanel *vlad_panel(void) {
     for (NSWindow *window in NSApp.windows) {
         // Nor are the settings, the colours or the card of a permission the island.
         if ([window isKindOfClass:[NSPanel class]] && ![window isKindOfClass:NSSavePanel.class]
-            && ![window isKindOfClass:NSColorPanel.class] && !vlad_is_sheet(window) && !vlad_is_allow(window)) return mine = (NSPanel *)window;
+            && ![window isKindOfClass:NSColorPanel.class] && !vlad_is_sheet(window) && !vlad_is_allow(window) && !vlad_is_aside(window)) return mine = (NSPanel *)window;
     }
     return nil;
 }
@@ -92,10 +92,12 @@ uint64_t vlad_hold(uint64_t on) {
     return 1;
 }
 
-enum { PANES = 3, PANE = 7, PADS = 6, PAD = 5 };
+enum { PANES = 3, PANE = 7, PADS = 6, PAD = 5, GIVEN = PANES * PANE + 6 };
 
 // The panes on screen, as last given to vlad_glass.
 static float vlad_panes[PANES * PANE];
+// Where the pointer calls a pill that hides: x, y, width and height.
+static float vlad_call[4];
 
 // Whether a point of the screen is on a pane that takes clicks, or this close.
 BOOL vlad_over(NSPoint p, CGFloat margin) {
@@ -106,7 +108,28 @@ BOOL vlad_over(NSPoint p, CGFloat margin) {
         if (g[6] < 0.5f) continue;
         if (x >= g[0] - margin && x <= g[0] + g[2] + margin && y >= g[1] - margin && y <= g[1] + g[3] + margin) return YES;
     }
+    float *c = vlad_call;
+    return c[2] > 0 && x >= c[0] && x < c[0] + c[2] && y >= c[1] && y < c[1] + c[3];
+}
+
+// Its body is never this tall but when it is open.
+BOOL vlad_is_open(void) {
+    for (int i = 0; i < 2; i++) if (vlad_panes[i * PANE + 6] > 0.5f && vlad_panes[i * PANE + 3] > 120) return YES;
     return NO;
+}
+
+VladRest vlad_rest_on(NSScreen *screen) {
+    if (vlad_skin_now().pill) return VLAD_PILL;
+    if (screen.safeAreaInsets.top > 0) return VLAD_NOTCH;
+    NSRect f = vlad_panel().frame;
+    return vlad_panes[6] > 0.5f && NSPointInRect(NSMakePoint(NSMidX(f), NSMidY(f)), screen.frame) ? VLAD_TAB : VLAD_BARE;
+}
+
+// The same as "closed_shape" in liquid.blood.
+NSSize vlad_notch_of(NSScreen *screen) {
+    CGFloat w = NSWidth(screen.frame), h = screen.safeAreaInsets.top;
+    if (h > 0) return NSMakeSize(w - NSWidth(screen.auxiliaryTopLeftArea) - NSWidth(screen.auxiliaryTopRightArea), h);
+    return NSMakeSize(184, floor(MIN(MAX(NSMaxY(screen.frame) - NSMaxY(screen.visibleFrame), 24), 32)));
 }
 
 // The pointer's shape over the edges of the panel: see "cursor_of". 0 leaves it
@@ -127,7 +150,7 @@ static NSCursor *vlad_shape_cursor(uint64_t kind) {
 // Vlad is never the app in front, and macOS only lets that one change the
 // pointer. There is no public way around it: should this private call go away,
 // the pointer just stays as it is.
-static void vlad_allow_cursor(void) {
+void vlad_allow_cursor(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         int (*connection)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, "_CGSDefaultConnection");
@@ -145,6 +168,30 @@ uint64_t vlad_cursor(uint64_t kind) {
     return 1;
 }
 
+// Whether a point is where the closed island would rest on a screen it is not on.
+static BOOL vlad_elsewhere(NSPoint p) {
+    if (vlad_panes[6] < 0.5f || vlad_is_open()) return NO;
+    NSRect mine = vlad_panel().frame;
+    for (NSScreen *s in NSScreen.screens) {
+        NSRect f = s.frame;
+        // The top row counts as well: the pointer stops right at it.
+        if (p.x < NSMinX(f) || p.x >= NSMaxX(f) || p.y < NSMinY(f) || p.y > NSMaxY(f)) continue;
+        if (NSPointInRect(NSMakePoint(NSMidX(mine), NSMidY(mine)), f)) return NO;
+        NSSize notch = vlad_notch_of(s);
+        return fabs(p.x - NSMidX(f)) <= notch.width / 2 && p.y >= NSMaxY(f) - notch.height;
+    }
+    return NO;
+}
+
+// Tells Blood once each time the pointer comes: its still window may hear of no
+// movement at all, under the notch or behind the menu bar.
+static void vlad_greet(NSPoint p, BOOL inside) {
+    static uint64_t was;
+    uint64_t now = inside ? 1 : vlad_elsewhere(p) ? 2 : 0;
+    if (now && now != was) vlad_tell(VLAD_NEAR, now, 0);
+    was = now;
+}
+
 // The window is larger than what it shows, so that it never has to resize
 // while something moves. Its empty part must let clicks through.
 static void vlad_aim(void) {
@@ -153,7 +200,9 @@ static void vlad_aim(void) {
     NSPanel *panel = vlad_panel();
     // A drag keeps going to whoever got its first click.
     if (!panel || ([NSEvent pressedMouseButtons] & 1)) return;
-    BOOL inside = vlad_over([NSEvent mouseLocation], 1);
+    NSPoint p = [NSEvent mouseLocation];
+    BOOL inside = vlad_over(p, 1);
+    vlad_greet(p, inside);
     if (panel.ignoresMouseEvents == inside) panel.ignoresMouseEvents = !inside;
 }
 
@@ -193,12 +242,14 @@ static void vlad_watch(void) {
 // Clear glass: the edge, the drop and the tab bar. They live in one container,
 // so the system melts them together while they are closer than `spacing`.
 // in: x, y, width, height, corner radius, opacity and whether it takes clicks,
-// for each, from the top left; then the spacing and whether to use plain glass.
+// for each, from the top left; then the spacing, whether to use plain glass
+// and where a pill is called from.
 uint64_t vlad_glass(float *in, size_t cap) {
-    if (!in || cap < PANES * PANE + 2) return 0;
+    if (!in || cap < GIVEN) return 0;
     NSView *root = vlad_panel().contentView;
     if (!root) return 0;
     memcpy(vlad_panes, in, sizeof vlad_panes);
+    memcpy(vlad_call, in + PANES * PANE + 2, sizeof vlad_call);
     vlad_watch();
     vlad_aim();
     if (@available(macOS 26.0, *)) {
@@ -297,7 +348,8 @@ uint64_t vlad_fall(uint64_t which, const float *pts, size_t n, const float *f, s
 
     enum { STOPS = 16 };
     VladSkin skin = vlad_skin_now();
-    BOOL notch = f[1] > f[0];
+    // 1 under a notch, and less as a body without one lets go of its black.
+    CGFloat held = MIN(MAX((f[1] - f[0]) / 8, 0), 1);
     CGFloat span = MAX(f[2] - f[1], 1);
     NSMutableArray *colors = [NSMutableArray arrayWithCapacity:STOPS];
     NSMutableArray *places = [NSMutableArray arrayWithCapacity:STOPS];
@@ -307,11 +359,11 @@ uint64_t vlad_fall(uint64_t which, const float *pts, size_t n, const float *f, s
         warm = warm * warm * (3 - 2 * warm);
         fade = fade * fade * (3 - 2 * fade);
         // It starts black under a notch and dark red elsewhere, and glows as it thins.
-        CGFloat red = pow(notch ? warm : 0.3 + 0.7 * warm, 1 / 2.2) * f[3];
+        CGFloat red = pow(warm + (1 - held) * 0.3 * (1 - warm), 1 / 2.2) * f[3];
         CGFloat clear = 1 - fade + fade * f[4];
         // Less colour lets the glass through, but the black that passes for the
         // notch stays.
-        CGFloat thin = 1 - f[3] * (1 - skin.tint) * (notch ? warm : 1);
+        CGFloat thin = 1 - f[3] * (1 - skin.tint) * (1 - held * (1 - warm));
         [colors addObject:(id)[NSColor colorWithSRGBRed:skin.red * red green:skin.green * red blue:skin.blue * red
                                                   alpha:(1 - f[3] + f[3] * clear) * thin].CGColor];
         [places addObject:@(MIN(MAX((f[1] + span * t) / height, 0), 1))];

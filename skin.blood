@@ -40,6 +40,8 @@ pub struct Skin {
     dim: u64 = DIM_ORIGINAL
     letter: u64 = LETTER_NORMAL
     pace: u64 = PACE_NORMAL
+    /// It rests as a pill that hides, and not as the notch.
+    pill: bool = false
 }
 
 pub fn swatch_name(t: Tongue, i: u64) -> str {
@@ -145,10 +147,11 @@ pub fn damped(s: State) -> f32 {
 
 // ---- what the native side draws with ----
 
-/// Colour, strength of it, frost, darkness and pace: see "vlad_skin".
-pub fn skin_of(s: State) -> [f32; 5] {
+/// Colour, strength of it, frost, darkness, pace and whether it is a pill: see
+/// "vlad_skin".
+pub fn skin_of(s: State) -> [f32; 6] {
     let k = s.skin
-    [legible(k.color).to_f32(), k.tint.to_f32() / 100.0, k.frost.to_f32() / 100.0, k.dim.to_f32() / 100.0, k.pace.to_f32()]
+    [legible(k.color).to_f32(), k.tint.to_f32() / 100.0, k.frost.to_f32() / 100.0, k.dim.to_f32() / 100.0, k.pace.to_f32(), if k.pill { 1.0 } else { 0.0 }]
 }
 
 /// How far down the colour falls, in points, on a body tall enough.
@@ -215,6 +218,7 @@ pub fn skin_from(p: Prefs) -> Skin {
     if pref(p, "oscurecido") is .Some(t) { k.dim = within(t, DIM_LO, DIM_HI) ?? k.dim }
     if pref(p, "letra") is .Some(t) { k.letter = word_at(t, "chica", "normal", "grande") ?? k.letter }
     if pref(p, "movimiento") is .Some(t) { k.pace = word_at(t, "tranquilo", "normal", "vivo") ?? k.pace }
+    if pref(p, "isla") is .Some(t) { k.pill = t == "pildora" }
     k
 }
 
@@ -246,4 +250,6 @@ pub fn keep_skin(mut p: Prefs, k: Skin) {
     keep_one(mut p, "letra", letter_word(k.letter), k.letter == was.letter, word_at(letter, "chica", "normal", "grande") is .Some(_))
     let pace = pref(p, "movimiento") ?? ""
     keep_one(mut p, "movimiento", pace_word(k.pace), k.pace == was.pace, word_at(pace, "tranquilo", "normal", "vivo") is .Some(_))
+    let island = pref(p, "isla") ?? ""
+    keep_one(mut p, "isla", "pildora", k.pill == was.pill, island == "pildora")
 }

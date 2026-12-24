@@ -9,6 +9,8 @@ const DWELL: f32 = 0.3
 /// How much wider, on each side, and taller it gets.
 const GLANCE_W: f32 = 66.0
 const GLANCE_H: f32 = 22.0
+/// Where there is no notch in the way the words go in the middle of it.
+const GLANCE_LOW: f32 = 6.0
 
 /// For how long it tells something by itself.
 const TELLING: f32 = 2.2
@@ -43,9 +45,15 @@ fn tell(mut s: State, word: Word) {
     s.telling = TELLING
 }
 
+/// It hangs from the notch, and it was clicked there: see native/vlad.h.
+const SHOT_HELD: u64 = 5u64
+pub const SHOT_OPEN: u64 = 6u64
+
 /// How a picture of the screen went: see native/shot.m.
 pub fn shot_heard(mut s: State, how: u64) {
     match how {
+        // It hangs from the notch itself: see native/catch.m.
+        SHOT_HELD => s.word = Word.None
         // The copy comes a moment later, unless none is being kept.
         1u64 => if s.history.paused { tell(mut s, Word.Kept) } else { s.word = Word.Coming }
         2u64 => tell(mut s, Word.NoText)
@@ -91,11 +99,13 @@ fn glance_now(s: State) -> f32 { most(s.glance.x, 0.0) * (1.0 - clamp01(s.edge.x
 /// The edge with room for it.
 pub fn glanced(s: State, k: Shape) -> Shape {
     let g = glance_now(s)
-    Shape { hw: k.hw + GLANCE_W * g, h: k.h + GLANCE_H * g, r: k.r + 4.0 * clamp01(g), s: k.s }
+    let low = if s.screen.notch_h > 0.0 { GLANCE_H } else { GLANCE_LOW }
+    let to = Shape { hw: k.hw + GLANCE_W * g, h: k.h + low * g, r: k.r + 4.0 * clamp01(g), s: k.s }
+    if loose(s.screen) { rounded(to) } else { to }
 }
 
 /// How far down the black of the notch goes, so that the words can be read.
-pub fn glance_dark(s: State, h: f32) -> f32 { clamp01(glance_now(s)) * most(h - s.screen.notch_h - 9.0, 0.0) }
+pub fn glance_dark(s: State, h: f32) -> f32 { clamp01(glance_now(s)) * most(h - closed_shape(s.screen).h - 9.0, 0.0) }
 
 /// A text in one line, without coloured emoji: Blood would paint silhouettes.
 fn one_line(text: str) -> str {
@@ -153,8 +163,8 @@ pub fn glance_view(s: State, mut v: ui.View<Msg>, b: Pane) {
     let clip = v.style(ui.Style { radius: b.r, clip_children: true, opacity: show })
     let font = ui.Font.sized(12.0, ui.FACE_MEDIUM)
     let small = ui.Font.sized(11.0, ui.FACE_REGULAR)
-    // In what sticks out from under the notch.
-    let top = closed_shape(s.screen).h
+    // In what sticks out from under the notch, if there is one.
+    let top = s.screen.notch_h
     let row = whole(top + (b.h - top - SOURCE) / 2.0 - 1.0)
     let side: f32 = 16.0
     v.col("glance-at", place_at(b.x, b.y)) { mut v =>

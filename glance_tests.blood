@@ -24,7 +24,7 @@ test "the notch tells the last copy to a pointer that stays, and not to one that
         hovering(mut s, 2.0)
         let l = layout(s)
         assert !animating(s) && resting(s.glance, 1.0, 0.01)
-        assert l.edge.w > small.w + 100.0 && l.edge.h > small.h + 30.0
+        assert l.edge.w > small.w + 100.0 && l.edge.h > small.h + if sc.notch_h > 0.0 { 30.0 } else { 15.0 }
         // It fits in its window, and it does not open by itself.
         assert l.edge.x >= 0.0 && l.edge.x + l.edge.w <= l.frame.w && !s.want_open
         run_for(mut s, 0.0, 0.0, false, 400u64)
@@ -100,6 +100,19 @@ test "of a picture that was kept it shows the copy, once it is there" {
     s.history.paused = true
     shot_heard(mut s, 1u64)
     assert s.word == Word.Kept && word_of(s) == "Paused"
+}
+
+test "a picture that hangs from the notch is not told twice, and a click on it opens the panel" {
+    let s = at_rest(notched(), 5u64)
+    let cmds = ui.Cmds<Msg>.new()
+    update(mut s, Msg.Heard { what: HEARD_SHOT, a: SHOT_HELD, b: 0u64 }, mut cmds)
+    shot_kept(mut s)
+    assert s.word == Word.None && s.telling == 0.0 && !s.want_open
+    update(mut s, Msg.Heard { what: HEARD_SHOT, a: SHOT_OPEN, b: 0u64 }, mut cmds)
+    assert s.want_open
+    // Open already, it stays so.
+    update(mut s, Msg.Heard { what: HEARD_SHOT, a: SHOT_OPEN, b: 0u64 }, mut cmds)
+    assert s.want_open
 }
 
 test "the shortcut and the launcher take pictures, and the panel is left as it was" {

@@ -28,8 +28,15 @@ pub struct State {
     edge: Spring = Spring {}
     /// How much the edge leans out towards a drop nearby.
     reach: Spring = Spring {}
-    /// How much of the edge shows on a screen without a notch.
+    /// How much of the edge shows on a screen without a notch, or how far out
+    /// the pill is.
     stub: Spring = Spring { x: 1.0 }
+    /// For how much longer the pill stays out by itself.
+    linger: f32 = 0.0
+    /// A copy came in while it was hidden: it beats once it is out.
+    beat_due: bool = false
+    /// The pointer is up where the island would be on another screen.
+    hop: bool = false
     swell: Spring = Spring {}
     /// How far the tab bar has come out of the body.
     bar: Spring = Spring {}
@@ -146,6 +153,8 @@ pub struct State {
     no_beat: bool = false
     welcome: bool = false
     welcomed: bool = false
+    /// The tour is on show, over everything: see tour.blood.
+    touring: bool = false
     /// Copies stamped up to here were on the clipboard when Vlad started.
     before: u64 = 0u64
     choices: u64 = 0u64
@@ -200,6 +209,9 @@ pub enum Order {
     Convert(ConvertOrder)
     /// A picture of an area of the screen.
     Shoot
+    /// The tour, and a shortcut pressed while it is on show.
+    Tour
+    TourKey { step: u64 }
 }
 
 /// An image ready to be drawn: a copied one, or the picture of a text with emoji.
@@ -294,6 +306,8 @@ pub struct Layout {
     bar: Pane
     /// The edge with its shoulders, on whole points.
     dock: Shape
+    /// The edge is a pill, round all over.
+    loose: bool
 }
 
 pub fn filter_index(f: Filter) -> u64 {
@@ -379,23 +393,31 @@ pub fn layout(s: State) -> Layout {
     let big = roomy(s)
     let (goal_w, goal_h) = fitted(s)
     let win_w = if big { window_w(most(most(pw, goal_w), s.size.room_w)) } else { WIN_W }
-    let win_h = if big { window_h(most(most(ph, goal_h), s.size.room_h)) } else { WIN_H }
+    let roof = sc.top + sc.lower + OVER
+    // With no notch to cover for it, the edge is seen going in while the panel
+    // leaves for the middle: one window holds them both.
+    let both = s.lent && sc.notch_h == 0.0
+    let gone = if both { most(roof - (s.y.x + far_y) - HEAD, 0.0) } else { 0.0 }
+    let win_h = if big { window_h(most(most(ph, goal_h), s.size.room_h)) + ceil(gone / 120.0) * 120.0 } else { WIN_H }
     let high = py + in_y + HEAD
-    let top = if free && high < sc.top + OVER { high } else { sc.top + OVER }
+    let top = if free && !(both && big) && high < roof { high } else { roof }
     let fx = whole(sc.center_x + side + in_x - win_w / 2.0)
     let frame = Frame { x: fx, y: top - win_h, w: win_w, h: win_h }
 
     // The edge.
     let rest = closed_shape(sc)
     let k = glanced(s, shape_between(sc, open_sized(sc, pw / 2.0, ph - FLOAT_HEAD), s.edge.x, bulge(s)))
-    let shown = if sc.notch_h > 0.0 { 1.0 } else { most(s.stub.x, 0.0) }
+    let out = most(s.stub.x, 0.0)
+    let shown = if sc.notch_h > 0.0 || loose(sc) { 1.0 } else { out }
+    // A pill hides whole: over the top of the screen, or behind the notch.
+    let up = if loose(sc) { whole((1.0 - out) * (rest.h + LOOSE_GAP + 2.0)) } else { 0.0 }
     let dock = Shape {
         hw: rest.hw + whole(k.hw - rest.hw)
         h: rest.h + whole(k.h * shown - rest.h)
         r: k.r
         s: k.s * clamp01(shown)
     }
-    let edge = Pane { x: sc.center_x - fx - dock.hw, y: top - sc.top, w: dock.hw * 2.0, h: dock.h, r: dock.r }
+    let edge = Pane { x: sc.center_x - fx - dock.hw, y: top - sc.top - up, w: dock.hw * 2.0, h: dock.h, r: dock.r }
 
     // The drop, centered on its position; its panel hangs below it.
     let d = DROP * most(s.mass.x, 0.0) + if free { s.swell.x * 8.0 } else { 0.0 }
@@ -411,17 +433,15 @@ pub fn layout(s: State) -> Layout {
         h
         r: mix(smaller / 2.0, 34.0, clamp01(o))
     }
-    Layout { frame, edge, drop, bar: bar_pane(s, if on_edge(s) { edge } else { drop }), dock }
+    Layout { frame, edge, drop, bar: bar_pane(s, if on_edge(s) { edge } else { drop }), dock, loose: loose(sc) }
 }
 
-/// 0 while the edge has to pass for the notch, 1 once it is glass.
-pub fn heat_of(s: State) -> f32 {
-    if s.screen.notch_h == 0.0 { return 1.0 }
-    clamp01(most(s.edge.x, bulge(s)))
-}
+/// 0 while the edge is as black as the notch, 1 once it is glass.
+pub fn heat_of(s: State) -> f32 { clamp01(most(s.edge.x, bulge(s))) }
 
 /// Whether the edge is there at all: a far away drop leaves nothing behind.
 pub fn edge_shows(s: State) -> bool {
+    if loose(s.screen) { return s.stub.x > 0.02 }
     s.mode == Mode.Docked || s.edge.x > 0.01 || s.reach.x > 0.01 || (s.screen.notch_h == 0.0 && s.stub.x > 0.02)
 }
 
@@ -510,11 +530,23 @@ pub fn rearrange(mut s: State) {
     keep_peek(mut s)
 }
 
+/// Where the pointer calls the pill: its place, up to the top of the display.
+/// Hidden, it only answers from the strip of the menu bar, not over the windows.
+pub fn calling(s: State, l: Layout) -> Pane {
+    let sc = s.screen
+    if !loose(sc) || s.mode != Mode.Docked { return Pane { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 } }
+    let hw = closed_shape(sc).hw + 8.0
+    let down = if s.stub.x > 0.5 { l.edge.y + l.edge.h } else { OVER + most(sc.hole_h, 24.0) }
+    Pane { x: sc.center_x - l.frame.x - hw, y: 0.0, w: hw * 2.0, h: down, r: 0.0 }
+}
+
 fn pointer_over(s: State, px: f32, py: f32) -> bool {
     let l = layout(s)
     let b = if on_edge(s) { l.edge } else { l.drop }
     let x = px - l.frame.x
     let y = l.frame.y + l.frame.h - py
+    let c = calling(s, l)
+    if x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h { return true }
     let low = most(b.y + b.h, l.bar.y + l.bar.h)
     x >= b.x - 4.0 && x <= b.x + b.w + 4.0 && y >= b.y - 4.0 && y <= low + 4.0
 }
@@ -581,7 +613,31 @@ pub fn float_at(mut s: State, x: f32, y: f32) {
 }
 
 /// Inside the edge, where drops are born and end.
-fn anchor_y(sc: Screen) -> f32 { sc.top - most(sc.notch_h, 26.0) / 2.0 }
+fn anchor_y(sc: Screen) -> f32 { sc.top - most(if loose(sc) { closed_shape(sc).h } else { sc.notch_h }, 26.0) / 2.0 }
+
+/// How long the pill stays once nothing keeps it out, and after a copy.
+const LINGER: f32 = 0.45
+const PEEK: f32 = 1.3
+
+/// Something keeps the pill in sight.
+fn called(s: State) -> bool {
+    s.hover || s.want_open || s.pressed || s.carrying || s.menu || s.settings || s.edge.x > 0.02 || tells(s)
+}
+
+/// How much of the edge should show while there is no drop.
+fn stub_goal(s: State) -> f32 { if loose(s.screen) && !called(s) && s.linger <= 0.0 { 0.0 } else { 1.0 } }
+
+/// Rests as a pill or as the notch from now on. It comes in anew.
+pub fn rest_as(mut s: State, pill: bool) {
+    if loose(s.screen) == pill { return }
+    s.screen = resting_as(s.screen, pill)
+    s.stub = Spring {}
+    s.linger = PEEK
+    if s.mode == Mode.Docked {
+        s.x = Spring { x: s.screen.center_x }
+        s.y = Spring { x: anchor_y(s.screen) }
+    }
+}
 
 fn gap_to_edge(s: State, x: f32, y: f32) -> f32 {
     distance(x - s.screen.center_x, y - anchor_y(s.screen))
@@ -655,6 +711,7 @@ fn arrive(mut s: State) {
     s.swell = Spring { x: s.reach.x, v: 5.0 }
     s.reach = Spring {}
     s.hover = false
+    s.linger = LINGER
 }
 
 fn release(mut s: State) {
@@ -741,12 +798,30 @@ pub fn find_drop(mut s: State, here: Screen, there: Screen) {
     s.y = Spring { x: there.top - 260.0 }
 }
 
+/// The closed island goes to the screen under the pointer.
+fn meet(mut s: State, there: Screen) {
+    if s.mode != Mode.Docked || s.want_open || s.pressed || s.carrying || s.menu || s.edge.x > 0.02 { return }
+    if s.screen.center_x == there.center_x && s.screen.top == there.top { return }
+    s.screen = there
+    s.x = Spring { x: there.center_x }
+    s.y = Spring { x: anchor_y(there) }
+    s.swell = Spring {}
+    s.glance = Spring {}
+    s.dwell = 0.0
+    // It comes out of the edge there, but for a notch, which is always there.
+    if there.notch_h == 0.0 { s.stub = Spring {} }
+}
+
 /// Advances every spring by `dt` seconds.
 pub fn step(mut s: State, io: Input, real_dt: f32) {
     // As quick as chosen in "Apariencia".
     let dt = paced(s, real_dt)
     s.t += dt
     s.woke = false
+    if s.hop {
+        s.hop = false
+        meet(mut s, io.screen)
+    }
     if s.follow {
         s.follow = false
         // A drop stays where it is while a screen shows it: see "find_drop".
@@ -814,7 +889,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
         else if s.tied || s.trip == Trip.Dock { most(nearness(s, s.x.x, s.y.x), if gap < MAGNET { 0.6 } else { 0.0 }) }
         else { nearness(s, s.x.x, s.y.x) }
     s.reach = settle(s, s.reach, near, 240.0, 22.0, dt)
-    s.stub = settle(s, s.stub, if s.mode == Mode.Docked { 1.0 } else { clamp01(near * 1.8) }, 220.0, 24.0, dt)
+    s.stub = settle(s, s.stub, if s.mode == Mode.Docked { stub_goal(s) } else { clamp01(near * 1.8) }, 220.0, 24.0, dt)
 
     // Squash and stretch follow speed, and wobble when it stops.
     let loose = s.mode == Mode.Floating && !s.calm
@@ -827,10 +902,15 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     resize_step(mut s, io, dt)
 
     s.hover = pointer_over(s, io.px, io.py)
+    s.linger = if called(s) { most(s.linger, LINGER) } else { most(s.linger - real_dt, 0.0) }
     // A panel on its way to the middle only passes under the pointer.
     if s.hover && s.want_open && (on_edge(s) || s.open.x > 0.9) { s.visited = true }
     keys_pointer(mut s, io.px, io.py)
     feel_grips(mut s, io)
+    if s.beat_due && (s.stub.x > 0.8 || s.mode == Mode.Floating) {
+        s.beat_due = false
+        if !s.hover && s.mode == Mode.Docked { s.swell.v += BEAT }
+    }
     s.swell = settle(s, s.swell, swell_goal(s), 340.0, 17.0, dt)
     glance_step(mut s, dt, real_dt)
 
@@ -869,7 +949,8 @@ pub fn pulse(mut s: State) {
     if s.edge.x > 0.05 || s.open.x > 0.05 { return }
     // Already showing itself, as when it starts: one push is enough.
     if s.swell.x > 0.2 { return }
-    s.swell.v += BEAT
+    s.linger = PEEK
+    if loose(s.screen) && s.stub.x < 0.8 { s.beat_due = true } else { s.swell.v += BEAT }
 }
 
 fn swell_goal(s: State) -> f32 {
@@ -888,6 +969,7 @@ pub fn animating(s: State) -> bool {
         || lens_moving(s) || !resting(s.scroll, s.scroll_goal, 0.3)
         || !resting(s.swell, swell_goal(s), 0.01) || !resting(s.mass, if docked { 0.0 } else { 1.0 }, 0.004)
         || !resting(s.stretch_x, 0.0, 0.004) || !resting(s.stretch_y, 0.0, 0.004)
+        || (docked && loose(s.screen) && ((!called(s) && s.linger > 0.0) || !resting(s.stub, stub_goal(s), 0.004)))
         || magnitude(s.reach.v) > 0.05 || magnitude(s.stub.v) > 0.05
         || magnitude(s.x.v) > 2.0 || magnitude(s.y.v) > 2.0
         || mark_moving(s) || peek_moving(s) || flow_moving(s) || glance_moving(s)

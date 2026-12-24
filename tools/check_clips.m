@@ -133,10 +133,16 @@ int main(void) {
         expect(t.count == 1 && t.kind == VLAD_IMAGE && files_in(home, @"images") == 1, "a good image is kept");
 
         // Pictures of the screen. None is taken here: only what comes of one.
-        NSArray *area = vlad_shot_args(@"area", @"/x.png"), *whole = vlad_shot_args(@"screen", @"/x.png");
-        expect([area containsObject:@"-i"] && [area containsObject:@"-x"] && [area.lastObject isEqual:@"/x.png"], "an area is chosen by hand, without a sound");
-        expect(![whole containsObject:@"-i"] && [whole containsObject:@"-R"], "the whole screen is not");
-        expect(!vlad_shot_args(@"lock", @"/x.png") && !vlad_shot_args(@"", @"/x.png"), "nothing else is a picture");
+        CGFloat tall = NSMaxY(NSScreen.screens.firstObject.frame);
+        NSArray *area = vlad_shot_args(NSMakeRect(10, tall - 220, 300, 200), 0, @"/x.png"), *one = vlad_shot_args(NSZeroRect, 77, @"/x.png");
+        expect([area isEqual:(@[@"-x", @"-R", @"10,20,300,200", @"/x.png"])], "an area is taken from the top left, without a sound");
+        expect([one isEqual:(@[@"-x", @"-o", @"-l77", @"/x.png"])], "a window goes alone, without its shadow");
+        expect(!vlad_shoot(@"lock") && !vlad_shoot(@""), "nothing else is a picture");
+        NSPasteboardItem *held = vlad_shot_item(a_png(), 1766600000000);
+        NSString *file = [NSURL URLWithString:[held stringForType:NSPasteboardTypeFileURL]].path;
+        expect([[NSData dataWithContentsOfFile:file] isEqual:a_png()] && [file hasPrefix:[home stringByAppendingPathComponent:@"arrastre/1766600000000/"]],
+            "dragged from the notch, it has a file where its card would leave it");
+        expect([file.lastPathComponent hasSuffix:@" 2025-12-24 18.13.png"], "with a name that can be read");
         vlad_keep_shot(a_png());
         wait_a_look();
         t = take();

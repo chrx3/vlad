@@ -33,7 +33,7 @@ static NSString *const SHEET =
     @"note\t⌘Espacio está ocupado\tLo usa macOS. Desactívalo en Ajustes del Sistema › Teclado › Funciones rápidas de teclado, o elige otro.\n"
     @"button\t7\tOlvidar\tOlvidar lo que aprendió el lanzador\tLo que aprendió de ti\t400 búsquedas, solo en este Mac.\n"
     @"group\t\nsegments\t5\t1\tIdioma\tEnglish|Español\n"
-    @"foot\tVlad 0.2.0 · Todo se queda en este Mac.\n"
+    @"foot\tVlad 0.3.0 · Todo se queda en este Mac.\n"
     @"page\tApariencia\ngroup\tColor\n"
     @"swatches\t10\t0\t14224673\t14224673,13179504,11750661,881991,28800,1204697,7551193,6054251\tRojo,Frambuesa,Naranja,Verde,Turquesa,Azul,Violeta,Grafito\n"
     @"note\tEse color es muy claro\tVlad lo oscurece para que el texto se lea.\n"
@@ -62,7 +62,7 @@ static NSString *const SHEET_EN =
     @"note\t⌘Space Is Taken\tmacOS uses it. Turn it off in System Settings › Keyboard › Keyboard Shortcuts, or choose another.\n"
     @"button\t7\tForget\tForget what the launcher learned\tLearned from You\t400 searches, only on this Mac.\n"
     @"group\t\nsegments\t5\t0\tLanguage\tEnglish|Español\n"
-    @"foot\tVlad 0.2.0 · Everything stays on this Mac.\n"
+    @"foot\tVlad 0.3.0 · Everything stays on this Mac.\n"
     @"page\tAppearance\ngroup\tColor\n"
     @"swatches\t10\t0\t14224673\t14224673,13179504,11750661,881991,28800,1204697,7551193,6054251\tRed,Raspberry,Orange,Green,Teal,Blue,Violet,Graphite\n"
     @"note\tThat color is very light\tVlad darkens it so the text can be read.\n"
@@ -376,6 +376,78 @@ static void allowing(void) {
     expect(clear && inside, "it goes beside the list, on the screen and never over it");
 }
 
+// The tour, walked from end to end without ever showing it.
+static void touring(void) {
+    NSSize sizes[] = {{1470, 956}, {1280, 720}, {2560, 1440}};
+    for (int i = 0; i < 6; i++) {
+        vlad_tongue(i % 2);
+        NSSize size = sizes[i / 2];
+        NSWindow *w = vlad_tour_unseen(size, i / 2 ? NSZeroSize : NSMakeSize(185, 32), 0.25, i == 3);
+        if (!w) {
+            printf("skip the tour: nothing here to paint it with\n");
+            return;
+        }
+        vlad_tour_pass(w, 5);
+        BOOL walks = vlad_tour_step(w) == 0 && named(w, i % 2 ? @"Empezar" : @"Start") && named(w, i % 2 ? @"Saltar" : @"Skip"), fits = YES;
+        for (int step = 1; step < 6; step++) {
+            vlad_tour_do(w, 1);
+            // Long enough for what was there before to be gone.
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
+            vlad_tour_pass(w, 1);
+            walks = walks && vlad_tour_step(w) == step;
+            CGFloat last = -1;
+            NSArray *all = [w.contentView.subviews sortedArrayUsingComparator:^NSComparisonResult(NSView *a, NSView *b) { return NSMinY(a.frame) < NSMinY(b.frame) ? -1 : 1; }];
+            for (NSView *v in all) {
+                // What was there before may still be fading, unseen.
+                if (v.alphaValue < 0.01 || NSMinY(v.frame) < size.height * 0.6) continue;
+                fits = fits && NSContainsRect(w.contentView.bounds, v.frame);
+                // One under the other in the middle, without touching.
+                if (fabs(NSMidX(v.frame) - size.width / 2) > 3) continue;
+                fits = fits && NSMinY(v.frame) >= last;
+                last = NSMaxY(v.frame);
+            }
+            if (step < 5) vlad_tour_do(w, 0);
+            vlad_tour_pass(w, 0.6);
+        }
+        expect(walks, "the tour goes through its steps, in each language");
+        expect(fits, "its words and buttons fit, one under the other");
+        vlad_tour_do(w, 2);
+        vlad_tour_pass(w, 1.2);
+    }
+    vlad_tongue(1);
+}
+
+// A picture of the screen on its way to the notch, without ever showing it.
+static void catching(void) {
+    NSSize screen = NSMakeSize(900, 600);
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:300 pixelsHigh:200 bitsPerSample:8 samplesPerPixel:4
+        hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    memset(rep.bitmapData, 255, rep.bytesPerRow * 200);
+    // In a notch, as the tab, floating, and as a pill with and without a notch.
+    struct { VladRest rest; NSSize notch; int from; } each[] = {
+        {VLAD_NOTCH, {185, 32}, 0}, {VLAD_TAB, {184, 25}, 0}, {VLAD_BARE, {184, 25}, 0}, {VLAD_PILL, {185, 32}, 38}, {VLAD_PILL, {0, 0}, 6}};
+    for (int i = 0; i < 5; i++) {
+        int from = each[i].from;
+        id it = vlad_catch_unseen(rep.CGImage, NSMakeRect(500, 350, 300, 200), screen, each[i].notch, each[i].rest);
+        if (!it) {
+            printf("skip the flight: nothing here to paint it with\n");
+            return;
+        }
+        const uint8_t *(^at)(NSData *, int, int) = ^(NSData *d, int x, int y) { return (const uint8_t *)d.bytes + (y * 900 + x) * 4; };
+        NSData *d = vlad_catch_pass(it, 0.05, NO, screen);
+        expect(at(d, 650, 450)[3] == 255 && at(d, 450, 120)[3] < 90, "it starts from where it was taken");
+        d = vlad_catch_pass(it, 3, NO, screen);
+        expect(at(d, 650, 450)[3] == 0 && at(d, 450, 90)[1] > 200, "it hangs from the top of the screen");
+        // Around it, the black it is held by, from the edge of the screen or apart.
+        expect(at(d, 450, from + 3)[3] == 255 && at(d, 450, from + 3)[1] < 30 && at(d, 100, from + 3)[3] < 20, "held by the black, and by nothing else");
+        expect(!from || at(d, 450, from - 4)[3] < 120, "a pill holds it apart from the edge");
+        d = vlad_catch_pass(it, 1.6, YES, screen);
+        int left = 0;
+        for (int y = 40; y < 600; y++) for (int x = 0; x < 900; x++) left += at(d, x, y)[3] > 12;
+        expect(left == 0, "and nothing of it is left once it goes in");
+    }
+}
+
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -392,6 +464,8 @@ int main(void) {
         tongues();
         original();
         allowing();
+        touring();
+        catching();
         printf("%d failed\n", failures);
     }
     return failures != 0;

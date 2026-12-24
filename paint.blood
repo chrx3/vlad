@@ -7,6 +7,10 @@ namespace vlad
 pub fn edge_outline(l: Layout, mut out: Vec<f32>) {
     out.clear()
     if l.dock.h < 1.0 { return }
+    if l.loose {
+        drop_outline(l.edge, mut out)
+        return
+    }
     let cx = l.edge.x + l.edge.w / 2.0
     let pts: Vec<Point> = []
     outline(fit(l.dock), mut pts)
@@ -49,6 +53,13 @@ fn corner(mut out: Vec<f32>, cx: f32, cy: f32, r: f32, from: f32) {
 /// In a tall body the colour ends long before the bottom: see "fall_depth".
 fn falls(s: State, h: f32) -> f32 { if h < fall_depth(s) { h } else { fall_depth(s) } }
 
+/// How far down it is as black as the notch. With no notch to pass for, it lets
+/// go of it as it opens.
+fn black_of(s: State) -> f32 {
+    let h = closed_shape(s.screen).h
+    if s.screen.notch_h > 0.0 { h } else { h * (1.0 - smooth(s.edge.x * 1.6)) }
+}
+
 /// Top of the shape, end of the black, end of the colour, heat, how much colour
 /// is left at the end, and strength. See `vlad_fall`.
 pub fn edge_fall(s: State, l: Layout) -> [f32; 6] {
@@ -56,7 +67,7 @@ pub fn edge_fall(s: State, l: Layout) -> [f32; 6] {
     // would dissolve and it would look cut off. Next to a drop it lets go of
     // it: the neck between them is clear glass.
     let small = 0.6 * (1.0 - smooth(s.edge.x * 1.6)) * (1.0 - clamp01(s.reach.x * 1.4))
-    [l.edge.y, l.edge.y + s.screen.notch_h + glance_dark(s, l.edge.h), l.edge.y + falls(s, l.edge.h), heat_of(s), if s.plain { 0.92 } else { small }, 1.0]
+    [l.edge.y, l.edge.y + black_of(s) + glance_dark(s, l.edge.h), l.edge.y + falls(s, l.edge.h), heat_of(s), if s.plain { 0.92 } else { small }, 1.0]
 }
 
 /// Near the edge the drop's colour drains, so that both can become one.

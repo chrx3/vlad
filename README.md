@@ -30,8 +30,10 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
   written inside documents, and system settings.
 - **Launch things** with Option + Space: apps, files, copies, sums, commands and the web,
   in a single field.
-- **Take screenshots** with Control + Option + S, or just the text in them: they go straight
-  to the history.
+- **Take screenshots** with Control + Option + S, or just the text in them: they fly to the
+  notch, hang there for you to drag, and stay in the history.
+- **Notch or pill:** without a notch it draws one, and as a pill it hides until the pointer
+  goes up to it.
 - **Convert files** by dropping them on the island: images, documents, PDF, tables, audio
   and video.
 - **Make it yours:** colour, strength, glass, text size and motion, seen as you change them.
@@ -81,7 +83,9 @@ already open and you open it again, it shows its panel. To start it with your Ma
 |---|---|
 | Open or close | Control + Option + V (⌃⌥V), or click the island |
 | See the last copy without opening | Rest the pointer on the docked island |
-| Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); drag, or Space for a window |
+| Hide the island until you need it | Settings → Appearance → Floating Pill; it comes out when the pointer goes up to it |
+| See the welcome tour again | Settings → General → Welcome Tour |
+| Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); drag, or Space for a window. It hangs from the notch for a few seconds: drag it anywhere |
 | Open or close the launcher | Option + Space (⌥Space) |
 | Copy again | Click a card |
 | Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |

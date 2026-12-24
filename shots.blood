@@ -223,6 +223,7 @@ fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.
         await_sources(still)
         shot(move still, "${dir}/${62u64 + i}-asomo.png")
     }
+    island_shots(dir, t)
     // On the way: a card just deleted, and another filter just chosen.
     for i in 0u64..4u64 {
         let going = sized(PANEL_W, PANEL_H, t)
@@ -286,6 +287,30 @@ fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.
     mac_shots(dir, t)
     launch_shots(dir, t)
     converter_shots(dir, t)
+}
+
+/// The island without a notch and as a pill: telling the last copy, and
+/// opening in place for files.
+fn island_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    for (pill, name) in [(false, "64-lengua"), (true, "65-pildora")] {
+        for open in [false, true] {
+            let s = sized(PANEL_W, PANEL_H, t)
+            set_open(mut s, false)
+            settle_all(mut s)
+            s.screen = resting_as(Screen { center_x: 960.0, top: 1080.0, vw: 1920.0, vh: 1055.0 }, pill)
+            s.stub = Spring { x: 1.0 }
+            if open {
+                s.want_open = true
+                s.edge = Spring { x: 1.0 }
+            } else {
+                s.hover = true
+                s.swell = Spring { x: 1.0 }
+                s.glance = Spring { x: 1.0 }
+                await_sources(s)
+            }
+            shot(move s, "${dir}/${name}-${if open { "abierta" } else { "asomo" }}.png")
+        }
+    }
 }
 
 /// The search of the Mac, with made-up results. The apps are those of the
@@ -455,7 +480,7 @@ fn ignoring(mut s: State) {
     s.ignored.push(Ignored { bundle: "com.example.Keys", name: say(s.tongue, "Office Keychain", "Llavero de la oficina") })
     s.settings = true
     s.login = 3u64
-    s.version = "0.2.0"
+    s.version = "0.3.0"
 }
 
 /// The window of the settings drawn into a picture, without its glass.

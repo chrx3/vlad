@@ -123,7 +123,7 @@ pub fn saved_drop(p: Prefs) -> Option<(f32, f32)> {
 
 /// Whether a drop there can be seen on this screen.
 pub fn on_screen(sc: Screen, x: f32, y: f32) -> bool {
-    x >= sc.vx + 8.0 && x <= sc.vx + sc.vw - 8.0 && y >= sc.vy + 8.0 && y <= sc.top - 8.0
+    x >= sc.vx + 8.0 && x <= sc.vx + sc.vw - 8.0 && y >= sc.vy + 8.0 && y <= sc.top + sc.lower - 8.0
 }
 
 // ---- files ----

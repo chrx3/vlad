@@ -1,0 +1,191 @@
+namespace vlad
+
+// The island on a screen without a notch, and resting as a pill.
+
+fn pill_on(sc: Screen) -> State {
+    let s = at_rest(sc, 5u64)
+    s.skin.pill = true
+    rest_as(mut s, true)
+    run_for(mut s, 0.0, 0.0, false, 600u64)
+    s
+}
+
+/// The top of the display, whatever the island rests as.
+fn roof(s: State) -> f32 { s.screen.top + s.screen.lower }
+
+/// Where the edge ends, from the top of the display.
+fn low_of(s: State) -> f32 {
+    let l = layout(s)
+    l.edge.y + l.edge.h - OVER
+}
+
+test "without a notch it is as black as one, and glass only as it opens" {
+    let s = at_rest(BIG, 5u64)
+    let l = layout(s)
+    // As tall as the menu bar, and black to the end of it.
+    assert l.edge.h == 25.0 && l.edge.w == 184.0 && heat_of(s) == 0.0
+    assert edge_fall(s, l)[1u64] == l.edge.y + l.edge.h
+    let last = l.edge.h
+    for i in 1u64..=10u64 {
+        s.edge = Spring { x: i.to_f32() / 10.0 }
+        let k = layout(s)
+        let black = edge_fall(s, k)[1u64] - k.edge.y
+        assert black <= last
+        last = black
+    }
+    assert last == 0.0 && heat_of(s) == 1.0
+    // Under a notch the black stays all along.
+    let n = varied(notched(), false, 5u64)
+    n.edge = Spring { x: 1.0 }
+    assert edge_fall(n, layout(n))[1u64] == layout(n).edge.y + n.screen.notch_h
+}
+
+test "resting as a pill and back leaves the screen as it was" {
+    for sc in [notched(), BIG] {
+        let k = resting_as(sc, true)
+        assert loose(k) && k.notch_h == 0.0 && k.top == sc.top - sc.notch_h - LOOSE_GAP
+        // Asking twice changes nothing.
+        assert resting_as(k, true).top == k.top && resting_as(k, true).hole_h == sc.notch_h
+        let back = resting_as(k, false)
+        assert !loose(back) && back.top == sc.top && back.notch_w == sc.notch_w && back.notch_h == sc.notch_h
+    }
+}
+
+test "the pill hides whole, and then nothing moves" {
+    for sc in [notched(), BIG] {
+        let s = pill_on(sc)
+        assert !animating(s) && !edge_shows(s) && s.stub.x < 0.01
+        // Behind the notch, or past the top of the screen.
+        assert low_of(s) <= sc.notch_h
+        assert closed_shape(s.screen).hw <= 92.0
+    }
+}
+
+test "the pointer brings the pill out, and it hides once it leaves" {
+    for sc in [notched(), BIG] {
+        let s = pill_on(sc)
+        // Just below the menu bar it is someone else's window.
+        run_for(mut s, sc.center_x, sc.top - 44.0, false, 60u64)
+        assert s.stub.x < 0.01 && !s.hover
+        run_for(mut s, sc.center_x, sc.top - 10.0, false, 60u64)
+        assert s.hover && s.stub.x > 0.95 && edge_shows(s)
+        // Going down onto it does not lose it.
+        let l = layout(s)
+        assert l.edge.y - OVER >= sc.notch_h + 5.0
+        let mid = roof(s) - (l.edge.y - OVER) - l.edge.h / 2.0
+        run_for(mut s, sc.center_x, mid, false, 200u64)
+        assert s.hover && s.glance.x > 0.9 && !s.want_open && !animating(s)
+        run_for(mut s, 0.0, 0.0, false, 20u64)
+        assert s.stub.x > 0.9
+        run_for(mut s, 0.0, 0.0, false, 600u64)
+        assert !animating(s) && s.stub.x < 0.01
+    }
+}
+
+test "a copy makes the pill peek, unless the beat is off" {
+    for quiet in [false, true] {
+        let s = pill_on(BIG)
+        s.no_beat = quiet
+        pulse(mut s)
+        assert animating(s) == !quiet
+        let most_out: f32 = 0.0
+        for _i in 0u64..60u64 {
+            run_for(mut s, 0.0, 0.0, false, 1u64)
+            // It beats where it can be seen.
+            if s.stub.x > 0.8 { most_out = most(most_out, s.swell.x) }
+        }
+        assert (s.stub.x > 0.9) == !quiet && (most_out > 0.3) == !quiet
+        run_for(mut s, 0.0, 0.0, false, 600u64)
+        assert !animating(s) && s.stub.x < 0.01
+    }
+}
+
+test "the panel is born from the pill and goes back into it" {
+    for sc in [notched(), BIG] {
+        let s = pill_on(sc)
+        send(mut s, Msg.Toggle)
+        let out: f32 = 0.0
+        for _i in 0u64..400u64 {
+            run_for(mut s, 0.0, 0.0, false, 1u64)
+            out = most(out, s.stub.x)
+            let l = layout(s)
+            // Whatever moves, inside its window.
+            assert l.drop.y >= 0.0 && l.drop.y + l.drop.h <= l.frame.h && l.edge.y + l.edge.h <= l.frame.h
+            // The edge goes in at the top of the screen, never cut by the window.
+            assert !edge_shows(s) || l.frame.y + l.frame.h >= roof(s)
+        }
+        assert s.open.x > 0.99 && s.lent && out > 0.3 && s.stub.x < 0.02
+        send(mut s, Msg.Toggle)
+        let met = false
+        for _i in 0u64..900u64 {
+            run_for(mut s, 0.0, 0.0, false, 1u64)
+            if s.mode == Mode.Floating && s.stub.x > 0.9 { met = true }
+        }
+        assert met && s.mode == Mode.Docked && !s.lent && !animating(s) && s.stub.x < 0.01
+    }
+}
+
+test "the ends of the pill are never rounder than it is tall" {
+    let s = pill_on(BIG)
+    for swell in [0.0f32 - 0.3, 0.0, 0.5, 1.0, 1.4] {
+        for glance in [0.0f32, 0.5, 1.1] {
+            for open in [0.0f32, 0.2, 0.6, 1.0] {
+                s.swell = Spring { x: swell }
+                s.glance = Spring { x: glance }
+                s.edge = Spring { x: open }
+                let b = layout(s).edge
+                assert b.r <= b.h / 2.0 + 0.5 && b.r <= b.w / 2.0
+            }
+        }
+    }
+}
+
+test "the switch of the pill changes the island at once, and is remembered" {
+    let s = at_rest(notched(), 5u64)
+    s.settings = true
+    let cmds = ui.Cmds<Msg>.new()
+    sheet_said(mut s, SHEET_PILL, 1u64, mut cmds)
+    assert s.skin.pill && loose(s.screen) && s.choices > 0u64
+    // In sight while the settings are open.
+    run_for(mut s, 0.0, 0.0, false, 600u64)
+    assert s.stub.x > 0.99 && !animating(s)
+    let p = parse_prefs("")
+    keep_skin(mut p, s.skin)
+    assert prefs_text(p).contains("isla=pildora\n") && skin_from(p) == s.skin
+    sheet_said(mut s, SHEET_RESET, 0u64, mut cmds)
+    assert !s.skin.pill && !loose(s.screen) && s.screen.notch_h == 37.5
+    keep_skin(mut p, s.skin)
+    assert !prefs_text(p).contains("isla")
+}
+
+test "the closed island goes to the screen where the pointer looks for it" {
+    for pill in [false, true] {
+        for (from, to) in [(BIG, Screen { center_x: 3000.0, top: 1112.0, notch_w: 185.0, notch_h: 37.5, vx: 2145.0, vw: 1710.0, vh: 1074.0 }), (notched(), Screen { center_x: 3000.0, top: 1080.0, vx: 2040.0, vw: 1920.0, vh: 1056.0 })] {
+            let s = if pill { pill_on(from) } else { at_rest(from, 5u64) }
+            let there = resting_as(to, pill)
+            let cmds = ui.Cmds<Msg>.new()
+            hear(mut s, HEARD_NEAR, 2u64, 0u64, mut cmds)
+            assert animating(s)
+            for _i in 0u64..120u64 { step(mut s, Input { px: 3000.0, py: to.top - 5.0, down: false, screen: there }, 0.0083) }
+            assert s.screen.center_x == 3000.0 && s.hover && s.swell.x > 0.9 && s.stub.x > 0.9 && loose(s.screen) == pill
+        }
+    }
+    // Open, it stays where it is.
+    let s = at_rest(BIG, 5u64)
+    let cmds = ui.Cmds<Msg>.new()
+    send(mut s, Msg.Toggle)
+    run_for(mut s, 0.0, 0.0, false, 200u64)
+    hear(mut s, HEARD_NEAR, 2u64, 0u64, mut cmds)
+    step(mut s, Input { px: 3000.0, py: 1100.0, down: false, screen: Screen { center_x: 3000.0 } }, 0.0083)
+    assert s.screen.center_x == BIG.center_x
+}
+
+test "a still island wakes when told that the pointer is on it" {
+    let s = at_rest(notched(), 5u64)
+    let cmds = ui.Cmds<Msg>.new()
+    assert !animating(s)
+    hear(mut s, HEARD_NEAR, 1u64, 0u64, mut cmds)
+    assert animating(s)
+    hovering(mut s, 0.3)
+    assert s.swell.x > 0.8
+}

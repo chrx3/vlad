@@ -1,37 +1,35 @@
 // Pictures of the screen: an area or a window, all of it, or the text in an
-// area. The system's own tool takes them, with its crosshair; what comes out
-// goes to the clipboard and to the history like any other copy.
+// area. What goes in is chosen in pick.m and the system's own tool takes it;
+// what comes out goes to the clipboard and to the history like any other copy,
+// and hangs from the notch for a while (catch.m).
 #import "vlad.h"
 
-// How one ended. One given up says nothing.
-enum { DONE = 1, NO_TEXT = 2, NOT_ALLOWED = 3, FAILED = 4 };
-
 static void shot_said(uint64_t how) {
-    if (how != DONE) NSBeep();
+    if (how != VLAD_SHOT_DONE && how != VLAD_SHOT_HELD) NSBeep();
     vlad_tell(VLAD_SHOT, how, 0);
 }
 
-// What the tool is told; nil for what is not one of the three. Without its
-// sound, as the island answers; without the shadow of a window, which would be
-// a wide clear border.
-NSArray<NSString *> *vlad_shot_args(NSString *what, NSString *file) {
-    if ([what isEqualToString:@"area"] || [what isEqualToString:@"words"]) return @[@"-x", @"-o", @"-i", file];
-    if (![what isEqualToString:@"screen"]) return nil;
-    // The one with the pointer, counted from the top left of the first.
-    NSRect frame = NSScreen.screens.firstObject.frame;
-    CGFloat top = NSMaxY(frame);
-    for (NSScreen *s in NSScreen.screens) if (NSPointInRect(NSEvent.mouseLocation, s.frame)) frame = s.frame;
-    return @[@"-x", @"-R", [NSString stringWithFormat:@"%g,%g,%g,%g", frame.origin.x, top - NSMaxY(frame), frame.size.width, frame.size.height], file];
+// Without its sound, as the island answers; without the shadow of a window,
+// which would be a wide clear border.
+NSArray<NSString *> *vlad_shot_args(NSRect r, uint32_t window, NSString *file) {
+    if (window) return @[@"-x", @"-o", [NSString stringWithFormat:@"-l%u", window], file];
+    // Counted from the top left of the first screen.
+    CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame);
+    return @[@"-x", @"-R", [NSString stringWithFormat:@"%g,%g,%g,%g", r.origin.x, top - NSMaxY(r), r.size.width, r.size.height], file];
 }
 
-static void shot_taken(NSString *what, NSString *file, NSInteger asked) {
+static void shot_taken(NSString *what, NSString *file, NSInteger asked, NSRect r) {
     NSData *png = [NSData dataWithContentsOfFile:file];
-    // Given up with Esc: there is no file.
-    if (!png.length) return;
+    if (!png.length) {
+        shot_said(VLAD_SHOT_FAILED);
+        return;
+    }
     if (![what isEqualToString:@"words"]) {
         [NSFileManager.defaultManager removeItemAtPath:file error:nil];
-        vlad_keep_shot(png);
-        shot_said(DONE);
+        uint64_t stamp = vlad_keep_shot(png);
+        CGImageRef image = CGImageRetain([[NSBitmapImageRep alloc] initWithData:png].CGImage);
+        shot_said(vlad_catch(image, r, png, stamp) ? VLAD_SHOT_HELD : VLAD_SHOT_DONE);
+        CGImageRelease(image);
         return;
     }
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -40,40 +38,71 @@ static void shot_taken(NSString *what, NSString *file, NSInteger asked) {
             [NSFileManager.defaultManager removeItemAtPath:file error:nil];
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (text.length) vlad_keep_text(text, asked);
-                shot_said(!text ? FAILED : text.length ? DONE : NO_TEXT);
+                shot_said(!text ? VLAD_SHOT_FAILED : text.length ? VLAD_SHOT_DONE : VLAD_SHOT_NO_TEXT);
             });
         }
     });
 }
 
-// One at a time. 0 if it is not one of them or there is one under way.
-uint64_t vlad_shoot(NSString *what) {
-    static BOOL busy;
+static BOOL shot_busy;
+
+static void shot_take(NSString *what, NSRect r, uint32_t window, NSInteger asked) {
     NSString *name = [NSString stringWithFormat:@"vlad-%@.png", NSUUID.UUID.UUIDString];
     NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:name];
-    if (busy || !vlad_shot_args(what, file)) return 0;
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:@"/usr/sbin/screencapture"];
+    task.arguments = vlad_shot_args(r, window, file);
+    task.terminationHandler = ^(NSTask *over) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            shot_busy = NO;
+            shot_taken(what, file, asked, r);
+            // Its frame stays until the picture is over it, or it would blink.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ if (!shot_busy) vlad_pick_end(); });
+        });
+    };
+    if (![task launchAndReturnError:nil]) {
+        shot_busy = NO;
+        vlad_pick_end();
+        shot_said(VLAD_SHOT_FAILED);
+    }
+}
+
+// One at a time. 0 if it is not one of them or there is one under way.
+uint64_t vlad_shoot(NSString *what) {
+    BOOL whole = [what isEqualToString:@"screen"];
+    if (shot_busy || (!whole && ![what isEqualToString:@"area"] && ![what isEqualToString:@"words"])) return 0;
     if (!vlad_sees_screen()) {
         vlad_ask_screen();
-        shot_said(NOT_ALLOWED);
+        shot_said(VLAD_SHOT_NOT_ALLOWED);
         return 1;
     }
-    busy = YES;
+    shot_busy = YES;
+    // The last one would be in the way of this one.
+    vlad_catch_off();
+    vlad_catch_ready();
     NSInteger asked = vlad_changes();
-    // The panel leaves first, or it would be in the picture.
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-        NSTask *task = [NSTask new];
-        task.executableURL = [NSURL fileURLWithPath:@"/usr/sbin/screencapture"];
-        task.arguments = vlad_shot_args(what, file);
-        task.terminationHandler = ^(NSTask *over) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                busy = NO;
-                shot_taken(what, file, asked);
-            });
-        };
-        if (![task launchAndReturnError:nil]) {
-            busy = NO;
-            shot_said(FAILED);
+    CFTimeInterval began = CACurrentMediaTime();
+    void (^take)(NSRect, uint32_t) = ^(NSRect r, uint32_t window) {
+        // The panel leaves first, or it would be in the picture; and so does the
+        // dye of what was chosen, which takes a frame or two.
+        double wait = MAX(0.06, 0.5 - (CACurrentMediaTime() - began));
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ shot_take(what, r, window, asked); });
+    };
+    if (whole) {
+        // The one with the pointer.
+        NSRect frame = NSScreen.screens.firstObject.frame;
+        for (NSScreen *s in NSScreen.screens) if (NSPointInRect(NSEvent.mouseLocation, s.frame)) frame = s.frame;
+        take(frame, 0);
+        return 1;
+    }
+    vlad_pick(^(NSRect r, uint32_t window) {
+        // Given up: it says nothing.
+        if (!NSIsEmptyRect(r)) {
+            take(r, window);
+            return;
         }
+        shot_busy = NO;
+        vlad_pick_end();
     });
     return 1;
 }

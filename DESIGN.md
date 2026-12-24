@@ -36,7 +36,35 @@ checks the ones marked **[test]**; the rest are checked by looking.
   the docked one comes out more and says the last copy: icon, one line and when.
   Crossing the menu bar is not asking, and it never opens by itself. **[test]**
 - The words are over the black of the notch, which goes down behind them; only
-  the lower edge keeps its colour.
+  the lower edge keeps its colour. Where there is no notch in the way, they go in
+  the middle of it.
+
+### At rest it is a notch
+
+- Closed, it is black. Colour and glass come only as it swells or opens, and go
+  with it. **[test]**
+- On a screen without a notch it passes for one: 184 pt wide, as tall as the menu
+  bar (24 to 32), round corners and small shoulders. There the black lets go as
+  it opens; under a real notch it stays. **[test]**
+- The edge goes in and out at the top of the screen, and is never cut by its
+  window: the window holds it and the panel in the middle at once. **[test]**
+
+- There is one island. Going up to the middle of the top of another screen
+  brings it there, closed; open, it stays. **[test]**
+
+### The pill
+
+- Chosen in Appearance: 140×30, round at both ends, 6 pt under the top of the
+  screen or under the notch, and as black as it.
+- It hides whole, past the top or behind the notch, and then nothing moves.
+  **[test]**
+- It comes out when the pointer goes up to the menu bar over it, never from the
+  windows below, and hides 0.45 s after it leaves. **[test]**
+- A copy makes it peek, and it beats once it is out. It stays while there is
+  something to say, a file held over it or the settings open. **[test]**
+- Everything else is the same: it swells, says the last copy, the drop is born
+  from it and goes back into it. **[test]** Below it is a screen whose top is a
+  little lower (`resting_as`), so no movement has a version of its own.
 
 ## 3. Legibility over clear glass
 
@@ -192,8 +220,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - With the panel closed, a saved copy makes the edge peek out halfway and lets
   it go (floating, a pulse of the drop). It lasts under a second, can be turned
   off and does not exist with Reduce Motion. **[test]**
-- The welcome shows only once, the first time: three steps and "Got It".
-  **[test]**
+- The welcome of the first time is the tour (§16). Where it cannot be painted,
+  the panel greets with three steps and "Got It". **[test]**
 
 ## 8. Size
 
@@ -219,7 +247,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   (`ancho`, `alto`, `modo`, `gota_x`, `gota_y`, `latido`, `bienvenida`,
   `idioma` (`en` or `es`), an `ignorar.<bundle>=<name>` per app and, from
   Appearance, `color`, `intensidad`, `degradado`, `vidrio`, `oscurecido`,
-  `letra` and `movimiento`; and `lanzador`, the shortcut of §14). What is not
+  `letra`, `movimiento` and `isla` (`pildora`); and `lanzador`, the shortcut of §14). What is not
   understood is kept. It is written when a change ends. **[test]**
 - In `costumbres`, beside it, what the launcher learned (see §14). With nothing
   learned there is no file. **[test]**
@@ -361,16 +389,28 @@ checks the ones marked **[test]**; the rest are checked by looking.
 ## 15. Pictures of the screen
 
 - An area or a window, all of it, or only the text of an area: three commands of
-  the launcher, and ⌃⌥S for the first. The system's own tool takes them, with
-  the crosshair everybody knows.
+  the launcher, and ⌃⌥S for the first. The system's own tool takes them.
+- What goes in is chosen with a crosshair on every screen: dragging dyes the
+  area with the colour of Appearance, darkens the rest and says its size. Space
+  changes to windows, or moves the area while dragging; Esc or a right click
+  give up. The frame goes on the outside and the dye leaves before the picture
+  is taken: neither is ever in it.
+- Taken, it flies to the notch of its screen, or to the middle of the top edge.
+  The black comes out to meet it, runs into it and holds it, with only its lower
+  edge in the colour of Vlad.
+- There it hangs for 6 s, and longer under the pointer. It is dragged anywhere
+  as a copy, a click opens the panel and its ✕ sends it in. Dropped somewhere,
+  it is gone; let go of where nobody takes it, it hangs again. It gives way to
+  the panel and to the next picture. **[test]**
 - The camera at the top of the panel does the same as ⌃⌥S. Beside a notch it is
   the first button to go if there is no room for the four. **[test]**
 - The panel leaves before, so as not to be in the picture. ⌃⌥S leaves it
   as it is: it may be what is wanted. **[test]**
 - What comes out is a copy like any other: on the clipboard and in the history,
   as "Screenshot". No file is left anywhere else.
-- It makes no sound: the docked island comes out and shows the copy, or says
-  what went wrong. Given up with Esc, it says nothing. **[test]**
+- It makes no sound. What went wrong, and the text of an area, are told by the
+  docked island. Given up, it says nothing. **[test]**
+- With Reduce Motion it does not fly: it fades in where it hangs.
 - Its permission is asked for the first time one is taken, never before. System
   Settings opens on its list, and beside it goes a card with Vlad's icon to be
   dragged there. The card is of the glass of the settings, never covers the
@@ -378,6 +418,33 @@ checks the ones marked **[test]**; the rest are checked by looking.
   leaves when it is allowed, when the window closes or with its ✕. **[test]**
 - macOS ties a permission to the build it was given to. If Vlad is not allowed,
   its old entry is taken off the list first: turned on, it would do nothing.
+
+## 16. The tour
+
+- It covers the whole screen, once, the first time; Settings → General shows it
+  again. The island waits closed. **[test]**
+- One story: clear water covers the desktop and a drop of ink falls into it from
+  the notch. It opens in clouds, sinks and settles, and the V of the icon comes
+  out of it. With each step another drop falls and the ink comes up a little, so
+  it says how much is left; when all is dyed everything goes back into the
+  notch, and the panel opens with what was copied on the way.
+- The ink is a real fluid, not a film: the glass that passes and the pointer stir
+  it, and it is never twice the same.
+- The words are always over settled ink, white on red, never on clear water.
+- It promises nothing that Vlad does not do: its picture of the screen has the
+  same frame and the same flight as a real one (`native/pick.m`,
+  `native/catch.m`).
+- **Each step is tried, not told**: its real shortcut does it, a click on the
+  keys does too, and one can go on without either. The shortcuts do nothing else
+  meanwhile. **[test]**
+- It is always red, whatever the colour chosen in Appearance: it is the icon.
+- The glass is red and bends the water that is behind it. What is written on it
+  shows only once it is all inside (§1).
+- Skip, Esc and ⌘Q leave at once and open nothing. **[test]**
+- With Reduce Motion nothing falls, flows or flies: the ink only comes up, the
+  glass is in its place and the words fade.
+- `native/tour.m` moves the glass; `native/tour_ink.h` moves the water and paints
+  it all with Metal, which comes with macOS.
 
 ## Where it comes from
 

@@ -382,6 +382,10 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
             .Shoot => {
                 if Native.mac_run(std.bytes.of_str(RUN_AREA)) != 1u64 { complain("could not take the picture") }
             }
+            .Tour => if Native.tour(1u64, if s.hotkey == HOTKEY_NONE { 0u64 } else { hotkey_bits(s.hotkey) }) != 1u64 { tour_failed(mut s) }
+            .TourKey { step } => {
+                let _ = Native.tour(2u64, step)
+            }
             .AskLogin => {
                 s.login = Native.login(0u64)
                 check_hotkey(mut s)

@@ -478,18 +478,38 @@ NSInteger vlad_changes(void) { return vlad_board().changeCount; }
 
 // A picture of the screen: it goes to the clipboard and, unless saving is
 // paused, to the history, whatever app is in front.
-void vlad_keep_shot(NSData *png) {
+uint64_t vlad_keep_shot(NSData *png) {
     NSPasteboard *board = vlad_board();
     [board clearContents];
     [board setData:png forType:NSPasteboardTypePNG];
     vlad_seen = board.changeCount;
-    if (vlad_paused || !vlad_ready) return;
+    uint64_t stamp = vlad_stamp();
+    if (vlad_paused || !vlad_ready) return stamp;
     VladClip *clip = [VladClip new];
     clip.kind = IMAGE;
-    clip.stamp = vlad_stamp();
+    clip.stamp = stamp;
     clip.app = vlad_say(@"Screenshot", @"Captura de pantalla");
     clip.bundle = @"com.apple.screenshot.launcher";
     vlad_save_image(clip, ^{ return png; });
+    return stamp;
+}
+
+// In the place and with the name its card would give it (see "named_path" in
+// keeper.blood): so it goes with the copy when that is deleted.
+NSPasteboardItem *vlad_shot_item(NSData *png, uint64_t stamp) {
+    if (!vlad_folder || !png.length) return nil;
+    NSDateFormatter *how = [NSDateFormatter new];
+    how.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    how.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:0];
+    how.dateFormat = @"yyyy-MM-dd HH.mm";
+    NSString *name = [NSString stringWithFormat:@"%@ %@.png", vlad_say(@"Image", @"Imagen"), [how stringFromDate:[NSDate dateWithTimeIntervalSince1970:stamp / 1000.0]]];
+    NSString *folder = [vlad_folder stringByAppendingPathComponent:[NSString stringWithFormat:@"arrastre/%llu", stamp]], *file = [folder stringByAppendingPathComponent:name];
+    [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions: @0700} error:nil];
+    if (![png writeToFile:file atomically:YES]) return nil;
+    NSPasteboardItem *item = [NSPasteboardItem new];
+    [item setString:[NSURL fileURLWithPath:file].absoluteString forType:NSPasteboardTypeFileURL];
+    [item setData:png forType:NSPasteboardTypePNG];
+    return item;
 }
 
 // Text that Vlad itself made: it goes to the clipboard and, unless saving is
@@ -521,7 +541,8 @@ uint64_t vlad_keys(uint64_t on) {
     NSPanel *panel = vlad_panel();
     if (typing == (on != 0)) {
         if (!typing) return 1;
-        if (panel.isKeyWindow) {
+        // Lent for a moment, to choose what goes in a picture.
+        if (panel.isKeyWindow || vlad_picking()) {
             had = YES;
             return 1;
         }

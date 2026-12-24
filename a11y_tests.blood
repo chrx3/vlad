@@ -156,7 +156,8 @@ test "each switch of the settings goes out with its name and whether it is on" {
     assert has_line(s, "switch\t3\t0\t1\tPulse on Save\t")
     assert has_line(s, "button\t4\tDelete\tDelete old images\t")
     assert has_line(s, "button\t100\tRemove\tRemove Notas\t")
-    assert lines_of(s, "switch").len() == 3u64
+    assert has_line(s, "switch\t20\t0\t1\tFloating Pill\t")
+    assert lines_of(s, "switch").len() == 4u64
 
     s.history.paused = true
     s.login = 0u64

@@ -1,0 +1,64 @@
+namespace vlad
+
+fn heard(mut s: State, what: u64, a: u64, b: u64) {
+    let cmds = ui.Cmds<Msg>.new()
+    update(mut s, Msg.Heard { what, a, b }, mut cmds)
+}
+
+test "the tour starts with the island closed, and is not for another day" {
+    let s = varied(notched(), false, 0u64)
+    opened(mut s, 640.0, 460.0)
+    s.settings = true
+    let before = kept_of(s)
+    tour_on(mut s)
+    assert s.touring && s.welcomed && !s.want_open && !s.welcome && !s.settings && kept_of(s) != before
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Tour
+    // Asked for twice, it is one.
+    tour_on(mut s)
+    assert s.orders.len() == 1u64
+}
+
+test "during the tour the shortcuts are its own, and open nothing" {
+    let s = varied(notched(), false, 5u64)
+    set_open(mut s, false)
+    tour_on(mut s)
+    s.orders.clear()
+    for (i, step) in [(0u64, TOUR_OPEN), (1u64, TOUR_FIND), (2u64, TOUR_SHOOT)] {
+        send(mut s, if i == 0u64 { Msg.Toggle } else if i == 1u64 { Msg.Launcher } else { Msg.Shoot })
+        assert s.orders.len() == 1u64
+        match s.orders[0u64] {
+            .TourKey { step: asked } => assert asked == step
+            _ => assert false
+        }
+        assert !s.want_open && !s.launch
+        s.orders.clear()
+    }
+    send(mut s, Msg.Knock)
+    assert !s.want_open && s.knocked
+}
+
+test "finished it opens the panel for the keyboard, and skipped it stays closed" {
+    for open in [0u64, 1u64] {
+        let s = varied(notched(), false, 5u64)
+        set_open(mut s, false)
+        tour_on(mut s)
+        heard(mut s, HEARD_TOUR, TOUR_TONGUE, 1u64)
+        assert s.tongue == Tongue.Spanish && s.touring
+        heard(mut s, HEARD_TOUR, TOUR_OVER, open)
+        assert !s.touring && s.want_open == (open == 1u64) && s.typing == (open == 1u64) && !s.welcome
+        // The shortcuts are the usual ones again.
+        send(mut s, Msg.Toggle)
+        assert s.want_open == (open == 0u64)
+        // News of a tour that is over says nothing.
+        heard(mut s, HEARD_TOUR, TOUR_TONGUE, 0u64)
+        assert s.tongue == Tongue.Spanish
+    }
+}
+
+test "where the tour cannot be painted the panel greets with words" {
+    let s = varied(notched(), false, 0u64)
+    set_open(mut s, false)
+    tour_on(mut s)
+    tour_failed(mut s)
+    assert !s.touring && s.want_open && s.welcome
+}

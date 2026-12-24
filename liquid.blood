@@ -15,6 +15,11 @@ pub struct Screen {
     vy: f32 = 0.0
     vw: f32 = 1440.0
     vh: f32 = 875.0
+    /// Under a pill "top" is where the pill starts: this far below the top of
+    /// the display, whose notch is left alone. See "resting_as".
+    lower: f32 = 0.0
+    hole_w: f32 = 0.0
+    hole_h: f32 = 0.0
 }
 
 /// A position or amount with its velocity.
@@ -67,13 +72,46 @@ pub const OPEN_BODY_H: f32 = 412.0
 /// The strip beside the notch, or one as tall as the controls need.
 pub fn head_room(sc: Screen) -> f32 { if sc.notch_h > 0.0 { std.f32.floor(sc.notch_h + 1.0) } else { 48.0 } }
 
+/// What separates the pill from the edge, or from the notch.
+pub const LOOSE_GAP: f32 = 6.0
+
+/// The same screen with the island resting as a pill, or as the notch.
+pub fn resting_as(sc: Screen, pill: bool) -> Screen {
+    let k = sc
+    if loose(k) {
+        k.top += k.lower
+        k.notch_w = k.hole_w
+        k.notch_h = k.hole_h
+        k.lower = 0.0
+        k.hole_w = 0.0
+        k.hole_h = 0.0
+    }
+    if pill {
+        k.hole_w = k.notch_w
+        k.hole_h = k.notch_h
+        k.lower = k.notch_h + LOOSE_GAP
+        k.top -= k.lower
+        k.notch_w = 0.0
+        k.notch_h = 0.0
+    }
+    k
+}
+
+/// The island is a pill, apart from the edge.
+pub fn loose(sc: Screen) -> bool { sc.lower > 0.0 }
+
+/// The menu bar, or as tall as it would be where it hides.
+fn bar_of(sc: Screen) -> f32 { std.f32.floor(clamp(sc.top - sc.vy - sc.vh, 24.0, 32.0)) }
+
 pub fn closed_shape(sc: Screen) -> Shape {
-    if sc.notch_h > 0.0 {
+    if loose(sc) {
+        Shape { hw: 70.0, h: 30.0, r: 15.0, s: 0.0 }
+    } else if sc.notch_h > 0.0 {
         // Exactly the notch: at rest there is nothing to see.
         Shape { hw: sc.notch_w / 2.0, h: sc.notch_h, r: 9.0, s: 0.0 }
     } else {
-        // Short enough to show its round corners inside the menu bar.
-        Shape { hw: 88.0, h: 25.0, r: 12.0, s: 8.0 }
+        // What a notch would be there, no taller than the menu bar.
+        Shape { hw: 92.0, h: bar_of(sc), r: 10.0, s: 6.0 }
     }
 }
 
@@ -81,7 +119,7 @@ pub fn open_shape(sc: Screen) -> Shape { open_sized(sc, OPEN_HW, OPEN_BODY_H) }
 
 /// The open edge at a chosen size: half its width, and its height under the head.
 pub fn open_sized(sc: Screen, hw: f32, body_h: f32) -> Shape {
-    Shape { hw, h: body_h + head_room(sc), r: 34.0, s: 16.0 }
+    Shape { hw, h: body_h + head_room(sc), r: 34.0, s: if loose(sc) { 0.0 } else { 16.0 } }
 }
 
 /// `swell` is how much the shape reacts to the pointer resting on it.
@@ -91,6 +129,10 @@ pub fn dock_shape(sc: Screen, open: f32, swell: f32) -> Shape { shape_between(sc
 pub fn shape_between(sc: Screen, b: Shape, open: f32, swell: f32) -> Shape {
     let a = closed_shape(sc)
     let small = 1.0 - clamp01(open)
+    if loose(sc) {
+        let h = mix(a.h, b.h, open) + swell * 10.0 * small
+        return rounded(Shape { hw: mix(a.hw, b.hw, open) + swell * 10.0 * small, h, r: mix(a.r, b.r, clamp01(open)) + clamp01(swell) * 5.0 * small, s: 0.0 })
+    }
     Shape {
         hw: mix(a.hw, b.hw, open) + swell * 8.0 * small
         h: mix(a.h, b.h, open) + swell * 14.0 * small
@@ -98,6 +140,9 @@ pub fn shape_between(sc: Screen, b: Shape, open: f32, swell: f32) -> Shape {
         s: mix(a.s, b.s, clamp01(open)) + if a.s == 0.0 { clamp01(swell) * 8.0 * small } else { 0.0 }
     }
 }
+
+/// A pill whose ends are never rounder than it is tall.
+pub fn rounded(k: Shape) -> Shape { Shape { hw: k.hw, h: k.h, r: if k.r > k.h / 2.0 { k.h / 2.0 } else { k.r }, s: k.s } }
 
 /// One sample of the outline: the shape covers 0..y in the column at x.
 @derive(Copy)

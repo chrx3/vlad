@@ -1,0 +1,1384 @@
+// The tour of the first time: it takes the whole screen. Clear water covers the
+// desktop, a drop of ink falls into it from the notch, and in each step a
+// shortcut is tried for real while another drop dyes a little more. The glass
+// moves with springs, here; tour_ink.h moves the water and paints it all. Blood
+// is told the language, and when it is over.
+#import "vlad.h"
+#import <Metal/Metal.h>
+#import <QuartzCore/QuartzCore.h>
+
+#include "tour_ink.h"
+
+// What Blood is told: see "tour_heard" in tour.blood.
+enum { SAY_TONGUE = 1, SAY_OVER = 2 };
+// The steps.
+enum { HELLO, COPY, OPEN, FIND, SHOOT, READY, STEPS };
+// What moves. Each piece of glass is center, half its size, roundness, turn and
+// darkness, in a row.
+enum { FAR, DIM, LATE, POOL, TOP, DRINK, JOIN, NECK, CROSS, NOTCH_W, NOTCH_H, NOTCH_R,
+    A, AY, AW, AH, AR, AT, AI, B, BY, BW, BH, BR, BT, BI, C, CY, CW, CH, CR, CT, CI, MOVING };
+enum { PIECE = B - A };
+
+typedef struct { double x, v, to, pull, drag; } Spring;
+// Ink that comes into the water for a while: where, how big, how much a second,
+// where to, and until when.
+typedef struct { double x, y, r, ink, vx, vy, until; } Jet;
+enum { JETS = 3, LOOK = 23 };
+
+static NSColor *tour_white(CGFloat a) { return [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:a]; }
+static NSColor *tour_ink(CGFloat a) { return [NSColor colorWithSRGBRed:0.10 green:0.01 blue:0.03 alpha:a]; }
+static NSDictionary *tour_look(CGFloat size, NSFontWeight weight, NSColor *colour) {
+    return @{NSFontAttributeName: [NSFont systemFontOfSize:size weight:weight], NSForegroundColorAttributeName: colour};
+}
+static void tour_pad(NSRect r, CGFloat round, NSColor *colour) {
+    [colour setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:r xRadius:round yRadius:round] fill];
+}
+static double tour_smooth(double k) {
+    k = MAX(0, MIN(1, k));
+    return k * k * (3 - 2 * k);
+}
+static NSImage *tour_app(NSString *bundle) {
+    NSURL *at = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:bundle];
+    return at ? [NSWorkspace.sharedWorkspace iconForFile:at.path] : nil;
+}
+static void tour_image(NSImage *image, NSRect r) {
+    [image drawInRect:r fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+}
+static void tour_symbol(NSString *name, CGFloat size, NSColor *colour, NSPoint middle) {
+    NSImageSymbolConfiguration *how = [[NSImageSymbolConfiguration configurationWithPointSize:size weight:NSFontWeightMedium]
+        configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[colour]]];
+    NSImage *image = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil] imageWithSymbolConfiguration:how];
+    NSSize s = image.size;
+    tour_image(image, NSMakeRect(middle.x - s.width / 2, middle.y - s.height / 2, s.width, s.height));
+}
+static NSString *tour_phrase(void) { return vlad_say(@"Good ideas get copied.", @"Las buenas ideas se copian."); }
+
+// ---- buttons and keys ----
+
+@interface VladTourButton : NSView
+@property (copy) NSString *title;
+@property (copy) void (^fire)(void);
+// 0 the main one, 1 one more, 2 only words.
+@property NSInteger kind;
+@property CGFloat size;
+@property BOOL on;
+@end
+@implementation VladTourButton {
+    BOOL _over, _down;
+}
+- (instancetype)initWithFrame:(NSRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.wantsLayer = YES;
+    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect owner:self userInfo:nil]];
+    self.accessibilityElement = YES;
+    self.accessibilityRole = NSAccessibilityButtonRole;
+    return self;
+}
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+- (NSString *)accessibilityLabel { return self.title; }
+- (BOOL)accessibilityPerformPress {
+    if (self.fire) self.fire();
+    return YES;
+}
+- (void)drawFocusRingMask { [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:NSHeight(self.bounds) / 2 yRadius:NSHeight(self.bounds) / 2] fill]; }
+- (NSRect)focusRingMaskBounds { return self.bounds; }
+- (void)drawRect:(NSRect)dirty {
+    CGFloat round = NSHeight(self.bounds) / 2;
+    if (self.kind == 0) tour_pad(self.bounds, round, tour_white(_down ? 0.8 : _over ? 1 : 0.92));
+    if (self.kind == 1) tour_pad(self.bounds, round, tour_white(_down ? 0.3 : _over ? 0.24 : 0.16));
+    CGFloat seen = self.kind == 2 ? (_over || self.on ? 1 : 0.72) : 1;
+    NSDictionary *look = tour_look(self.size, self.kind == 2 && !self.on ? NSFontWeightRegular : NSFontWeightSemibold,
+        self.kind == 0 ? tour_ink(1) : tour_white(seen));
+    NSSize s = [self.title sizeWithAttributes:look];
+    [self.title drawAtPoint:NSMakePoint((NSWidth(self.bounds) - s.width) / 2, (NSHeight(self.bounds) - s.height) / 2) withAttributes:look];
+}
+- (void)mouseEntered:(NSEvent *)e { _over = YES; self.needsDisplay = YES; }
+- (void)mouseExited:(NSEvent *)e { _over = NO; self.needsDisplay = YES; }
+- (void)mouseDown:(NSEvent *)e { _down = YES; self.needsDisplay = YES; }
+- (void)mouseUp:(NSEvent *)e {
+    _down = NO;
+    self.needsDisplay = YES;
+    if (NSPointInRect([self convertPoint:e.locationInWindow fromView:nil], self.bounds) && self.fire) self.fire();
+}
+- (void)keyDown:(NSEvent *)e {
+    if (e.keyCode == 49 && !(e.modifierFlags & (NSEventModifierFlagOption | NSEventModifierFlagControl | NSEventModifierFlagCommand))) [self accessibilityPerformPress];
+    else [super keyDown:e];
+}
+@end
+
+// The keys of a step, as they are on the keyboard. They go down with the real
+// ones, and a click on them does the same.
+@interface VladTourKeys : NSView
+@property (copy) void (^fire)(void);
+@property (nonatomic) NSEventModifierFlags held;
+@property (nonatomic) NSInteger hint;
+@property (nonatomic) BOOL done;
+@end
+@implementation VladTourKeys {
+    NSArray<NSArray *> *_caps;
+    CGFloat _side;
+}
++ (CGFloat)wide:(NSArray<NSArray *> *)caps side:(CGFloat)side {
+    CGFloat w = 0;
+    for (NSArray *cap in caps) w += side * [cap[3] doubleValue] + side * 0.17;
+    return w - side * 0.17;
+}
+// Each: what is written big, its name, the modifier it is (0 none) and its width.
+- (instancetype)initWithCaps:(NSArray<NSArray *> *)caps side:(CGFloat)side spoken:(NSString *)spoken {
+    if (!(self = [super initWithFrame:NSMakeRect(0, 0, [VladTourKeys wide:caps side:side], side + 6)])) return nil;
+    _caps = caps;
+    _side = side;
+    _hint = -1;
+    self.wantsLayer = YES;
+    self.accessibilityElement = YES;
+    self.accessibilityRole = NSAccessibilityButtonRole;
+    self.accessibilityLabel = spoken;
+    return self;
+}
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+- (BOOL)accessibilityPerformPress {
+    if (self.fire) self.fire();
+    return YES;
+}
+- (void)mouseUp:(NSEvent *)e { [self accessibilityPerformPress]; }
+- (void)setHeld:(NSEventModifierFlags)held { if (held != _held) { _held = held; self.needsDisplay = YES; } }
+- (void)setHint:(NSInteger)hint { if (hint != _hint) { _hint = hint; self.needsDisplay = YES; } }
+- (void)setDone:(BOOL)done { if (done != _done) { _done = done; self.needsDisplay = YES; } }
+- (void)drawRect:(NSRect)dirty {
+    CGFloat x = 0, round = _side * 0.22;
+    for (NSUInteger i = 0; i < _caps.count; i++) {
+        NSArray *cap = _caps[i];
+        NSEventModifierFlags flag = [cap[2] unsignedIntegerValue];
+        BOOL lit = self.done || (flag && (self.held & flag));
+        BOOL down = lit || self.hint == (NSInteger)i;
+        CGFloat w = _side * [cap[3] doubleValue];
+        NSRect r = NSMakeRect(x, down ? 4 : 0, w, _side);
+        // What it stands on: gone when it is down.
+        if (!down) tour_pad(NSOffsetRect(r, 0, 4), round, [NSColor colorWithSRGBRed:0 green:0 blue:0 alpha:0.42]);
+        tour_pad(r, round, lit ? tour_white(0.94) : [NSColor colorWithSRGBRed:0.30 green:0.10 blue:0.13 alpha:0.96]);
+        if (!lit) {
+            [tour_white(down ? 0.5 : 0.26) setStroke];
+            NSBezierPath *line = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(r, 0.5, 0.5) xRadius:round yRadius:round];
+            [line stroke];
+        }
+        NSColor *colour = lit ? tour_ink(1) : tour_white(1);
+        NSString *big = cap[0], *name = cap[1];
+        NSDictionary *look = tour_look(_side * 0.36, NSFontWeightMedium, colour);
+        NSSize s = [big sizeWithAttributes:look];
+        CGFloat lift = name.length ? _side * 0.10 : 0;
+        if (big.length) [big drawAtPoint:NSMakePoint(NSMidX(r) - s.width / 2, NSMidY(r) - s.height / 2 - lift) withAttributes:look];
+        if (name.length) {
+            NSDictionary *small = tour_look(_side * 0.175, NSFontWeightRegular, [colour colorWithAlphaComponent:0.82]);
+            NSSize n = [name sizeWithAttributes:small];
+            CGFloat y = big.length ? NSMaxY(r) - n.height - _side * 0.11 : NSMidY(r) - n.height / 2;
+            [name drawAtPoint:NSMakePoint(NSMidX(r) - n.width / 2, y) withAttributes:small];
+        }
+        x += w + _side * 0.17;
+    }
+}
+@end
+
+// ---- what is on the glass ----
+
+// Drawn at the size the glass is going to; it shows as the glass gets there.
+@interface VladTourPane : NSView
+@property NSInteger piece;
+@property CGFloat unit;
+@property (copy) void (^paint)(VladTourPane *pane, NSRect r);
+// How far each of its parts has come, from 0, in seconds.
+@property (nonatomic) double age;
+@property (nonatomic, copy) NSString *typed;
+@property (nonatomic) BOOL lit;
+@end
+@implementation VladTourPane
+- (BOOL)isFlipped { return YES; }
+- (NSView *)hitTest:(NSPoint)p { return nil; }
+- (void)drawRect:(NSRect)dirty { if (self.paint) self.paint(self, self.bounds); }
+- (void)setTyped:(NSString *)typed { if (![typed isEqualToString:_typed]) { _typed = [typed copy]; self.needsDisplay = YES; } }
+- (void)setLit:(BOOL)lit { if (lit != _lit) { _lit = lit; self.needsDisplay = YES; } }
+@end
+
+static void paint_phrase(VladTourPane *pane, NSRect r) {
+    CGFloat g = pane.unit;
+    NSDictionary *look = tour_look(30 * g, NSFontWeightSemibold, pane.lit ? tour_ink(1) : NSColor.whiteColor);
+    NSSize s = [tour_phrase() sizeWithAttributes:look];
+    NSRect words = NSMakeRect(NSMidX(r) - s.width / 2, NSMidY(r) - s.height / 2, s.width, s.height);
+    // As selected text looks; white for a moment when it is copied.
+    tour_pad(NSInsetRect(words, -7 * g, -3 * g), 5 * g, pane.lit ? tour_white(0.95) : [NSColor colorWithSRGBRed:0.90 green:0.16 blue:0.24 alpha:0.72]);
+    [tour_phrase() drawAtPoint:words.origin withAttributes:look];
+}
+
+static void paint_glance(NSRect r, CGFloat g, CGFloat top, NSString *words, NSString *symbol) {
+    CGFloat y = top + (NSHeight(r) - top) / 2 - 2 * g;
+    NSDictionary *look = tour_look(12.5 * g, NSFontWeightMedium, NSColor.whiteColor), *small = tour_look(11.5 * g, NSFontWeightRegular, tour_white(0.72));
+    NSString *when = vlad_say(@"now", @"ahora");
+    NSSize s = [words sizeWithAttributes:look], w = [when sizeWithAttributes:small];
+    tour_symbol(symbol, 12 * g, NSColor.whiteColor, NSMakePoint(24 * g, y));
+    NSMutableParagraphStyle *cut = [NSMutableParagraphStyle new];
+    cut.lineBreakMode = NSLineBreakByTruncatingTail;
+    NSMutableDictionary *one = look.mutableCopy;
+    one[NSParagraphStyleAttributeName] = cut;
+    [words drawInRect:NSMakeRect(38 * g, y - s.height / 2, NSWidth(r) - 38 * g - w.width - 28 * g, s.height) withAttributes:one];
+    [when drawAtPoint:NSMakePoint(NSWidth(r) - 18 * g - w.width, y - w.height / 2) withAttributes:small];
+}
+
+// A little landscape, as a copied image.
+static void paint_view(NSRect r, CGFloat round) {
+    [NSGraphicsContext saveGraphicsState];
+    [[NSBezierPath bezierPathWithRoundedRect:r xRadius:round yRadius:round] addClip];
+    [[[NSGradient alloc] initWithStartingColor:[NSColor colorWithSRGBRed:0.96 green:0.62 blue:0.55 alpha:1]
+        endingColor:[NSColor colorWithSRGBRed:0.99 green:0.88 blue:0.80 alpha:1]] drawInRect:r angle:90];
+    CGFloat w = NSWidth(r), h = NSHeight(r);
+    [NSColor.whiteColor setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(NSMinX(r) + w * 0.62, NSMinY(r) + h * 0.20, h * 0.2, h * 0.2)] fill];
+    for (int i = 0; i < 3; i++) {
+        NSBezierPath *hill = [NSBezierPath bezierPath];
+        CGFloat y = NSMinY(r) + h * (0.56 + 0.15 * i);
+        [hill moveToPoint:NSMakePoint(NSMinX(r), y)];
+        [hill curveToPoint:NSMakePoint(NSMaxX(r), y - h * 0.03) controlPoint1:NSMakePoint(NSMinX(r) + w * 0.35, y - h * (0.16 - 0.10 * i))
+            controlPoint2:NSMakePoint(NSMinX(r) + w * 0.6, y + h * (0.12 - 0.07 * i))];
+        [hill lineToPoint:NSMakePoint(NSMaxX(r), NSMaxY(r))];
+        [hill lineToPoint:NSMakePoint(NSMinX(r), NSMaxY(r))];
+        [[NSColor colorWithSRGBRed:0.78 - 0.18 * i green:0.36 - 0.14 * i blue:0.36 - 0.12 * i alpha:1] setFill];
+        [hill fill];
+    }
+    [NSGraphicsContext restoreGraphicsState];
+}
+
+static void paint_history(VladTourPane *pane, NSRect r) {
+    CGFloat g = pane.unit, side = 18 * g, head = 60 * g, gap = 9 * g;
+    tour_pad(NSMakeRect(side, 16 * g, 176 * g, 28 * g), 14 * g, tour_white(0.22));
+    tour_symbol(@"magnifyingglass", 12.5 * g, NSColor.whiteColor, NSMakePoint(side + 16 * g, 30 * g));
+    [vlad_say(@"Search", @"Buscar") drawAtPoint:NSMakePoint(side + 30 * g, 21.5 * g) withAttributes:tour_look(13 * g, NSFontWeightRegular, tour_white(0.9))];
+    NSArray *tools = @[@"power", @"arrow.up.to.line", @"gearshape.fill", @"camera.viewfinder"];
+    for (int i = 0; i < 4; i++) {
+        NSPoint m = NSMakePoint(NSWidth(r) - side - 14 * g - i * 34 * g, 30 * g);
+        tour_pad(NSMakeRect(m.x - 14 * g, m.y - 14 * g, 28 * g, 28 * g), 14 * g, tour_white(0.22));
+        tour_symbol(tools[i], 12 * g, NSColor.whiteColor, m);
+    }
+    CGFloat w = (NSWidth(r) - 2 * side - 2 * gap) / 3, h = (NSHeight(r) - head - side - gap) / 2;
+    NSArray *cards = @[
+        @[tour_phrase(), @"Vlad", @"com.chrsx3.vlad"], @[@"", vlad_say(@"Preview", @"Vista Previa"), @"com.apple.Preview"],
+        @[@"developer.apple.com", @"Safari", @"com.apple.Safari"], @[@"#B3161F", vlad_say(@"Notes", @"Notas"), @"com.apple.Notes"],
+        @[vlad_say(@"Thursday's meeting moves to 11:00.", @"La reunión del jueves pasa a las 11:00."), @"Mail", @"com.apple.mail"],
+        @[@"git switch -c night", @"Terminal", @"com.apple.Terminal"]];
+    for (NSUInteger i = 0; i < cards.count; i++) {
+        // One after the other, the last copy first.
+        double k = tour_smooth((pane.age - 0.05 * i) / 0.32);
+        if (k <= 0) continue;
+        NSRect c = NSMakeRect(side + (i % 3) * (w + gap), head + (i / 3) * (h + gap) + (1 - k) * 14 * g, w, h);
+        CGContextSaveGState(NSGraphicsContext.currentContext.CGContext);
+        CGContextSetAlpha(NSGraphicsContext.currentContext.CGContext, k);
+        CGFloat foot = 32 * g;
+        tour_pad(c, 14 * g, tour_white(i == 0 ? 0.26 : 0.14));
+        if (i == 1) paint_view(NSMakeRect(c.origin.x, c.origin.y, w, h - foot), 14 * g);
+        NSDictionary *look = tour_look(13 * g, NSFontWeightRegular, tour_white(0.96));
+        if (i == 5) look = @{NSFontAttributeName: [NSFont monospacedSystemFontOfSize:12 * g weight:NSFontWeightRegular], NSForegroundColorAttributeName: tour_white(0.96)};
+        CGFloat left = 12 * g;
+        if (i == 3) {
+            tour_pad(NSMakeRect(c.origin.x + 12 * g, c.origin.y + 12 * g, 26 * g, 26 * g), 7 * g, [NSColor colorWithSRGBRed:0.70 green:0.086 blue:0.122 alpha:1]);
+            left = 48 * g;
+        }
+        [cards[i][0] drawInRect:NSMakeRect(c.origin.x + left, c.origin.y + (i == 3 ? 17 : 12) * g, w - left - 10 * g, h - foot - 12 * g) withAttributes:look];
+        NSImage *icon = tour_app(cards[i][2]);
+        CGFloat y = NSMaxY(c) - foot / 2, x = c.origin.x + 12 * g;
+        if (icon) {
+            tour_image(icon, NSMakeRect(x - g, y - 9 * g, 18 * g, 18 * g));
+            x += 23 * g;
+        }
+        NSDictionary *small = tour_look(11 * g, NSFontWeightRegular, tour_white(0.8));
+        [cards[i][1] drawAtPoint:NSMakePoint(x, y - 7 * g) withAttributes:small];
+        CGContextRestoreGState(NSGraphicsContext.currentContext.CGContext);
+    }
+}
+
+static void paint_filters(VladTourPane *pane, NSRect r) {
+    CGFloat g = pane.unit;
+    NSArray *names = @[vlad_say(@"All", @"Todo"), vlad_say(@"Text", @"Textos"), vlad_say(@"Images", @"Imágenes"), vlad_say(@"Links", @"Enlaces"), @"Mac"];
+    CGFloat w = NSWidth(r) / names.count;
+    for (NSUInteger i = 0; i < names.count; i++) {
+        if (!i) tour_pad(NSMakeRect(4 * g, 4 * g, w - 6 * g, NSHeight(r) - 8 * g), (NSHeight(r) - 8 * g) / 2, tour_white(0.26));
+        NSDictionary *look = tour_look(12.5 * g, i ? NSFontWeightMedium : NSFontWeightSemibold, NSColor.whiteColor);
+        NSSize s = [names[i] sizeWithAttributes:look];
+        [names[i] drawAtPoint:NSMakePoint(w * i + (w - s.width) / 2 + (i ? 0 : g), (NSHeight(r) - s.height) / 2) withAttributes:look];
+    }
+}
+
+static void paint_launcher(VladTourPane *pane, NSRect r) {
+    CGFloat g = pane.unit;
+    tour_symbol(@"magnifyingglass", 17 * g, NSColor.whiteColor, NSMakePoint(32 * g, 34 * g));
+    NSString *typed = pane.typed ?: @"";
+    NSDictionary *look = tour_look(21 * g, NSFontWeightRegular, NSColor.whiteColor);
+    CGFloat end = 54 * g + [typed sizeWithAttributes:look].width;
+    [typed drawAtPoint:NSMakePoint(54 * g, 21 * g) withAttributes:look];
+    tour_pad(NSMakeRect(end + 2 * g, 23 * g, 2 * g, 23 * g), g, [NSColor colorWithSRGBRed:1 green:0.45 blue:0.45 alpha:1]);
+    BOOL sum = [typed hasPrefix:@"1"];
+    NSArray *rows = @[];
+    if ([typed isEqualToString:@"cal"]) {
+        rows = @[@[@"com.apple.iCal", vlad_say(@"Calendar", @"Calendario"), @"App"], @[@"com.apple.calculator", vlad_say(@"Calculator", @"Calculadora"), @"App"],
+            @[@"", vlad_say(@"Call the printer before six", @"Llamar a la imprenta por el cálculo"), vlad_say(@"Copy", @"Copia")]];
+    } else if (sum && typed.length > 5) {
+        rows = @[@[@"=", @"3048", vlad_say(@"Sum", @"Cálculo")]];
+    }
+    for (NSUInteger i = 0; i < rows.count; i++) {
+        NSRect c = NSMakeRect(12 * g, 68 * g + i * 46 * g, NSWidth(r) - 24 * g, 44 * g);
+        if (!i) tour_pad(c, 11 * g, tour_white(0.2));
+        NSString *what = rows[i][0];
+        NSPoint m = NSMakePoint(c.origin.x + 26 * g, NSMidY(c));
+        NSImage *icon = what.length > 1 ? tour_app(what) : nil;
+        if (icon) tour_image(icon, NSMakeRect(m.x - 15 * g, m.y - 15 * g, 30 * g, 30 * g));
+        else tour_symbol(what.length ? @"equal" : @"doc.on.clipboard", 16 * g, NSColor.whiteColor, m);
+        BOOL result = [what isEqualToString:@"="];
+        NSDictionary *name = tour_look((result ? 20 : 15) * g, NSFontWeightMedium, NSColor.whiteColor), *kind = tour_look(12 * g, NSFontWeightRegular, tour_white(0.72));
+        NSString *words = rows[i][1];
+        [words drawAtPoint:NSMakePoint(c.origin.x + 52 * g, NSMidY(c) - [words sizeWithAttributes:name].height / 2) withAttributes:name];
+        NSSize s = [rows[i][2] sizeWithAttributes:kind];
+        [rows[i][2] drawAtPoint:NSMakePoint(NSMaxX(c) - 14 * g - s.width, NSMidY(c) - s.height / 2) withAttributes:kind];
+    }
+}
+
+// ---- the whole of it ----
+
+@interface VladTourTimer : NSObject
+@property double at;
+@property (copy) void (^what)(void);
+@end
+@implementation VladTourTimer
+@end
+
+@interface VladTourView : NSView
+@property BOOL calm;
+@property BOOL copies;
+@property NSInteger step;
+@property NSUInteger combo;
+@property (copy) void (^over)(BOOL open);
+@end
+
+@implementation VladTourView {
+    Spring _p[MOVING];
+    BOOL _there[3];
+    double _clock, _entered, _lastInk;
+    CGFloat _g, _cx, _mid, _notchW, _notchH, _notchR;
+    BOOL _pressed, _leaving, _shown, _loose;
+    NSMutableArray<VladTourTimer *> *_timers;
+    NSMutableArray<NSView *> *_words;
+    NSMutableArray<VladTourPane *> *_panes;
+    NSMutableArray<VladTourButton *> *_always;
+    VladTourKeys *_keys;
+    VladTourButton *_next;
+    VladFrame *_frame;
+    CALayer *_sky;
+    CAMetalLayer *_metal;
+    id<MTLDevice> _card;
+    id<MTLCommandQueue> _queue;
+    id<MTLComputePipelineState> _painter, _flow, _turns, _press, _even, _carry;
+    id<MTLTexture> _still;
+    // The water: how it moves, its pressure and the ink in it, each twice, to
+    // read one while the other is written.
+    id<MTLTexture> _way[2], _push[2], _ink[2], _curl, _gap;
+    Jet _jets[JETS];
+    double _hit;
+    NSPoint _hand, _handWas;
+    CGFloat _scale;
+}
+
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+
+- (instancetype)initWithFrame:(NSRect)frame notch:(NSSize)notch scale:(CGFloat)scale unseen:(BOOL)unseen {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    CAMetalLayer *metal = [CAMetalLayer layer];
+    _card = metal.preferredDevice;
+    if (!_card) return nil;
+    NSError *why;
+    id<MTLLibrary> library = [_card newLibraryWithSource:@(VLAD_INK) options:nil error:&why];
+    id<MTLComputePipelineState> made[6];
+    NSArray *names = @[@"water", @"flow", @"turns", @"press", @"even", @"carry"];
+    BOOL all = library != nil;
+    for (int i = 0; i < 6 && all; i++) {
+        made[i] = [_card newComputePipelineStateWithFunction:[library newFunctionWithName:names[i]] error:&why];
+        all = made[i] != nil;
+    }
+    if (!all) {
+        fprintf(stderr, "vlad: the tour cannot be painted: %s\n", why.localizedDescription.UTF8String);
+        return nil;
+    }
+    _painter = made[0], _flow = made[1], _turns = made[2], _press = made[3], _even = made[4], _carry = made[5];
+    _queue = [_card newCommandQueue];
+    self.wantsLayer = YES;
+    CGFloat w = frame.size.width, h = frame.size.height;
+    // Enough of them, and no more, on a very big screen: nothing in it is thin.
+    _scale = MIN(scale, sqrt(6.2e6 / (w * h)));
+    _sky = unseen ? [CALayer layer] : metal;
+    if (!unseen) {
+        _metal = metal;
+        metal.device = _card;
+        metal.pixelFormat = MTLPixelFormatBGRA8Unorm;
+        metal.framebufferOnly = NO;
+        metal.opaque = NO;
+        metal.presentsWithTransaction = YES;
+        CGColorSpaceRef colours = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        metal.colorspace = colours;
+        CGColorSpaceRelease(colours);
+        metal.contentsScale = _scale;
+        metal.drawableSize = CGSizeMake(round(w * _scale), round(h * _scale));
+    }
+    _sky.frame = self.bounds;
+    [self.layer addSublayer:_sky];
+
+    _g = MAX(0.74, MIN(1.3, h / 956));
+    _cx = w / 2;
+    _mid = round(h * 0.345);
+    // Without a notch, what passes for one: see "vlad_notch_of".
+    _notchW = notch.height > 0 ? notch.width / 2 : 92;
+    _notchH = notch.height > 0 ? notch.height : 25;
+    _notchR = 9;
+    _timers = [NSMutableArray array];
+    _words = [NSMutableArray array];
+    _panes = [NSMutableArray array];
+    _always = [NSMutableArray array];
+    _step = -1;
+    for (int i = 0; i < MOVING; i++) _p[i] = (Spring){0, 0, 0, 120, 20};
+    [self put:NOTCH_W at:_notchW];
+    [self put:NOTCH_H at:_notchH];
+    [self put:NOTCH_R at:_notchR];
+    [self put:NECK at:46 * _g];
+    [self put:POOL at:h * 1.35];
+    [self put:TOP at:h + 60];
+    _hit = -1;
+    [self fill];
+    for (int i = 0; i < 3; i++) [self tuck:i];
+
+    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingMouseMoved | NSTrackingActiveAlways | NSTrackingInVisibleRect owner:self userInfo:nil]];
+
+    _frame = [[VladFrame alloc] initWithScale:scale];
+    [self.layer addSublayer:_frame];
+    return self;
+}
+
+// ---- the water ----
+
+- (id<MTLTexture>)sheet:(MTLPixelFormat)format w:(double)w h:(double)h {
+    MTLTextureDescriptor *how = [NSClassFromString(@"MTLTextureDescriptor") texture2DDescriptorWithPixelFormat:format
+        width:(NSUInteger)MAX(16, round(w)) height:(NSUInteger)MAX(16, round(h)) mipmapped:NO];
+    how.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
+    how.storageMode = MTLStorageModeShared;
+    id<MTLTexture> sheet = [_card newTextureWithDescriptor:how];
+    // Still, and with nothing in it.
+    NSUInteger row = sheet.width * 4;
+    [sheet replaceRegion:MTLRegionMake2D(0, 0, sheet.width, sheet.height) mipmapLevel:0
+        withBytes:[NSMutableData dataWithLength:row * sheet.height].bytes bytesPerRow:row];
+    return sheet;
+}
+
+// As fine as the eye asks for, and no more: the ink is finer than its movement.
+- (void)fill {
+    double w = NSWidth(self.bounds), h = NSHeight(self.bounds), less = MIN(1, _scale), cell = MAX(w / 460, h / 460) / MAX(less, 0.4), dot = MAX(1.15, w / 1500) / less;
+    for (int i = 0; i < 2; i++) {
+        _way[i] = [self sheet:MTLPixelFormatRG16Float w:w / cell h:h / cell];
+        _push[i] = [self sheet:MTLPixelFormatR32Float w:w / cell h:h / cell];
+        _ink[i] = [self sheet:MTLPixelFormatR16Float w:w / dot h:h / dot];
+    }
+    _curl = [self sheet:MTLPixelFormatR16Float w:w / cell h:h / cell];
+    _gap = [self sheet:MTLPixelFormatR16Float w:w / cell h:h / cell];
+}
+
+- (void)run:(id<MTLComputePipelineState>)what on:(id<MTLComputeCommandEncoder>)brush with:(NSArray<id<MTLTexture>> *)sheets {
+    [self run:what on:brush with:sheets size:sheets.lastObject];
+}
+- (void)run:(id<MTLComputePipelineState>)what on:(id<MTLComputeCommandEncoder>)brush with:(NSArray<id<MTLTexture>> *)sheets size:(id<MTLTexture>)to {
+    [brush setComputePipelineState:what];
+    for (NSUInteger i = 0; i < sheets.count; i++) [brush setTexture:sheets[i] atIndex:i];
+    NSUInteger x = what.threadExecutionWidth, y = what.maxTotalThreadsPerThreadgroup / x;
+    [brush dispatchThreads:MTLSizeMake(to.width, to.height, 1) threadsPerThreadgroup:MTLSizeMake(x, y, 1)];
+}
+
+// One step of the water. With Reduce Motion it does not flow: it only dyes.
+- (void)stir:(id<MTLComputeCommandEncoder>)brush {
+    if (!self.calm) {
+        [self run:_flow on:brush with:@[_way[0], _ink[0], _curl, _way[1]]];
+        [self run:_turns on:brush with:@[_way[1], _curl, _gap]];
+        for (int i = 0; i < 22; i++) {
+            [self run:_press on:brush with:@[_push[0], _gap, _push[1]]];
+            id<MTLTexture> was = _push[0];
+            _push[0] = _push[1], _push[1] = was;
+        }
+        [self run:_even on:brush with:@[_way[1], _push[0], _way[0]]];
+    }
+    [self run:_carry on:brush with:@[_ink[0], _way[0], _ink[1]]];
+    id<MTLTexture> was = _ink[0];
+    _ink[0] = _ink[1], _ink[1] = was;
+}
+
+- (void)jet:(int)n x:(double)x y:(double)y r:(double)r ink:(double)ink vx:(double)vx vy:(double)vy for:(double)seconds {
+    if (!self.calm) _jets[n] = (Jet){x, y, r, ink, vx, vy, _clock + seconds};
+}
+
+// Another drop, from the notch: every step dyes a little more.
+- (void)drip {
+    if (self.calm) return;
+    CGFloat g = _g;
+    [self move:NOTCH_H to:_notchH + 12 * g pull:240 drag:15];
+    [self move:NOTCH_R to:16 * g];
+    double side = (self.step % 2 ? 1 : -1) * 90 * g;
+    [self after:0.16 do:^{
+        [self quiet_notch];
+        [self jet:0 x:self->_cx y:self->_notchH + 20 * g r:30 * g ink:9 vx:side vy:640 * g for:0.26];
+    }];
+    [self after:0.52 do:^{ [self jet:1 x:self->_cx + side * 0.1 y:self->_notchH + 14 * g r:15 * g ink:7 vx:-side * 0.6 vy:420 * g for:0.20]; }];
+}
+
+// ---- moving ----
+
+- (void)put:(int)i at:(double)x { _p[i].x = _p[i].to = x; _p[i].v = 0; }
+- (void)move:(int)i to:(double)x pull:(double)pull drag:(double)drag {
+    _p[i].to = x;
+    _p[i].pull = pull;
+    _p[i].drag = drag;
+    // With Reduce Motion the glass is already there, and only the words fade.
+    if (self.calm && i != FAR && i != DIM && i != LATE && i != POOL) [self put:i at:x];
+}
+- (void)move:(int)i to:(double)x { [self move:i to:x pull:150 drag:20]; }
+
+- (void)piece:(int)n x:(double)x y:(double)y w:(double)w h:(double)h r:(double)r turn:(double)t ink:(double)ink pull:(double)pull drag:(double)drag {
+    double to[PIECE] = {x, y, w, h, r, t, ink};
+    for (int i = 0; i < PIECE; i++) [self move:A + n * PIECE + i to:to[i] pull:pull drag:drag];
+}
+
+// Inside the notch, where it is not seen.
+- (void)tuck:(int)n {
+    double at[PIECE] = {_cx, 0, _notchW * 0.7, _notchH * 0.72, _notchR, 0, 0};
+    for (int i = 0; i < PIECE; i++) [self put:A + n * PIECE + i at:at[i]];
+    _there[n] = NO;
+}
+
+// Back into the notch, and gone once in it.
+- (void)drain:(int)n {
+    if (!_there[n]) return;
+    [self piece:n x:_cx y:0 w:_notchW * 0.7 h:_notchH * 0.72 r:40 * _g turn:0 ink:0 pull:120 drag:22];
+    [self after:self.calm ? 0 : 0.62 do:^{ [self tuck:n]; }];
+}
+
+- (void)after:(double)seconds do:(void (^)(void))what {
+    VladTourTimer *t = [VladTourTimer new];
+    t.at = _clock + seconds;
+    t.what = what;
+    [_timers addObject:t];
+}
+
+- (void)pass:(double)dt {
+    dt = MIN(dt, 0.05);
+    _clock += dt;
+    for (VladTourTimer *t in _timers.copy) {
+        if (t.at > _clock || ![_timers containsObject:t]) continue;
+        [_timers removeObject:t];
+        t.what();
+    }
+    for (int i = 0; i < MOVING; i++) {
+        Spring *s = &_p[i];
+        // Small even steps: the stiffest ones stay calm at any rate.
+        for (double left = dt; left > 1e-6; left -= 1.0 / 240) {
+            double d = MIN(left, 1.0 / 240);
+            s->v += (s->pull * (s->to - s->x) - s->drag * s->v) * d;
+            s->x += s->v * d;
+        }
+    }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [self follow];
+    [self paint:dt];
+    [CATransaction commit];
+}
+
+- (void)follow {
+    for (VladTourPane *pane in _panes) {
+        // It is seen inside its glass, and only there.
+        double x, y, w, h, off = 0;
+        if (pane.piece < 3) {
+            int i = A + (int)pane.piece * PIECE;
+            x = _p[i].x, y = _p[i + 1].x, w = _p[i + 2].x * 2, h = _p[i + 3].x * 2;
+            off = hypot(_p[i].to - x, _p[i + 1].to - y) + 2 * MAX(0, fabs(_p[i + 3].to - _p[i + 3].x) - 6 * _g);
+        } else {
+            w = _p[NOTCH_W].x * 2, h = _p[NOTCH_H].x, x = _cx, y = h / 2;
+        }
+        NSSize s = pane.frame.size;
+        double there = MIN(w / s.width, h / s.height);
+        double seen = tour_smooth((there - 0.93) / 0.055) * tour_smooth(1.15 - off / (14 * _g)) * (_leaving ? 0 : 1);
+        if (pane.age < 0) seen = 0;
+        pane.alphaValue = seen;
+        NSPoint at = NSMakePoint(round(x - s.width / 2), pane.piece < 3 ? round(y - s.height / 2) : 0);
+        if (!NSEqualPoints(at, pane.frame.origin)) [pane setFrameOrigin:at];
+        if (seen > 0.02) {
+            BOOL grew = pane.age < 1.2;
+            pane.age += _clock - _entered > 0 ? _clock - _lastInk : 0;
+            if (self.calm) pane.age = 2;
+            if (grew) pane.needsDisplay = YES;
+        }
+    }
+    _lastInk = _clock;
+    // The keys show how, until someone tries.
+    if (_keys && !_pressed && !self.calm) {
+        double t = fmod(_clock - _entered - 1.4, 3.2);
+        NSInteger n = t < 0 || _clock - _entered < 1.4 ? -1 : (NSInteger)(t / 0.2);
+        _keys.hint = _keys.held || t > 1.1 ? -1 : n;
+    } else if (_keys) _keys.hint = -1;
+}
+
+// Everything the graphics card has to know: see tour_ink.h.
+- (void)look:(float *)a step:(double)dt {
+    CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds);
+    float all[LOOK * 4] = {w, h, _scale, self.calm ? 0 : _clock,
+        _cx, 0, MAX(0, _p[FAR].x), MAX(0, MIN(1, _p[DIM].x)),
+        MAX(0, MIN(1, _p[LATE].x)), MAX(0, _p[JOIN].x), _p[NECK].x, MAX(0, MIN(1, _p[CROSS].x)),
+        _cx, _p[NOTCH_W].x, _p[NOTCH_H].x, _p[NOTCH_R].x,
+        _notchH, _p[TOP].x, _hit < 0 ? -1 : _clock - _hit, _p[DRINK].x,
+        _p[B].x - sin(_p[BT].x) * (_p[BH].x - _p[BR].x), _p[BY].x + cos(_p[BT].x) * (_p[BH].x - _p[BR].x), 27 * _g, _p[POOL].x};
+    for (int n = 0; n < 3; n++) {
+        Spring *s = &_p[A + n * PIECE];
+        float *to = all + 24 + n * 8;
+        to[0] = s[0].x, to[1] = s[1].x, to[2] = MAX(1, s[2].x), to[3] = MAX(1, s[3].x);
+        to[4] = MAX(1, s[4].x), to[5] = s[5].x, to[6] = _there[n], to[7] = MAX(0, MIN(1, s[6].x));
+        all[48 + n * 4] = s[0].v, all[49 + n * 4] = s[1].v;
+        Jet j = _jets[n];
+        float *in = all + 64 + n * 8;
+        in[0] = j.x, in[1] = j.y, in[2] = j.r, in[3] = _clock < j.until ? j.ink : 0, in[4] = j.vx, in[5] = j.vy;
+    }
+    all[60] = _hand.x, all[61] = _hand.y;
+    if (dt > 0) {
+        all[62] = MAX(-1600, MIN(1600, (_hand.x - _handWas.x) / dt)), all[63] = MAX(-1600, MIN(1600, (_hand.y - _handWas.y) / dt));
+        _handWas = _hand;
+    }
+    all[89] = w / _way[0].width, all[90] = self.calm;
+    memcpy(a, all, sizeof all);
+}
+
+- (id<MTLTexture>)paper {
+    CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds);
+    if (!_still) _still = [self sheet:MTLPixelFormatBGRA8Unorm w:w * _scale h:h * _scale];
+    return _still;
+}
+
+- (void)paint:(double)dt {
+    float a[LOOK * 4];
+    [self look:a step:dt];
+    id<CAMetalDrawable> drawable = _metal && dt > 0 ? [_metal nextDrawable] : nil;
+    id<MTLTexture> to = _metal && dt > 0 ? drawable.texture : [self paper];
+    id<MTLCommandBuffer> work = [_queue commandBuffer];
+    id<MTLComputeCommandEncoder> brush = [work computeCommandEncoder];
+    // In small even steps, whatever the screen's rate.
+    int steps = (int)ceil(dt * 60 - 0.05);
+    a[88] = steps ? dt / steps : 0;
+    [brush setBytes:a length:sizeof a atIndex:0];
+    for (int i = 0; i < steps; i++) [self stir:brush];
+    if (to) [self run:_painter on:brush with:@[to, _ink[0]] size:to];
+    [brush endEncoding];
+    [work commit];
+    if (drawable) {
+        // With the words, in the same frame.
+        [work waitUntilScheduled];
+        [drawable present];
+    } else {
+        [work waitUntilCompleted];
+    }
+}
+
+// For the pictures: what is painted now, with everything on it.
+- (NSBitmapImageRep *)picture {
+    NSUInteger w = _still.width, h = _still.height, row = w * 4;
+    NSMutableData *data = [NSMutableData dataWithLength:row * h];
+    [_still getBytes:data.mutableBytes bytesPerRow:row fromRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0];
+    CGColorSpaceRef colours = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGDataProviderRef from = CGDataProviderCreateWithCFData((CFDataRef)data);
+    CGImageRef image = CGImageCreate(w, h, 8, 32, row, colours, kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaPremultipliedFirst, from, NULL, NO, kCGRenderingIntentDefault);
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:w pixelsHigh:h bitsPerSample:8 samplesPerPixel:4
+        hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    NSGraphicsContext *on = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+    CGContextRef c = on.CGContext;
+    // A desktop, to see what the water covers.
+    CGContextSetRGBFillColor(c, 0.36, 0.48, 0.60, 1);
+    CGContextFillRect(c, CGRectMake(0, 0, w, h));
+    CGContextDrawImage(c, CGRectMake(0, 0, w, h), image);
+    // The words apart: drawn as views, they come the right way up.
+    NSBitmapImageRep *words = [self bitmapImageRepForCachingDisplayInRect:self.bounds];
+    [self cacheDisplayInRect:self.bounds toBitmapImageRep:words];
+    CGContextDrawImage(c, CGRectMake(0, 0, w, h), words.CGImage);
+    CGImageRelease(image);
+    CGDataProviderRelease(from);
+    CGColorSpaceRelease(colours);
+    return rep;
+}
+
+// ---- words and buttons ----
+
+- (void)enter:(NSView *)view after:(double)wait rise:(CGFloat)rise {
+    CAMediaTimingFunction *ease = [CAMediaTimingFunction functionWithControlPoints:0.16 :1 :0.3 :1];
+    CFTimeInterval now = CACurrentMediaTime() + wait;
+    CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.fromValue = @0;
+    fade.duration = 0.45;
+    fade.beginTime = now;
+    fade.fillMode = kCAFillModeBackwards;
+    [view.layer addAnimation:fade forKey:@"in"];
+    if (self.calm) return;
+    CABasicAnimation *up = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
+    up.fromValue = @(rise);
+    up.duration = 0.75;
+    up.beginTime = now;
+    up.timingFunction = ease;
+    up.fillMode = kCAFillModeBackwards;
+    [view.layer addAnimation:up forKey:@"up"];
+}
+
+- (void)leave:(NSView *)view {
+    view.accessibilityElement = NO;
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *run) {
+        run.duration = 0.2;
+        view.animator.alphaValue = 0;
+    } completionHandler:^{ [view removeFromSuperview]; }];
+}
+
+- (NSTextField *)say:(NSString *)text size:(CGFloat)size weight:(NSFontWeight)weight alpha:(CGFloat)alpha y:(CGFloat)y after:(double)wait {
+    NSTextField *label = [NSTextField labelWithString:text];
+    label.font = [NSFont systemFontOfSize:size weight:weight];
+    label.textColor = tour_white(alpha);
+    label.alignment = NSTextAlignmentCenter;
+    label.wantsLayer = YES;
+    if (size > 30) {
+        label.attributedStringValue = [[NSAttributedString alloc] initWithString:text attributes:@{NSFontAttributeName: label.font,
+            NSForegroundColorAttributeName: label.textColor, NSKernAttributeName: @(-0.022 * size)}];
+    }
+    [label sizeToFit];
+    NSSize s = label.frame.size;
+    label.frame = NSMakeRect(round(_cx - ceil(s.width) / 2 - 2), round(y), ceil(s.width) + 4, ceil(s.height));
+    [self addSubview:label];
+    [_words addObject:label];
+    [self enter:label after:wait rise:18 * _g];
+    return label;
+}
+
+- (VladTourButton *)button:(NSString *)title kind:(NSInteger)kind middle:(NSPoint)middle fire:(void (^)(void))fire {
+    VladTourButton *b = [[VladTourButton alloc] initWithFrame:NSZeroRect];
+    b.title = title;
+    b.kind = kind;
+    b.size = (kind == 2 ? 13.5 : 15) * _g;
+    b.fire = fire;
+    CGFloat w = ceil([title sizeWithAttributes:tour_look(b.size, NSFontWeightSemibold, NSColor.whiteColor)].width) + (kind == 2 ? 24 : 56) * _g;
+    if (kind != 2) w = MAX(w, 148 * _g);
+    CGFloat h = round((kind == 2 ? 30 : 44) * _g);
+    b.frame = NSMakeRect(round(middle.x - w / 2), round(middle.y - h / 2), round(w), h);
+    [self addSubview:b];
+    return b;
+}
+
+- (VladTourPane *)pane:(NSInteger)piece size:(NSSize)size paint:(void (^)(VladTourPane *, NSRect))paint {
+    VladTourPane *pane = [[VladTourPane alloc] initWithFrame:NSMakeRect(-9999, 0, round(size.width), round(size.height))];
+    pane.wantsLayer = YES;
+    pane.piece = piece;
+    pane.unit = _g;
+    pane.paint = paint;
+    pane.alphaValue = 0;
+    [self addSubview:pane];
+    [_panes addObject:pane];
+    return pane;
+}
+
+- (void)drop_panes {
+    for (VladTourPane *pane in _panes) [self leave:pane];
+    [_panes removeAllObjects];
+}
+
+- (NSArray<NSArray *> *)capsOf:(NSInteger)step {
+    NSArray *control = @[@"⌃", @"control", @(NSEventModifierFlagControl), @1.18], *option = @[@"⌥", vlad_say(@"option", @"opción"), @(NSEventModifierFlagOption), @1.12];
+    NSArray *command = @[@"⌘", vlad_say(@"command", @"comando"), @(NSEventModifierFlagCommand), @1.3], *shift = @[@"⇧", @"shift", @(NSEventModifierFlagShift), @1.18];
+    if (step == COPY) return @[command, @[@"C", @"", @0, @1]];
+    if (step == OPEN) return @[control, option, @[@"V", @"", @0, @1]];
+    if (step == SHOOT) return @[control, option, @[@"S", @"", @0, @1]];
+    if (step != FIND || !self.combo) return @[];
+    NSMutableArray *caps = [NSMutableArray array];
+    if (self.combo & 1) [caps addObject:control];
+    if (self.combo & 2) [caps addObject:option];
+    if (self.combo & 4) [caps addObject:shift];
+    if (self.combo & 8) [caps addObject:command];
+    [caps addObject:@[@"", vlad_say(@"space", @"espacio"), @0, @2.6]];
+    return caps;
+}
+
+- (NSArray<NSString *> *)wordsOf:(NSInteger)step {
+    switch (step) {
+        case HELLO: return @[vlad_say(@"Hi, I'm Vlad", @"Hola, soy Vlad"), vlad_say(@"I keep everything you copy, for when you need it again.", @"Guardo todo lo que copias, para cuando lo vuelvas a necesitar.")];
+        case COPY: return @[vlad_say(@"Copy something", @"Copia algo"), vlad_say(@"Press the keys. It works the same in any app.", @"Aprieta las teclas. Funciona igual en cualquier app.")];
+        case OPEN: return @[vlad_say(@"Open me anytime", @"Ábreme cuando quieras"), vlad_say(@"Your copies are here: click one, then paste it with ⌘V.", @"Aquí están tus copias: haz clic en una y pégala con ⌘V.")];
+        case FIND: return @[vlad_say(@"Find anything", @"Encuentra lo que sea"), vlad_say(@"Apps, files, sums and your copies, in a single field.", @"Apps, archivos, cálculos y tus copias, en un solo campo.")];
+        case SHOOT: return @[vlad_say(@"Capture the screen", @"Captura la pantalla"), vlad_say(@"Drag over what you want: it goes straight to your copies.", @"Arrastra sobre lo que quieras: queda directo en tus copias.")];
+        default: return @[vlad_say(@"I live up here", @"Vivo aquí arriba"), vlad_say(@"Rest the pointer on me, or click. Everything stays on this Mac.", @"Deja el puntero sobre mí, o haz clic. Todo se queda en este Mac.")];
+    }
+}
+
+- (void)dress:(NSInteger)step {
+    for (NSView *view in _words) [self leave:view];
+    [_words removeAllObjects];
+    if (_keys) [self leave:_keys];
+    if (_next) [self leave:_next];
+    _keys = nil;
+    _next = nil;
+    CGFloat h = NSHeight(self.bounds), top = round(h * 0.645);
+    NSArray<NSString *> *words = [self wordsOf:step];
+    [self say:words[0] size:50 * _g weight:NSFontWeightBold alpha:1 y:top after:0.10];
+    [self say:words[1] size:18 * _g weight:NSFontWeightRegular alpha:0.86 y:top + 68 * _g after:0.17];
+    __weak VladTourView *me = self;
+    NSArray *caps = [self capsOf:step];
+    BOOL ends = step == HELLO || step == READY;
+    if (caps.count) {
+        NSString *spoken = step == COPY ? vlad_say(@"Copy: Command C", @"Copiar: Comando C") : step == OPEN ? vlad_say(@"Open: Control Option V", @"Abrir: Control Opción V")
+            : step == FIND ? vlad_say(@"Search: the keys of the launcher", @"Buscar: las teclas del lanzador") : vlad_say(@"Capture: Control Option S", @"Capturar: Control Opción S");
+        _keys = [[VladTourKeys alloc] initWithCaps:caps side:round(58 * _g) spoken:spoken];
+        [_keys setFrameOrigin:NSMakePoint(round(_cx - NSWidth(_keys.frame) / 2), round(top + 118 * _g))];
+        _keys.fire = ^{ [me press]; };
+        [self addSubview:_keys];
+        [self enter:_keys after:0.26 rise:22 * _g];
+    }
+    NSString *title = step == HELLO ? vlad_say(@"Start", @"Empezar") : step == READY ? vlad_say(@"Open Vlad", @"Abrir Vlad") : vlad_say(@"Continue", @"Continuar");
+    NSPoint at = NSMakePoint(_cx, ends ? top + 146 * _g : h * 0.905);
+    // The keys are what is asked for: until then, going on is second to them.
+    _next = [self button:title kind:ends ? 0 : 1 middle:at fire:^{ [me go_on]; }];
+    [self enter:_next after:ends ? 0.26 : 0.5 rise:14 * _g];
+    for (VladTourButton *b in _always) [b removeFromSuperview];
+    [_always removeAllObjects];
+    if (step != READY) {
+        NSString *skip = vlad_say(@"Skip", @"Saltar");
+        [_always addObject:[self button:skip kind:2 middle:NSMakePoint(NSWidth(self.bounds) - 64 * _g, h * 0.945) fire:^{ [me end:NO]; }]];
+    }
+    if (step == HELLO) {
+        for (int i = 0; i < 2; i++) {
+            // Each language is named in its own.
+            VladTourButton *b = [self button:i ? @"Español" : @"English" kind:2 middle:NSMakePoint((i ? 142 : 64) * _g, h * 0.945) fire:^{ [me speak:i]; }];
+            b.on = vlad_in_spanish() == i;
+            [_always addObject:b];
+        }
+    }
+    if (self.window.isKeyWindow) {
+        NSAccessibilityPostNotificationWithUserInfo(self.window, NSAccessibilityAnnouncementRequestedNotification,
+            @{NSAccessibilityAnnouncementKey: [words componentsJoinedByString:@". "], NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh)});
+    }
+}
+
+- (void)speak:(int)spanish {
+    if (vlad_in_spanish() == spanish) return;
+    vlad_tongue(spanish);
+    if (self.copies) vlad_tell(VLAD_TOUR, SAY_TONGUE, spanish);
+    [self dress:self.step];
+}
+
+// ---- the steps ----
+
+- (void)form_v:(CGFloat)y pull:(double)pull drag:(double)drag {
+    // The V of the icon: two pieces that cross and run together at the foot.
+    double s = 0.40 * _g, half = hypot(196, 390) / 2 * s, wide = 93 * s, turn = atan2(196, 390);
+    for (int i = 0; i < 2; i++) {
+        _there[i] = YES;
+        [self piece:i x:_cx + (i ? 98 : -98) * s y:y w:wide h:half + wide r:wide turn:i ? turn : -turn ink:0 pull:pull drag:drag];
+    }
+    [self move:JOIN to:10 * _g];
+    [self move:CROSS to:1 pull:40 drag:13];
+}
+
+// The two pieces of the V, one over the other: from there they are one.
+- (void)merge {
+    [self move:CROSS to:0 pull:220 drag:30];
+    [self move:JOIN to:0 pull:220 drag:30];
+    if (_there[1]) [self after:0.55 do:^{ [self tuck:1]; }];
+}
+
+- (void)quiet_notch {
+    [self move:NOTCH_W to:_notchW];
+    [self move:NOTCH_H to:_notchH];
+    [self move:NOTCH_R to:_notchR];
+}
+
+// The notch comes out and says the copy, as the island does.
+- (void)tell:(NSString *)words symbol:(NSString *)symbol {
+    CGFloat w = _notchW + 96 * _g, h = _notchH + 38 * _g, top = _notchH, g = _g;
+    [self move:NOTCH_W to:w pull:230 drag:19];
+    [self move:NOTCH_H to:h pull:230 drag:19];
+    [self move:NOTCH_R to:20 * _g];
+    [self pane:3 size:NSMakeSize(w * 2, h) paint:^(VladTourPane *pane, NSRect r) { paint_glance(r, g, top, words, symbol); }];
+}
+
+- (void)show:(NSInteger)step {
+    if (step < 0 || step >= STEPS || _leaving) return;
+    [_timers removeAllObjects];
+    // What was cut short is where it was going.
+    for (int i = 0; i < 3; i++) if (_there[i] && _p[A + i * PIECE + 1].to == 0) [self tuck:i];
+    _frame.hidden = YES;
+    vlad_catch_off();
+    self.step = step;
+    _pressed = NO;
+    _entered = _clock;
+    [self drop_panes];
+    CGFloat h = NSHeight(self.bounds), g = _g;
+    // Down to where the water is still clear: at the end, nowhere.
+    const double pools[STEPS] = {0.555, 0.49, 0.40, 0.27, 0.15, -0.30}, lates[STEPS] = {0, 0.08, 0.2, 0.36, 0.55, 1};
+    [self move:POOL to:h * pools[step] pull:3.2 drag:3.4];
+    [self move:LATE to:lates[step] pull:5 drag:4.5];
+    [self quiet_notch];
+    if (step > HELLO) [self drip];
+    if (step == HELLO || step == READY) {
+        if (step == READY) [self drain:2];
+        for (int i = 0; i < 2; i++) if (!_there[i]) [self tuck:i];
+        [self form_v:_mid pull:90 drag:14];
+        if (step == READY) [self after:1.5 do:^{ [self beat]; }];
+    } else if (step == COPY) {
+        [self merge];
+        [self drain:2];
+        _there[0] = YES;
+        CGFloat w = [tour_phrase() sizeWithAttributes:tour_look(30 * g, NSFontWeightSemibold, NSColor.whiteColor)].width / 2 + 46 * g, tall = 45 * g;
+        for (int i = 0; i < 2; i++) if (_there[i]) [self piece:i x:_cx y:_mid w:w h:tall r:tall turn:0 ink:0.34 pull:130 drag:19];
+        [self pane:0 size:NSMakeSize(w * 2, tall * 2) paint:^(VladTourPane *pane, NSRect r) { paint_phrase(pane, r); }];
+    } else {
+        [self merge];
+        for (int i = 0; i < 3; i++) [self drain:i];
+    }
+    [self dress:step];
+    // With no shortcut chosen for the launcher, it shows by itself.
+    if (step == FIND && !self.combo) [self after:0.9 do:^{ [self press]; }];
+}
+
+// Up here: the notch swells now and then.
+- (void)beat {
+    if (self.step != READY || self.calm) return;
+    [self move:NOTCH_W to:_notchW + 22 * _g pull:150 drag:13];
+    [self move:NOTCH_H to:_notchH + 16 * _g pull:150 drag:13];
+    [self move:NOTCH_R to:18 * _g];
+    [self after:0.42 do:^{ [self quiet_notch]; }];
+    [self after:2.6 do:^{ [self beat]; }];
+}
+
+// The keys of this step were pressed, or clicked.
+- (void)press {
+    if (_pressed || _leaving || !_shown) return;
+    if (self.step == COPY) [self do_copy];
+    else if (self.step == OPEN) [self do_open];
+    else if (self.step == FIND) [self do_find];
+    else if (self.step == SHOOT) [self do_shoot];
+    else return;
+    _pressed = YES;
+    _keys.done = YES;
+    [self after:0.5 do:^{ self->_keys.done = NO; }];
+    if (_next) {
+        _next.kind = 0;
+        _next.needsDisplay = YES;
+    }
+}
+
+- (void)do_copy {
+    if (self.copies) vlad_keep_text(tour_phrase(), vlad_changes());
+    VladTourPane *pane = _panes.firstObject;
+    pane.lit = YES;
+    // A drop of it leaves first, and what is left goes after it.
+    [self tuck:2];
+    _there[2] = YES;
+    double at[PIECE] = {_cx, _mid, 30 * _g, 26 * _g, 26 * _g, 0, 0};
+    for (int i = 0; i < PIECE; i++) [self put:C + i at:at[i]];
+    [self after:0.10 do:^{ [self piece:2 x:self->_cx y:0 w:18 * self->_g h:20 * self->_g r:60 * self->_g turn:0 ink:0 pull:70 drag:13]; }];
+    [self after:0.24 do:^{
+        [self piece:0 x:self->_cx y:0 w:30 * self->_g h:26 * self->_g r:60 * self->_g turn:0 ink:0 pull:80 drag:15];
+        // It thins out before it goes up.
+        [self move:AW to:26 * self->_g pull:260 drag:30];
+    }];
+    [self after:self.calm ? 0.1 : 0.52 do:^{
+        [self tell:tour_phrase() symbol:@"text.alignleft"];
+    }];
+    [self after:1.1 do:^{ [self tuck:0]; [self tuck:2]; }];
+    [self after:3.2 do:^{ if (self.step == COPY) [self show:OPEN]; }];
+}
+
+- (void)pour:(int)n w:(CGFloat)w h:(CGFloat)h y:(CGFloat)y r:(CGFloat)r ink:(double)ink {
+    if (!_there[n]) [self tuck:n];
+    _there[n] = YES;
+    [self piece:n x:_cx y:y w:w h:h r:r turn:0 ink:ink pull:105 drag:15.5];
+    // First down and then wide, as something poured.
+    [self move:A + n * PIECE + 2 to:w pull:74 drag:13];
+}
+
+- (void)do_open {
+    CGFloat g = _g, w = 332 * g, h = 172 * g, y = _mid + 4 * g, bar = 18 * g;
+    [self pour:0 w:w h:h y:y r:32 * g ink:0.66];
+    [self pane:0 size:NSMakeSize(w * 2, h * 2) paint:^(VladTourPane *pane, NSRect r) { paint_history(pane, r); }];
+    // The bar of filters comes off the body.
+    [self after:0.42 do:^{
+        double at[PIECE] = {self->_cx, y + h - bar, 150 * g, bar, bar, 0, 0.9};
+        for (int i = 0; i < PIECE; i++) [self put:B + i at:at[i]];
+        self->_there[1] = YES;
+        [self move:JOIN to:22 * g pull:300 drag:34];
+        [self piece:1 x:self->_cx y:y + h + 13 * g + bar w:184 * g h:bar r:bar turn:0 ink:0.9 pull:90 drag:13];
+        [self pane:1 size:NSMakeSize(368 * g, bar * 2) paint:^(VladTourPane *pane, NSRect r) { paint_filters(pane, r); }];
+    }];
+}
+
+- (void)do_find {
+    CGFloat g = _g, w = 300 * g, low = 33 * g, top = _mid - 74 * g;
+    [self pour:0 w:w h:low y:top r:low ink:0.62];
+    CGFloat tall = 106 * g;
+    VladTourPane *pane = [self pane:0 size:NSMakeSize(w * 2, tall * 2) paint:^(VladTourPane *p, NSRect r) { paint_launcher(p, r); }];
+    // Its field shows with only the first line of it out.
+    pane.age = -1;
+    void (^grow)(CGFloat) = ^(CGFloat half) {
+        [self move:AH to:half pull:210 drag:23];
+        [self move:AY to:top - low + half pull:210 drag:23];
+        [self move:AR to:half > low ? 26 * g : low pull:210 drag:23];
+    };
+    [self after:self.calm ? 0.05 : 0.55 do:^{
+        pane.age = 0;
+        grow(tall);
+    }];
+    double t = self.calm ? 0.2 : 0.95;
+    for (NSString *so in @[@"c", @"ca", @"cal"]) {
+        [self after:t do:^{ pane.typed = so; }];
+        t += 0.13;
+    }
+    t += 1.7;
+    for (NSString *so in @[@"ca", @"c", @"", @"1", @"12", @"127", @"127*", @"127*2", @"127*24"]) {
+        [self after:t do:^{ pane.typed = so; }];
+        t += so.length ? 0.09 : 0.25;
+    }
+}
+
+// What is painted in a part of it, as a picture of the screen would have it.
+- (CGImageRef)cut:(NSRect)r CF_RETURNS_RETAINED {
+    [self paint:0];
+    id<MTLTexture> all = self.paper;
+    NSUInteger x = MAX(0, r.origin.x * _scale), y = MAX(0, r.origin.y * _scale);
+    NSUInteger w = MIN(all.width - x, r.size.width * _scale), h = MIN(all.height - y, r.size.height * _scale);
+    NSMutableData *data = [NSMutableData dataWithLength:w * h * 4];
+    [all getBytes:data.mutableBytes bytesPerRow:w * 4 fromRegion:MTLRegionMake2D(x, y, w, h) mipmapLevel:0];
+    CGColorSpaceRef colours = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGDataProviderRef from = CGDataProviderCreateWithCFData((CFDataRef)data);
+    CGImageRef image = CGImageCreate(w, h, 8, 32, w * 4, colours, kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaPremultipliedFirst, from, NULL, NO, kCGRenderingIntentDefault);
+    CGDataProviderRelease(from);
+    CGColorSpaceRelease(colours);
+    return image;
+}
+
+// The same frame and the same flight as a real one: see pick.m and catch.m.
+- (void)do_shoot {
+    CGFloat g = _g;
+    NSRect r = NSMakeRect(round(NSWidth(self.bounds) * 0.76 - 172 * g), round(_notchH + 70 * g), 344 * g, 214 * g);
+    r = NSIntegralRect(r);
+    // As with the crosshair: from one corner to the other.
+    double drag = self.calm ? 0.05 : 0.85;
+    for (int i = 1; i <= 51; i++) {
+        double k = tour_smooth(i / 51.0);
+        [self after:0.12 + drag * i / 51 do:^{
+            [self->_frame surround:NSMakeRect(r.origin.x, r.origin.y, round(r.size.width * k), round(r.size.height * k)) within:self.bounds dyed:YES];
+        }];
+    }
+    [self after:0.12 + drag + 0.20 do:^{
+        self->_frame.hidden = YES;
+        // Not on screen, there is nowhere to fly.
+        if (!self->_metal || !self.window.visible) return;
+        CGImageRef image = [self cut:r];
+        vlad_catch(image, [self.window convertRectToScreen:[self convertRect:r toView:nil]], nil, 0);
+        CGImageRelease(image);
+    }];
+    [self after:0.12 + drag + (self.calm ? 3.2 : 3.9) do:^{ if (self.step == SHOOT) [self show:READY]; }];
+}
+
+- (void)go_on {
+    if (_leaving || !_shown) return;
+    if (self.step == READY) [self end:YES];
+    else [self show:self.step + 1];
+}
+
+// ---- the start and the end ----
+
+- (void)begin {
+    CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds), g = _g;
+    [self put:FAR at:hypot(w, h) * 2];
+    if (self.calm) {
+        [self put:TOP at:-60];
+        [self put:POOL at:h * 0.555];
+        [self land];
+        return;
+    }
+    CGFloat top = MAX(h * 0.17, _notchH + 96 * g);
+    [self move:DIM to:0.45 pull:16 drag:8];
+    // Clear water comes up, to under the notch.
+    [self after:0.10 do:^{ [self move:TOP to:top pull:13 drag:6.0]; }];
+    // Ink swells out of the notch, hangs from it and lets go.
+    [self after:0.75 do:^{
+        [self move:NOTCH_W to:self->_notchW + 18 * g pull:60 drag:12];
+        [self move:NOTCH_H to:self->_notchH + 14 * g pull:60 drag:12];
+        [self move:NOTCH_R to:20 * g];
+        [self tuck:0];
+        self->_there[0] = YES;
+        [self move:NECK to:52 * g pull:80 drag:18];
+        [self piece:0 x:self->_cx y:self->_notchH + 34 * g w:23 * g h:27 * g r:23 * g turn:0 ink:0.35 pull:38 drag:10];
+    }];
+    [self after:1.42 do:^{
+        [self quiet_notch];
+        [self move:NECK to:20 * g pull:120 drag:20];
+        // Falling: longer than wide, and faster and faster.
+        [self piece:0 x:self->_cx y:top + 40 * g w:20 * g h:32 * g r:20 * g turn:0 ink:0.35 pull:95 drag:5];
+    }];
+    [self after:1.42 do:^{ [self fall:top]; }];
+}
+
+// Until it touches the water, and there it is a drop no more.
+- (void)fall:(CGFloat)top {
+    if (_p[AY].x + _p[AH].x * 0.6 < top && _hit < 0) {
+        [self after:0.004 do:^{ [self fall:top]; }];
+        return;
+    }
+    CGFloat g = _g, h = NSHeight(self.bounds);
+    [self tuck:0];
+    _hit = _clock;
+    [self move:NECK to:46 * g pull:60 drag:16];
+    [self jet:0 x:_cx y:top + 24 * g r:36 * g ink:15 vx:14 vy:880 * g for:0.17];
+    // What was left hanging goes after it.
+    [self after:0.24 do:^{ [self jet:1 x:self->_cx + 5 * g y:top + 16 * g r:15 * g ink:10 vx:-34 vy:560 * g for:0.62]; }];
+    [self after:0.80 do:^{ [self jet:2 x:self->_cx - 7 * g y:top + 12 * g r:9 * g ink:9 vx:46 vy:380 * g for:0.62]; }];
+    // The water goes on up until it covers it all, and the ink settles.
+    [self after:0.75 do:^{ [self move:TOP to:-80 pull:7 drag:5]; }];
+    [self after:1.15 do:^{ [self move:POOL to:h * 0.555 pull:7 drag:5]; }];
+    [self after:2.55 do:^{ [self land]; }];
+}
+
+- (void)land {
+    if (_shown) return;
+    _shown = YES;
+    // The V comes out of the ink: from nothing, where it is thickest.
+    double at[PIECE] = {_cx, _mid, 4, 4, 4, 0, 0};
+    for (int n = 0; n < 2; n++) {
+        _there[n] = YES;
+        for (int i = 0; i < PIECE; i++) [self put:A + n * PIECE + i at:at[i]];
+    }
+    [self show:HELLO];
+}
+
+// A click or a key while it falls.
+- (void)hurry {
+    if (_shown || _leaving) return;
+    [_timers removeAllObjects];
+    [self quiet_notch];
+    [self move:TOP to:-80 pull:26 drag:10];
+    [self put:POOL at:NSHeight(self.bounds) * 0.62];
+    [self land];
+}
+
+- (void)end:(BOOL)open {
+    if (_leaving) return;
+    _leaving = YES;
+    _shown = YES;
+    [_timers removeAllObjects];
+    _frame.hidden = YES;
+    vlad_catch_off();
+    for (NSView *view in _words) [self leave:view];
+    for (NSView *view in _always) [self leave:view];
+    if (_keys) [self leave:_keys];
+    if (_next) [self leave:_next];
+    _next = nil;
+    _keys = nil;
+    [self drop_panes];
+    [self quiet_notch];
+    [self merge];
+    for (int i = 0; i < 3; i++) [self drain:i];
+    // It all goes back into the notch.
+    [self move:DRINK to:5200 pull:60 drag:15];
+    double all = hypot(NSWidth(self.bounds) / 2, NSHeight(self.bounds)) * 1.06;
+    if (_p[FAR].x > all) [self put:FAR at:all];
+    [self after:self.calm ? 0 : 0.14 do:^{
+        [self move:FAR to:-60 pull:26 drag:10.5];
+        [self move:DIM to:0 pull:30 drag:11];
+    }];
+    void (^over)(BOOL) = self.over;
+    [self after:self.calm ? 0.25 : 0.95 do:^{ if (over) over(open); }];
+}
+
+// ---- the keyboard ----
+
+- (void)flagsChanged:(NSEvent *)e { _keys.held = e.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask; }
+- (void)mouseDown:(NSEvent *)e {
+    [self hurry];
+    [self touch:e];
+}
+// The pointer stirs the water.
+- (void)touch:(NSEvent *)e { _hand = [self convertPoint:e.locationInWindow fromView:nil]; }
+- (void)mouseEntered:(NSEvent *)e { [self touch:e]; _handWas = _hand; }
+- (void)mouseMoved:(NSEvent *)e { [self touch:e]; }
+- (void)mouseDragged:(NSEvent *)e { [self touch:e]; }
+
+- (BOOL)performKeyEquivalent:(NSEvent *)e {
+    if (!(e.modifierFlags & NSEventModifierFlagCommand)) return NO;
+    NSString *key = e.charactersIgnoringModifiers.lowercaseString;
+    if ([key isEqualToString:@"c"] && self.step == COPY) [self press];
+    if ([key isEqualToString:@"q"] || [key isEqualToString:@"w"]) [self end:NO];
+    return YES;
+}
+
+- (void)keyDown:(NSEvent *)e {
+    NSEventModifierFlags held = e.modifierFlags & (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift | NSEventModifierFlagCommand);
+    if (e.keyCode == 53) {
+        [self end:NO];
+    } else if (!_shown) {
+        [self hurry];
+    } else if (held) {
+        // For when Blood could not have the shortcut for itself.
+        BOOL both = held == (NSEventModifierFlagControl | NSEventModifierFlagOption);
+        if ((both && e.keyCode == 9 && self.step == OPEN) || (both && e.keyCode == 1 && self.step == SHOOT)) [self press];
+    } else if (e.keyCode == 36 || e.keyCode == 76 || e.keyCode == 49 || e.keyCode == 124) {
+        [self go_on];
+    } else if (e.keyCode == 123) {
+        if (self.step > HELLO) [self show:self.step - 1];
+    } else if (e.keyCode == 48) {
+        [super keyDown:e];
+    }
+}
+
+// The keys move between the buttons with Tab.
+- (NSArray<NSView *> *)stops {
+    NSMutableArray *all = [NSMutableArray array];
+    if (_next) [all addObject:_next];
+    [all addObjectsFromArray:_always];
+    return all;
+}
+- (void)insertTab:(id)sender { [self turn:1]; }
+- (void)insertBacktab:(id)sender { [self turn:-1]; }
+- (void)turn:(NSInteger)way {
+    NSArray *all = [self stops];
+    if (!all.count) return;
+    NSUInteger at = [all indexOfObject:self.window.firstResponder];
+    NSInteger n = all.count, to = at == NSNotFound ? (way > 0 ? 0 : n - 1) : ((NSInteger)at + way + n) % n;
+    [self.window makeFirstResponder:all[to]];
+}
+@end
+
+// ---- the window ----
+
+// It has the keyboard without Vlad being the app in front: macOS may refuse to
+// put it there, and then nobody would hear the keys.
+@interface VladTourWindow : VladAside
+@end
+@implementation VladTourWindow
+- (void)sendEvent:(NSEvent *)e {
+    // Tab, and Return on whatever button has the keyboard.
+    VladTourView *view = (VladTourView *)self.contentView;
+    if (e.type == NSEventTypeKeyDown && e.keyCode == 48) {
+        [view turn:e.modifierFlags & NSEventModifierFlagShift ? -1 : 1];
+        return;
+    }
+    if (e.type == NSEventTypeKeyDown && (e.keyCode == 36 || e.keyCode == 76) && [self.firstResponder isKindOfClass:VladTourButton.class]) {
+        [(VladTourButton *)self.firstResponder accessibilityPerformPress];
+        return;
+    }
+    if (e.type == NSEventTypeFlagsChanged) [view flagsChanged:e];
+    else [super sendEvent:e];
+}
+@end
+
+@interface VladTourClock : NSObject
+@end
+
+static VladTourWindow *tour_window;
+static CADisplayLink *tour_link;
+static id tour_moved;
+
+@implementation VladTourClock {
+    CFTimeInterval _last;
+}
+- (void)tick:(CADisplayLink *)link {
+    CFTimeInterval now = link.targetTimestamp;
+    double dt = _last ? now - _last : 1.0 / 60;
+    _last = now;
+    @autoreleasepool { [(VladTourView *)tour_window.contentView pass:dt]; }
+}
+@end
+
+static void tour_close(BOOL open) {
+    if (!tour_window) return;
+    [tour_link invalidate];
+    tour_link = nil;
+    if (tour_moved) [NSNotificationCenter.defaultCenter removeObserver:tour_moved];
+    tour_moved = nil;
+    [tour_window orderOut:nil];
+    tour_window = nil;
+    vlad_tell(VLAD_TOUR, SAY_OVER, open);
+}
+
+static VladTourWindow *tour_new(NSRect frame, NSSize notch, CGFloat scale, NSUInteger combo, BOOL unseen) {
+    VladTourWindow *window = [[VladTourWindow alloc] initWithFrame:frame];
+    window.keys = YES;
+    window.level = NSPopUpMenuWindowLevel;
+    window.title = vlad_say(@"Welcome to Vlad", @"Bienvenida a Vlad");
+    VladTourView *view = [[VladTourView alloc] initWithFrame:(NSRect){NSZeroPoint, frame.size} notch:notch scale:scale unseen:unseen];
+    if (!view) return nil;
+    view.combo = combo;
+    window.contentView = view;
+    window.initialFirstResponder = view;
+    return window;
+}
+
+// what 1 shows it, "with" being the keys of the launcher as "hotkey_bits" says
+// them; 2 a shortcut was pressed, "with" being its step. Says 0 if it cannot be
+// shown: then the panel greets by itself.
+uint64_t vlad_tour(uint64_t what, uint64_t with) {
+    @autoreleasepool {
+        VladTourView *now = (VladTourView *)tour_window.contentView;
+        if (what == 2) {
+            if (now.step == (NSInteger)with) [now press];
+            return now != nil;
+        }
+        if (what != 1) return 0;
+        if (now) return 1;
+        // Where the island is: that is what everything comes out of.
+        NSScreen *screen = vlad_panel().screen ?: NSScreen.mainScreen;
+        if (!screen) return 0;
+        tour_window = tour_new(screen.frame, vlad_notch_of(screen), screen.backingScaleFactor, with, NO);
+        if (!tour_window) return 0;
+        VladTourView *view = (VladTourView *)tour_window.contentView;
+        view.calm = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+        view.copies = YES;
+        view.over = ^(BOOL open) { tour_close(open); };
+        [tour_window orderFrontRegardless];
+        [tour_window makeKeyWindow];
+        [tour_window makeFirstResponder:view];
+        // Another screen, another size: it is over rather than out of place.
+        tour_moved = [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil
+            queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { tour_close(YES); }];
+        VladTourClock *clock = [VladTourClock new];
+        tour_link = [view displayLinkWithTarget:clock selector:@selector(tick:)];
+        [tour_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+        [view begin];
+        return 1;
+    }
+}
+
+// ---- for tools/check_sheet.m and the pictures: never put on screen ----
+
+NSWindow *vlad_tour_unseen(NSSize size, NSSize notch, CGFloat scale, BOOL calm) {
+    VladTourWindow *window = tour_new((NSRect){NSZeroPoint, size}, notch, scale, 2, YES);
+    VladTourView *view = (VladTourView *)window.contentView;
+    view.calm = calm;
+    [view begin];
+    return window;
+}
+
+void vlad_tour_pass(NSWindow *window, double seconds) {
+    for (double t = 0; t < seconds; t += 1.0 / 60) @autoreleasepool { [(VladTourView *)window.contentView pass:1.0 / 60]; }
+}
+
+void vlad_tour_do(NSWindow *window, int what) {
+    VladTourView *view = (VladTourView *)window.contentView;
+    if (what == 0) [view press];
+    else if (what == 1) [view go_on];
+    else [view end:NO];
+}
+
+NSInteger vlad_tour_step(NSWindow *window) { return ((VladTourView *)window.contentView).step; }
+NSBitmapImageRep *vlad_tour_picture(NSWindow *window) { return [(VladTourView *)window.contentView picture]; }

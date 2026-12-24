@@ -12,7 +12,7 @@ static VladSkin vlad_skin_kept = VLAD_SKIN_ORIGINAL;
 VladSkin vlad_skin_now(void) { return vlad_skin_kept; }
 
 // in: the colour as 0xRRGGBB, its strength, the frost and the darkness from 0
-// to 1, and the pace.
+// to 1, the pace and whether it rests as a pill.
 uint64_t vlad_skin(const float *in, size_t cap) {
     if (!in || cap < 5) return 0;
     VladSkin skin = VLAD_SKIN_ORIGINAL;
@@ -28,6 +28,7 @@ uint64_t vlad_skin(const float *in, size_t cap) {
     skin.frost = round(in[2] * 100) / 100.0;
     skin.dim = round(in[3] * 100) / 100.0;
     skin.pace = (int)in[4];
+    skin.pill = cap > 5 && in[5] > 0.5f;
     vlad_skin_kept = skin;
     return 1;
 }

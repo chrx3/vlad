@@ -16,6 +16,7 @@ pub const SHEET_SWEEP: u64 = 4u64
 pub const SHEET_TONGUE: u64 = 5u64
 pub const SHEET_HOTKEY: u64 = 6u64
 pub const SHEET_FORGET: u64 = 7u64
+pub const SHEET_TOUR: u64 = 8u64
 pub const SHEET_COLOR: u64 = 10u64
 pub const SHEET_CUSTOM: u64 = 11u64
 pub const SHEET_TINT: u64 = 12u64
@@ -27,6 +28,7 @@ pub const SHEET_PACE: u64 = 17u64
 pub const SHEET_RESET: u64 = 18u64
 /// A change of appearance is over: it can be written down.
 pub const SHEET_SETTLED: u64 = 19u64
+pub const SHEET_PILL: u64 = 20u64
 /// "Remove" of the i-th ignored app is SHEET_APP + i.
 pub const SHEET_APP: u64 = 100u64
 
@@ -80,6 +82,7 @@ fn general_page(s: State, mut out: str) {
     row(mut out, ["group", ""])
     // Each language is named in its own.
     row(mut out, ["segments", "${SHEET_TONGUE}", if t == Tongue.Spanish { "1" } else { "0" }, say(t, "Language", "Idioma"), "English|Español"])
+    row(mut out, ["button", "${SHEET_TOUR}", say(t, "Show", "Ver"), say(t, "Show the welcome tour", "Ver la bienvenida"), say(t, "Welcome Tour", "Bienvenida"), say(t, "The shortcuts, one by one.", "Los atajos, uno por uno.")])
     let name = if s.version.is_empty() { "Vlad" } else { "Vlad ${s.version}" }
     row(mut out, ["foot", say(t, "${name} · Everything stays on this Mac.", "${name} · Todo se queda en este Mac.")])
 }
@@ -88,6 +91,8 @@ fn look_page(s: State, mut out: str) {
     let k = s.skin
     let t = s.tongue
     row(mut out, ["page", say(t, "Appearance", "Apariencia")])
+    row(mut out, ["group", ""])
+    switch_row(mut out, SHEET_PILL, k.pill, true, say(t, "Floating Pill", "Píldora flotante"), say(t, "It hides at the top and comes out under the pointer.", "Se esconde arriba y sale al acercar el puntero."))
     row(mut out, ["group", "Color"])
     let hexes = ""
     let names = ""
@@ -169,6 +174,7 @@ fn wear(mut s: State, k: Skin) {
     if k == s.skin { return }
     let letter = k.letter != s.skin.letter
     s.skin = k
+    rest_as(mut s, k.pill)
     // The cards break their lines again; those saved in the log stay as they are.
     if letter { rearrange(mut s) }
 }
@@ -206,6 +212,8 @@ pub fn sheet_said(mut s: State, id: u64, value: u64, mut cmds: ui.Cmds<Msg>) {
         }
     } else if id == SHEET_FORGET {
         forget_habits(mut s)
+    } else if id == SHEET_TOUR {
+        tour_on(mut s)
     } else if id == SHEET_SETTLED {
         s.choices += 1u64
     } else if id == SHEET_COLOR {
@@ -239,6 +247,10 @@ pub fn sheet_said(mut s: State, id: u64, value: u64, mut cmds: ui.Cmds<Msg>) {
             wear(mut s, k)
             s.choices += 1u64
         }
+    } else if id == SHEET_PILL {
+        k.pill = !k.pill
+        wear(mut s, k)
+        s.choices += 1u64
     } else if id == SHEET_RESET {
         wear(mut s, Skin {})
         s.choices += 1u64

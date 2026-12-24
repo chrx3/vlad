@@ -199,6 +199,7 @@ pub fn show_settings(mut s: State) {
 }
 
 pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    if tour_takes(mut s, msg) { return }
     match move msg {
         .Tick => s.ticked = true
         // The pointer moved over or left an idle window: look again.

@@ -71,12 +71,15 @@ extern service Native {
     fn convert_quit() -> u64 = "vlad_convert_quit";
     fn drop_ready() -> u64 = "vlad_drop_ready";
     fn tongue(spanish: u64) -> u64 = "vlad_tongue";
+    fn tour(what: u64, with: u64) -> u64 = "vlad_tour";
 }
 
 fn screen_at(x: f32, y: f32, want_notch: u64, fallback: Screen) -> Screen needs { Native } {
     let o: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     if Native.screen(x, y, want_notch, mut o) != 1u64 { return fallback }
-    Screen { center_x: o[0u64], top: o[1u64], notch_w: o[2u64], notch_h: o[3u64], vx: o[4u64], vy: o[5u64], vw: o[6u64], vh: o[7u64] }
+    let sc = Screen { center_x: o[0u64], top: o[1u64], notch_w: o[2u64], notch_h: o[3u64], vx: o[4u64], vy: o[5u64], vw: o[6u64], vh: o[7u64] }
+    // As the one it takes the place of.
+    resting_as(sc, loose(fallback))
 }
 
 fn read_input(mut s: State) -> Input needs { Native } {
@@ -136,16 +139,19 @@ fn place(mut r: ui.app.Runner<ui.app.Main, Msg>, s: State) needs { ui.WindowHost
     // Loose glass melts from further away than glass that is meant to stay apart.
     let spacing = mix(BAR_GAP - 2.0, 44.0, clamp01(s.reach.x * 4.0))
     let plain: f32 = if s.plain { 1.0 } else { 0.0 }
-    let panes: [f32; 23] = [
-        // Its upper corners stay out of sight above the screen.
-        l.edge.x, l.edge.y - 60.0, l.edge.w, l.edge.h + 60.0, l.edge.r, edge, takes_edge,
+    // Its upper corners stay out of sight above the screen, but for a pill.
+    let above: f32 = if l.loose { 0.0 } else { 60.0 }
+    let call = calling(s, l)
+    let panes: [f32; 27] = [
+        l.edge.x, l.edge.y - above, l.edge.w, l.edge.h + above, l.edge.r, edge, takes_edge,
         l.drop.x, l.drop.y, l.drop.w, l.drop.h, l.drop.r, clamp01(s.mass.x * 4.0), 1.0 - takes_edge,
         l.bar.x, l.bar.y, l.bar.w, l.bar.h, l.bar.r, bar, bar,
         spacing, plain
+        call.x, call.y, call.w, call.h
     ]
     let _ = Native.glass(mut panes)
     let look = skin_of(s)
-    let _ = Native.skin([look[0u64], look[1u64], look[2u64], look[3u64], look[4u64]])
+    let _ = Native.skin([look[0u64], look[1u64], look[2u64], look[3u64], look[4u64], look[5u64]])
     let pts: Vec<f32> = []
     if edge_shows(s) { edge_outline(l, mut pts) }
     let _ = Native.fall(0u64, pts.view_of(), edge_fall(s, l))
@@ -215,6 +221,8 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let prefs = load_prefs(home)
     restore(mut s, prefs, floating)
     restore_choices(mut s, prefs)
+    rest_as(mut s, s.skin.pill)
+    s.linger = 2.0
     s.habits = load_habits(home)
     // The native side writes in the same language: see "native/tongue.m".
     let spoken = tell_tongue(s.tongue)
@@ -224,7 +232,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let _ = Native.since(newest(s.history))
     // Before watching: what is on the clipboard now is filtered too.
     let _ = Native.ignore(std.bytes.of_str(ignore_lines(s)))
-    if !home.is_empty() && first_time(s.history, prefs) { greet(mut s) }
+    if !home.is_empty() && first_time(s.history, prefs) { tour_on(mut s) }
     if s.history.paused { let _ = Native.pause(1u64) }
     s.copies_fd = Native.watch()
     s.before = Native.now()

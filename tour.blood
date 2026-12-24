@@ -1,0 +1,60 @@
+namespace vlad
+
+// The tour of the first time: native/tour.m takes the whole screen and shows it.
+// Here is when it starts, what the shortcuts do meanwhile and how it ends.
+
+/// The shortcuts, by the step that asks for each.
+pub const TOUR_OPEN: u64 = 2u64
+pub const TOUR_FIND: u64 = 3u64
+pub const TOUR_SHOOT: u64 = 4u64
+
+// What the native side says.
+const TOUR_TONGUE: u64 = 1u64
+const TOUR_OVER: u64 = 2u64
+
+/// Starts it, the first time or asked for in Settings. The island waits closed.
+pub fn tour_on(mut s: State) {
+    if s.touring { return }
+    set_open(mut s, false)
+    s.welcome = false
+    s.settings = false
+    s.sweeping = false
+    s.touring = true
+    if !s.welcomed {
+        s.welcomed = true
+        s.choices += 1u64
+    }
+    s.orders.push(Order.Tour)
+}
+
+/// It could not be shown: the welcome of the panel says the same with words.
+pub fn tour_failed(mut s: State) {
+    s.touring = false
+    greet(mut s)
+}
+
+/// While it is on show the shortcuts are its own. Says whether it took one.
+pub fn tour_takes(mut s: State, msg: Msg) -> bool {
+    if !s.touring { return false }
+    match msg {
+        .Toggle => s.orders.push(Order.TourKey { step: TOUR_OPEN })
+        .Launcher => s.orders.push(Order.TourKey { step: TOUR_FIND })
+        .Shoot => s.orders.push(Order.TourKey { step: TOUR_SHOOT })
+        // Opened again, or an Escape on its way: the panel is under it.
+        .Knock => s.knocked = true
+        .Escape => {}
+        _ => return false
+    }
+    true
+}
+
+pub fn tour_heard(mut s: State, what: u64, value: u64, mut cmds: ui.Cmds<Msg>) {
+    if !s.touring { return }
+    if what == TOUR_TONGUE {
+        switch_tongue(mut s, if value == 1u64 { Tongue.Spanish } else { Tongue.English })
+    } else if what == TOUR_OVER {
+        s.touring = false
+        // Skipped, it stays out of the way.
+        if value == 1u64 && !s.want_open { update(mut s, Msg.Toggle, mut cmds) }
+    }
+}
