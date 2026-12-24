@@ -36,6 +36,8 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
   goes up to it.
 - **Convert files** by dropping them on the island: images, documents, PDF, tables, audio
   and video.
+- **Improve an image** from its right click: remove its background, give a screenshot a
+  backdrop, resize it or make its file smaller. The result is ready to paste.
 - **Make it yours:** colour, strength, glass, text size and motion, seen as you change them.
 - **English and Spanish.**
 - **Private:** everything stays on your Mac. What password managers mark as secret is not
@@ -94,6 +96,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Stop keeping what an app copies | Right click one of its cards; undone in the settings |
 | Resize the panel | Drag its corners or edges |
 | See a whole copy | Right click, first entries of the menu |
+| Remove the background of an image, add a backdrop, resize or compress it | Right click → Improve Image |
 | Search | Click the search field |
 | Take it off the edge, or back | Drag its upper part |
 

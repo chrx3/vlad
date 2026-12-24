@@ -36,6 +36,8 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
   subes el puntero.
 - **Convierte archivos** soltándolos en la isla: imágenes, documentos, PDF, tablas, audio
   y video.
+- **Mejora una imagen** con un clic derecho: quítale el fondo, ponle un fondo bonito a una
+  captura, cámbiale el tamaño o haz que pese menos. El resultado queda listo para pegar.
 - **A tu gusto:** color, intensidad, vidrio, tamaño del texto y movimiento, con el cambio a
   la vista.
 - **En inglés y en español.**
@@ -97,6 +99,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | No guardar lo de una app | Clic derecho en una tarjeta suya; se quita en Ajustes |
 | Agrandar el panel | Arrastrar sus esquinas o bordes |
 | Ver completa una copia | Clic derecho → Ver |
+| Quitar el fondo de una imagen, agregarle uno, achicarla o comprimirla | Clic derecho → Mejorar imagen |
 | Buscar | Clic en «Buscar» |
 | Despegar del borde o volver | Arrastrar su parte de arriba |
 
