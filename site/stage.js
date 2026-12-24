@@ -42,6 +42,16 @@ export async function open(root, heard) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
   const stage = root.querySelector('.stage')
   let canvas, ink
+  const give_up = () => {
+    canvas.remove()
+    ink = plain(stage)
+    root.classList.add('plain')
+    const falls = !s.shown
+    s.settled()
+    // The drop may be on its way: it is taken as fallen.
+    if (falls) { s.rest(); tuck(0); s.vee(true); s.go(s.step, true) }
+    wake()
+  }
   const paint = async () => {
     canvas = document.createElement('canvas')
     canvas.setAttribute('aria-hidden', 'true')
@@ -53,11 +63,7 @@ export async function open(root, heard) {
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault()
       const was = canvas
-      was.remove()
-      ink = plain(stage)
-      root.classList.add('plain')
-      s.settled()
-      wake()
+      give_up()
       // It comes back painted: nobody waits for the drop twice.
       was.addEventListener('webglcontextrestored', async () => {
         for (const el of [...stage.querySelectorAll('i')]) el.remove()
@@ -384,7 +390,7 @@ export async function open(root, heard) {
   }
 
   // ---- frames ----
-  let asleep = true, alarm = 0, last = 0, refresh = 1 / 60, gone = 0, lit = true
+  let asleep = true, alarm = 0, last = 0, slow = 0, refresh = 1 / 60, gone = 0, lit = true
   const still = (o) => Math.abs(o.to - o.x) < .05 && Math.abs(o.v) < .5
   const frame = (now) => {
     let gap = (now - last) / 1000
@@ -392,6 +398,9 @@ export async function open(root, heard) {
     if (!ink.due(refresh)) return requestAnimationFrame(frame)
     last = now
     ink.hear(gap, refresh)
+    // Too much even as rough as it gets: without a graphics card, most likely.
+    slow = ink.level > 4 && gap > .09 ? slow + 1 : 0
+    if (slow > 6) { slow = 0; give_up() }
     const dt = clamp(gap, .001, .05)
     clock += dt
     for (const t of [...timers].sort((p, q) => p.at - q.at)) if (t.at <= clock && timers.includes(t)) { s.never(t); t.what() }
