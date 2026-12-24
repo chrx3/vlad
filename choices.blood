@@ -1,7 +1,7 @@
 namespace vlad
 
 // What was chosen by hand and is remembered in "ajustes": the apps whose copies
-// are not kept, the beat, the language, the look (see "skin.blood") and whether
+// are not kept, the beat, the sounds, the language, the look (see "skin.blood") and whether
 // the welcome was shown. Pure.
 
 pub struct Ignored {
@@ -60,6 +60,7 @@ pub fn restore_choices(mut s: State, p: Prefs) {
     s.skin = skin_from(p)
     s.tongue = tongue_of(pref(p, "idioma") ?? "")
     s.no_beat = (pref(p, "latido") ?? "") == "no"
+    s.sounds = (pref(p, "sonidos") ?? "") == "si"
     s.hotkey = hotkey_from(pref(p, "lanzador") ?? "")
     s.welcomed = pref(p, "bienvenida") is .Some(_)
 }
@@ -70,6 +71,7 @@ pub fn keep_choices(mut p: Prefs, s: State) {
     for a in s.ignored { set_pref(mut p, "ignorar.${a.bundle}", a.name.replace("\n", " ")) }
     // What is as it came is not written down.
     if s.no_beat || pref(p, "latido") is .Some(_) { set_pref(mut p, "latido", if s.no_beat { "no" } else { "si" }) }
+    if s.sounds || pref(p, "sonidos") is .Some(_) { set_pref(mut p, "sonidos", if s.sounds { "si" } else { "no" }) }
     if s.hotkey != 0u64 || pref(p, "lanzador") is .Some(_) { set_pref(mut p, "lanzador", hotkey_code(s.hotkey)) }
     let tongue = pref(p, "idioma") ?? ""
     if s.tongue != Tongue.English || tongue == "en" || tongue == "es" { set_pref(mut p, "idioma", tongue_code(s.tongue)) }

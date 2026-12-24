@@ -157,7 +157,8 @@ test "each switch of the settings goes out with its name and whether it is on" {
     assert has_line(s, "button\t4\tDelete\tDelete old images\t")
     assert has_line(s, "button\t100\tRemove\tRemove Notas\t")
     assert has_line(s, "switch\t20\t0\t1\tFloating Pill\t")
-    assert lines_of(s, "switch").len() == 4u64
+    assert has_line(s, "switch\t21\t0\t1\tSounds\t")
+    assert lines_of(s, "switch").len() == 5u64
 
     s.history.paused = true
     s.login = 0u64
@@ -170,6 +171,7 @@ test "each switch of the settings goes out with its name and whether it is on" {
     s.tongue = Tongue.Spanish
     assert has_line(s, "switch\t1\t0\t0\tAbrir al iniciar sesión\t")
     assert has_line(s, "switch\t2\t0\t1\tGuardar lo que copias\t")
+    assert has_line(s, "switch\t21\t0\t1\tSonidos\t")
     assert has_line(s, "button\t4\tSí, borrar\tSí, borrar imágenes antiguas\t")
     assert has_line(s, "button\t100\tQuitar\tQuitar Notas\t")
 }

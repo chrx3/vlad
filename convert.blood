@@ -215,6 +215,7 @@ pub fn convert_heard(mut s: State, what: u64, a: u64, b: u64) {
         s.convert.count = a
         s.convert.name = ""
         s.orders.push(Order.Convert(.Load))
+        ring(mut s, RING_FILE)
     } else if what == HEARD_CONVERTING {
         if a == s.convert.job && s.convert.stage == Stage.Working { s.convert.percent = if b > 100u64 { 100u64 } else { b } }
     } else if what == HEARD_CONVERTED {
@@ -285,6 +286,7 @@ pub fn take_result(mut s: State, status: u64, text: str) {
     take_why(mut s, text)
     s.convert.why_other = ""
     s.convert.stage = if s.convert.made > 0u64 { Stage.Done } else { Stage.Failed }
+    if s.convert.made > 0u64 { ring(mut s, RING_FILE) }
     // The island says it is ready, when there is no panel to show it.
     if !s.want_open || !s.convert.on {
         s.convert.unseen = true

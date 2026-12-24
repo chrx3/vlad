@@ -55,7 +55,10 @@ pub const SHOT_OPEN: u64 = 6u64
 pub fn shot_heard(mut s: State, how: u64) {
     match how {
         // It hangs from the notch itself: see native/catch.m.
-        SHOT_HELD => s.word = Word.None
+        SHOT_HELD => {
+            s.word = Word.None
+            ring(mut s, RING_SHOT)
+        }
         // The copy comes a moment later, unless none is being kept.
         1u64 => if s.history.paused { tell(mut s, Word.Kept) } else { s.word = Word.Coming }
         2u64 => tell(mut s, Word.NoText)

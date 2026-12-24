@@ -1,6 +1,7 @@
-// The sounds of the tour: its music, and what is heard when the ink moves. Only
-// the tour has any. They come with the app, in "sounds"; without them, or with
-// nowhere to play them, everything goes on in silence.
+// The sounds: those of the tour (its music, and what is heard when the ink
+// moves) and, further down, the everyday ones. They come with the app, in
+// "sounds"; without them, or with nowhere to play them, everything goes on in
+// silence.
 //
 // To start a sound takes longer than to paint a picture of the water: all of it
 // is done in a queue of its own, one thing after another.
@@ -189,4 +190,150 @@ void vlad_sound_off(double seconds, NSString *last) {
         [was leave:seconds with:last];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((seconds + 0.4) * NSEC_PER_SEC)), sound_queue(), ^{ (void)was; });
     });
+}
+
+// ---- the everyday sounds ----
+
+// Drops of the tour, each much softer than it is there: they come often. Close
+// is played from the middle: it swells to its end, and from its start it would
+// be heard well after the island has gone.
+static const struct { const char *file; float loud; double from; } RINGS[] = {
+    [VLAD_CHIME_COPY] = {"drip", 0.08, 0}, [VLAD_CHIME_OPEN] = {"open", 0.12, 0}, [VLAD_CHIME_CLOSE] = {"close", 0.07, 0.45},
+    [VLAD_CHIME_SHOT] = {"glass", 0.14, 0}, [VLAD_CHIME_FILE] = {"bead", 0.10, 0},
+};
+enum { RING_KINDS = sizeof RINGS / sizeof *RINGS };
+// Two of the same are never closer than this, and this long after the last one
+// ends the engine is let go: no device stays awake for them.
+static const double APART = 0.15, LINGERS = 2;
+
+// All of it only touched in the sound queue.
+static AVAudioEngine *ring_engine;
+static AVAudioPlayerNode *ring_hands[RING_KINDS];
+// Read the first time each is needed, and kept while they are on.
+static NSMutableDictionary<NSNumber *, AVAudioPCMBuffer *> *ring_read;
+static CFTimeInterval ring_last[RING_KINDS], ring_until;
+// The checks: where the files are, and nothing comes out.
+static NSString *ring_folder;
+
+static AVAudioPCMBuffer *ring_buffer(uint64_t what) {
+    AVAudioPCMBuffer *all = ring_read[@(what)];
+    if (all) return all;
+    all = [VladSounds read:@(RINGS[what].file) from:ring_folder ? [NSURL fileURLWithPath:ring_folder] : VladSounds.folder];
+    if (!all) return nil;
+    AVAudioFrameCount skip = RINGS[what].from * all.format.sampleRate;
+    if (skip && skip < all.frameLength) {
+        AVAudioPCMBuffer *part = [[AVAudioPCMBuffer alloc] initWithPCMFormat:all.format frameCapacity:all.frameLength - skip];
+        part.frameLength = all.frameLength - skip;
+        // Coming in over 60 ms, or the cut would click.
+        AVAudioFrameCount in = MIN(part.frameLength, (AVAudioFrameCount)(0.06 * all.format.sampleRate));
+        for (AVAudioChannelCount c = 0; c < all.format.channelCount; c++) {
+            memcpy(part.floatChannelData[c], all.floatChannelData[c] + skip, part.frameLength * sizeof(float));
+            for (AVAudioFrameCount i = 0; i < in; i++) part.floatChannelData[c][i] *= (float)i / in;
+        }
+        all = part;
+    }
+    if (!ring_read) ring_read = [NSMutableDictionary dictionary];
+    return ring_read[@(what)] = all;
+}
+
+static void ring_let_go(void) {
+    [ring_engine stop];
+    ring_engine = nil;
+    for (int i = 0; i < RING_KINDS; i++) ring_hands[i] = nil;
+}
+
+// With no output device, silence.
+static BOOL ring_start(AVAudioFormat *format) {
+    @try {
+        ring_engine = [AVAudioEngine new];
+        if (ring_folder && ![ring_engine enableManualRenderingMode:AVAudioEngineManualRenderingModeOffline format:format maximumFrameCount:4096 error:nil]) {
+            ring_let_go();
+            return NO;
+        }
+        for (int i = 0; i < RING_KINDS; i++) {
+            [ring_engine attachNode:ring_hands[i] = [AVAudioPlayerNode new]];
+            [ring_engine connect:ring_hands[i] to:ring_engine.mainMixerNode format:format];
+        }
+        if ([ring_engine startAndReturnError:nil]) return YES;
+    } @catch (NSException *none) {}
+    ring_let_go();
+    return NO;
+}
+
+static void ring_play(uint64_t what) {
+    if (what == VLAD_CHIME_OFF) {
+        ring_let_go();
+        ring_read = nil;
+        memset(ring_last, 0, sizeof ring_last);
+        return;
+    }
+    // Not over the tour.
+    if (what >= RING_KINDS || sounds) return;
+    CFTimeInterval now = CACurrentMediaTime();
+    if (now - ring_last[what] < APART) return;
+    AVAudioPCMBuffer *buffer = ring_buffer(what);
+    if (!buffer) return;
+    // Stopped by a device that came or went: it starts anew on the one there is.
+    if (ring_engine && !ring_engine.running) ring_let_go();
+    if (!ring_engine && !ring_start(buffer.format)) return;
+    // The newest wins; opening and closing also over each other.
+    AVAudioPlayerNode *hand = ring_hands[what == VLAD_CHIME_CLOSE ? VLAD_CHIME_OPEN : what];
+    @try {
+        [hand stop];
+        hand.volume = RINGS[what].loud;
+        [hand scheduleBuffer:buffer completionHandler:nil];
+        [hand play];
+    } @catch (NSException *gone) {
+        ring_let_go();
+        return;
+    }
+    ring_last[what] = now;
+    double lasts = buffer.frameLength / buffer.format.sampleRate + LINGERS;
+    ring_until = MAX(ring_until, now + lasts);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(lasts * NSEC_PER_SEC)), sound_queue(), ^{
+        if (CACurrentMediaTime() >= ring_until - 0.01) ring_let_go();
+    });
+}
+
+uint64_t vlad_chime(uint64_t what) {
+    dispatch_async(sound_queue(), ^{ ring_play(what); });
+    return 1;
+}
+
+void vlad_chime_unseen(NSString *folder) {
+    dispatch_sync(sound_queue(), ^{ ring_folder = [folder copy]; });
+}
+
+void vlad_chime_render(double seconds, double *peak, double *rms) {
+    __block double most = 0, sum = 0, many = 0;
+    dispatch_sync(sound_queue(), ^{
+        if (!ring_folder || !ring_engine.running) return;
+        AVAudioPCMBuffer *out = [[AVAudioPCMBuffer alloc] initWithPCMFormat:ring_engine.manualRenderingFormat frameCapacity:4096];
+        double left = seconds * out.format.sampleRate;
+        while (left >= 1) {
+            if ([ring_engine renderOffline:(AVAudioFrameCount)MIN(left, 4096) toBuffer:out error:nil] != AVAudioEngineManualRenderingStatusSuccess || !out.frameLength) break;
+            for (AVAudioChannelCount c = 0; c < out.format.channelCount; c++) {
+                for (AVAudioFrameCount i = 0; i < out.frameLength; i++) {
+                    double x = out.floatChannelData[c][i];
+                    most = MAX(most, fabs(x));
+                    sum += x * x;
+                    many++;
+                }
+            }
+            left -= out.frameLength;
+        }
+    });
+    if (peak) *peak = most;
+    if (rms) *rms = many ? sqrt(sum / many) : 0;
+}
+
+NSArray<NSString *> *vlad_chime_held(BOOL *engine) {
+    NSMutableArray *files = [NSMutableArray array];
+    __block BOOL there = NO;
+    dispatch_sync(sound_queue(), ^{
+        for (NSNumber *what in ring_read) [files addObject:@(RINGS[what.unsignedIntValue].file)];
+        there = ring_engine != nil;
+    });
+    if (engine) *engine = there;
+    return files;
 }

@@ -15,11 +15,12 @@ const TOUR_OVER: u64 = 2u64
 /// Starts it, the first time or asked for in Settings. The island waits closed.
 pub fn tour_on(mut s: State) {
     if s.touring { return }
+    // First, so that the island closes for it without a sound.
+    s.touring = true
     set_open(mut s, false)
     s.welcome = false
     s.settings = false
     s.sweeping = false
-    s.touring = true
     if !s.welcomed {
         s.welcomed = true
         s.choices += 1u64

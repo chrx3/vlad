@@ -30,6 +30,7 @@ static NSString *const SHEET =
     @"page\tGeneral\ngroup\t\n"
     @"switch\t1\t0\t0\tAbrir al iniciar sesión\tDisponible al instalarlo en Aplicaciones.\n"
     @"switch\t3\t1\t1\tLatido al guardar\tEl borde se asoma cuando entra una copia.\n"
+    @"switch\t21\t0\t1\tSonidos\tGotas suaves al copiar o al abrir la isla.\n"
     @"switch\t2\t0\t1\tGuardar lo que copias\tNo se puede escribir en el disco: al salir se pierde.\n"
     @"group\tLanzador\nsegments\t6\t3\tAtajo: Espacio con…\t⌥|⌥⇧|⌃⌥|⌘|Ninguno\n"
     @"note\t⌘Espacio está ocupado\tLo usa macOS. Desactívalo en Ajustes del Sistema › Teclado › Funciones rápidas de teclado, o elige otro.\n"
@@ -59,6 +60,7 @@ static NSString *const SHEET_EN =
     @"page\tGeneral\ngroup\t\n"
     @"switch\t1\t0\t0\tOpen at Login\tAvailable once it's installed in Applications.\n"
     @"switch\t3\t1\t1\tPulse on Save\tThe edge peeks out when a copy comes in.\n"
+    @"switch\t21\t0\t1\tSounds\tSoft drops when you copy or open the island.\n"
     @"switch\t2\t0\t1\tSave What You Copy\tCan't write to disk: it will be lost when you quit.\n"
     @"group\tLauncher\nsegments\t6\t3\tShortcut: Space with…\t⌥|⌥⇧|⌃⌥|⌘|None\n"
     @"note\t⌘Space Is Taken\tmacOS uses it. Turn it off in System Settings › Keyboard › Keyboard Shortcuts, or choose another.\n"
@@ -437,6 +439,54 @@ static void touring(void) {
     expect(calm, "and seldom changes its way of painting it");
 }
 
+// The everyday sounds, on an engine that renders: nothing is heard.
+static void wait_for(double seconds) { [NSThread sleepForTimeInterval:seconds]; }
+
+static void ringing(void) {
+    BOOL engine = YES;
+    expect(!vlad_chime_held(&engine).count && !engine, "until one is asked for, no file is read and there is no engine");
+    vlad_chime_unseen(@"sounds");
+    vlad_chime(VLAD_CHIME_OFF);
+    expect(!vlad_chime_held(&engine).count && !engine, "turned off, the same");
+    const char *names[] = {"copy (drip)", "open", "close", "screenshot (glass)", "file (bead)"};
+    BOOL soft = YES, heard_all = YES;
+    for (int what = VLAD_CHIME_COPY; what <= VLAD_CHIME_FILE; what++) {
+        double peak = 0, rms = 0;
+        // Its own engine, so that nothing of the one before is in it.
+        vlad_chime(VLAD_CHIME_OFF);
+        vlad_chime(what);
+        vlad_chime_render(1.0, &peak, &rms);
+        printf("     %s: peak %.1f dBFS, rms %.1f dBFS over 1 s\n", names[what - 1], 20 * log10(peak), 20 * log10(rms));
+        heard_all = heard_all && peak > 0.01;
+        // The music of the tour peaks at full scale by 0.32 and 0.7: -13 dB.
+        soft = soft && peak < 0.12;
+    }
+    expect(heard_all, "each moment has its sound");
+    expect(soft, "all of them well under the tour");
+    vlad_chime(VLAD_CHIME_OFF);
+    vlad_chime(VLAD_CHIME_COPY);
+    NSArray *held = vlad_chime_held(&engine);
+    expect([held isEqualToArray:@[@"drip"]] && engine, "only the file it needs is read");
+    double once, twice;
+    // Past its strike, as it dies away.
+    vlad_chime_render(0.3, NULL, NULL);
+    vlad_chime(VLAD_CHIME_COPY);
+    vlad_chime_render(0.1, &once, NULL);
+    wait_for(0.2);
+    vlad_chime(VLAD_CHIME_COPY);
+    vlad_chime_render(0.1, &twice, NULL);
+    // Started again it strikes again; too soon, it goes on dying away.
+    expect(twice > once * 2, "a burst gives one sound, and a later copy another");
+    wait_for(1.5);
+    vlad_chime_held(&engine);
+    expect(engine, "the engine stays a moment after the sound");
+    wait_for(2.0);
+    held = vlad_chime_held(&engine);
+    expect(!engine && held.count == 1, "and then it is let go, the file kept");
+    vlad_chime(VLAD_CHIME_OFF);
+    expect(!vlad_chime_held(&engine).count && !engine, "turned off, nothing is left");
+}
+
 // A picture of the screen on its way to the notch, without ever showing it.
 static void catching(void) {
     NSSize screen = NSMakeSize(900, 600);
@@ -498,6 +548,7 @@ int main(void) {
         original();
         allowing();
         touring();
+        ringing();
         catching();
         printf("%d failed\n", failures);
     }

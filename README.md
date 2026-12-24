@@ -84,6 +84,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Open or close | Control + Option + V (⌃⌥V), or click the island |
 | See the last copy without opening | Rest the pointer on the docked island |
 | Hide the island until you need it | Settings → Appearance → Floating Pill; it comes out when the pointer goes up to it |
+| Hear a soft drop when you copy, open or close | Settings → General → Sounds (off until you turn it on) |
 | See the welcome tour again | Settings → General → Welcome Tour; it has sound, and M mutes it |
 | Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); drag, or Space for a window. It hangs from the notch for a few seconds: drag it anywhere |
 | Open or close the launcher | Option + Space (⌥Space) |

@@ -87,6 +87,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Abrir o cerrar | Control + Opción + V (⌃⌥V), o clic en la isla |
 | Ver la última copia sin abrir | Deja el puntero sobre la isla acoplada |
 | Esconder la isla hasta que la necesites | Ajustes → Apariencia → Píldora flotante; sale al acercar el puntero |
+| Oír una gota suave al copiar, abrir o cerrar | Ajustes → General → Sonidos (apagados hasta que los enciendas) |
 | Ver de nuevo la bienvenida | Ajustes → General → Bienvenida; tiene sonido, y M lo silencia |
 | Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); arrastra, o Espacio para una ventana. Queda unos segundos colgando del notch: arrástrala adonde quieras |
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |

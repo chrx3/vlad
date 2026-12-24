@@ -234,3 +234,94 @@ test "the colour falls as far as chosen" {
     s.skin.reach = REACH_HI
     assert fall_depth(s) == 600.0
 }
+
+test "sounds come off, are turned on and off in the window and are remembered" {
+    let s = with_window()
+    assert !s.sounds && sheet_text(s).contains("switch\t21\t0\t1\tSounds\t")
+    let before = s.choices
+    touch(mut s, SHEET_SOUNDS, 1u64)
+    // Turned on, one drop says what it is.
+    assert s.sounds && s.rings == [RING_COPY] && s.choices == before + 1u64
+    s.tongue = Tongue.Spanish
+    assert sheet_text(s).contains("switch\t21\t1\t1\tSonidos\t")
+    let p = parse_prefs("")
+    keep_choices(mut p, s)
+    assert prefs_text(p).contains("sonidos=si\n")
+    let back = State {}
+    restore_choices(mut back, parse_prefs(prefs_text(p)))
+    assert back.sounds && back.rings.is_empty()
+    touch(mut s, SHEET_SOUNDS, 0u64)
+    assert !s.sounds && s.rings == [RING_OFF]
+    keep_choices(mut p, s)
+    assert prefs_text(p).contains("sonidos=no\n")
+}
+
+test "settings saved before there were sounds load with them off" {
+    let old = parse_prefs("latido=no\nbienvenida=vista\nidioma=es")
+    let s = State { sounds: true }
+    restore_choices(mut s, old)
+    assert !s.sounds
+    keep_choices(mut old, s)
+    assert !prefs_text(old).contains("sonidos")
+}
+
+test "turned off, nothing rings" {
+    let s = five()
+    set_open(mut s, false)
+    set_open(mut s, true)
+    ring_copy(mut s, "com.apple.Safari", 5u64)
+    shot_heard(mut s, 5u64)
+    convert_heard(mut s, HEARD_DROPPED, 1u64, 0u64)
+    assert s.rings.is_empty()
+}
+
+test "the island rings as it opens and closes, once for each" {
+    let s = State { sounds: true }
+    set_open(mut s, true)
+    set_open(mut s, true)
+    assert s.rings == [RING_OPEN]
+    s.rings.clear()
+    set_open(mut s, false)
+    set_open(mut s, false)
+    assert s.rings == [RING_CLOSE]
+}
+
+test "a copy rings, but not one from before it started nor a picture of the screen" {
+    let s = State { sounds: true, before: 100u64 }
+    ring_copy(mut s, "com.apple.Safari", 100u64)
+    ring_copy(mut s, "com.apple.screenshot.launcher", 101u64)
+    assert s.rings.is_empty()
+    // Several at once are one.
+    ring_copy(mut s, "com.apple.Safari", 101u64)
+    ring_copy(mut s, "", 102u64)
+    assert s.rings == [RING_COPY]
+}
+
+test "a picture of the screen, a dropped file and a finished conversion ring" {
+    let s = State { sounds: true }
+    // Held at the notch, and then a text that was not found.
+    shot_heard(mut s, 5u64)
+    assert s.rings == [RING_SHOT]
+    s.rings.clear()
+    shot_heard(mut s, 2u64)
+    assert s.rings.is_empty()
+    s.want_open = true
+    convert_heard(mut s, HEARD_DROPPED, 1u64, 0u64)
+    assert s.rings == [RING_FILE]
+    s.rings.clear()
+    take_result(mut s, 0u64, "1\t1\tfoto.jpg")
+    assert s.rings == [RING_FILE]
+    s.rings.clear()
+    // Neither one given up nor one that made nothing.
+    take_result(mut s, DONE_CANCELLED, "")
+    take_result(mut s, 2u64, "0\t0\t\nNo se pudo")
+    assert s.rings.is_empty()
+}
+
+test "the tour has its own, and the everyday ones keep quiet" {
+    let s = five()
+    s.sounds = true
+    tour_on(mut s)
+    ring_copy(mut s, "com.apple.Safari", 5u64)
+    assert s.touring && !s.want_open && s.rings.is_empty()
+}

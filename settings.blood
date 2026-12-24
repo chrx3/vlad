@@ -29,6 +29,7 @@ pub const SHEET_RESET: u64 = 18u64
 /// A change of appearance is over: it can be written down.
 pub const SHEET_SETTLED: u64 = 19u64
 pub const SHEET_PILL: u64 = 20u64
+pub const SHEET_SOUNDS: u64 = 21u64
 /// "Remove" of the i-th ignored app is SHEET_APP + i.
 pub const SHEET_APP: u64 = 100u64
 
@@ -78,6 +79,7 @@ fn general_page(s: State, mut out: str) {
     row(mut out, ["group", ""])
     switch_row(mut out, SHEET_LOGIN, s.login == 2u64, s.login != 0u64, say(t, "Open at Login", "Abrir al iniciar sesión"), login_words(t, s.login))
     switch_row(mut out, SHEET_BEAT, !s.no_beat, true, say(t, "Pulse on Save", "Latido al guardar"), say(t, "The edge peeks out when a copy comes in.", "El borde se asoma cuando entra una copia."))
+    switch_row(mut out, SHEET_SOUNDS, s.sounds, true, say(t, "Sounds", "Sonidos"), say(t, "Soft drops when you copy or open the island.", "Gotas suaves al copiar o al abrir la isla."))
     launcher_group(s, mut out)
     row(mut out, ["group", ""])
     // Each language is named in its own.
@@ -201,6 +203,8 @@ pub fn sheet_said(mut s: State, id: u64, value: u64, mut cmds: ui.Cmds<Msg>) {
         update(mut s, Msg.Pause, mut cmds)
     } else if id == SHEET_BEAT {
         update(mut s, Msg.Beat, mut cmds)
+    } else if id == SHEET_SOUNDS {
+        switch_sounds(mut s)
     } else if id == SHEET_SWEEP {
         update(mut s, Msg.Sweep, mut cmds)
     } else if id == SHEET_TONGUE {

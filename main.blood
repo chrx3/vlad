@@ -72,6 +72,7 @@ extern service Native {
     fn drop_ready() -> u64 = "vlad_drop_ready";
     fn tongue(spanish: u64) -> u64 = "vlad_tongue";
     fn tour(what: u64, with: u64) -> u64 = "vlad_tour";
+    fn ring(what: u64) -> u64 = "vlad_chime";
 }
 
 fn screen_at(x: f32, y: f32, want_notch: u64, fallback: Screen) -> Screen needs { Native } {
@@ -354,6 +355,8 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
             let _ = r.with_window(ui.app.MAIN) { mut w => let _ = w.a11y_announce(news, true) }
         }
         sync_sheet(s, mut shown)
+        // Once all that can ask for one is done.
+        for what in std.mem.replace(mut s.rings, []) { let _ = Native.ring(what) }
         // Written once a change is over, never while it moves.
         if !animating(s) && !s.pressed && s.size.held == Grip.None { remember(s, home, mut prefs, mut kept) }
     }

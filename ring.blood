@@ -1,0 +1,37 @@
+namespace vlad
+
+// The everyday sounds, off until they are turned on in Settings: which moment
+// has one. native/sound.m plays them.
+
+// As in native/vlad.h. RING_OFF lets go of all there is to play them with.
+pub const RING_OFF: u64 = 0u64
+pub const RING_COPY: u64 = 1u64
+pub const RING_OPEN: u64 = 2u64
+pub const RING_CLOSE: u64 = 3u64
+pub const RING_SHOT: u64 = 4u64
+pub const RING_FILE: u64 = 5u64
+
+/// Who a picture of the screen is from: see "vlad_keep_shot" in native/clips.m.
+const SHOT_BUNDLE: str = "com.apple.screenshot.launcher"
+
+/// Asks for one, to be played at the end of the turn. None while they are off
+/// or the tour, which has its own, is on show.
+pub fn ring(mut s: State, what: u64) {
+    if !s.sounds || s.touring { return }
+    for asked in s.rings { if asked == what { return } }
+    s.rings.push(what)
+}
+
+/// A copy was kept. A picture of the screen has had its own sound, and what was
+/// on the clipboard before Vlad started is not news.
+pub fn ring_copy(mut s: State, bundle: str, at: u64) {
+    if at > s.before && bundle != SHOT_BUNDLE { ring(mut s, RING_COPY) }
+}
+
+/// The switch of the settings. Turned on, a drop says what it is.
+pub fn switch_sounds(mut s: State) {
+    s.sounds = !s.sounds
+    s.choices += 1u64
+    s.rings.clear()
+    s.rings.push(if s.sounds { RING_COPY } else { RING_OFF })
+}

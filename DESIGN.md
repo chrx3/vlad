@@ -182,6 +182,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   side only draws and reports. A new row is added there. **[test]**
 - In groups, each on its veil (white at 11 %): a name and, under it, what it
   does. No text is cut or reaches a control (`tools/check_sheet.m`).
+- General has the one switch of the sounds (§17).
 - The version goes at the foot of General, discreet.
 
 ### Switches and sliders: one family
@@ -250,7 +251,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
 
 - In `ajustes`, inside the folder of the history: a `key=value` per line
   (`ancho`, `alto`, `modo`, `gota_x`, `gota_y`, `latido`, `bienvenida`,
-  `idioma` (`en` or `es`), an `ignorar.<bundle>=<name>` per app and, from
+  `sonidos`, `idioma` (`en` or `es`), an `ignorar.<bundle>=<name>` per app and, from
   Appearance, `color`, `intensidad`, `degradado`, `vidrio`, `oscurecido`,
   `letra`, `movimiento` and `isla` (`pildora`); and `lanzador`, the shortcut of §14). What is not
   understood is kept. It is written when a change ends. **[test]**
@@ -413,8 +414,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   as it is: it may be what is wanted. **[test]**
 - What comes out is a copy like any other: on the clipboard and in the history,
   as "Screenshot". No file is left anywhere else.
-- It makes no sound. What went wrong, and the text of an area, are told by the
-  docked island. Given up, it says nothing. **[test]**
+- The system's own shutter is silenced; with Sounds on it has Vlad's soft glass
+  (§17). What went wrong, and the text of an area, are told by the docked
+  island. Given up, it says nothing. **[test]**
 - With Reduce Motion it does not fly: it fades in where it hangs.
 - Its permission is asked for the first time one is taken, never before. System
   Settings opens on its list, and beside it goes a card with Vlad's icon to be
@@ -448,8 +450,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Skip, Esc and ⌘Q leave at once and open nothing. **[test]**
 - With Reduce Motion nothing falls, flows or flies: the ink only comes up, the
   glass is in its place and the words fade.
-- It is the only thing in Vlad with sound. When the drop breaks the water
-  something deep wakes up, and under it come strings and a piano, even and low,
+- It has its own sound, whatever the switch of §17. When the drop breaks the
+  water something deep wakes up, and under it come strings and a piano, even and low,
   that go on for as long as it is read. Every drop is heard, the last step beats
   with the notch, and at the end the first drop is heard backwards as all goes
   back in.
@@ -470,6 +472,26 @@ checks the ones marked **[test]**; the rest are checked by looking.
   if it can go in the others.
 - `native/tour.m` moves the glass; `native/tour_ink.h` moves the water and paints
   it all with Metal, which comes with macOS.
+
+## 17. Everyday sounds
+
+- **Off until turned on**: one switch, Settings → General → Sounds. Turned on,
+  one drop says what it is. Settings saved before it load with it off. **[test]**
+- The drops of the tour, no new files, and five moments only: a copy kept (the
+  drip), the island opening and closing, a picture of the screen (the glass), and
+  a file dropped on it or converted (the bead). **[test]**
+- Silent: what is not kept (secrets, ignored apps, paused), what Vlad copies back,
+  what was on the clipboard when it started, and all of it during the tour.
+  **[test]**
+- A picture of the screen has the glass and not the drip as well. **[test]**
+- Soft: each peaks under -18 dBFS, far below the tour. **[test]**
+- A burst is one sound: two equal ones are at least 150 ms apart. **[test]** The
+  newest cuts the one before; opening and closing cut each other.
+- Closing is played from 0.45 s in: its file swells to its end, and whole it
+  would be heard after the island has gone.
+- Nothing at rest and nothing when off: each file is read the first time it is
+  needed, the music never, and the engine is let go 2 s after the last sound so
+  that no audio device stays awake. **[test]** With no device, silence.
 
 ## Where it comes from
 

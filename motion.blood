@@ -155,6 +155,9 @@ pub struct State {
     /// and ever shown: see "choices.blood".
     ignored: Vec<Ignored> = []
     no_beat: bool = false
+    /// The everyday sounds and those asked for this turn: see ring.blood.
+    sounds: bool = false
+    rings: Vec<u64> = []
     welcome: bool = false
     welcomed: bool = false
     /// The tour is on show, over everything: see tour.blood.
@@ -587,6 +590,7 @@ pub fn set_open(mut s: State, open: bool) {
     // Closing is the end of the chance to take back a deletion.
     if !open { lose(mut s) }
     s.want_open = open
+    ring(mut s, if open { RING_OPEN } else { RING_CLOSE })
     s.visited = false
     s.away = 0.0
     // Closing, it goes back to where it came out of.

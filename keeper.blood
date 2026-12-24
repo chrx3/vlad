@@ -323,8 +323,10 @@ pub fn take_copies(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.
             let _ = Native.text(mut whole.items.slice_mut(0u64, info[1u64]))
         }
         let stamp = info[4u64]
+        let bundle = c.bundle.clone()
         if take_in(mut s, home, move c, whole) {
             took = true
+            ring_copy(mut s, bundle, stamp)
             first_step(mut s, stamp)
         }
     }

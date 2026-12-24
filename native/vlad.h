@@ -135,6 +135,15 @@ void vlad_sound_off(double seconds, NSString *last);
 NSArray<NSString *> *vlad_sound_names(void);
 BOOL vlad_sound_reads(NSString *name, NSString *folder, double *seconds);
 
+// The everyday sounds, those of ring.blood: 0 lets go of all of it. The rest is
+// for the checks: an engine that renders and is never heard, what it plays in so
+// many seconds, and which files it holds and whether its engine is there.
+enum { VLAD_CHIME_OFF = 0, VLAD_CHIME_COPY = 1, VLAD_CHIME_OPEN = 2, VLAD_CHIME_CLOSE = 3, VLAD_CHIME_SHOT = 4, VLAD_CHIME_FILE = 5 };
+uint64_t vlad_chime(uint64_t what);
+void vlad_chime_unseen(NSString *folder);
+void vlad_chime_render(double seconds, double *peak, double *rms);
+NSArray<NSString *> *vlad_chime_held(BOOL *engine);
+
 // drag.m
 void vlad_tell(uint64_t what, uint64_t a, uint64_t b);
 void vlad_later(void (^what)(void));
