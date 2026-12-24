@@ -168,6 +168,8 @@ static NSView *vlad_layer(NSView *view, NSView *root, NSView *above) {
 }
 
 static NSView *vlad_glasses, *vlad_back, *vlad_colour, *vlad_frost;
+// On the chosen filter, while it is touched.
+static NSView *vlad_tab_lens;
 
 static void vlad_watch(void) {
     static id outside, within;
@@ -218,7 +220,7 @@ uint64_t vlad_glass(float *in, size_t cap) {
         // Blood keeps a glass of its own behind the whole window. It cannot be
         // seen, but it costs more than half of the GPU time.
         for (NSView *view in root.subviews) {
-            if ([view isKindOfClass:NSGlassEffectView.class] && !view.hidden) view.hidden = YES;
+            if (view != vlad_tab_lens && [view isKindOfClass:NSGlassEffectView.class] && !view.hidden) view.hidden = YES;
         }
         if (was != plain) {
             was = plain;
@@ -431,7 +433,8 @@ static NSImage *vlad_feather_bar(CGFloat tall, CGFloat edge) {
 
 // What keeps the controls readable over clear glass: the middle of the tab bar
 // frosted and dimmed, with its edges left clear, and a frosted pad with a light fill behind each button and the chosen tab.
-// in: x, y, width, height and strength of each pad, from the top left.
+// in: x, y, width, height and strength of each pad, from the top left; then how
+// much of the last one is glass: see "lens.blood".
 uint64_t vlad_pads(const float *in, size_t cap) {
     static CALayer *dim;
     // One more for the whole bar: its words sit over whatever is behind.
@@ -439,7 +442,7 @@ uint64_t vlad_pads(const float *in, size_t cap) {
     static CALayer *fill[PADS];
     enum { BAR = 36 };
     NSView *root = vlad_panel().contentView;
-    if (!root || !in || cap < PADS * PAD) return 0;
+    if (!root || !in || cap < PADS * PAD + 1) return 0;
     [CATransaction setDisableActions:YES];
     if (!vlad_frost) {
         vlad_frost = [[NSView alloc] initWithFrame:root.bounds];
@@ -468,8 +471,7 @@ uint64_t vlad_pads(const float *in, size_t cap) {
             }
             fill[i] = [CALayer layer];
             fill[i].zPosition = 0.5;
-            // The chosen filter sits on glass that is already frosted.
-            fill[i].backgroundColor = [NSColor colorWithWhite:1 alpha:i == PADS - 1 ? 0.26 : 0.2].CGColor;
+            fill[i].backgroundColor = [NSColor colorWithWhite:1 alpha:0.2].CGColor;
             [vlad_frost addSubview:v];
             [vlad_frost.layer addSublayer:fill[i]];
         }
@@ -494,11 +496,33 @@ uint64_t vlad_pads(const float *in, size_t cap) {
         CGFloat round = MIN(p[2], p[3]) / 2;
         frost[i].frame = r;
         frost[i].layer.cornerRadius = round;
-        frost[i].alphaValue = 0.7 * p[4];
+        // As glass, the pad of the filter lets everything through.
+        CGFloat kept = i == PADS - 1 ? 1 - MIN(in[PADS * PAD], 1) : 1;
+        frost[i].alphaValue = 0.7 * p[4] * kept;
         fill[i].frame = r;
         fill[i].cornerRadius = round;
+        // The edge of the knobs of the settings, and the fill almost gone.
         fill[i].opacity = p[4];
+        if (i < PADS - 1) continue;
+        fill[i].backgroundColor = [NSColor colorWithWhite:1 alpha:0.06 + 0.2 * kept].CGColor;
+        fill[i].borderColor = [NSColor colorWithWhite:1 alpha:0.65 * (1 - kept)].CGColor;
+        fill[i].borderWidth = kept < 1 ? 1 : 0;
     }
+    // The lens bends the bar and what is behind, and not the words, which would
+    // not be read. It is there only while it is touched or on its way: at rest
+    // there is no glass over glass.
+    const float *p = in + (PADS - 1) * PAD;
+    CGFloat clear = in[PADS * PAD] * p[4];
+    if (clear <= 0.02) {
+        [vlad_tab_lens removeFromSuperview];
+        return 1;
+    }
+    if (!vlad_tab_lens) vlad_tab_lens = vlad_lens_new();
+    if (!vlad_tab_lens) return 1;
+    if (vlad_tab_lens.superview != root) [root addSubview:vlad_tab_lens positioned:NSWindowAbove relativeTo:vlad_frost];
+    vlad_tab_lens.frame = NSMakeRect(p[0], height - p[1] - p[3], p[2], p[3]);
+    vlad_tab_lens.alphaValue = MIN(clear * 1.5, 1);
+    if (@available(macOS 26.0, *)) ((NSGlassEffectView *)vlad_tab_lens).cornerRadius = p[3] / 2;
     return 1;
 }
 

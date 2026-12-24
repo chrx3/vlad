@@ -38,6 +38,8 @@ void vlad_frost_bodies(NSView *root, NSView *glasses, const float *panes);
 
 // sheet.m: the window of the settings.
 BOOL vlad_is_sheet(NSWindow *window);
+// A lens of clear glass that lets clicks through. Nil before macOS 26.
+NSView *vlad_lens_new(void);
 // For tools/check_sheet.m and the pictures: built and never put on screen.
 NSWindow *vlad_sheet_unseen(NSString *all, NSInteger tab, CGFloat tall);
 void vlad_sheet_pretend(int calm, int solid);

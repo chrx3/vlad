@@ -195,6 +195,22 @@ API_AVAILABLE(macos(26.0))
 - (BOOL)isAccessibilityElement { return NO; }
 @end
 
+NSView *vlad_lens_new(void) {
+    if (@available(macOS 26.0, *)) {
+        VladLens *glass = [[VladLens alloc] initWithFrame:NSZeroRect];
+        glass.style = NSGlassEffectViewStyleClear;
+        // As on the island: bends without frosting, and the clear style above
+        // is what remains should this go away.
+        @try {
+            [glass setValue:@11 forKey:@"_variant"];
+        } @catch (NSException *e) {
+            (void)e;
+        }
+        return glass;
+    }
+    return nil;
+}
+
 static NSView *vlad_lens;
 static __weak NSView *vlad_lens_on;
 
@@ -208,18 +224,7 @@ static void vlad_lens_over(NSView *owner, NSRect knob, CGFloat press) {
         return;
     }
     if (@available(macOS 26.0, *)) {
-        if (!vlad_lens) {
-            VladLens *glass = [[VladLens alloc] initWithFrame:NSZeroRect];
-            glass.style = NSGlassEffectViewStyleClear;
-            // As on the island: bends without frosting, and the clear style
-            // above is what remains should this go away.
-            @try {
-                [glass setValue:@11 forKey:@"_variant"];
-            } @catch (NSException *e) {
-                (void)e;
-            }
-            vlad_lens = glass;
-        }
+        if (!vlad_lens) vlad_lens = vlad_lens_new();
         if (vlad_lens.superview != root) [root addSubview:vlad_lens];
         vlad_lens_on = owner;
         NSRect r = [owner convertRect:knob toView:root];

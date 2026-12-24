@@ -1,0 +1,99 @@
+namespace vlad
+
+fn with_filters(floating: bool = false) -> State {
+    let s = State {}
+    if floating { float_at(mut s, 300.0, 400.0) }
+    set_open(mut s, true)
+    run_for(mut s, 0.0, 0.0, false, 400u64)
+    s
+}
+
+/// The middle of a filter, on screen.
+fn on_tab(s: State, f: Filter) -> (f32, f32) {
+    let l = layout(s)
+    let (from, to) = tab_at(filter_index(f), s.tongue)
+    (l.frame.x + l.bar.x + (from + to) / 2.0, l.frame.y + l.frame.h - l.bar.y - BAR_H / 2.0)
+}
+
+fn glass_of(s: State) -> f32 { pads_of(s, layout(s))[25u64] }
+
+test "a tap turns the chosen filter into glass on its way, and it rests as a pad" {
+    for floating in [false, true] {
+        let s = with_filters(floating)
+        assert glass_of(s) == 0.0 && !animating(s)
+        let (x, y) = on_tab(s, Filter.Links)
+        send(mut s, Msg.TabDown(Filter.Links))
+        run_for(mut s, x, y, true, 3u64)
+        assert s.filter == Filter.All && s.lens.held
+        send(mut s, Msg.TabUp { inside: true })
+        assert s.filter == Filter.Links
+        let most_glass = 0.0
+        for _i in 0u64..400u64 {
+            run_for(mut s, x, y, false, 1u64)
+            most_glass = most(most_glass, glass_of(s))
+            assert fits_window(s)
+        }
+        assert most_glass > 0.9 && glass_of(s) == 0.0 && !animating(s)
+        let (left, right) = tab_at(filter_index(Filter.Links), s.tongue)
+        assert magnitude(s.tab_left.x - left) < 0.3 && magnitude(s.tab_right.x - right) < 0.3
+    }
+}
+
+test "dragged it follows the hand, stays on the bar and chooses on letting go" {
+    let s = with_filters()
+    let (x, y) = on_tab(s, Filter.All)
+    let (end, _y) = on_tab(s, Filter.Images)
+    send(mut s, Msg.TabDown(Filter.All))
+    run_for(mut s, x, y, true, 2u64)
+    run_for(mut s, end, y, true, 120u64)
+    assert s.lens.over == Filter.Images && s.filter == Filter.All && glass_of(s) > 0.9
+    let l = layout(s)
+    assert magnitude(l.frame.x + l.bar.x + (s.tab_left.x + s.tab_right.x) / 2.0 - end) < 1.0
+    // Far past the end, and off the panel: it neither leaves the bar nor closes.
+    s.visited = true
+    run_for(mut s, end + 900.0, y - 300.0, true, 400u64)
+    assert s.want_open && s.tab_right.x <= BAR_W - 3.5 && s.lens.over == Filter.Mac
+    run_for(mut s, end, y, true, 120u64)
+    send(mut s, Msg.TabUp { inside: false })
+    assert s.filter == Filter.Images
+    run_for(mut s, end, y, false, 400u64)
+    assert glass_of(s) == 0.0 && !animating(s)
+}
+
+test "let go outside without dragging, or closed meanwhile, nothing is chosen" {
+    let s = with_filters()
+    let (x, y) = on_tab(s, Filter.Texts)
+    send(mut s, Msg.TabDown(Filter.Texts))
+    run_for(mut s, x, y, true, 2u64)
+    send(mut s, Msg.TabUp { inside: false })
+    assert s.filter == Filter.All
+    send(mut s, Msg.TabDown(Filter.Texts))
+    set_open(mut s, false)
+    run_for(mut s, 0.0, 0.0, false, 400u64)
+    send(mut s, Msg.TabUp { inside: true })
+    assert s.filter == Filter.All && !animating(s)
+}
+
+test "with less motion it does not bounce and with less transparency it is never glass" {
+    let s = with_filters()
+    s.calm = true
+    s.plain = true
+    let (x, y) = on_tab(s, Filter.Images)
+    send(mut s, Msg.TabDown(Filter.Images))
+    run_for(mut s, x, y, true, 20u64)
+    assert s.lens.glass.x == 1.0 && glass_of(s) == 0.0
+}
+
+test "a click on a filter chooses it once and neither closes nor detaches" {
+    let s = with_filters()
+    let scene = scene_of(mut s)
+    let l = layout(s)
+    let (from, to) = tab_at(filter_index(Filter.Images), s.tongue)
+    let x = l.bar.x + (from + to) / 2.0
+    let y = l.bar.y + BAR_H / 2.0
+    feed(mut scene, mut s, .Move { x, y })
+    feed(mut scene, mut s, .Down { x, y })
+    assert s.lens.held && s.filter == Filter.All
+    feed(mut scene, mut s, .Up { x, y })
+    assert s.filter == Filter.Images && !s.lens.held && !s.press_requested && s.want_open
+}

@@ -67,21 +67,20 @@ pub fn drop_fall(s: State, l: Layout) -> [f32; 6] {
 }
 
 /// The pads: search, settings, float or dock, quit, and the lens over the chosen
-/// filter. Each is x, y, width, height and strength.
-pub fn pads_of(s: State, l: Layout) -> [f32; 25] {
+/// filter. Each is x, y, width, height and strength; then how much of the lens
+/// is glass, which it never is with less transparency.
+pub fn pads_of(s: State, l: Layout) -> [f32; 26] {
     let b = if on_edge(s) { l.edge } else { l.drop }
     let at = spots(s, b)
     let y = b.y + at.y
-    let k = clamp01(s.bar.x)
-    let mid = l.bar.x + l.bar.w / 2.0
-    let from = mid + (s.tab_left.x - BAR_W / 2.0) * k
-    let to = mid + (s.tab_right.x - BAR_W / 2.0) * k
+    let (lens_x, lens_y, lens_w, lens_h) = lens_box(s, l.bar)
     [
         b.x + at.search_x, b.y + at.search_y, at.search_w, at.search_h, at.show,
         b.x + at.gear, y, ACTION, ACTION, at.tools,
         b.x + at.mode, y, ACTION, ACTION, at.tools,
         b.x + at.quit, y, ACTION, ACTION, at.tools,
-        from, l.bar.y + 4.0, to - from, BAR_H - 8.0, if converting(s) { 0.0 } else { tabs_show(s) }
+        lens_x, lens_y, lens_w, lens_h, if converting(s) { 0.0 } else { tabs_show(s) }
+        if s.plain { 0.0 } else { clamp01(s.lens.glass.x) }
     ]
 }
 

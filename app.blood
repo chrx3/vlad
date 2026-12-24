@@ -18,6 +18,9 @@ pub enum Msg {
     /// Something was copied somewhere.
     Arrived
     Pick(Filter)
+    /// The button went down on a filter, and up again.
+    TabDown(Filter)
+    TabUp { inside: bool }
     Scroll { dy: f32, precise: bool }
     Copy { id: u64 }
     Delete { id: u64 }
@@ -235,6 +238,11 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .Arrived => s.arrived = true
         .Pick(filter) => pick_filter(mut s, filter, mut cmds)
+        .TabDown(filter) => {
+            lens_take(mut s, filter)
+            refocus(s, mut cmds)
+        }
+        .TabUp { inside } => if lens_drop(mut s, inside) is .Some(filter) { pick_filter(mut s, filter, mut cmds) }
         .Scroll { dy, precise } => {
             s.keys.hands = false
             if s.peek.on { peek_scroll(mut s, dy, precise) }
@@ -914,6 +922,8 @@ fn filters(s: State, mut v: ui.View<Msg>, b: Pane) {
                     v.stack(key, ui.Box { w: .Fixed(to - from), h: .Fixed(BAR_H - 8.0) }) { mut v =>
                         let said = say(s.tongue, "Filter: ${name}", "Filtro: ${name}")
                         named(mut v, "press", said, to - from, BAR_H - 8.0, face, Msg.Pick(f))
+                        // The click is for VoiceOver: the pointer chooses on release.
+                        v.on_drag { e => lens_drag(f, e) }
                         if on { v.describe(ui.SELECTED, say(s.tongue, "selected", "elegido")) }
                         v.col("words", ui.Box { w: .Fixed(to - from), h: .Fixed(BAR_H - 8.0), justify: .Center }) { mut v =>
                             v.decorative()

@@ -1,0 +1,123 @@
+namespace vlad
+
+// The pad of the chosen filter, which is of the family of the knobs of the
+// settings (see native/sheet.m): touched, dragged or on its way to another
+// filter it grows and turns into a drop of glass; at rest it is a pad again.
+
+pub struct Lens {
+    /// The button went down on a filter. "fresh" until its place is known.
+    held: bool = false
+    fresh: bool = false
+    pulled: bool = false
+    /// The filter it is over, which is chosen on letting go.
+    over: Filter = Filter.All
+    from: f32 = 0.0
+    /// Where the pointer is, from the left of the bar.
+    x: f32 = 0.0
+    /// How much of it is glass, and for how long yet: a tap shows it too.
+    glass: Spring = Spring {}
+    stay: f32 = 0.0
+}
+
+/// What it grows by, on each side.
+const LENS_W: f32 = 6.0
+const LENS_H: f32 = 7.0
+
+/// The filter at a distance from the left of the bar.
+fn tab_under(x: f32, t: Tongue) -> Filter {
+    for f in FILTERS {
+        let (_from, to) = tab_at(filter_index(f), t)
+        if x < to { return f }
+    }
+    Filter.Mac
+}
+
+pub fn lens_drag(f: Filter, e: ui.DragEvent) -> Option<Msg> {
+    match e.kind {
+        .Start => .Some(Msg.TabDown(f))
+        .Move => .Some(Msg.Wake)
+        .End => {
+            let r = e.rect
+            .Some(Msg.TabUp { inside: e.x >= r.x && e.y >= r.y && e.x < r.x + r.w && e.y < r.y + r.h })
+        }
+        .Cancel => .Some(Msg.TabUp { inside: false })
+    }
+}
+
+pub fn lens_take(mut s: State, f: Filter) {
+    s.lens.held = true
+    s.lens.fresh = true
+    s.lens.pulled = false
+    s.lens.over = f
+    s.lens.stay = 0.16
+}
+
+/// Lets go of it. The filter that is chosen by it, if any.
+pub fn lens_drop(mut s: State, inside: bool) -> Option<Filter> {
+    if !s.lens.held { return .None }
+    s.lens.held = false
+    s.lens.fresh = false
+    if inside || s.lens.pulled { .Some(s.lens.over) } else { .None }
+}
+
+/// Where it goes: under the hand, or to its filter.
+pub fn lens_goal(s: State) -> (f32, f32) {
+    if !s.lens.held { return tab_at(filter_index(s.filter), s.tongue) }
+    let (left, right) = tab_at(filter_index(s.lens.over), s.tongue)
+    if !s.lens.pulled { return (left, right) }
+    let half = (right - left) / 2.0
+    let mid = clamp(s.lens.x, 4.0 + half, BAR_W - 4.0 - half)
+    (mid - half, mid + half)
+}
+
+fn lens_shows(s: State) -> f32 {
+    let (left, right) = lens_goal(s)
+    let going = magnitude(s.tab_left.x - left) > 3.0 || magnitude(s.tab_right.x - right) > 3.0
+    if s.want_open && s.bar.x > 0.9 && !converting(s) && (s.lens.held || s.lens.stay > 0.0 || going) { 1.0 } else { 0.0 }
+}
+
+pub fn lens_step(mut s: State, io: Input, dt: f32) {
+    if !s.want_open { s.lens = Lens { glass: s.lens.glass } }
+    if s.lens.held {
+        let l = layout(s)
+        let x = io.px - l.frame.x - l.bar.x
+        if s.lens.fresh {
+            s.lens.fresh = false
+            s.lens.from = x
+        }
+        if magnitude(x - s.lens.from) > 3.0 { s.lens.pulled = true }
+        if s.lens.pulled {
+            s.lens.x = x
+            s.lens.over = tab_under(x, s.tongue)
+        }
+    }
+    s.lens.stay = most(s.lens.stay - dt, 0.0)
+    let shows = lens_shows(s)
+    s.lens.glass = if s.calm { Spring { x: shows } } else { settle(s, s.lens.glass, shows, 420.0, 30.0, dt) }
+    if resting(s.lens.glass, shows, 0.004) { s.lens.glass = Spring { x: shows } }
+    let (left, right) = lens_goal(s)
+    if s.lens.pulled && s.lens.held {
+        s.tab_left = pull_to(s.tab_left, left, 900.0, 54.0, dt)
+        s.tab_right = pull_to(s.tab_right, right, 900.0, 54.0, dt)
+        return
+    }
+    // Its leading edge is quicker than its trailing one.
+    let forward = left > s.tab_left.x
+    s.tab_left = pull_to(s.tab_left, left, if forward { 180.0 } else { 420.0 }, if forward { 25.0 } else { 38.0 }, dt)
+    s.tab_right = pull_to(s.tab_right, right, if forward { 420.0 } else { 180.0 }, if forward { 38.0 } else { 25.0 }, dt)
+}
+
+pub fn lens_moving(s: State) -> bool {
+    let (left, right) = lens_goal(s)
+    s.lens.fresh || s.lens.stay > 0.0 || !resting(s.lens.glass, lens_shows(s), 0.004) || !resting(s.tab_left, left, 0.2) || !resting(s.tab_right, right, 0.2)
+}
+
+/// x, y, width and height of the pad over the bar.
+pub fn lens_box(s: State, bar: Pane) -> (f32, f32, f32, f32) {
+    let k = clamp01(s.bar.x)
+    let mid = bar.x + bar.w / 2.0
+    let from = mid + (s.tab_left.x - BAR_W / 2.0) * k
+    let to = mid + (s.tab_right.x - BAR_W / 2.0) * k
+    let more = clamp(s.lens.glass.x, 0.0, 1.1)
+    (from - LENS_W * more, bar.y + 4.0 - LENS_H * more, to - from + 2.0 * LENS_W * more, BAR_H - 8.0 + 2.0 * LENS_H * more)
+}

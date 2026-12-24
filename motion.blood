@@ -58,8 +58,9 @@ pub struct State {
     start_y: f32 = 0.0
 
     filter: Filter = Filter.All
-    tab_left: Spring = Spring {}
-    tab_right: Spring = Spring { x: 54.0 }
+    tab_left: Spring = Spring { x: 4.0 }
+    tab_right: Spring = Spring { x: 59.0 }
+    lens: Lens = Lens {}
     /// The window of the settings is open: see "settings.blood".
     settings: bool = false
     /// Whether the panel had the keyboard when the window took it, to give it
@@ -776,12 +777,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     let out: f32 = if s.want_open && !s.launch && openness(s) > 0.55 { 1.0 } else { 0.0 }
     s.bar = settle(s, s.bar, out, if out > 0.5 { 200.0 } else { 480.0 }, if out > 0.5 { 17.0 } else { 42.0 }, dt)
 
-    // The tab highlight: its leading edge is quicker than its trailing one.
-    let (left, right) = tab_at(filter_index(s.filter), s.tongue)
-    let forward = left > s.tab_left.x
-    s.tab_left = pull_to(s.tab_left, left, if forward { 180.0 } else { 420.0 }, if forward { 25.0 } else { 38.0 }, dt)
-    s.tab_right = pull_to(s.tab_right, right, if forward { 420.0 } else { 180.0 }, if forward { 38.0 } else { 25.0 }, dt)
-
+    lens_step(mut s, io, dt)
     s.scroll = pull_to(s.scroll, s.scroll_goal, 320.0, 36.0, dt)
     mark_step(mut s, dt)
     peek_step(mut s, dt)
@@ -791,7 +787,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     // Close by itself once the pointer has visited and then left, unless the
     // keyboard is in use (see "keys_hold"), a copy is on its way out, a menu is
     // open or the settings are, so that what they change is in sight.
-    if s.want_open && s.visited && !s.hover && !s.pressed && !keys_hold(s) && !s.carrying && !s.menu && !s.settings && s.size.held == Grip.None {
+    if s.want_open && s.visited && !s.hover && !s.pressed && !s.lens.held && !keys_hold(s) && !s.carrying && !s.menu && !s.settings && s.size.held == Grip.None {
         s.away += most(real_dt, s.elapsed)
         if s.away > 1.2 { set_open(mut s, false) }
     } else {
@@ -819,13 +815,12 @@ fn swell_goal(s: State) -> f32 {
 pub fn animating(s: State) -> bool {
     let docked = s.mode == Mode.Docked
     let wide: f32 = if s.want_open { 1.0 } else { 0.0 }
-    let (left, right) = tab_at(filter_index(s.filter), s.tongue)
     s.press_requested || s.woke || s.pressed || s.follow || s.trip != Trip.None
         || s.size.asked != Grip.None || s.size.held != Grip.None || (s.want_open && !size_settled(s))
         || !resting(s.open, if docked { 0.0 } else { wide }, 0.001) || !resting(s.edge, if docked { wide } else { 0.0 }, 0.001)
         || !resting(s.bar, if s.launch { 0.0 } else { wide }, 0.004)
         || turning(s)
-        || !resting(s.tab_left, left, 0.2) || !resting(s.tab_right, right, 0.2) || !resting(s.scroll, s.scroll_goal, 0.3)
+        || lens_moving(s) || !resting(s.scroll, s.scroll_goal, 0.3)
         || !resting(s.swell, swell_goal(s), 0.01) || !resting(s.mass, if docked { 0.0 } else { 1.0 }, 0.004)
         || !resting(s.stretch_x, 0.0, 0.004) || !resting(s.stretch_y, 0.0, 0.004)
         || magnitude(s.reach.v) > 0.05 || magnitude(s.stub.v) > 0.05

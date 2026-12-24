@@ -48,7 +48,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - macOS draws the icons (`icons_of` and `vlad_icons`), on whole pixels.
   Blood's come out blurry on screens that are not Retina.
 - Never glass over glass. Over the glass go fills and blur. The only exception
-  is the knob of a control **while it is being touched** (see §6).
+  is the knob of a control **while it is being touched** (see §6), and the pad of
+  the chosen filter is one of them.
 - The colour of the body (red as it comes) is also that of what is on in
   Settings. It is not used to mark a selection.
 
@@ -142,6 +143,10 @@ checks the ones marked **[test]**; the rest are checked by looking.
   knob on the right. Off: a hollow track with a light edge and the knob on the
   left. They differ without colour, by place and fill; with Differentiate
   Without Color they also carry "|" and "○".
+- The pad of the chosen filter is of the family (`lens.blood`): touched, dragged
+  or on its way to another filter it grows past the bar and turns into a drop of
+  glass; there, it is a pad again. Dragged, it chooses on letting go. It bends
+  the bar and never the words. **[test]**
 - It is tapped, dragged, or used with Space and Return. What is not available is
   dimmed and says why.
 - Slider: a click on the track jumps there; with the keyboard, arrows, Home,
