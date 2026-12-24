@@ -18,7 +18,7 @@ static NSDictionary *vlad_types(void) {
         @"tga": @"com.truevision.tga-image", @"exr": @"com.ilm.openexr-image"};
 }
 
-static BOOL vlad_has_alpha(CGImageRef image) {
+BOOL vlad_has_alpha(CGImageRef image) {
     CGImageAlphaInfo a = CGImageGetAlphaInfo(image);
     return a != kCGImageAlphaNone && a != kCGImageAlphaNoneSkipLast && a != kCGImageAlphaNoneSkipFirst;
 }
@@ -60,7 +60,7 @@ static void vlad_turn(CGContextRef to, int orientation, CGFloat w, CGFloat h) {
 
 // The image upright, and over white if "opaque". The same one when there is
 // nothing to do, with all it carries.
-static CGImageRef vlad_upright(CGImageRef image, int orientation, BOOL opaque, BOOL standard) CF_RETURNS_RETAINED {
+CGImageRef vlad_upright(CGImageRef image, int orientation, BOOL opaque, BOOL standard) CF_RETURNS_RETAINED {
     if (orientation < 2 && !(opaque && vlad_has_alpha(image)) && !standard) return CGImageRetain(image);
     size_t iw = CGImageGetWidth(image), ih = CGImageGetHeight(image);
     BOOL side = orientation >= 5 && orientation <= 8;
@@ -159,7 +159,7 @@ static BOOL vlad_cut_tiff(NSString *path) {
 
 // ImageIO makes an image of a cut PNG or HEIC, calls it complete and draws
 // nothing: the file and the pixels are asked.
-static CGImageRef vlad_decoded(CGImageSourceRef from, size_t at, NSString *source) CF_RETURNS_RETAINED {
+CGImageRef vlad_decoded(CGImageSourceRef from, size_t at, NSString *source) CF_RETURNS_RETAINED {
     NSString *format = vlad_format_of(source);
     if ([format isEqualToString:@"png"] && vlad_cut_png(source)) return NULL;
     CGImageRef image = CGImageSourceCreateImageAtIndex(from, at, NULL);
@@ -287,7 +287,7 @@ NSString *vlad_pictures_pdf(VladJob *job, NSArray<NSString *> *sources, NSString
 
 // ---- one image to another ----
 
-static NSData *vlad_encoded(NSArray *images, NSString *type, NSDictionary *about) {
+NSData *vlad_encoded(NSArray *images, NSString *type, NSDictionary *about) {
     NSMutableData *made = [NSMutableData data];
     CGImageDestinationRef to = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)made,
         (__bridge CFStringRef)type, images.count, NULL);
