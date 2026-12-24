@@ -21,6 +21,7 @@ NSArray<NSString *> *vlad_shot_args(NSRect r, uint32_t window, NSString *file) {
 static void shot_taken(NSString *what, NSString *file, NSInteger asked, NSRect r) {
     NSData *png = [NSData dataWithContentsOfFile:file];
     if (!png.length) {
+        [NSFileManager.defaultManager removeItemAtPath:file error:nil];
         shot_said(VLAD_SHOT_FAILED);
         return;
     }
@@ -45,6 +46,9 @@ static void shot_taken(NSString *what, NSString *file, NSInteger asked, NSRect r
 }
 
 static BOOL shot_busy;
+// More than the tool ever takes, in seconds: past it, it is stuck, and nothing
+// else could be chosen until it ended.
+static const double SHOT_MOST = 8;
 
 static void shot_take(NSString *what, NSRect r, uint32_t window, NSInteger asked) {
     NSString *name = [NSString stringWithFormat:@"vlad-%@.png", NSUUID.UUID.UUIDString];
@@ -64,7 +68,9 @@ static void shot_take(NSString *what, NSRect r, uint32_t window, NSInteger asked
         shot_busy = NO;
         vlad_pick_end();
         shot_said(VLAD_SHOT_FAILED);
+        return;
     }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(SHOT_MOST * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (task.running) [task terminate]; });
 }
 
 // One at a time. 0 if it is not one of them or there is one under way.
@@ -91,7 +97,7 @@ uint64_t vlad_shoot(NSString *what) {
     if (whole) {
         // The one with the pointer.
         NSRect frame = NSScreen.screens.firstObject.frame;
-        for (NSScreen *s in NSScreen.screens) if (NSPointInRect(NSEvent.mouseLocation, s.frame)) frame = s.frame;
+        for (NSScreen *s in NSScreen.screens) if (NSMouseInRect(NSEvent.mouseLocation, s.frame, NO)) frame = s.frame;
         take(frame, 0);
         return 1;
     }
