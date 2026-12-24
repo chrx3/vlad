@@ -232,7 +232,7 @@ fn settings_and_words(mut out: Vec<str>, t: Tongue) {
         let s = open_at(t, plain_clips())
         s.settings = true
         s.login = login
-        s.version = "0.3.1"
+        s.version = "0.3.2"
         s.sweeping = login == 1u64
         s.history.paused = login >= 2u64
         s.unsaved = login == 3u64
