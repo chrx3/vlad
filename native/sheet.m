@@ -9,14 +9,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#import "vlad.h"
+#import "sheet.h"
 
 // The news the window makes by itself: see SHEET_* in settings.blood.
 enum { SHEET_CLOSE = 0, SHEET_CUSTOM = 11, SHEET_SETTLED = 19 };
 // Controls that are only of this side.
 enum { OWN_TABS = -1, OWN_CLOSE = -2, OWN_OTHER = -3 };
 
-static const CGFloat SHEET_W = 420, SHEET_H = 600, SIDE = 16, INSET = 12, HEAD = 48, TABS = 30, ROUND = 28;
+static const CGFloat SHEET_W = 420, SHEET_H = 600, SIDE = 16, INSET = 12, HEAD = 48, TABS = 30;
 // The knob, at rest and what it grows while pressed.
 static const CGFloat KNOB_W = 31, KNOB_H = 20, GROW_W = 10, GROW_H = 8;
 static const CGFloat TRACK_W = 52, TRACK_H = 24, AIR = 6;
@@ -24,8 +24,7 @@ static const CGFloat TRACK_W = 52, TRACK_H = 24, AIR = 6;
 // The colour of what is on and how lively it moves, as Blood says.
 static uint32_t vlad_accent = VLAD_RED;
 static int vlad_pace = 1;
-// The focus shows once the keyboard is what moves it.
-static BOOL vlad_by_keys;
+BOOL vlad_by_keys;
 // For the checks: as if the system asked for less motion or transparency.
 static int vlad_pretend_calm = -1, vlad_pretend_solid = -1;
 
@@ -34,34 +33,34 @@ void vlad_sheet_pretend(int calm, int solid) {
     vlad_pretend_solid = solid;
 }
 
-static BOOL vlad_calm(void) {
+BOOL vlad_calm(void) {
     return vlad_pretend_calm >= 0 ? vlad_pretend_calm : NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
 }
 
-static BOOL vlad_solid(void) {
+BOOL vlad_solid(void) {
     return vlad_pretend_solid >= 0 ? vlad_pretend_solid : NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency;
 }
 
-static BOOL vlad_contrasty(void) { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast; }
+BOOL vlad_contrasty(void) { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast; }
 
-static NSColor *vlad_white(CGFloat alpha) { return [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:alpha]; }
+NSColor *vlad_white(CGFloat alpha) { return [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:alpha]; }
 
-static NSColor *vlad_rgb(uint32_t colour, CGFloat alpha) {
+NSColor *vlad_rgb(uint32_t colour, CGFloat alpha) {
     return [NSColor colorWithSRGBRed:(colour >> 16 & 255) / 255.0 green:(colour >> 8 & 255) / 255.0
         blue:(colour & 255) / 255.0 alpha:alpha];
 }
 
-static NSBezierPath *vlad_capsule(NSRect r) {
+NSBezierPath *vlad_capsule(NSRect r) {
     CGFloat round = MIN(r.size.width, r.size.height) / 2;
     return [NSBezierPath bezierPathWithRoundedRect:r xRadius:round yRadius:round];
 }
 
-static void vlad_fill(NSRect r, NSColor *colour) {
+void vlad_fill(NSRect r, NSColor *colour) {
     [colour setFill];
     [vlad_capsule(r) fill];
 }
 
-static void vlad_words(NSString *text, NSRect in, CGFloat size, NSFontWeight weight, CGFloat alpha) {
+void vlad_words(NSString *text, NSRect in, CGFloat size, NSFontWeight weight, CGFloat alpha) {
     NSDictionary *look = @{NSFontAttributeName: [NSFont systemFontOfSize:size weight:weight],
         NSForegroundColorAttributeName: vlad_white(alpha)};
     NSSize s = [text sizeWithAttributes:look];
@@ -70,10 +69,8 @@ static void vlad_words(NSString *text, NSRect in, CGFloat size, NSFontWeight wei
 
 // ---- springs ----
 
-typedef struct { CGFloat x, v, to; } VladSpring;
-
 // Advances it; NO once it is still.
-static BOOL vlad_spring(VladSpring *s, CGFloat dt) {
+BOOL vlad_spring(VladSpring *s, CGFloat dt) {
     static const CGFloat stiff[3] = {260, 420, 560}, damp[3] = {32, 30, 26};
     int pace = MIN(MAX(vlad_pace, 0), 2);
     for (CGFloat left = dt; left > 0 && !vlad_calm(); left -= 0.004) {
@@ -89,25 +86,11 @@ static BOOL vlad_spring(VladSpring *s, CGFloat dt) {
     return YES;
 }
 
-static void vlad_snap(VladSpring *s, CGFloat to) { *s = (VladSpring){to, 0, to}; }
-
-// ---- a control ----
+void vlad_snap(VladSpring *s, CGFloat to) { *s = (VladSpring){to, 0, to}; }
 
 static void vlad_sheet_close(void);
 
-@interface VladControl : NSView
-@property NSInteger ident;
-@property(nonatomic) BOOL enabled;
-@property(copy) NSString *name;
-@property(copy) NSString *about;
-@property(strong) CADisplayLink *link;
-@property CFTimeInterval last;
-- (BOOL)step:(CGFloat)dt;
-- (BOOL)key:(unsigned short)code;
-- (void)move;
-- (void)rest;
-- (void)ring:(NSRect)around;
-@end
+// ---- a control ----
 
 @implementation VladControl
 - (instancetype)initWithFrame:(NSRect)frame {
@@ -134,7 +117,7 @@ static void vlad_sheet_close(void);
         if (e.modifierFlags & NSEventModifierFlagShift) [self.window selectPreviousKeyView:self];
         else [self.window selectNextKeyView:self];
     } else if (e.keyCode == 53) {
-        vlad_sheet_close();
+        [self.window cancelOperation:self];
     } else if (![self key:e.keyCode]) {
         [super keyDown:e];
     }
@@ -501,25 +484,6 @@ static void vlad_lens_over(NSView *owner, NSRect knob, CGFloat press) {
 
 // ---- one of several: segments, or colours ----
 
-@class VladChoices;
-
-@interface VladOption : NSView
-@property NSInteger at;
-@property(copy) NSString *name;
-@property(weak) VladChoices *of;
-@end
-
-@interface VladChoices : VladControl {
-    VladSpring pill;
-}
-@property NSInteger chosen;
-@property(copy) NSArray<NSString *> *titles;
-@property(copy) NSArray<NSNumber *> *colours;
-// What picking one does; otherwise it is told.
-@property(copy) void (^picked)(NSInteger at);
-- (void)choose:(NSInteger)at;
-@end
-
 @implementation VladOption
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
@@ -630,16 +594,6 @@ static const CGFloat DOT = 22, CELL = 31;
 
 // ---- a button ----
 
-@interface VladButton : VladControl {
-    BOOL held;
-}
-@property(copy) NSString *title;
-@property(copy) void (^fire)(void);
-/// A dot of this colour before the title; 0 none.
-@property NSInteger dot;
-@property BOOL marked;
-@end
-
 @implementation VladButton
 - (void)drawRect:(NSRect)dirty {
     CGContextRef to = NSGraphicsContext.currentContext.CGContext;
@@ -744,20 +698,15 @@ static void vlad_put_away_colours(void) {
 }
 @end
 
-@interface VladFlipped : NSView
-@end
 @implementation VladFlipped
 - (BOOL)isFlipped { return YES; }
 @end
 
-// Words that are dragged through: the header moves the window.
-@interface VladTitle : NSTextField
-@end
 @implementation VladTitle
 - (NSView *)hitTest:(NSPoint)point { return nil; }
 @end
 
-static NSTextField *vlad_label(Class kind, NSString *text, CGFloat size, NSFontWeight weight, CGFloat alpha, CGFloat width) {
+NSTextField *vlad_label(Class kind, NSString *text, CGFloat size, NSFontWeight weight, CGFloat alpha, CGFloat width) {
     NSTextField *label = [kind wrappingLabelWithString:text];
     label.selectable = NO;
     label.font = [NSFont systemFontOfSize:size weight:weight];
@@ -767,10 +716,6 @@ static NSTextField *vlad_label(Class kind, NSString *text, CGFloat size, NSFontW
     return label;
 }
 
-// Over the glass, so that the words read on anything behind.
-@interface VladShade : VladFlipped
-@property BOOL whole;
-@end
 @implementation VladShade
 - (void)drawRect:(NSRect)dirty {
     NSBezierPath *pane = [NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:ROUND yRadius:ROUND];
