@@ -112,7 +112,8 @@ html:not(.live) .tour { background: linear-gradient(var(--deep), var(--ground));
 .speaker[aria-busy=true] { opacity: .75; }
 
 /* ---- the island that works: see island.js ---- */
-.isle { z-index: 2; width: 100%; height: 0; pointer-events: none; font-size: .84rem; line-height: 1.4; user-select: none; -webkit-user-select: none; color: #fff; }
+/* As tall as the stage, to leave with it. */
+.isle { z-index: 2; width: 100%; height: max(100lvh, 34rem); pointer-events: none; font-size: .84rem; line-height: 1.4; user-select: none; -webkit-user-select: none; color: #fff; }
 .isle > * { position: absolute; top: 0; left: 0; }
 .isle > :is(.knob, .tabs, .catch, .pick), .inside { pointer-events: auto; }
 .isle :focus-visible { box-shadow: none; }
