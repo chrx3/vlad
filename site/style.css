@@ -264,4 +264,12 @@ footer a { padding-block: .35rem; }
   .card { height: 7.4rem; }
   .choice[data-tint] { width: 2.15rem; }
 }
+/* On a low screen, what matters most is seen without moving. */
+@media (max-height: 33.9rem) {
+  h1 { font-size: 1.9rem; }
+  .live .hello .words { padding-bottom: calc(34rem - 100svh + 1rem); }
+  .live .hello .words > div { gap: .5rem; }
+  .live .tour > .corner { height: 100svh; top: 0; }
+  .words .small { max-width: 22rem; }
+}
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::after { transition-duration: .01s !important; } }

@@ -173,6 +173,8 @@ export async function open(root, heard) {
       move(G.NECK, 52 * g, 80, 18)
       piece(0, { x: cx, y: notch.h + 34 * g, w: 23 * g, h: 27 * g, r: 23 * g, ink: .35 }, 38, 10)
     })
+    // From here on the ink may go over what is written, which goes from dark to white.
+    after(1.05, () => words(true))
     after(1.42, () => {
       s.rest()
       move(G.NECK, 20 * g, 120, 20)
@@ -195,10 +197,9 @@ export async function open(root, heard) {
     // What was left hanging goes after it.
     after(.24, () => jet(1, cx + 5 * g, top + 16 * g, 15 * g, 10, -34, 560 * g, .62))
     after(.80, () => jet(2, cx - 7 * g, top + 12 * g, 9 * g, 9, 46, 380 * g, .62))
-    // The water goes on up until it covers it all, and the ink settles: what is
-    // written goes from dark to white as it passes.
+    // The water goes on up until it covers it all, and the ink settles.
     after(.75, () => move(G.TOP, -80, 7, 5))
-    after(1.15, () => { words(true); move(G.POOL, pool(), 7, 5) })
+    after(1.15, () => move(G.POOL, pool(), 7, 5))
     after(2.55, land)
     after(5.2, () => words(false))
   }

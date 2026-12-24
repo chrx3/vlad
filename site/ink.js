@@ -238,15 +238,15 @@ float solid(vec2 p) {
 float light(vec3 c) { c = clamp(c, 0., 1.); return dot(c * c * (c * .305 + .695), vec3(.2126, .7152, .0722)); }
 // Dark or white, whichever is read better over what is there: that is never under
 // 4.5 to 1.
-vec3 against(vec3 c, vec3 dark) { return mix(dark, vec3(1.), ramp(.21, .17, light(c))); }
+vec3 against(vec3 c, vec3 dark) { float l = light(c); return mix(dark, vec3(1.), ramp(.184, .174, l)); }
 vec3 seen(vec2 p) {
   vec3 c = texture(scene, p / a[0].xy).xyz;
   if (a[1].w > .01) {
     // Words in one colour, and those on a button in the other.
-    vec3 w = texture(words, p / a[0].xy).xyz * a[1].w, dark = vec3(.165, .024, .047);
+    vec3 w = texture(words, p / a[0].xy).xyz * a[1].w, dark = vec3(.165, .024, .047) * ramp(.18, .4, light(c));
     if (w.x > .004) {
       vec3 pen = against(c, mix(dark, vec3(.553, .043, .078), w.z));
-      c = mix(c, mix(pen, against(pen, dark), w.y), w.x);
+      c = mix(c, mix(pen, against(pen, vec3(.165, .024, .047)), w.y), w.x);
     }
   }
   return c;
@@ -341,7 +341,7 @@ void main() {
     }
     // Black as the notch, and what hangs from it as far as it goes.
     float hole = notch(p), mine = exp(-max(hole, 0.) / 5.);
-    float black = clamp(max(mine, hung / all), 0., 1.);
+    float black = clamp(max(max(mine, hung / all), ramp(12., 3., p.y)), 0., 1.);
     g *= mix(1., ramp(a[1].y, a[1].y + 54., p.y), black);
     float inside = ramp(.6, -.6, d * px);
     c = mix(c, g, inside);
