@@ -32,6 +32,8 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
   la web, en un solo campo.
 - **Captura la pantalla** con Control + Opción + S, o solo el texto que se ve: vuela al
   notch, queda ahí un momento para arrastrarla y se guarda en el historial.
+- **Marca cualquier imagen:** flechas, recuadros, texto, pasos numerados, recorte y un
+  tapado que esconde los datos para siempre.
 - **Notch o píldora:** donde no hay notch dibuja uno, y como píldora se esconde hasta que
   subes el puntero.
 - **Convierte archivos** soltándolos en la isla: imágenes, documentos, PDF, tablas, audio
@@ -90,6 +92,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Oír una gota suave al copiar, abrir o cerrar | Ajustes → General → Sonidos (apagados hasta que los enciendas) |
 | Ver de nuevo la bienvenida | Ajustes → General → Bienvenida; tiene sonido, y M lo silencia |
 | Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); arrastra, o Espacio para una ventana. Queda unos segundos colgando del notch: arrástrala adonde quieras |
+| Dibujar en una imagen | El lápiz de la captura que cuelga del notch, o clic derecho en una tarjeta → Editar |
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
 | Copiar de nuevo | Clic en una tarjeta |
 | Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |
@@ -114,6 +117,7 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega donde es
 | Borrar la elegida | Retroceso (con el buscador vacío) o ⌘⌫ |
 | Copiar la elegida sin cerrar | ⌘C |
 | Fijar o soltar la elegida | ⌘P |
+| Dibujar en la imagen elegida | ⌘E |
 | Deshacer un borrado | ⌘Z |
 | Cambiar de filtro | Tab y ⇧Tab |
 | Ajustes | ⌘, |
@@ -145,6 +149,21 @@ dirección de un sitio o de una búsqueda (con texto seleccionado en el campo, e
 Aprende de ti: lo que eliges después de escribir algo sale primero la próxima vez. En
 **Ajustes → General** lo olvidas todo con un botón, y ahí también eliges otro atajo:
 Espacio con ⌥, ⌥⇧, ⌃⌥ o ⌘, o ninguno. Si macOS u otra app ya lo usa, te lo dice.
+
+## Dibujar en una imagen
+
+Cada herramienta tiene su letra: flecha (A), rectángulo (R), lápiz (P), resaltador (H),
+texto (T), pasos numerados (N), tapar (C) y recortar (X). Con ⇧ la línea sale derecha y el
+rectángulo, cuadrado. Haz clic en una marca para moverla, cambiarle el tamaño o el color, o
+borrarla con Retroceso, y doble clic en un texto para volver a escribirlo.
+
+Enter deja el resultado en el portapapeles y en el historial como una copia nueva; la
+original queda como estaba. ⌘S lo guarda en un archivo, y también puedes arrastrarlo directo
+a otra app. Esc cierra, y pregunta antes si vas a perder algo.
+
+Lo que tapas se reemplaza por un color sólido en la imagen misma, así que nadie puede
+recuperarlo de lo que compartes. La original, sin tapar, sigue en tu historial: bórrala ahí
+si hace falta.
 
 ## Buscar en el Mac
 

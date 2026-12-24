@@ -253,7 +253,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   (`ancho`, `alto`, `modo`, `gota_x`, `gota_y`, `latido`, `bienvenida`,
   `sonidos`, `idioma` (`en` or `es`), an `ignorar.<bundle>=<name>` per app and, from
   Appearance, `color`, `intensidad`, `degradado`, `vidrio`, `oscurecido`,
-  `letra`, `movimiento` and `isla` (`pildora`); and `lanzador`, the shortcut of §14). What is not
+  `letra`, `movimiento` and `isla` (`pildora`); `lanzador`, the shortcut of §14; and `marca`,
+  `resaltador`, `tapado` and `grosor`, the colours and the thickness of §18). What is not
   understood is kept. It is written when a change ends. **[test]**
 - In `costumbres`, beside it, what the launcher learned (see §14). With nothing
   learned there is no file. **[test]**
@@ -417,6 +418,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   as a copy, a click opens the panel and its ✕ sends it in. Dropped somewhere,
   it is gone; let go of where nobody takes it, it hangs again. It gives way to
   the panel and to the next picture. **[test]**
+- Beside the ✕ there is a pencil, which opens it in the editor (§18). While it is
+  open those 6 s do not count, and then they start again. **[test]**
 - The camera at the top of the panel does the same as ⌃⌥S. Beside a notch it is
   the first button to go if there is no room for the four. **[test]**
 - The panel leaves before, so as not to be in the picture. ⌃⌥S leaves it
@@ -508,6 +511,60 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Nothing at rest and nothing when off: each file is read the first time it is
   needed, the music never, and the engine is let go 2 s after the last sound so
   that no audio device stays awake. **[test]** With no device, silence.
+
+## 18. Drawing on an image
+
+- Three ways in: the pencil of a picture that hangs from the notch, "Edit" in the
+  menu of an image, and ⌘E on the chosen one or in the preview. The panel closes
+  so as not to be over it. **[test]**
+- A window of the glass of Settings for each image, moved by its bars, as large as
+  the image down to what the screen has room for, and never past one point for
+  each pixel. **[test]** The image comes to it from where it was, on a short
+  spring; with Reduce Motion it is simply there. A press lands it at once.
+- It never waits: it opens with the small copy, and the whole image is read away
+  from the main thread and shown at the pixels of the screen. **[test]**
+- Eight tools in a row, in the segments of the family: arrow (A), rectangle (R),
+  pen (P), highlighter (H), text (T), numbered steps (N), cover (C) and crop (X).
+  It opens with the arrow. The letters do nothing while a text is written, nor
+  with ⌘, ⌃ or ⌥. **[test]**
+- What is seen while it is drawn is what comes out: the screen and the result are
+  painted by the same code, at another scale. **[test]**
+- Red first, and five more; three thicknesses. The highlighter and the cover have
+  a colour of their own. What was used last is there the next time. **[test]**
+- Each mark has a thin edge, white around the dark ones and black around the light
+  ones, so that it reads over any image. Not the highlighter, which is to be seen
+  through, nor the cover, which is one colour up to its last pixel.
+- What was just drawn stays chosen: its handles are there, a colour or a thickness
+  goes to it, the arrows move it (10 pixels with ⇧) and Backspace takes it away.
+  Any mark is chosen with a click; only the pen and the highlighter write over
+  the others. **[test]** Shift makes it straight or square.
+- Everything undoes with ⌘Z and is done again with ⇧⌘Z, the crop as well. A run of
+  small moves is one step. **[test]**
+- **What is covered is gone.** The cover is one solid colour, on whole pixels, that
+  takes the place of those of the image. Never a blur or a mosaic: text can be
+  guessed from them. Two images that differ only under it come out as the same
+  file, and the file says nothing but its size, its colours and its pixels.
+  **[test]**
+- The result has the size, the colour profile and the depth of the original, and
+  what has no mark over it stays as it was, bit by bit. **[test]**
+- Return, ⌘C and "Done" leave it on the clipboard and as a new copy, and it goes up
+  to the notch as a picture of the screen does. The original stays as it was.
+  With nothing drawn there is no second copy. **[test]** ⌘S saves a file, and
+  the handle at the bottom right is dragged into any app; the window fades
+  meanwhile, as it is often over where it is going.
+- Esc undoes one thing at a time: the text, what is chosen, the crop, the window.
+  With something to lose it asks once, in the window itself, and Esc again is
+  yes. **[test]**
+- If it cannot be saved it says so and stays open with all that was drawn.
+  **[test]**
+- Tab goes from mark to mark and then through the controls. VoiceOver reads each
+  mark, chooses it and takes it away. **[test]**
+- Once closed nothing of it stays in memory. **[test]**
+- The marks and undoing (`native/mark_model.m`), how they are painted
+  (`native/mark_draw.m`), the hand (`native/mark_canvas.m`) and the window
+  (`native/mark.m`) do not know more of each other than `native/mark.h` says. What
+  is done to a whole image is one more step of undoing (`turnInto`), with its
+  place after the tools (`whole`). It is all checked in `tools/check_mark.m`.
 
 ## Where it comes from
 

@@ -32,6 +32,8 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
   in a single field.
 - **Take screenshots** with Control + Option + S, or just the text in them: they fly to the
   notch, hang there for you to drag, and stay in the history.
+- **Mark up any image:** arrows, boxes, text, numbered steps, a crop, and a cover that hides
+  data for good.
 - **Notch or pill:** without a notch it draws one, and as a pill it hides until the pointer
   goes up to it.
 - **Convert files** by dropping them on the island: images, documents, PDF, tables, audio
@@ -87,6 +89,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Hear a soft drop when you copy, open or close | Settings → General → Sounds (off until you turn it on) |
 | See the welcome tour again | Settings → General → Welcome Tour; it has sound, and M mutes it |
 | Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); drag, or Space for a window. It hangs from the notch for a few seconds: drag it anywhere |
+| Draw on an image | The pencil on a screenshot that hangs from the notch, or right click a card and Edit |
 | Open or close the launcher | Option + Space (⌥Space) |
 | Copy again | Click a card |
 | Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |
@@ -111,6 +114,7 @@ click the search field. Closing gives it back, so ⌘V pastes where you were.
 | Delete the chosen one | Backspace (with an empty search) or ⌘⌫ |
 | Copy the chosen one without closing | ⌘C |
 | Pin or unpin the chosen one | ⌘P |
+| Draw on the chosen image | ⌘E |
 | Undo a deletion | ⌘Z |
 | Change the filter | Tab and ⇧Tab |
 | Settings | ⌘, |
@@ -143,6 +147,21 @@ It learns from you: what you choose after typing something comes first the next 
 **Settings → General** forgets it all with one button, and there you also choose another
 shortcut: Space with ⌥, ⌥⇧, ⌃⌥ or ⌘, or none. If macOS or another app already uses it, it
 says so.
+
+## Draw on an image
+
+Each tool has its letter: arrow (A), rectangle (R), pen (P), highlighter (H), text (T),
+numbered steps (N), cover (C) and crop (X). Shift keeps a line straight and a rectangle
+square. Click a mark to move it, resize it, change its colour or delete it with Backspace,
+and double click a text to write on it again.
+
+Enter leaves the result on the clipboard and in the history as a new copy; the original
+stays as it was. ⌘S saves it as a file, and you can drag it straight into another app. Esc
+closes, and asks first if you would lose something.
+
+What you cover is replaced by a solid colour in the image itself, so it cannot be recovered
+from what you share. The original, uncovered, is still in your history: delete it there if
+you need to.
 
 ## Find things on your Mac
 
