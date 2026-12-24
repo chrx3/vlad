@@ -408,14 +408,36 @@ uint64_t vlad_shade(const float *in, size_t cap) {
     return 1;
 }
 
-// What keeps the controls readable over clear glass: dimming inside the tab
-// bar, and a frosted pad with a light fill behind each button and the chosen tab.
+// The same for the tab bar: a capsule whose alpha grows from its border inwards.
+static NSImage *vlad_feather_bar(CGFloat tall, CGFloat edge) {
+    CGFloat half = tall / 2;
+    NSImage *image = [NSImage imageWithSize:NSMakeSize(tall + 2, tall) flipped:NO drawingHandler:^BOOL(NSRect all) {
+        CGContextRef to = NSGraphicsContext.currentContext.CGContext;
+        for (int y = 0; y < tall * 2; y++) {
+            for (int x = 0; x < (tall + 2) * 2; x++) {
+                CGFloat px = x / 2.0 + 0.25, py = y / 2.0 + 0.25;
+                CGFloat across = px < half ? half - px : MAX(px - half - 2, 0);
+                CGFloat a = MIN(MAX((half - hypot(across, py - half)) / edge, 0), 1);
+                CGContextSetRGBFillColor(to, 0, 0, 0, a * a * (3 - 2 * a));
+                CGContextFillRect(to, CGRectMake(x / 2.0, y / 2.0, 0.5, 0.5));
+            }
+        }
+        return YES;
+    }];
+    image.capInsets = NSEdgeInsetsMake(0, half, 0, half);
+    image.resizingMode = NSImageResizingModeStretch;
+    return image;
+}
+
+// What keeps the controls readable over clear glass: the middle of the tab bar
+// frosted and dimmed, with its edges left clear, and a frosted pad with a light fill behind each button and the chosen tab.
 // in: x, y, width, height and strength of each pad, from the top left.
 uint64_t vlad_pads(const float *in, size_t cap) {
     static CALayer *dim;
     // One more for the whole bar: its words sit over whatever is behind.
     static NSVisualEffectView *frost[PADS + 1];
     static CALayer *fill[PADS];
+    enum { BAR = 36 };
     NSView *root = vlad_panel().contentView;
     if (!root || !in || cap < PADS * PAD) return 0;
     [CATransaction setDisableActions:YES];
@@ -430,12 +452,16 @@ uint64_t vlad_pads(const float *in, size_t cap) {
             v.state = NSVisualEffectStateActive;
             v.appearance = [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
             v.wantsLayer = YES;
-            v.layer.masksToBounds = YES;
+            v.layer.masksToBounds = i < PADS;
             frost[i] = v;
             if (i == PADS) {
                 [vlad_frost addSubview:v];
+                NSImage *feather = vlad_feather_bar(BAR, 9);
+                v.maskImage = feather;
                 dim = [CALayer layer];
-                dim.backgroundColor = [NSColor colorWithWhite:0 alpha:1].CGColor;
+                dim.contentsScale = 2;
+                dim.contents = [feather layerContentsForContentsScale:2];
+                dim.contentsCenter = CGRectMake((BAR / 2.0 + 0.5) / (BAR + 2), 0, 1.0 / (BAR + 2), 1);
                 dim.zPosition = 0.4;
                 [vlad_frost.layer addSublayer:dim];
                 continue;
@@ -443,7 +469,7 @@ uint64_t vlad_pads(const float *in, size_t cap) {
             fill[i] = [CALayer layer];
             fill[i].zPosition = 0.5;
             // The chosen filter sits on glass that is already frosted.
-            fill[i].backgroundColor = [NSColor colorWithWhite:1 alpha:i == PADS - 1 ? 0.34 : 0.2].CGColor;
+            fill[i].backgroundColor = [NSColor colorWithWhite:1 alpha:i == PADS - 1 ? 0.26 : 0.2].CGColor;
             [vlad_frost addSubview:v];
             [vlad_frost.layer addSublayer:fill[i]];
         }
@@ -454,11 +480,9 @@ uint64_t vlad_pads(const float *in, size_t cap) {
     // Tucked inside the body it is only glass.
     CGFloat out = bar[5] * MIN(MAX((bar[2] / MAX(bar[3], 1) - 2) / 3, 0), 1);
     dim.frame = CGRectMake(bar[0], height - bar[1] - bar[3], bar[2], bar[3]);
-    dim.cornerRadius = bar[4];
     frost[PADS].hidden = out <= 0.01;
     frost[PADS].frame = dim.frame;
-    frost[PADS].layer.cornerRadius = bar[4];
-    frost[PADS].alphaValue = 0.8 * out;
+    frost[PADS].alphaValue = out;
     dim.opacity = vlad_dimmed() * out;
     for (int i = 0; i < PADS; i++) {
         const float *p = in + i * PAD;

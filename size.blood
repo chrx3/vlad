@@ -192,15 +192,14 @@ fn start_pull(mut s: State) {
     s.size.from_h = panel_h(s)
     s.anchor = 0u64
     if s.mode == Mode.Floating {
-        // The drop goes to where the panel shows, which the screen may have
-        // pushed: from there one side can stay put.
-        let l = layout(s)
-        let mid = l.frame.x + l.drop.x + l.drop.w / 2.0
-        let top = l.frame.y + l.frame.h - l.drop.y
-        s.x = Spring { x: mid }
-        s.y = Spring { x: top - DROP / 2.0 }
+        // It stays where it shows, and from there one side can stay put. The
+        // drop keeps its own place, to go back to.
+        let (x, y) = drift(s)
+        s.centered = false
+        s.apart_x = x
+        s.apart_y = y
         s.size.pin = sideways(s.size.held)
-        s.size.pin_x = mid - s.size.pin * s.size.from_w / 2.0
+        s.size.pin_x = s.x.x + x - s.size.pin * s.size.from_w / 2.0
     }
 }
 
@@ -284,7 +283,7 @@ pub fn resize_step(mut s: State, io: Input, dt: f32) {
         if resting(s.size.h, h, 0.3) { s.size.h = Spring { x: h } }
     }
     if s.size.pin != 0.0 && s.mode == Mode.Floating {
-        s.x = Spring { x: s.size.pin_x + s.size.pin * panel_w(s) / 2.0 }
+        s.apart_x = s.size.pin_x + s.size.pin * panel_w(s) / 2.0 - s.x.x
     }
     let still = size_settled(s) && s.size.held == Grip.None
     if still { s.size.pin = 0.0 }

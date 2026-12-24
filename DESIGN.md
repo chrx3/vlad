@@ -25,14 +25,20 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The button, dragging and the magnet follow that same path.
 - Any path can be caught halfway. **[test]**
 - The filter bar also comes out of the body and goes back into it.
+- From the drop, wherever it is, the panel opens in the middle of its screen,
+  filters included, and closes back to the drop. Another size or the launcher
+  keep it there. **[test]**
+- Pulled by a side it stays where it is until it closes; dragged, the drop goes
+  with it. The next time it opens in the middle again. **[test]**
+- Only files held over the drop open it right there, under them. **[test]**
 
 ## 3. Legibility over clear glass
 
 | Element | Treatment |
 |---|---|
-| Chosen filter | A pad: white fill at 34 % over the bar |
+| Chosen filter | A pad: white fill at 26 % over the bar |
 | Buttons and search field | A frosted pad: blur and white fill at 20 % |
-| Filter bar | Frosted and darkened (black at 42 %, or what was chosen in Appearance): it holds words |
+| Filter bar | The same clear glass as the body. Frosted and darkened (black at 42 %, or what was chosen in Appearance) only in the middle, where the words are; its edges stay clear and bend what is behind |
 | History | Frosted and darkened (the same) only behind it; the edges of the glass stay clear |
 | Cards | A white veil at 13 %, and 22 % under the pointer |
 | Pointer on a button | A white veil at 16 % |
