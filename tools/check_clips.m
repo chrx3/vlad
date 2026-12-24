@@ -199,8 +199,12 @@ int main(void) {
         wait_a_look();
         expect(take().count == 0, "what was copied while paused is not taken afterwards");
 
-        NSData *files = [@"/tmp/a\n\n/tmp/b" dataUsingEncoding:NSUTF8StringEncoding];
+        NSData *files = [@"/bin/ls\n\n/bin/no-such-file" dataUsingEncoding:NSUTF8StringEncoding];
         expect(vlad_put(VLAD_FILES, files.bytes, files.length), "files with a line break in a name do not kill it");
+        expect([board readObjectsForClasses:@[NSURL.class] options:nil].count == 1, "and the one that is gone is left out");
+        NSData *gone = [@"/bin/no-such-file" dataUsingEncoding:NSUTF8StringEncoding];
+        NSInteger count = board.changeCount;
+        expect(!vlad_put(VLAD_FILES, gone.bytes, gone.length) && board.changeCount == count, "files that are gone are not copied, and leave the clipboard as it was");
 
         // A path dropped a week ago and dragged again today.
         NSFileManager *disk = NSFileManager.defaultManager;

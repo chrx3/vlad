@@ -509,7 +509,7 @@ test "at 460 wide no text of the welcome reaches a control" {
             let names = step_names(t)
             let about = step_words(t)
             for i in 0u64..3u64 { assert fits(names[i], 13.0, WELCOME_W - 36.0) && fits(about[i], 12.0, WELCOME_W - 36.0) }
-            for said in 0u64..=6u64 { assert fits(said_words(t, said), 13.0, 180.0) }
+            for said in 0u64..=7u64 { assert fits(said_words(t, said), 13.0, 180.0) }
         }
     } }
 }

@@ -102,6 +102,16 @@ test "of a picture that was kept it shows the copy, once it is there" {
     assert s.word == Word.Kept && word_of(s) == "Paused"
 }
 
+test "a card whose files are gone is told once the panel is closed" {
+    let s = at_rest(notched(), 5u64)
+    tell(mut s, Word.Gone)
+    assert word_of(s) == "It's not there any more"
+    run_for(mut s, 0.0, 0.0, false, 60u64)
+    assert s.glance.x > 0.9
+    run_for(mut s, 0.0, 0.0, false, 500u64)
+    assert s.word == Word.None && !animating(s)
+}
+
 test "a picture that hangs from the notch is not told twice, and a click on it opens the panel" {
     let s = at_rest(notched(), 5u64)
     let cmds = ui.Cmds<Msg>.new()

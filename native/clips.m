@@ -340,10 +340,12 @@ uint64_t vlad_put(uint64_t kind, const uint8_t *text, size_t n) {
             done = [board setData:data forType:NSPasteboardTypePNG];
         } else if (kind == FILES) {
             NSMutableArray *urls = [NSMutableArray array];
-            // A name with a line break leaves empty pieces, which are no path.
+            // A name with a line break leaves empty pieces, which are no path. What
+            // was moved or deleted since would be pasted as nothing.
             for (NSString *path in [s componentsSeparatedByString:@"\n"]) {
-                if (path.length) [urls addObject:[NSURL fileURLWithPath:path]];
+                if (path.length && [NSFileManager.defaultManager fileExistsAtPath:path]) [urls addObject:[NSURL fileURLWithPath:path]];
             }
+            if (!urls.count) return 0;
             [board clearContents];
             done = [board writeObjects:urls];
         } else {

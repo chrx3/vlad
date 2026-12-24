@@ -33,6 +33,7 @@ pub const SAID_READING: u64 = 3u64
 pub const SAID_UNREADABLE: u64 = 4u64
 pub const SAID_PREPARING: u64 = 5u64
 pub const SAID_IGNORED: u64 = 6u64
+pub const SAID_GONE: u64 = 7u64
 
 /// A reading this slow is the first one, which readies the model.
 pub const SLOW_MS: i64 = 2000i64
@@ -44,6 +45,7 @@ pub fn said_words(t: Tongue, said: u64) -> str {
     else if said == SAID_UNREADABLE { say(t, "Couldn't read", "No se pudo leer") }
     else if said == SAID_PREPARING { say(t, "Getting ready…", "Preparando la lectura…") }
     else if said == SAID_IGNORED { say(t, "No longer saved", "Desde ahora no se guarda") }
+    else if said == SAID_GONE { say(t, "Not there any more", "Ya no está") }
     else { say(t, "Copied", "Copiado") }
 }
 

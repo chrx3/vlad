@@ -25,6 +25,8 @@ pub enum Word {
     NoText
     NotAllowed
     Failed
+    /// What a card stood for was moved or deleted: nothing was copied.
+    Gone
 }
 
 /// The pointer is on the closed island, and nothing else is going on.
@@ -40,7 +42,7 @@ fn tells(s: State) -> bool { s.telling > 0.0 && s.mode == Mode.Docked && !s.want
 
 fn glance_goal(s: State) -> f32 { if tells(s) || (s.dwell >= DWELL && has_glance(s)) { 1.0 } else { 0.0 } }
 
-fn tell(mut s: State, word: Word) {
+pub fn tell(mut s: State, word: Word) {
     s.word = word
     s.telling = TELLING
 }
@@ -72,6 +74,7 @@ fn word_of(s: State) -> str {
             .NoText => return say(s.tongue, "No text found there", "Ahí no hay texto")
             .NotAllowed => return say(s.tongue, "Allow Screen Recording in System Settings", "Permite grabar la pantalla en Ajustes")
             .Failed => return say(s.tongue, "Couldn't take the screenshot", "No se pudo capturar")
+            .Gone => return say(s.tongue, "It's not there any more", "Eso ya no está")
             _ => {}
         }
     }

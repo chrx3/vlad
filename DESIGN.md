@@ -137,6 +137,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Nothing deletes itself and nothing leaves the Mac, but for a search in the web
   or an address that was asked for (see §14).
 - Nothing is read from an ignored app: neither its text nor its images.
+- A card whose files were moved or deleted copies nothing and says so: "Copied"
+  is only said when it is true. **[test]**
 - If something cannot be saved, the panel says so and Vlad goes on. Half a copy
   is not saved as if it were whole. **[test]**
 
