@@ -169,7 +169,9 @@ fn done(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
                 let big = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(13.0, ui.FACE_SEMIBOLD, .Center) })
                 let small = v.style(ui.Style { color: .Some(white(0.62)), font: ui.Font.aligned(11.0, ui.FACE_REGULAR, .Center) })
                 v.text_box("name", name, .Fill, .Hug, big)
-                v.text_box("how", say(s.tongue, "Drag it wherever you like", "Arrástralo donde quieras"), .Fill, .Hug, small)
+                let drag = if c.made > 1u64 { say(s.tongue, "Drag them wherever you like", "Arrástralos donde quieras") }
+                    else { say(s.tongue, "Drag it wherever you like", "Arrástralo donde quieras") }
+                v.text_box("how", drag, .Fill, .Hug, small)
             }
         }
     }
