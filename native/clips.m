@@ -22,6 +22,8 @@ void vlad_knock(NSString *folder);
 @property uint64_t kind, bytes, wide, high, stamp, print;
 @property(copy) NSString *app, *bundle;
 @property(copy) NSData *text;
+/// Says whether an image could be saved.
+@property(copy) void (^over)(BOOL saved);
 @end
 @implementation VladClip
 @end
@@ -171,14 +173,20 @@ static void vlad_save_image(VladClip *clip, NSData *(^read)(void)) {
             CFRelease(from);
             NSString *name = [NSString stringWithFormat:@"%llu.png", clip.stamp];
             // Not an image after all: there is nothing to keep.
-            if (!whole || !small) return;
+            if (!whole || !small) {
+                if (clip.over) dispatch_async(dispatch_get_main_queue(), ^{ clip.over(NO); });
+                return;
+            }
             NSString *image_file = [[folder stringByAppendingPathComponent:@"images"] stringByAppendingPathComponent:name];
             NSString *small_file = [[folder stringByAppendingPathComponent:@"small"] stringByAppendingPathComponent:name];
             if (!vlad_write(whole, image_file) || !vlad_write(small, small_file)) {
                 [NSFileManager.defaultManager removeItemAtPath:image_file error:nil];
                 [NSFileManager.defaultManager removeItemAtPath:small_file error:nil];
                 fprintf(stderr, "vlad: could not save an image\n");
-                dispatch_async(dispatch_get_main_queue(), ^{ vlad_tell(VLAD_UNSAVED, 0, 0); });
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    vlad_tell(VLAD_UNSAVED, 0, 0);
+                    if (clip.over) clip.over(NO);
+                });
                 return;
             }
             uint64_t hash = 14695981039346656037ull;
@@ -188,7 +196,10 @@ static void vlad_save_image(VladClip *clip, NSData *(^read)(void)) {
             clip.bytes = whole.length + small.length;
             clip.wide = w;
             clip.high = h;
-            dispatch_async(dispatch_get_main_queue(), ^{ vlad_deliver(clip); });
+            dispatch_async(dispatch_get_main_queue(), ^{
+                vlad_deliver(clip);
+                if (clip.over) clip.over(YES);
+            });
         }
     });
 }
@@ -482,36 +493,62 @@ void vlad_poke(void) {
 // How many times the clipboard has changed.
 NSInteger vlad_changes(void) { return vlad_board().changeCount; }
 
-// A picture of the screen: it goes to the clipboard and, unless saving is
-// paused, to the history, whatever app is in front.
-uint64_t vlad_keep_shot(NSData *png) {
+// An image that is already in the history goes back on the clipboard.
+BOOL vlad_put_png(NSData *png) {
     NSPasteboard *board = vlad_board();
     [board clearContents];
-    [board setData:png forType:NSPasteboardTypePNG];
+    BOOL done = [board setData:png forType:NSPasteboardTypePNG];
     vlad_seen = board.changeCount;
+    return done;
+}
+
+static uint64_t vlad_keep_png(NSData *png, NSString *app, NSString *bundle, void (^over)(BOOL saved)) {
     uint64_t stamp = vlad_stamp();
-    if (vlad_paused || !vlad_ready) return stamp;
+    if (vlad_paused || !vlad_ready) {
+        if (over) over(YES);
+        return stamp;
+    }
     VladClip *clip = [VladClip new];
     clip.kind = IMAGE;
     clip.stamp = stamp;
-    clip.app = vlad_say(@"Screenshot", @"Captura de pantalla");
-    clip.bundle = @"com.apple.screenshot.launcher";
+    clip.app = app;
+    clip.bundle = bundle;
+    clip.over = over;
     vlad_save_image(clip, ^{ return png; });
     return stamp;
 }
 
-// In the place and with the name its card would give it (see "named_path" in
-// keeper.blood): so it goes with the copy when that is deleted.
-NSPasteboardItem *vlad_shot_item(NSData *png, uint64_t stamp) {
-    if (!vlad_folder || !png.length) return nil;
+// A picture of the screen: it goes to the clipboard and, unless saving is
+// paused, to the history, whatever app is in front.
+uint64_t vlad_keep_shot(NSData *png) {
+    vlad_put_png(png);
+    return vlad_keep_png(png, vlad_say(@"Screenshot", @"Captura de pantalla"), @"com.apple.screenshot.launcher", nil);
+}
+
+// The same for one that was drawn on: 0 if the clipboard does not take it. "over"
+// says whether it is in the history as well.
+uint64_t vlad_keep_marked(NSData *png, void (^over)(BOOL saved)) { return vlad_put_png(png) ? vlad_keep_png(png, @"Vlad", @"", over) : 0; }
+
+NSString *vlad_shot_name(uint64_t stamp) {
     NSDateFormatter *how = [NSDateFormatter new];
     how.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
     how.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:0];
     how.dateFormat = @"yyyy-MM-dd HH.mm";
-    NSString *name = [NSString stringWithFormat:@"%@ %@.png", vlad_say(@"Image", @"Imagen"), [how stringFromDate:[NSDate dateWithTimeIntervalSince1970:stamp / 1000.0]]];
-    NSString *folder = [vlad_folder stringByAppendingPathComponent:[NSString stringWithFormat:@"arrastre/%llu", stamp]], *file = [folder stringByAppendingPathComponent:name];
+    return [NSString stringWithFormat:@"%@ %@.png", vlad_say(@"Image", @"Imagen"), [how stringFromDate:[NSDate dateWithTimeIntervalSince1970:stamp / 1000.0]]];
+}
+
+// In the place and with the name its card would give it (see "named_path" in
+// keeper.blood): so it goes with the copy when that is deleted.
+NSString *vlad_shot_file(NSData *png, uint64_t stamp) {
+    if (!vlad_folder || !png.length) return nil;
+    NSString *folder = [vlad_folder stringByAppendingPathComponent:[NSString stringWithFormat:@"arrastre/%llu", stamp]], *file = [folder stringByAppendingPathComponent:vlad_shot_name(stamp)];
     [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions: @0700} error:nil];
-    if (![png writeToFile:file atomically:YES]) return nil;
+    return [png writeToFile:file atomically:YES] ? file : nil;
+}
+
+NSPasteboardItem *vlad_shot_item(NSData *png, uint64_t stamp) {
+    NSString *file = vlad_shot_file(png, stamp);
+    if (!file) return nil;
     NSPasteboardItem *item = [NSPasteboardItem new];
     [item setString:[NSURL fileURLWithPath:file].absoluteString forType:NSPasteboardTypeFileURL];
     [item setData:png forType:NSPasteboardTypePNG];

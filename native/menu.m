@@ -96,28 +96,33 @@ uint64_t vlad_reveal(const uint8_t *what, size_t n, const uint8_t *named, size_t
 }
 
 // Asks where, with the system's panel. It is not modal: Vlad keeps running.
+// "read" gives what to write once it is known where, and "over" hears how it went:
+// neither written nor failed is that it was given up.
+void vlad_save_as(NSString *suggested, NSData *(^read)(void), void (^over)(BOOL written, BOOL failed)) {
+    NSRunningApplication *before = NSWorkspace.sharedWorkspace.frontmostApplication;
+    NSSavePanel *panel = [NSSavePanel savePanel];
+    // The system's own buttons follow the language of the Mac.
+    panel.title = vlad_say(@"Save Image", @"Guardar imagen");
+    panel.prompt = vlad_say(@"Save", @"Guardar");
+    panel.nameFieldLabel = vlad_say(@"Save As:", @"Guardar como:");
+    panel.nameFieldStringValue = suggested;
+    panel.allowedContentTypes = @[UTTypePNG];
+    panel.level = NSModalPanelWindowLevel;
+    [NSApp activateIgnoringOtherApps:YES];
+    [panel beginWithCompletionHandler:^(NSModalResponse said) {
+        BOOL asked = said == NSModalResponseOK, done = asked && [read() writeToURL:panel.URL options:NSDataWritingAtomic error:nil];
+        if (asked && !done) NSBeep();
+        [before activateWithOptions:0];
+        if (over) over(done, asked && !done);
+    }];
+    [panel makeKeyAndOrderFront:nil];
+}
+
 uint64_t vlad_save(const uint8_t *from, size_t n, const uint8_t *name, size_t m) {
     @autoreleasepool {
         NSString *source = vlad_string(from, n), *suggested = vlad_string(name, m).lastPathComponent;
         if (![NSFileManager.defaultManager fileExistsAtPath:source]) return 0;
-        vlad_later(^{
-            NSRunningApplication *before = NSWorkspace.sharedWorkspace.frontmostApplication;
-            NSSavePanel *panel = [NSSavePanel savePanel];
-            // The system's own buttons follow the language of the Mac.
-            panel.title = vlad_say(@"Save Image", @"Guardar imagen");
-            panel.prompt = vlad_say(@"Save", @"Guardar");
-            panel.nameFieldLabel = vlad_say(@"Save As:", @"Guardar como:");
-            panel.nameFieldStringValue = suggested;
-            panel.allowedContentTypes = @[UTTypePNG];
-            panel.level = NSModalPanelWindowLevel;
-            [NSApp activateIgnoringOtherApps:YES];
-            [panel beginWithCompletionHandler:^(NSModalResponse said) {
-                NSData *data = said == NSModalResponseOK ? [NSData dataWithContentsOfFile:source] : nil;
-                if (data && ![data writeToURL:panel.URL options:NSDataWritingAtomic error:nil]) NSBeep();
-                [before activateWithOptions:0];
-            }];
-            [panel makeKeyAndOrderFront:nil];
-        });
+        vlad_later(^{ vlad_save_as(suggested, ^{ return [NSData dataWithContentsOfFile:source]; }, nil); });
         return 1;
     }
 }

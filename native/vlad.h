@@ -66,9 +66,15 @@ NSInteger vlad_changes(void);
 void vlad_keep_text(NSString *text, NSInteger asked);
 /// Says the stamp it has in the history.
 uint64_t vlad_keep_shot(NSData *png);
+uint64_t vlad_keep_marked(NSData *png, void (^over)(BOOL saved));
+BOOL vlad_put_png(NSData *png);
 /// A picture of the screen to be dragged, with a file of its own.
 NSPasteboardItem *vlad_shot_item(NSData *png, uint64_t stamp);
-// menu.m: the text in an image.
+NSString *vlad_shot_file(NSData *png, uint64_t stamp);
+NSString *vlad_shot_name(uint64_t stamp);
+uint64_t vlad_now(void);
+// menu.m: where to save an image, and the text in one.
+void vlad_save_as(NSString *suggested, NSData *(^read)(void), void (^over)(BOOL written, BOOL failed));
 NSString *vlad_ocr(NSString *path);
 // shot.m: "area", "words" or "screen".
 uint64_t vlad_shoot(NSString *what);
