@@ -4,7 +4,7 @@
 :root {
   --air: #e4dedb;
   --water: radial-gradient(130% 95% at 50% 30%, #f6f4f1 10%, #cdc8c5 100%);
-  --deep: #3d0204;
+  --deep: #480102;
   --ground: #1c0508;
   --line: rgb(255 214 206 / .17);
   --ink: #fdf4f1;
@@ -73,7 +73,6 @@ html:not(.live) .tour { background: linear-gradient(var(--deep), var(--ground));
 .live .words > div { opacity: 0; transition: opacity .2s; }
 .live .words.on > div { opacity: 1; transition: opacity .45s .12s; }
 .live .words.on > div > * { pointer-events: auto; }
-.live .words:not(.on) { visibility: hidden; transition: visibility 0s .2s; }
 /* Dark over the clear water, white over the ink; and while the ink goes over them
    the water paints them, each point as it is read best. */
 .live .words { color: var(--night); }
@@ -246,6 +245,11 @@ footer div { width: min(76rem, 100% - 4rem); margin-inline: auto; border-top: 1p
 footer p { margin-right: auto; }
 footer a { padding-block: .35rem; }
 
+/* Where the history needs all the width. */
+@media (max-width: 1070px) {
+  nav { transition: opacity .2s, visibility 0s; }
+  .tour:has(.isle[data-view=past]:not(.loose)) nav { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
+}
 @media (max-width: 860px) {
   .wide, .wide.back, .two, section.plain, .install > div, .keys dl { grid-template-columns: minmax(0, 1fr); }
   .wide.back figure { order: 0; }

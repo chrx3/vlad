@@ -76,7 +76,7 @@ export async function open(root, heard) {
   // More of what moves, for others: it takes the same steps.
   s.more = (names) => Object.fromEntries(names.map((n) => { const o = spring(0); all.push(o); return [n, o] }))
   const there = s.there = [false, false, false], jets = [0, 1, 2].map(() => ({ until: -1 }))
-  let clock = 0, time = 0, hit = -1, timers = [], falling = null, rate = 0, warmth = 0
+  let drinks = null, clock = 0, time = 0, hit = -1, timers = [], falling = null, rate = 0, warmth = 0
   const hand = { x: -999, y: -999, wx: -999, wy: -999 }
 
   // ---- moving ----
@@ -336,6 +336,12 @@ export async function open(root, heard) {
     move(G.POOL, pool(), 3.2, 3.4)
     if (was === step) move(G.POOL, pool(), 7, 5)
     move(G.LATE, LATES[step], 5, 4.5)
+    // Going back, the notch drinks what is left over the water.
+    if (!first && !calm.matches) {
+      s.never(drinks)
+      move(G.DRINK, step < was ? 2600 : 0, 30, 11)
+      if (step < was) drinks = after(3.4, () => move(G.DRINK, 0, 30, 11))
+    }
     s.warm(9)
     if (calm.matches) steady()
     s.onstep?.(step, was)
