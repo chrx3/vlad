@@ -116,7 +116,7 @@ html:not(.live) .tour { background: linear-gradient(var(--deep), var(--ground));
 .isle > * { position: absolute; top: 0; left: 0; }
 .isle > :is(.knob, .tabs, .catch, .pick), .inside { pointer-events: auto; }
 .isle :focus-visible { box-shadow: none; }
-.knob { display: grid; place-items: center; touch-action: none; border-radius: 42px; cursor: grab; }
+.knob { visibility: hidden; display: grid; place-items: center; touch-action: none; border-radius: 42px; cursor: grab; }
 .knob:active, .head:active { cursor: grabbing; }
 .knob svg { width: 1.9rem; height: 1.9rem; stroke-width: 1.7; }
 .glance { display: flex; align-items: center; gap: .55rem; height: 38px; padding: 0 1rem .3rem; visibility: hidden; font-size: .8rem; }

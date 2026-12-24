@@ -491,7 +491,7 @@ export async function pour(canvas) {
   }
 
   const ease = new Ease()
-  let W = 0, H = 0, finest = 1, level = 0, s = {}, owed = 0, turn = 0, asked = [], timed = null
+  let W = 0, H = 0, finest = 1, level = 0, s = {}, owed = 0, turn = 0, asked = [], timed = null, shown = 0
   // As fine as the eye asks for, and no more: the ink is finer than its movement.
   const soak = () => {
     const dot = Math.max(1.15, W / 1500) / Math.min(1, finest) / EASE[level].ink
@@ -573,8 +573,11 @@ export async function pour(canvas) {
           gl.deleteQuery(q)
         }
       } else {
+        // The first ones come late whatever the card: everything is starting.
+        if (++shown < 20) return
         const lasts = refresh * every(level, refresh)
-        ease.hear(gap > 1.6 * lasts ? gap : lasts * .6, refresh)
+        // In time: there may be room for more, and it is tried now and then.
+        ease.hear(gap > 1.6 * lasts ? gap : lasts * .45, refresh)
       }
     },
     get took() { return timed },
