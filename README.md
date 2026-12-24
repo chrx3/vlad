@@ -33,11 +33,13 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 - **English and Spanish.**
 - **Private:** everything stays on your Mac. What password managers mark as secret is not
   kept, and you can ignore any app.
-- **Light:** 3 MB, and next to no processor use at rest.
+- **Light:** under 4 MB, and next to no processor use at rest.
 
 | Floating | Preview |
 |---|---|
-| ![Vlad as a floating panel](docs/assets/flotante.png) | ![A copied image, enlarged](docs/assets/vista.png) |
+| ![Vlad as a floating panel](site/media/float-en.webp) | ![A copied image, enlarged](site/media/peek-en.webp) |
+| **Find on your Mac** | **Convert** |
+| ![Files of the Mac that match a word](site/media/find-en.webp) | ![The formats an image can become](site/media/convert-en.webp) |
 
 ## Install
 

@@ -34,11 +34,13 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
 - **En inglés y en español.**
 - **Privado:** todo queda en tu Mac. No guarda lo que los gestores de contraseñas marcan
   como secreto, y puedes ignorar las apps que elijas.
-- **Liviano:** pesa 3 MB, y en reposo casi no usa procesador.
+- **Liviano:** pesa menos de 4 MB, y en reposo casi no usa procesador.
 
-| Flotando | Vista previa |
+| Flotante | Vista previa |
 |---|---|
-| ![Vlad como panel flotante](docs/assets/flotante.png) | ![Una imagen copiada, en grande](docs/assets/vista.png) |
+| ![Vlad como panel flotante](site/media/float-es.webp) | ![Una imagen copiada, en grande](site/media/peek-es.webp) |
+| **Buscar en tu Mac** | **Convertir** |
+| ![Archivos del Mac que calzan con una palabra](site/media/find-es.webp) | ![Los formatos a los que puede pasar una imagen](site/media/convert-es.webp) |
 
 ## Instalar
 
