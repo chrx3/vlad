@@ -446,6 +446,10 @@ checks the ones marked **[test]**; the rest are checked by looking.
   notch, and the panel opens with what was copied on the way.
 - The ink is a real fluid, not a film: the glass that passes and the pointer stir
   it, and it is never twice the same.
+- It is blood: one dark hue, dull where it is thin and next to black where it is
+  thick, never bright. It falls in thin threads that sink and open, not as a ball,
+  and what has settled is calm: it hardly moves unless something stirs it. The
+  site paints it the same (`site/ink.js`).
 - The words are always over settled ink, white on red, never on clear water.
 - It promises nothing that Vlad does not do: its picture of the screen has the
   same frame and the same flight as a real one (`native/pick.m`,

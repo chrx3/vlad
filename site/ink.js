@@ -64,10 +64,10 @@ uniform vec2 many;
 void main() {
   vec2 p = gl_FragCoord.xy / many * a[0].xy;
   float t = a[0].w;
-  bent = vec4((vec2(noise(p / 38. + t * .22), noise(p / 38. + 31. - t * .19)) - .5) * 26.,
-              (vec2(noise(p / 74. + 11. - t * .15), noise(p / 74. + 53. + t * .13)) - .5) * 58.);
+  bent = vec4((vec2(noise(p / 38. + t * .05), noise(p / 38. + 31. - t * .04)) - .5) * 26.,
+              (vec2(noise(p / 74. + 11. - t * .04), noise(p / 74. + 53. + t * .03)) - .5) * 58.);
   float ray = noise(vec2((p.x + p.y * .32) / 130. + t * .05, t * .11)) + .5 * noise(vec2((p.x + p.y * .32) / 52. - t * .07, 4. + t * .13));
-  mist = vec4(ray, clouds(p / 150. + vec2(t * .05, t * .11)), clouds(p / 95. + vec2(-t * .06, 7.3)), 0.);
+  mist = vec4(ray, noise(p / 300. + vec2(t * .02, t * .03)) * .8 + noise(p / 120. + vec2(5.1, t * .04)) * .2, clouds(p / 140. + vec2(-t * .02, 7.3)), 0.);
 }`,
   // Moves the water with itself, and with what falls, what floats and the pointer.
   flow: `
@@ -79,26 +79,27 @@ void main() {
   float dt = a[22].x, cell = a[22].y, t = a[0].w;
   vec2 v = texture(from, uv).xy;
   v = texture(from, uv - v * dt / size).xy;
-  // Ink is heavier than water.
-  float here = texture(ink, uv).x;
-  v.y += min(here, 2.) * 430. * dt;
+  // Ink is heavier than water, and water holds it back: it sinks in threads. When
+  // the notch drinks it, neither is in the way.
+  float here = texture(ink, uv).x, free = 1. - clamp(a[4].w / 5200., 0., 1.);
+  v.y += min(here, 1.6) * 2200. * free * dt;
   // What the grid smooths out, given back: the small curls are the ink.
   float l = abs(texture(curl, uv - vec2(one.x, 0)).x), r = abs(texture(curl, uv + vec2(one.x, 0)).x);
   float u = abs(texture(curl, uv - vec2(0, one.y)).x), b = abs(texture(curl, uv + vec2(0, one.y)).x);
   vec2 g = vec2(r - l, b - u);
   g /= length(g) + 1e-3;
-  v += vec2(g.y, -g.x) * texture(curl, uv).x * cell * 9. * dt;
+  v += vec2(g.y, -g.x) * texture(curl, uv).x * cell * 3. * dt;
   // It never stays quite still.
-  vec2 q = p / 120. + vec2(0, t * .13);
+  vec2 q = p / 150. + vec2(0, t * .05);
   float e = .05;
   vec2 idle = vec2(noise(q + vec2(0, e)) - noise(q - vec2(0, e)), noise(q - vec2(e, 0)) - noise(q + vec2(e, 0))) / e;
-  v += idle * dt * (24. * ramp(0., .3, here) + 110. * ramp(0., .25, here) * ramp(1., .5, here));
+  v += idle * dt * (5. * ramp(0., .3, here) + 26. * ramp(0., .25, here) * ramp(1., .5, here));
   for (int i = 0; i < 3; i++) {
     vec4 j = a[16 + 2 * i], w = a[17 + 2 * i];
     if (j.w <= 0.) continue;
     vec2 away = p - j.xy;
     // Uneven, or it would fall like a drawing of itself.
-    float rough = .45 + 1.1 * noise(vec2(away.x / (j.z * .22), away.y / (j.z * .9) + t * 7.));
+    float rough = .55 + .9 * noise(vec2(away.x / (j.z * .42) + 3.1, t * 1.6));
     v = mix(v, w.xy * rough, ramp(j.z, j.z * .35, length(away)));
   }
   for (int i = 0; i < 3; i++) {
@@ -110,7 +111,7 @@ void main() {
   // The notch drinks it.
   vec2 home = vec2(a[3].x, 0.) - p;
   v += home / (length(home) + 60.) * a[4].w * dt;
-  v *= 1. - .32 * dt;
+  v *= 1. - mix(.32, 3., free) * dt;
   vec2 at = floor(gl_FragCoord.xy);
   if (at.x < 1. || at.x > many.x - 2.) v.x = 0.;
   if (at.y < 1. || at.y > many.y - 2.) v.y = 0.;
@@ -175,13 +176,15 @@ void main() {
     if (j.w <= 0.) continue;
     vec2 away = p - j.xy;
     if (dot(away, away) >= j.z * j.z) continue;
-    ink += j.w * dt * ramp(j.z, j.z * .5, length(away)) * (.15 + 1.7 * noise(vec2(away.x / (j.z * .2), away.y / (j.z * .8) + t * 8.)));
+    ink += j.w * dt * ramp(j.z, j.z * .5, length(away)) * (.35 + 1.3 * noise(vec2(away.x / (j.z * .42) + 3.1, t * 1.6)));
   }
   // What has settled: it comes up with every step, with an edge of clouds.
   vec2 edge = texture(mist, uv).yz;
-  float y = p.y - a[5].w, depth = y + (edge.x - .5) * size.y * .22;
-  float full = ramp(0., size.y * .075, depth) * (.70 + .80 * edge.y);
-  ink += max(full - ink, 0.) * min(1., dt * (still > .5 ? 9. : 2.6));
+  // It gathers first under where the drop falls, and spreads to the sides.
+  float y = p.y - a[5].w, side = (p.x - a[3].x) / size.x;
+  float depth = y + (edge.x - .5) * size.y * .10 - ramp(size.y * .58, size.y * 1.05, a[5].w) * side * side * size.y * 2.2;
+  float full = ramp(0., size.y * .030, depth) * (.95 + .25 * edge.y);
+  ink += max(full - ink, 0.) * min(1., dt * (still > .5 ? 9. : 6.));
   // And over it, it thins out little by little.
   ink *= 1. - min(1., dt * .10) * ramp(0., -size.y * .12, y);
   // Drunk by the notch, it is gone.
@@ -217,12 +220,11 @@ void main() {
   // The deeper it is, the more ink there is to look through.
   float down = ramp(0., size.y * .5, p.y - a[5].w);
   float thick = d * (1.20 + .22 * down + .10 * a[2].x);
-  // Thin, it lets red through and even some yellow; thick, next to nothing.
-  vec3 seen = water * exp(-thick * vec3(.42, 3.0, 3.2) - thick * thick * vec3(.065, .1, .1));
+  // Blood: one hue, dull where it is thin and next to black where it is thick.
+  vec3 seen = water * exp(-thick * vec3(1.08, 3.5, 3.4));
   // Its folds catch the light from above, to the left, and shade each other.
   float fold = clamp(dot(g, vec2(.45, .89)) * 1.3, -.55, .55);
-  seen *= 1. + fold * .50 * ramp(.04, .5, d);
-  seen += max(fold, 0.) * vec3(.09, .006, .009) * ramp(.2, .9, d);
+  seen *= 1. + fold * .16 * ramp(.04, .5, d);
   to = vec4(max(seen, 0.), 1.);
 }`,
   water: `
@@ -302,7 +304,7 @@ void main() {
     // Glass with a colour: what goes through it comes out of that colour.
     // Red ink leaves next to no light for the others, which put some of their own.
     float other = ramp(.6, .1, a[25].x - max(a[25].y, a[25].z));
-    g = g * a[25].xyz * .77 + a[25].xyz * mix(.11, .55, other);
+    g = g * a[25].xyz * mix(.52, .77, other) + a[25].xyz * mix(.09, .55, other);
     float ink = 0., all = 1e-4, deep = 0., hung = 0.;
     for (int i = 0; i < 3; i++) {
       float w = exp(-max(piece(p, i) + bend, 0.) / 8.);
@@ -331,7 +333,7 @@ void main() {
     float v = a[2].w;
     if (v > .01) {
       // It shines by itself where the ink leaves no light.
-      g += v * a[2].x * vec3(.42, .014, .050) * (.45 + .55 * rise);
+      g += v * a[2].x * vec3(.22, .006, .020) * (.45 + .55 * rise);
       // One piece crosses over the other, and red gathers at the foot.
       float one = piece(p, 0), over = piece(p, 1);
       g += v * ramp(1.4, .2, abs(over)) * ramp(0., -10., one) * .34;

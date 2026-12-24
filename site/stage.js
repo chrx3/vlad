@@ -109,18 +109,19 @@ export async function open(root, heard) {
   const jet = (n, x, y, r, ink, vx, vy, seconds) => { if (!calm.matches) jets[n] = { x, y, r, ink, vx, vy, until: clock + seconds } }
   s.drip = (always) => {
     if (calm.matches || !s.shown || (!always && s.closed?.())) return
-    const { g, cx } = s, low = s.pill ? 0 : s.notch.h, side = (s.step % 2 ? 1 : -1) * 90 * g
+    const { g, cx } = s, low = s.pill ? 0 : s.notch.h, side = (s.step % 2 ? 1 : -1) * g
     if (!s.pill) {
       move(G.NOTCH_H, low + 12 * g, 240, 15)
       move(G.NOTCH_R, 16 * g)
     }
     after(.16, () => {
       s.rest()
-      jet(0, cx, low + 20 * g, 30 * g, 9, side, 640 * g, .26)
+      jet(0, cx + side * 6, low + 14 * g, 12 * g, 13, side * 34, 460 * g, .62)
+      jet(1, cx - side * 17, low + 10 * g, 8 * g, 12, -side * 26, 300 * g, 1)
       heard('drip', .36)
       s.warm(7)
     })
-    after(.52, () => { heard('bead', .2); jet(1, cx + side * .1, low + 14 * g, 15 * g, 7, -side * .6, 420 * g, .2) })
+    after(.52, () => { heard('bead', .2); jet(2, cx + side * 27, low + 8 * g, 7 * g, 12, side * 12, 250 * g, .9) })
   }
   // For how long yet the water moves: then it stops, little by little.
   s.warm = (seconds) => { warmth = Math.max(warmth, clock + seconds); wake() }
@@ -200,14 +201,14 @@ export async function open(root, heard) {
     heard('drop', .5)
     heard('song', 1)
     move(G.NECK, 46 * g, 60, 16)
-    jet(0, cx, top + 24 * g, 36 * g, 15, 14, 880 * g, .17)
+    jet(0, cx - 4 * g, top + 18 * g, 17 * g, 14, -34 * g, 560 * g, .75)
     // What was left hanging goes after it.
-    after(.24, () => jet(1, cx + 5 * g, top + 16 * g, 15 * g, 10, -34, 560 * g, .62))
-    after(.80, () => jet(2, cx - 7 * g, top + 12 * g, 9 * g, 9, 46, 380 * g, .62))
+    after(.10, () => jet(1, cx + 36 * g, top + 14 * g, 11 * g, 12, 30 * g, 420 * g, 1.1))
+    after(.34, () => jet(2, cx - 32 * g, top + 10 * g, 8 * g, 12, -24 * g, 300 * g, 1.5))
     // The water goes on up until it covers it all, and the ink settles.
     after(.75, () => move(G.TOP, -80, 7, 5))
-    after(1.15, () => move(G.POOL, pool(), 7, 5))
-    after(2.55, land)
+    after(1.55, () => move(G.POOL, pool(), 7, 5))
+    after(2.95, land)
     after(5.2, () => words(false))
   }
   const land = () => {

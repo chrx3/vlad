@@ -4,7 +4,7 @@
 :root {
   --air: #e4dedb;
   --water: radial-gradient(130% 95% at 50% 30%, #f6f4f1 10%, #cdc8c5 100%);
-  --deep: #480102;
+  --deep: #200001;
   --ground: #1c0508;
   --line: rgb(255 214 206 / .17);
   --ink: #fdf4f1;
@@ -54,7 +54,7 @@ nav .mark { margin-right: auto; padding-left: .5rem; font-weight: 700; font-size
 
 /* Without scripts it is read from top to bottom, already painted. */
 .stage { position: absolute; inset: 0 0 auto; height: 100svh; min-height: 34rem; background: var(--water); }
-.stage::after, .pool { content: ""; position: absolute; inset-inline: 0; top: calc(50% - 15rem); height: 260%; background: url(media/ink.webp) no-repeat 50% 0 / max(100%, 90rem) auto, linear-gradient(#0000 25rem, #610101 26rem, #4a0103); mix-blend-mode: multiply; }
+.stage::after, .pool { content: ""; position: absolute; inset-inline: 0; top: calc(50% - 15rem); height: 260%; background: url(media/ink.webp) no-repeat 50% 0 / max(100%, 90rem) auto, linear-gradient(#0000 25rem, #360202 26rem, #2b0101); mix-blend-mode: multiply; }
 .hello .words { position: relative; min-height: max(100svh, 34rem); display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: max(6svh, 3rem); }
 .step:not(.hello) { width: min(72rem, 100% - 3rem); margin-inline: auto; padding-block: clamp(2.5rem, 6vw, 5rem); display: grid; gap: 2rem; }
 .step:nth-of-type(2) { padding-top: clamp(4rem, 8vw, 7rem); }
@@ -208,7 +208,7 @@ html:not(.live) .tour { background: linear-gradient(var(--deep), var(--ground));
 .stage > .hole { background: #000; }
 
 /* ---- under the ink ---- */
-.deep { background: linear-gradient(var(--deep), #2b0407 40rem, var(--ground)); }
+.deep { background: linear-gradient(var(--deep), #220306 40rem, var(--ground)); }
 .deep > section { width: min(76rem, 100% - 4rem); margin-inline: auto; padding-block: clamp(3rem, 6vw, 5.5rem); }
 .deep figure img { border-radius: 26px; width: 100%; height: auto; }
 .deep > section :is(h2 + p) { color: var(--soft); max-width: 36rem; }

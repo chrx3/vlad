@@ -667,13 +667,14 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     CGFloat g = _g;
     [self move:NOTCH_H to:_notchH + 12 * g pull:240 drag:15];
     [self move:NOTCH_R to:16 * g];
-    double side = (self.step % 2 ? 1 : -1) * 90 * g;
+    double side = (self.step % 2 ? 1 : -1) * g;
     [self after:0.16 do:^{
         [self quiet_notch];
-        [self jet:0 x:self->_cx y:self->_notchH + 20 * g r:30 * g ink:9 vx:side vy:640 * g for:0.26];
+        [self jet:0 x:self->_cx + side * 6 y:self->_notchH + 14 * g r:12 * g ink:13 vx:side * 34 vy:460 * g for:0.62];
+        [self jet:1 x:self->_cx - side * 17 y:self->_notchH + 10 * g r:8 * g ink:12 vx:-side * 26 vy:300 * g for:1.0];
         [self sound:@"drip" loud:0.36];
     }];
-    [self after:0.52 do:^{ [self sound:@"bead" loud:0.2]; [self jet:1 x:self->_cx + side * 0.1 y:self->_notchH + 14 * g r:15 * g ink:7 vx:-side * 0.6 vy:420 * g for:0.20]; }];
+    [self after:0.52 do:^{ [self sound:@"bead" loud:0.2]; [self jet:2 x:self->_cx + side * 27 y:self->_notchH + 8 * g r:7 * g ink:12 vx:side * 12 vy:250 * g for:0.9]; }];
 }
 
 // Off screen it is as quiet as unseen.
@@ -1404,14 +1405,14 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     [self sound:@"drop" loud:0.5];
     if (_metal) vlad_sound_song(YES);
     [self move:NECK to:46 * g pull:60 drag:16];
-    [self jet:0 x:_cx y:top + 24 * g r:36 * g ink:15 vx:14 vy:880 * g for:0.17];
+    [self jet:0 x:_cx - 4 * g y:top + 18 * g r:17 * g ink:14 vx:-34 * g vy:560 * g for:0.75];
     // What was left hanging goes after it.
-    [self after:0.24 do:^{ [self jet:1 x:self->_cx + 5 * g y:top + 16 * g r:15 * g ink:10 vx:-34 vy:560 * g for:0.62]; }];
-    [self after:0.80 do:^{ [self jet:2 x:self->_cx - 7 * g y:top + 12 * g r:9 * g ink:9 vx:46 vy:380 * g for:0.62]; }];
+    [self after:0.10 do:^{ [self jet:1 x:self->_cx + 36 * g y:top + 14 * g r:11 * g ink:12 vx:30 * g vy:420 * g for:1.1]; }];
+    [self after:0.34 do:^{ [self jet:2 x:self->_cx - 32 * g y:top + 10 * g r:8 * g ink:12 vx:-24 * g vy:300 * g for:1.5]; }];
     // The water goes on up until it covers it all, and the ink settles.
     [self after:0.75 do:^{ [self move:TOP to:-80 pull:7 drag:5]; }];
-    [self after:1.15 do:^{ [self move:POOL to:h * 0.555 pull:7 drag:5]; }];
-    [self after:2.55 do:^{ [self land]; }];
+    [self after:1.55 do:^{ [self move:POOL to:h * 0.555 pull:7 drag:5]; }];
+    [self after:2.95 do:^{ [self land]; }];
 }
 
 - (void)land {

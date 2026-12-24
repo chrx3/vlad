@@ -75,10 +75,10 @@ kernel void drift(texture2d<float, access::write> bent [[texture(0)]], texture2d
                   constant Look &u [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {
     float2 p = (float2(at) + .5f) / float2(bent.get_width(), bent.get_height()) * u.a[0].xy;
     float t = u.a[0].w;
-    bent.write(float4((float2(noise(p / 38 + t * .22f), noise(p / 38 + 31 - t * .19f)) - .5f) * 26,
-                      (float2(noise(p / 74 + 11 - t * .15f), noise(p / 74 + 53 + t * .13f)) - .5f) * 58), at);
+    bent.write(float4((float2(noise(p / 38 + t * .05f), noise(p / 38 + 31 - t * .04f)) - .5f) * 26,
+                      (float2(noise(p / 74 + 11 - t * .04f), noise(p / 74 + 53 + t * .03f)) - .5f) * 58), at);
     float ray = noise(float2((p.x + p.y * .32f) / 130 + t * .05f, t * .11f)) + .5f * noise(float2((p.x + p.y * .32f) / 52 - t * .07f, 4 + t * .13f));
-    mist.write(float4(ray, clouds(p / 150 + float2(t * .05f, t * .11f)), clouds(p / 95 + float2(-t * .06f, 7.3f)), 0), at);
+    mist.write(float4(ray, noise(p / 300 + float2(t * .02f, t * .03f)) * .8f + noise(p / 120 + float2(5.1f, t * .04f)) * .2f, clouds(p / 140 + float2(-t * .02f, 7.3f)), 0), at);
 }
 
 // ---- the fluid ----
@@ -90,26 +90,27 @@ kernel void flow(texture2d<float> from [[texture(0)]], texture2d<float> ink [[te
     float dt = u.a[22].x, cell = u.a[22].y, t = u.a[0].w;
     float2 v = from.sample(soft, uv).xy;
     v = from.sample(soft, uv - v * dt / size).xy;
-    // Ink is heavier than water.
-    float here = ink.sample(soft, uv).x;
-    v.y += min(here, 2.f) * 430 * dt;
+    // Ink is heavier than water, and water holds it back: it sinks in threads. When
+    // the notch drinks it, neither is in the way.
+    float here = ink.sample(soft, uv).x, free = 1 - saturate(u.a[4].w / 5200);
+    v.y += min(here, 1.6f) * 2200 * free * dt;
     // What the grid smooths out, given back: the small curls are the ink.
     float l = abs(curl.sample(soft, uv - float2(one.x, 0)).x), r = abs(curl.sample(soft, uv + float2(one.x, 0)).x);
     float a = abs(curl.sample(soft, uv - float2(0, one.y)).x), b = abs(curl.sample(soft, uv + float2(0, one.y)).x);
     float2 g = float2(r - l, b - a);
     g /= length(g) + 1e-3f;
-    v += float2(g.y, -g.x) * curl.sample(soft, uv).x * cell * 9.f * dt;
+    v += float2(g.y, -g.x) * curl.sample(soft, uv).x * cell * 3 * dt;
     // It never stays quite still.
-    float2 q = p / 120 + float2(0, t * .13f);
+    float2 q = p / 150 + float2(0, t * .05f);
     float e = .05f;
     float2 idle = float2(noise(q + float2(0, e)) - noise(q - float2(0, e)), noise(q - float2(e, 0)) - noise(q + float2(e, 0))) / e;
-    v += idle * dt * (24 * smoothstep(0.f, .3f, here) + 110 * smoothstep(0.f, .25f, here) * smoothstep(1.f, .5f, here));
+    v += idle * dt * (5 * smoothstep(0.f, .3f, here) + 26 * smoothstep(0.f, .25f, here) * smoothstep(1.f, .5f, here));
     for (int i = 0; i < 3; i++) {
         float4 j = u.a[16 + 2 * i], w = u.a[17 + 2 * i];
         if (j.w <= 0) continue;
         float2 away = p - j.xy;
         // Uneven, or it would fall like a drawing of itself.
-        float rough = .45f + 1.1f * noise(float2(away.x / (j.z * .22f), away.y / (j.z * .9f) + t * 7));
+        float rough = .55f + .9f * noise(float2(away.x / (j.z * .42f) + 3.1f, t * 1.6f));
         v = mix(v, w.xy * rough, smoothstep(j.z, j.z * .35f, length(away)));
     }
     for (int i = 0; i < 3; i++) {
@@ -121,7 +122,7 @@ kernel void flow(texture2d<float> from [[texture(0)]], texture2d<float> ink [[te
     // At the end the notch drinks it.
     float2 home = u.a[1].xy - p;
     v += home / (length(home) + 60) * u.a[4].w * dt;
-    v *= 1 - .32f * dt;
+    v *= 1 - mix(.32f, 3.0f, free) * dt;
     if (at.x == 0 || at.x == uint(many.x) - 1) v.x = 0;
     if (at.y == 0 || at.y == uint(many.y) - 1) v.y = 0;
     to.write(float4(v, 0, 0), at);
@@ -181,14 +182,16 @@ kernel void carry(texture2d<float> from [[texture(0)]], texture2d<float> v [[tex
         if (j.w <= 0) continue;
         float2 away = p - j.xy;
         if (dot(away, away) >= j.z * j.z) continue;
-        ink += j.w * dt * smoothstep(j.z, j.z * .5f, length(away)) * (.15f + 1.7f * noise(float2(away.x / (j.z * .2f), away.y / (j.z * .8f) + t * 8)));
+        ink += j.w * dt * smoothstep(j.z, j.z * .5f, length(away)) * (.35f + 1.3f * noise(float2(away.x / (j.z * .42f) + 3.1f, t * 1.6f)));
     }
     // What has settled: it comes up with every step, with an edge of clouds.
     float2 edge = still > .5f ? float2(.5f) : mist.sample(soft, uv).yz;
     float y = p.y - u.a[5].w, rough = edge.x;
-    float depth = y + (rough - .5f) * size.y * .22f;
-    float full = smoothstep(0.f, size.y * .075f, depth) * (.70f + .80f * edge.y);
-    ink += max(full - ink, 0.f) * min(1.f, dt * (still > .5f ? 9.f : 2.6f));
+    // It gathers first under where the drop falls, and spreads to the sides.
+    float side = (p.x - u.a[1].x) / size.x;
+    float depth = y + (rough - .5f) * size.y * .10f - smoothstep(size.y * .58f, size.y * 1.05f, u.a[5].w) * side * side * size.y * 2.2f;
+    float full = smoothstep(0.f, size.y * .030f, depth) * (.95f + .25f * edge.y);
+    ink += max(full - ink, 0.f) * min(1.f, dt * (still > .5f ? 9.f : 6.f));
     // And over it, it thins out little by little.
     ink *= 1 - min(1.f, dt * .10f) * smoothstep(0.f, -size.y * .12f, y);
     to.write(float4(clamp(ink, 0.f, 3.5f)), at);
@@ -221,12 +224,11 @@ kernel void dye(texture2d<float> veils [[texture(0)]], texture2d<float> mist [[t
     // The deeper it is, the more ink there is to look through.
     float down = smoothstep(0.f, size.y * .5f, p.y - u.a[5].w);
     float thick = d * (1.20f + .22f * down + .10f * u.a[2].x);
-    // Thin, it lets red through and even some yellow; thick, next to nothing.
-    float3 seen = water * exp(-thick * float3(.42f, 3.0f, 3.2f) - thick * thick * float3(.065f, .1f, .1f));
+    // Blood: one hue, dull where it is thin and next to black where it is thick.
+    float3 seen = water * exp(-thick * float3(1.08f, 3.5f, 3.4f));
     // Its folds catch the light from above, to the left, and shade each other.
     float fold = clamp(dot(g, float2(.45f, .89f)) * 1.3f, -.55f, .55f);
-    seen *= 1 + fold * .50f * smoothstep(.04f, .5f, d);
-    seen += max(fold, 0.f) * float3(.09f, .006f, .009f) * smoothstep(.2f, .9f, d);
+    seen *= 1 + fold * .16f * smoothstep(.04f, .5f, d);
     to.write(float4(max(seen, 0.f), 1), at);
 }
 
@@ -289,7 +291,7 @@ kernel void water(texture2d<float, access::write> to [[texture(0)]], texture2d<f
         float2 off = n * edge * edge * bend * 2.3f;
         float3 g = scene.sample(soft, (p - off) / size).xyz;
         // Red glass: what goes through it comes out of its colour.
-        g = g * float3(.66f, .040f, .070f) + float3(.095f, .004f, .012f);
+        g = g * float3(.44f, .020f, .036f) + float3(.075f, .003f, .009f);
         float ink = 0, all = 1e-4f, deep = 0;
         for (int i = 0; i < 3; i++) {
             float w = exp(-max(piece(p, u, i) + bend, 0.f) / 8);
@@ -306,7 +308,7 @@ kernel void water(texture2d<float, access::write> to [[texture(0)]], texture2d<f
         float v = u.a[2].w;
         if (v > .01f) {
             // It shines by itself where the ink leaves no light.
-            g += v * u.a[2].x * float3(.42f, .014f, .050f) * (.45f + .55f * rise);
+            g += v * u.a[2].x * float3(.22f, .006f, .020f) * (.45f + .55f * rise);
             // One piece crosses over the other, and red gathers at the foot.
             float one = piece(p, u, 0), over = piece(p, u, 1);
             g += v * smoothstep(1.4f, .2f, abs(over)) * smoothstep(0.f, -10.f, one) * .34f;
