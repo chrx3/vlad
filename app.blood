@@ -242,7 +242,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             set_open(mut s, false)
         } else {
             s.follow = !s.want_open
-            open_up(mut s)
+            open_out(mut s)
             launch_on(mut s)
             cmds.focus(search_id())
         }
@@ -900,7 +900,7 @@ pub fn shortcuts(t: Tongue, hotkey: u64 = 0u64) -> Vec<(str, str)> {
 /// What a body holds, clipped to it and hanging from its edges, so that both
 /// move as one.
 fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
-    let show = show_of(openness(s))
+    let show = shows(s)
     let head = head_of(s)
     if show <= 0.0 || b.w < 60.0 || b.h < head + 20.0 { return }
     let at = spots(s, b)

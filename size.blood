@@ -196,6 +196,7 @@ fn start_pull(mut s: State) {
         // drop keeps its own place, to go back to.
         let (x, y) = drift(s)
         s.centered = false
+        s.mid = Spring {}
         s.apart_x = x
         s.apart_y = y
         s.size.pin = sideways(s.size.held)

@@ -103,7 +103,7 @@ test "a copy makes the pill peek, unless the beat is off" {
 test "the panel is born from the pill and goes back into it" {
     for sc in [notched(), BIG] {
         let s = pill_on(sc)
-        send(mut s, Msg.Toggle)
+        open_out(mut s)
         let out: f32 = 0.0
         for _i in 0u64..400u64 {
             run_for(mut s, 0.0, 0.0, false, 1u64)
@@ -115,7 +115,7 @@ test "the panel is born from the pill and goes back into it" {
             assert !edge_shows(s) || l.frame.y + l.frame.h >= roof(s)
         }
         assert s.open.x > 0.99 && s.lent && out > 0.3 && s.stub.x < 0.02
-        send(mut s, Msg.Toggle)
+        set_open(mut s, false)
         let met = false
         for _i in 0u64..900u64 {
             run_for(mut s, 0.0, 0.0, false, 1u64)

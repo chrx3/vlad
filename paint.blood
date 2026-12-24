@@ -105,7 +105,7 @@ pub fn back_of(s: State, l: Layout) -> [f32; 7] {
     let b = if on_edge(s) { l.edge } else { l.drop }
     let head = head_of(s)
     // The rows of the launcher fade out over its foot.
-    [b.x, b.y + head - 8.0, b.w, b.h - head + 8.0, show_of(openness(s)), b.y + head - whole(10.0 * turn_down(s)), b.y + b.h - foot_of(s)]
+    [b.x, b.y + head - 8.0, b.w, b.h - head + 8.0, shows(s), b.y + head - whole(10.0 * turn_down(s)), b.y + b.h - foot_of(s)]
 }
 
 // The symbols `vlad_icons` knows.

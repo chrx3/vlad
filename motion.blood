@@ -173,9 +173,11 @@ pub struct State {
     launch: bool = false
     /// How far it has gone from one to the other.
     turn: Spring = Spring {}
-    /// A panel that opens from the drop goes to the middle of its screen, until
-    /// it is pulled or dragged: then "apart" is how far from the drop it stays.
+    /// The launcher opens in the middle of its screen, until it is pulled or
+    /// dragged: then "apart" is how far from the drop it stays. "mid" is how far
+    /// it has gone there, when it was open somewhere else.
     centered: bool = false
+    mid: Spring = Spring {}
     /// The docked island is out of the edge only while its panel is open.
     lent: bool = false
     apart_x: f32 = 0.0
@@ -359,8 +361,8 @@ fn bar_pane(s: State, body: Pane) -> Pane {
 /// There is a panel to show, or what is left of it.
 pub fn roomy(s: State) -> bool { s.want_open || s.edge.x > 0.02 || s.open.x > 0.02 || s.bar.x > 0.02 }
 
-/// How far from its drop the open panel shows: in the middle of the screen, or
-/// where it was left. It always stays fully on screen, filters included.
+/// How far from its drop the open panel shows: around it, where it was left, or
+/// in the middle of the screen. It always stays fully on screen, filters included.
 pub fn drift(s: State) -> (f32, f32) {
     let sc = s.screen
     let pw = panel_w(s)
@@ -369,9 +371,11 @@ pub fn drift(s: State) -> (f32, f32) {
     let up = s.y.x + DROP / 2.0
     // The filters count, and the launcher has none.
     let tall = ph + (BAR_GAP + BAR_H) * (1.0 - clamp01(s.turn.x))
-    let x = if s.centered { sc.center_x - pw / 2.0 } else { left + s.apart_x }
-    let y = if s.centered { sc.vy + (sc.vh + tall) / 2.0 } else { up + s.apart_y }
-    (clamp(x, sc.vx + 8.0, sc.vx + sc.vw - pw - 8.0) - left, clamp(y, sc.vy + ph + BAR_GAP + BAR_H + 8.0, sc.vy + sc.vh - 4.0) - up)
+    let (lo_x, hi_x) = (sc.vx + 8.0, sc.vx + sc.vw - pw - 8.0)
+    let (lo_y, hi_y) = (sc.vy + ph + BAR_GAP + BAR_H + 8.0, sc.vy + sc.vh - 4.0)
+    let x = mix(clamp(left + s.apart_x, lo_x, hi_x), clamp(sc.center_x - pw / 2.0, lo_x, hi_x), s.mid.x)
+    let y = mix(clamp(up + s.apart_y, lo_y, hi_y), clamp(sc.vy + (sc.vh + tall) / 2.0, lo_y, hi_y), s.mid.x)
+    (x - left, y - up)
 }
 
 /// Where everything goes. Every edge lands on a whole point: an edge between
@@ -394,9 +398,9 @@ pub fn layout(s: State) -> Layout {
     let (goal_w, goal_h) = fitted(s)
     let win_w = if big { window_w(most(most(pw, goal_w), s.size.room_w)) } else { WIN_W }
     let roof = sc.top + sc.lower + OVER
-    // With no notch to cover for it, the edge is seen going in while the panel
-    // leaves for the middle: one window holds them both.
-    let both = s.lent && sc.notch_h == 0.0
+    // The edge is seen going in while the panel leaves for the middle: one window
+    // holds them both.
+    let both = s.lent
     let gone = if both { most(roof - (s.y.x + far_y) - HEAD, 0.0) } else { 0.0 }
     let win_h = if big { window_h(most(most(ph, goal_h), s.size.room_h)) + ceil(gone / 120.0) * 120.0 } else { WIN_H }
     let high = py + in_y + HEAD
@@ -478,7 +482,7 @@ pub fn spots(s: State, body: Pane) -> Spots {
     let small = clamp(room, ACTION, 176.0)
     let wide = most(body.w - 2.0 * MARGIN, ACTION)
     // Past 90 the three buttons clear the notch.
-    let show = show_of(openness(s)) * smooth((room - 90.0) / 14.0)
+    let show = shows(s) * smooth((room - 90.0) / 14.0)
     Spots {
         y
         search_x: MARGIN
@@ -502,6 +506,13 @@ fn plain_head(s: State) -> f32 { if on_edge(s) { head_room(s.screen) } else { FL
 
 /// How visible what a body holds is. It comes and goes with the growth itself.
 pub fn show_of(open: f32) -> f32 { smooth((open - 0.35) / 0.5) }
+
+/// The same for the body in use. While the edge hands what it holds over to the
+/// drop, as the launcher leaves it, the change from one to the other is unseen.
+pub fn shows(s: State) -> f32 {
+    let apart = if s.lent { smooth((magnitude(s.edge.x - s.open.x) - 0.08) / 0.4) } else { 1.0 }
+    show_of(openness(s)) * apart
+}
 
 /// The height of the part that scrolls, once open. The same on both bodies.
 pub fn view_h(s: State) -> f32 { panel_h(s) - FLOAT_HEAD + plain_head(s) - head_of(s) - foot_of(s) }
@@ -551,6 +562,14 @@ fn pointer_over(s: State, px: f32, py: f32) -> bool {
     x >= b.x - 4.0 && x <= b.x + b.w + 4.0 && y >= b.y - 4.0 && y <= low + 4.0
 }
 
+/// The panel shows by its drop, and not in the middle.
+pub fn around(mut s: State) {
+    s.centered = false
+    s.mid = Spring {}
+    s.apart_x = 0.0
+    s.apart_y = 0.0
+}
+
 pub fn set_open(mut s: State, open: bool) {
     if s.want_open == open { return }
     // Closing is the end of the chance to take back a deletion.
@@ -572,9 +591,7 @@ pub fn set_open(mut s: State, open: bool) {
     if open {
         // Caught while it was closing, it opens again where it is.
         if openness(s) < 0.02 {
-            s.centered = true
-            s.apart_x = 0.0
-            s.apart_y = 0.0
+            around(mut s)
         }
         // Opened again as the history while the launcher was still leaving: it
         // goes on from the size it has.
@@ -664,17 +681,30 @@ fn bud(mut s: State) {
     s.hover = false
 }
 
-/// Opens the panel in the middle of the screen. The docked island comes out of
-/// the edge for it, and goes back in when it closes.
+/// Opens the panel where the island is: hanging from the edge, or by the drop.
 pub fn open_up(mut s: State) {
     if s.want_open { return }
+    // On its way to the edge there is nothing to hang from yet.
+    if s.trip == Trip.Dock { open_out(mut s) } else { set_open(mut s, true) }
+}
+
+/// Opens it in the middle of the screen, or takes it there. The docked island
+/// comes out of the edge for it, and goes back in when it closes.
+pub fn open_out(mut s: State) {
     if s.trip == Trip.Dock {
         s.lent = true
-    } else if s.mode == Mode.Docked && openness(s) < 0.02 {
+    } else if s.mode == Mode.Docked {
+        // If it was open, the edge closes as the drop leaves with what it holds.
         bud(mut s)
         s.lent = true
+        s.visited = false
+        s.away = 0.0
+        around(mut s)
     }
+    let hidden = s.open.x < 0.02
     set_open(mut s, true)
+    s.centered = true
+    if hidden { s.mid = Spring { x: 1.0 } }
 }
 
 pub fn leave_edge(mut s: State) {
@@ -748,10 +778,8 @@ fn drag(mut s: State, io: Input, dt: f32) {
             let (x, y) = drift(s)
             s.x.x += x * clamp01(s.open.x)
             s.y.x += y * clamp01(s.open.x)
-            s.centered = false
+            around(mut s)
             s.lent = false
-            s.apart_x = 0.0
-            s.apart_y = 0.0
             s.start_x = s.x.x
             s.start_y = s.y.x
         }
@@ -888,6 +916,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     let near = away * if s.mode == Mode.Docked { 0.0 }
         else if s.tied || s.trip == Trip.Dock { most(nearness(s, s.x.x, s.y.x), if gap < MAGNET { 0.6 } else { 0.0 }) }
         else { nearness(s, s.x.x, s.y.x) }
+    s.mid = settle(s, s.mid, if s.centered { 1.0 } else { 0.0 }, 170.0, 24.0, dt)
     s.reach = settle(s, s.reach, near, 240.0, 22.0, dt)
     s.stub = settle(s, s.stub, if s.mode == Mode.Docked { stub_goal(s) } else { clamp01(near * 1.8) }, 220.0, 24.0, dt)
 
@@ -965,7 +994,7 @@ pub fn animating(s: State) -> bool {
         || s.size.asked != Grip.None || s.size.held != Grip.None || (s.want_open && !size_settled(s))
         || !resting(s.open, if docked { 0.0 } else { wide }, 0.001) || !resting(s.edge, if docked { wide } else { 0.0 }, 0.001)
         || !resting(s.bar, if s.launch { 0.0 } else { wide }, 0.004)
-        || turning(s)
+        || turning(s) || !resting(s.mid, if s.centered { 1.0 } else { 0.0 }, 0.0005)
         || lens_moving(s) || !resting(s.scroll, s.scroll_goal, 0.3)
         || !resting(s.swell, swell_goal(s), 0.01) || !resting(s.mass, if docked { 0.0 } else { 1.0 }, 0.004)
         || !resting(s.stretch_x, 0.0, 0.004) || !resting(s.stretch_y, 0.0, 0.004)

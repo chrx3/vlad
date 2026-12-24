@@ -20,7 +20,8 @@ test "a click opens it" {
     run_for(mut s, 720.0, 890.0, true, 2u64)
     run_for(mut s, 720.0, 890.0, false, 200u64)
     assert s.want_open
-    assert magnitude(s.open.x - 1.0) < 0.02 && in_the_middle(s)
+    // Hanging from the edge, and not in the middle.
+    assert magnitude(s.edge.x - 1.0) < 0.02 && s.mode == Mode.Docked
 }
 
 test "dragging down tears off a floating drop" {
@@ -344,15 +345,15 @@ fn in_the_middle(s: State) -> bool {
     magnitude(x - sc.center_x) <= 1.0 && magnitude((top + low) / 2.0 - sc.vy - sc.vh / 2.0) <= 1.0
 }
 
-test "from wherever the drop is, the panel opens in the middle and closes back to it" {
+test "from wherever the drop is, the launcher opens in the middle and the history around it" {
     let sc = Screen {}
     for (px, py) in [(sc.vx + 60.0, sc.vy + 60.0), (sc.vx + sc.vw - 60.0, 500.0), (sc.center_x + 67.0, sc.top - 90.0)] {
         for launcher in [false, true] {
             let s = State { screen: sc }
             float_at(mut s, px, py)
             run_for(mut s, 0.0, 0.0, false, 300u64)
-            set_open(mut s, true)
-            if launcher { launch_on(mut s) }
+            if launcher { send(mut s, Msg.Launcher) } else { open_up(mut s) }
+            s.follow = false
             let was = layout(s)
             for _i in 0u64..300u64 {
                 run_for(mut s, 0.0, 0.0, false, 1u64)
@@ -361,11 +362,19 @@ test "from wherever the drop is, the panel opens in the middle and closes back t
                 assert magnitude(l.frame.x + l.drop.x + l.drop.w / 2.0 - was.frame.x - was.drop.x - was.drop.w / 2.0) < 90.0
                 was = l
             }
-            assert in_the_middle(s)
-            // Another size, or the other mode, and it is still there.
-            if launcher { launch_off(mut s) } else { step_size(mut s, 1.0) }
-            run_for(mut s, 0.0, 0.0, false, 400u64)
-            assert in_the_middle(s)
+            assert in_the_middle(s) == launcher
+            // The history called from the launcher stays there. The launcher
+            // called from the history goes there.
+            if launcher { launch_off(mut s) } else { send(mut s, Msg.Launcher) }
+            was = layout(s)
+            for _i in 0u64..400u64 {
+                run_for(mut s, 0.0, 0.0, false, 1u64)
+                assert fits_window(s)
+                let l = layout(s)
+                assert magnitude(l.frame.x + l.drop.x + l.drop.w / 2.0 - was.frame.x - was.drop.x - was.drop.w / 2.0) < 90.0
+                was = l
+            }
+            assert in_the_middle(s) && !animating(s)
             set_open(mut s, false)
             run_for(mut s, 0.0, 0.0, false, 400u64)
             assert magnitude(s.x.x - px) < 1.0 && magnitude(s.y.x - py) < 1.0 && !animating(s)
@@ -380,14 +389,15 @@ test "a click on a drop far away opens it without closing it for the pointer bei
     send(mut s, Msg.Press { y: 30.0 })
     run_for(mut s, 100.0, 200.0, true, 2u64)
     run_for(mut s, 100.0, 200.0, false, 600u64)
-    assert s.want_open && in_the_middle(s)
+    assert s.want_open && !in_the_middle(s)
 }
 
 test "the open panel follows the hand from where it shows, and the drop stays there" {
     let s = State {}
     float_at(mut s, 100.0, 200.0)
-    set_open(mut s, true)
+    open_out(mut s)
     run_for(mut s, 0.0, 0.0, false, 400u64)
+    assert in_the_middle(s)
     let (x, top, _low) = panel_on_screen(s)
     send(mut s, Msg.Press { y: 10.0 })
     run_for(mut s, x, top - 10.0, true, 2u64)
@@ -401,7 +411,7 @@ test "the open panel follows the hand from where it shows, and the drop stays th
     run_for(mut s, 0.0, 0.0, false, 400u64)
     assert magnitude(s.x.x - far) < 6.0
     // The next time it is in the middle again.
-    set_open(mut s, true)
+    open_out(mut s)
     run_for(mut s, 0.0, 0.0, false, 400u64)
     assert in_the_middle(s)
 }
@@ -414,12 +424,19 @@ test "files held over a drop open it under them" {
     assert magnitude(panel_on_screen(s).0 - 400.0) <= 1.0
 }
 
-test "the docked island comes out to the middle and goes back into the edge" {
+test "the launcher comes out of the docked island to the middle and goes back into the edge" {
     for notch in [false, true] {
         let s = State {}
         if notch { s.screen = Screen { notch_w: 185.0, notch_h: 32.0 } }
-        for _again in 0u64..2u64 {
-            open_up(mut s)
+        for from_history in [false, true] {
+            if from_history {
+                open_up(mut s)
+                run_for(mut s, 0.0, 0.0, false, 300u64)
+                assert s.edge.x > 0.99 && !s.lent && !animating(s)
+            }
+            send(mut s, Msg.Launcher)
+            s.follow = false
+            drop_keys(mut s)
             for _i in 0u64..400u64 {
                 run_for(mut s, 0.0, 0.0, false, 1u64)
                 assert fits_window(s) && holds_together(s)
@@ -443,7 +460,7 @@ test "the docked island comes out to the middle and goes back into the edge" {
 
 test "opened again on its way back, or detached, it does what is asked" {
     let s = State {}
-    open_up(mut s)
+    open_out(mut s)
     run_for(mut s, 0.0, 0.0, false, 300u64)
     set_open(mut s, false)
     run_for(mut s, 0.0, 0.0, false, 12u64)
@@ -454,4 +471,19 @@ test "opened again on its way back, or detached, it does what is asked" {
     send(mut s, Msg.SwitchMode)
     run_for(mut s, 0.0, 0.0, false, 600u64)
     assert s.mode == Mode.Floating && !s.lent && !s.want_open && kept_of(s).floating && !animating(s)
+}
+
+test "the history hangs from the notch, and closes into it" {
+    for sc in [Screen {}, Screen { notch_w: 185.0, notch_h: 32.0 }] {
+        let s = State { screen: sc }
+        send(mut s, Msg.Toggle)
+        for _i in 0u64..300u64 {
+            run_for(mut s, 0.0, 0.0, false, 1u64)
+            assert s.mode == Mode.Docked && s.mass.x == 0.0 && layout(s).edge.y == OVER
+        }
+        assert s.edge.x > 0.99 && !animating(s)
+        set_open(mut s, false)
+        run_for(mut s, 0.0, 0.0, false, 400u64)
+        assert s.mode == Mode.Docked && s.edge.x < 0.01 && !animating(s)
+    }
 }

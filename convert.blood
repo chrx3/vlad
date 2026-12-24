@@ -189,10 +189,7 @@ pub fn convert_card(mut s: State, id: u64, at: u64) {
 pub fn convert_heard(mut s: State, what: u64, a: u64, b: u64) {
     if what == HEARD_DROP_OVER {
         if a == 1u64 {
-            let closed = openness(s) < 0.02
             set_open(mut s, true)
-            // It opens under what is being held, and does not go away from it.
-            if closed { s.centered = false }
             launch_off(mut s)
             s.welcome = false
             close_peek(mut s)

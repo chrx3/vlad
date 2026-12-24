@@ -110,7 +110,7 @@ pub fn peek_box(s: State, b: Pane) -> Pane {
 /// How much its buttons show.
 pub fn peek_buttons(s: State, box: Pane) -> f32 {
     if !peeking(s) || box.w < 120.0 || box.h < FOOT { return 0.0 }
-    show_of(openness(s)) * smooth((s.peek.grow.x - 0.55) / 0.4)
+    shows(s) * smooth((s.peek.grow.x - 0.55) / 0.4)
 }
 
 /// The size of an image in the preview: all of it, as large as fits, never past

@@ -2,7 +2,7 @@ namespace vlad
 
 fn with_filters(floating: bool = false) -> State {
     let s = State {}
-    if floating { float_at(mut s, 300.0, 400.0) }
+    if floating { float_at(mut s, 700.0, 500.0) }
     set_open(mut s, true)
     run_for(mut s, 0.0, 0.0, false, 400u64)
     s

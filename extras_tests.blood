@@ -539,11 +539,11 @@ test "the welcome stays until it is read, and hides no card from a click" {
     run_for(mut s, 0.0, 0.0, false, 300u64)
     assert s.welcome
     let l = layout(s)
-    let room = l.drop.h - head_of(s)
+    let room = l.edge.h - head_of(s)
     let top = whole(most((room - (22.0 + 16.0 + 3.0 * WELCOME_ROW + 42.0)) / 2.0 - 4.0, 4.0))
     let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
     scene.invalidate()
     let _ = scene.step_with(s, mut shell, text, draw)
-    click(mut scene, mut s, l.drop.x + l.drop.w / 2.0, l.drop.y + head_of(s) + top + 48.0 + 3.0 * WELCOME_ROW + 16.0)
+    click(mut scene, mut s, l.edge.x + l.edge.w / 2.0, l.edge.y + head_of(s) + top + 48.0 + 3.0 * WELCOME_ROW + 16.0)
     assert !s.welcome
 }
