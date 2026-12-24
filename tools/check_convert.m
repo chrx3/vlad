@@ -703,6 +703,24 @@ static void check_bad(void) {
     expect(tidy(work), @"no half-made folders are left");
 }
 
+// The pages of a scan do not fit in a picture: it is said before.
+static void check_pages(void) {
+    NSString *home = folder(@"paginas-tiff"), *scan = [home stringByAppendingPathComponent:@"escaneo.tiff"];
+    NSString *photo = [home stringByAppendingPathComponent:@"foto.png"];
+    CGImageRef page = a_picture(40, 30, YES, kCGColorSpaceSRGB);
+    save_picture(scan, @"public.tiff", @[(__bridge id)page, (__bridge id)page], @{});
+    save_picture(photo, @"public.png", @[(__bridge id)page], @{});
+    CGImageRelease(page);
+    BOOL said = YES;
+    for (NSArray *chosen in @[@[scan], @[photo, scan]]) {
+        for (VladOffer *o in vlad_offers(chosen, 0)) {
+            BOOL all = [o.format hasPrefix:@"pdf"] || [o.format isEqualToString:@"tiff"];
+            said = said && (all || [o.note isEqualToString:@"Solo la primera página"]);
+        }
+    }
+    expect(said, @"a TIFF of several pages says which go");
+}
+
 static void check_names(void) {
     printf("\nNAMES, PLACES, NEVER OVER\n");
     NSString *home = folder(@"nombres");
@@ -1064,6 +1082,7 @@ int main(void) {
         check_looks();
         check_privacy();
         check_bad();
+        check_pages();
         check_names();
         check_together();
         check_programs();
