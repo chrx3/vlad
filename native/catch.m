@@ -52,10 +52,10 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     CAMetalLayer *_airLayer, *_shelfLayer;
     CADisplayLink *_link;
     NSTimer *_watch;
-    NSButton *_close;
+    NSButton *_close, *_pencil;
     CFTimeInterval _last, _clock, _landed, _left;
     int _both;
-    BOOL _calm, _over, _pressed, _dragging, _leaving, _flying, _met;
+    BOOL _calm, _over, _pressed, _dragging, _leaving, _flying, _met, _editing;
     NSPoint _press;
     double _stays;
 }
@@ -108,6 +108,8 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     how.storageMode = MTLStorageModeShared;
     _picture = [card newTextureWithDescriptor:how];
     [_picture replaceRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0 withBytes:CGBitmapContextGetData(on) bytesPerRow:w * 4];
+    // What is seen in the hand, or while the editor reads it whole.
+    _image = CGBitmapContextCreateImage(on);
     CGContextRelease(on);
     if (!_picture) return NO;
     id<MTLCommandBuffer> work = [_queue commandBuffer];
@@ -131,7 +133,6 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     _strip = pill ? notch.height : 0;
     _top = pill ? _strip + PILL_GAP : 0;
     _scale = scale;
-    _image = CGImageRetain(image);
     id<MTLDevice> card = [CAMetalLayer layer].preferredDevice;
     _painter = catch_painter(card);
     _queue = [card newCommandQueue];
@@ -209,7 +210,7 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     if (_leaving) return;
     _leaving = YES;
     _left = _clock;
-    _close.hidden = YES;
+    _close.hidden = _pencil.hidden = YES;
     _shelf.ignoresMouseEvents = YES;
     if (_calm) {
         [self move:ALL to:0 pull:220 drag:30];
@@ -331,7 +332,7 @@ static VladCatch *catch_now;
     self.accessibilityElement = YES;
     self.accessibilityRole = NSAccessibilityButtonRole;
     self.accessibilityLabel = vlad_say(@"Screenshot. Drag it out, or press to open Vlad", @"Captura de pantalla. Arrástrala, o pulsa para abrir Vlad");
-    [self addClose:shelf];
+    [self addButtons:shelf];
     if (calm) {
         // It does not fly: it is there, and fades.
         [self hold];
@@ -360,18 +361,26 @@ static VladCatch *catch_now;
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
 
-- (void)addClose:(NSRect)shelf {
-    _close = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"xmark" accessibilityDescription:nil] target:self action:@selector(leave)];
-    _close.bordered = NO;
-    _close.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:9 weight:NSFontWeightBold];
-    _close.contentTintColor = NSColor.whiteColor;
-    _close.wantsLayer = YES;
-    _close.layer.cornerRadius = 10;
-    _close.layer.backgroundColor = [NSColor colorWithSRGBRed:0 green:0 blue:0 alpha:0.66].CGColor;
-    _close.frame = NSMakeRect(round(_cx - NSMinX(shelf) + _rest.width / 2 - 25), self.down + 5, 20, 20);
-    _close.accessibilityLabel = vlad_say(@"Close", @"Cerrar");
-    _close.hidden = YES;
-    [self addSubview:_close];
+- (NSButton *)addButton:(NSString *)symbol name:(NSString *)name at:(CGFloat)x does:(SEL)does {
+    NSButton *one = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil] target:self action:does];
+    one.bordered = NO;
+    one.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:9 weight:NSFontWeightBold];
+    one.contentTintColor = NSColor.whiteColor;
+    one.wantsLayer = YES;
+    one.layer.cornerRadius = 10;
+    one.layer.backgroundColor = [NSColor colorWithSRGBRed:0 green:0 blue:0 alpha:0.66].CGColor;
+    one.frame = NSMakeRect(round(x), self.down + 5, 20, 20);
+    one.accessibilityLabel = one.toolTip = name;
+    one.hidden = YES;
+    [self addSubview:one];
+    return one;
+}
+
+- (void)addButtons:(NSRect)shelf {
+    CGFloat x = _cx - NSMinX(shelf) + _rest.width / 2 - 25;
+    _close = [self addButton:@"xmark" name:vlad_say(@"Close", @"Cerrar") at:x does:@selector(leave)];
+    // On the narrowest one they are almost together.
+    _pencil = [self addButton:@"pencil" name:vlad_say(@"Edit", @"Editar") at:x - MIN(24, _rest.width - 23) does:@selector(edit)];
 }
 
 - (void)wake {
@@ -440,7 +449,7 @@ static VladCatch *catch_now;
     if (!_pressed && _shelf.ignoresMouseEvents == over) _shelf.ignoresMouseEvents = !over;
     if (over == _over) return;
     _over = over;
-    _close.hidden = !over || !catch_png;
+    _close.hidden = _pencil.hidden = !over || !catch_png;
     double k = over && !_calm ? 1.025 : 1;
     [self move:W to:_rest.width / 2 * k pull:260 drag:22];
     [self move:H to:_rest.height / 2 * k pull:260 drag:22];
@@ -452,7 +461,7 @@ static VladCatch *catch_now;
     if (_dragging || _pressed) return;
     // The panel came out where it hangs from: it gives way.
     if (vlad_is_open()) [self leave];
-    if (!_over && (_stays -= dt) <= 0) [self leave];
+    if (!_over && !_editing && (_stays -= dt) <= 0) [self leave];
 }
 
 - (void)gone {
@@ -476,6 +485,30 @@ static VladCatch *catch_now;
         catch_now = nil;
         catch_png = nil;
     }
+}
+
+// ---- drawing on it ----
+
+- (NSRect)hanging {
+    NSRect shelf = self.shelfPlace;
+    return NSMakeRect(_cx - NSMinX(shelf) - _rest.width / 2, self.down, _rest.width, _rest.height);
+}
+
+// It hangs there for as long as it is being edited, and then as at first.
+- (BOOL)edit {
+    if (!catch_png || _leaving) return NO;
+    __weak VladCatch *me = self;
+    NSRect from = [_shelf convertRectToScreen:[self convertRect:self.hanging toView:nil]];
+    BOOL open = vlad_edit_image(catch_stamp, catch_png, _image, from, _editing ? nil : ^{ [me edited]; });
+    _editing |= open;
+    return open;
+}
+- (void)edited {
+    _editing = NO;
+    _stays = STAYS;
+}
+- (NSArray<NSAccessibilityCustomAction *> *)accessibilityCustomActions {
+    return catch_png ? @[[[NSAccessibilityCustomAction alloc] initWithName:vlad_say(@"Edit", @"Editar") target:self selector:@selector(edit)]] : @[];
 }
 
 // ---- taking it ----
@@ -503,9 +536,8 @@ static VladCatch *catch_now;
     if (!item) return;
     _pressed = NO;
     _dragging = YES;
-    _close.hidden = YES;
-    NSRect shelf = self.shelfPlace;
-    NSRect r = NSMakeRect(_cx - NSMinX(shelf) - _rest.width / 2, self.down, _rest.width, _rest.height);
+    _close.hidden = _pencil.hidden = YES;
+    NSRect r = self.hanging;
     CGImageRef image = _image;
     NSImage *seen = [NSImage imageWithSize:_rest flipped:NO drawingHandler:^BOOL(NSRect all) {
         [[NSBezierPath bezierPathWithRoundedRect:all xRadius:ROUND yRadius:ROUND] addClip];
