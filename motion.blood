@@ -37,6 +37,8 @@ pub struct State {
     beat_due: bool = false
     /// The pointer is up where the island would be on another screen.
     hop: bool = false
+    /// A screen was unplugged or changed its size: see "resettle".
+    new_screens: bool = false
     swell: Spring = Spring {}
     /// How far the tab bar has come out of the body.
     bar: Spring = Spring {}
@@ -831,6 +833,22 @@ pub fn find_drop(mut s: State, here: Screen, there: Screen) {
     s.screen = there
     s.x = Spring { x: there.center_x }
     s.y = Spring { x: there.top - 260.0 }
+}
+
+/// The screens changed. "here" is the one now where the island was, or the main
+/// one: it takes its new measures. A floating drop no screen shows comes back.
+pub fn resettle(mut s: State, here: Screen) {
+    if s.mode == Mode.Docked || s.lent {
+        s.screen = here
+        s.x = Spring { x: here.center_x }
+        s.y = Spring { x: anchor_y(here) }
+    } else {
+        find_drop(mut s, here, here)
+    }
+    if s.want_open {
+        snap_size(mut s)
+        refit(mut s)
+    }
 }
 
 /// The closed island goes to the screen under the pointer.

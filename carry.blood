@@ -203,8 +203,9 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         // Clicked while it hangs from the notch: the panel, as a click there does.
         if a != SHOT_OPEN { shot_heard(mut s, a) } else if !s.want_open { update(mut s, Msg.Toggle, mut cmds) }
     } else if what == HEARD_NEAR {
-        // On another screen, the closed island goes to meet the pointer.
-        s.hop = a == 2u64
+        // On another screen, the closed island goes to meet the pointer. 3 is that
+        // the screens changed: see "native/clips.m".
+        if a == 3u64 { s.new_screens = true } else { s.hop = a == 2u64 }
         s.woke = true
     } else if what == HEARD_TOUR {
         tour_heard(mut s, a, b, mut cmds)

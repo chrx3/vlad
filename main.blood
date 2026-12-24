@@ -277,6 +277,12 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
             s.elapsed = clamp(now.saturating_sub(last).to_f32() / 1000000000.0, 0.0, 0.3)
             last = now
             let input = read_input(mut s)
+            if s.new_screens {
+                s.new_screens = false
+                let free = s.mode == Mode.Floating && !s.lent
+                let (x, y) = if free { (s.x.x, s.y.x) } else { (s.screen.center_x, s.screen.top - 1.0) }
+                resettle(mut s, screen_at(x, y, 0u64, s.screen))
+            }
             if s.follow && s.mode == Mode.Floating && !s.lent { find_drop(mut s, screen_at(s.x.x, s.y.x, 0u64, s.screen), input.screen) }
             step(mut s, input, dt)
             let still = animating(s)

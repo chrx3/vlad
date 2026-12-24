@@ -229,6 +229,13 @@ int main(void) {
         expect(vlad_heard(news, 3) && news[0] == VLAD_LEAVE, "asked to quit from outside, it tells Blood to leave");
         expect(copy.keyEquivalent.length, "and keeps the rest");
 
+        // A screen unplugged or with another resolution: Blood has to hear it, or
+        // the island stays where the old one was.
+        while (vlad_heard(news, 3)) {}
+        [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification object:nil];
+        wait_a_look();
+        expect(vlad_heard(news, 3) && news[0] == VLAD_NEAR && news[1] == 3, "a change of screens is told");
+
         [board releaseGlobally];
     }
     printf("%d failed\n", failures);

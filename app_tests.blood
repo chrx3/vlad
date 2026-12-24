@@ -304,6 +304,31 @@ test "old images are only deleted after asking" {
     assert s.orders.len() == 1u64
 }
 
+test "a change of screens takes the island to where its screen is now" {
+    let was = Screen { center_x: 3000.0, top: 1200.0, vx: 2040.0, vw: 1920.0, vh: 1175.0 }
+    let s = State { screen: was }
+    let cmds = ui.Cmds<Msg>.new()
+    hear(mut s, HEARD_NEAR, 3u64, 0u64, mut cmds)
+    assert s.new_screens && animating(s)
+    // Unplugged: the main one is left.
+    let main = Screen {}
+    resettle(mut s, main)
+    let l = layout(s)
+    assert l.frame.x + l.edge.x + l.edge.w / 2.0 == main.center_x && l.frame.y + l.frame.h - l.edge.y == main.top
+    // Open, it takes the size the smaller screen has room for.
+    s.size.want_h = MAX_H
+    set_open(mut s, true)
+    run_for(mut s, 0.0, 0.0, false, 300u64)
+    resettle(mut s, Screen { top: 700.0, vh: 675.0 })
+    run_for(mut s, 0.0, 0.0, false, 300u64)
+    assert s.screen.top == 700.0 && panel_h(s) < 675.0 && !animating(s)
+    // A drop left where no screen shows it comes back into view.
+    let lost = State { screen: was }
+    float_at(mut lost, 3600.0, 900.0)
+    resettle(mut lost, main)
+    assert on_screen(main, lost.x.x, lost.y.x)
+}
+
 test "what was copied again moves up, but only when the panel reopens" {
     let s = filled(5u64)
     let id = s.history.clips[1u64].id

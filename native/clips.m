@@ -284,6 +284,10 @@ int32_t vlad_watch(void) {
         object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
             @autoreleasepool { vlad_grab_from(note.userInfo[NSWorkspaceApplicationKey]); }
         }];
+    // A screen unplugged or with another resolution: the island has to find its
+    // place again, and nothing else would tell Blood.
+    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification
+        object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { vlad_tell(VLAD_NEAR, 3, 0); }];
     vlad_grab();
     return vlad_pipe[0];
 }
