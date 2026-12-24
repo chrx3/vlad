@@ -11,7 +11,7 @@
 // a[3] the notch: center x, half its width, its height, its roundness
 // a[4] where the black of the notch ends, the surface of the water, how long ago
 //      the drop broke it (less than 0: not yet), how strongly all goes back
-// a[5] the foot of the V (x, y), how wide the bend of the glass is, down to
+// a[5] the middle of the V (x, y), how wide the bend of the glass is, down to
 //      where the water is still clear
 // a[6…11] each piece: center, half its size; roundness, turn, whether it is
 //      there and how much it is darkened for the words on it
@@ -49,8 +49,45 @@ static float piece(float2 p, constant Look &u, int i) {
     return m.z > 0.5f ? box(p, b, min(m.x, min(b.z, b.w)), u.a[12 + i].zw) : 1e5f;
 }
 
+// The V of the icon, in the units of tools/icon.m and with the same numbers: its
+// right half, and the drop where the wings cross.
+static float2 drawn(float2 p, constant Look &u) {
+    p = (p - u.a[5].xy) * 93 / u.a[7].x;
+    return float2(abs(p.x), p.y + 513);
+}
+
+static float wings(float2 p, constant Look &u) {
+    const float2 to[8] = {float2(0, 526), float2(20, 526), float2(56, 436), float2(82, 512), float2(196, 330), float2(310, 262), float2(68.5f, 705.3f), float2(0, 668)};
+    p = drawn(p, u);
+    float d = 1e9f, side = 1;
+    for (int i = 0; i < 8; i++) {
+        float2 a = to[i], e = to[(i + 7) % 8] - a, w = p - a;
+        // No edge where both halves meet, nor where the foot begins.
+        if (i > 0 && i < 7) {
+            float2 b = w - e * clamp(dot(w, e) / dot(e, e), 0.f, 1.f);
+            d = min(d, dot(b, b));
+        }
+        bool over = p.y >= a.y, under = p.y < a.y + e.y, left = e.x * w.y > e.y * w.x;
+        if (over == under && under == left) side = -side;
+    }
+    d = side * sqrt(d);
+    // The foot, round from where the outer side touches it.
+    float2 c = p - float2(0, 668);
+    if (c.y * 68.5f > c.x * 37.3f) d = length(c) - 78;
+    return d * u.a[7].x / 93;
+}
+
+static float tear(float2 p, constant Look &u) {
+    p = drawn(p, u);
+    float t = (p.y - 540) / 106.9f;
+    float d = t < 0 ? length(p - float2(0, 540)) : t < 1 ? (p.x - 47.5f * mix(t, t * t * (3 - 2 * t), .3f)) * .92f : length(p - float2(0, 668)) - 52;
+    return d * u.a[7].x / 93;
+}
+
 static float pieces(float2 p, constant Look &u) {
-    return join(join(piece(p, u, 0), piece(p, u, 1), u.a[2].y), piece(p, u, 2), u.a[2].z);
+    float d = join(piece(p, u, 0), piece(p, u, 1), u.a[2].y);
+    if (u.a[2].w > .001f) d = mix(d, wings(p, u), u.a[2].w);
+    return join(d, piece(p, u, 2), u.a[2].z);
 }
 
 static float solid(float2 p, constant Look &u) {
@@ -307,14 +344,13 @@ kernel void water(texture2d<float, access::write> to [[texture(0)]], texture2d<f
         g += smoothstep(1.5f, .2f, abs(d + 1.1f)) * (.10f + .70f * up * up + .34f * down * down);
         float v = u.a[2].w;
         if (v > .01f) {
-            // It shines by itself where the ink leaves no light.
-            g += v * u.a[2].x * float3(.22f, .006f, .020f) * (.45f + .55f * rise);
-            // One piece crosses over the other, and red gathers at the foot.
-            float one = piece(p, u, 0), over = piece(p, u, 1);
-            g += v * smoothstep(1.4f, .2f, abs(over)) * smoothstep(0.f, -10.f, one) * .34f;
-            g *= 1 - v * .26f * smoothstep(0.f, -2.f, max(one, over));
-            float2 foot = p - u.a[5].xy;
-            g += v * float3(.80f, .06f, .16f) * exp(-dot(foot, foot) / (bend * bend * 4.5f)) * .5f;
+            // It is dark wine, and shines by itself where the ink leaves no light.
+            g *= 1 - .38f * v;
+            g += v * u.a[2].x * float3(.50f, .012f, .045f) * (.55f + .45f * rise);
+            // Red gathers in the drop where the wings cross.
+            float q = tear(p, u);
+            g += v * float3(.80f, .03f, .08f) * ((.50f - .18f * u.a[2].x) * smoothstep(.7f, -.7f, q * px) + .12f * exp(-max(q, 0.f) / 7));
+            g += v * smoothstep(1.2f, .2f, abs(q + .8f)) * .22f;
         }
         g *= smoothstep(u.a[4].x, u.a[4].x + 54, p.y);
         float inside = smoothstep(.6f, -.6f, d * px);

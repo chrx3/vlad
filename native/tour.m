@@ -793,7 +793,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
         MAX(0, MIN(1, _p[LATE].x)), MAX(0, _p[JOIN].x), _p[NECK].x, MAX(0, MIN(1, _p[CROSS].x)),
         _cx, _p[NOTCH_W].x, _p[NOTCH_H].x, _p[NOTCH_R].x,
         _notchH, _p[TOP].x, _hit < 0 || _clock - _hit > 6 ? -1 : _clock - _hit, _p[DRINK].x,
-        _p[B].x - sin(_p[BT].x) * (_p[BH].x - _p[BR].x), _p[BY].x + cos(_p[BT].x) * (_p[BH].x - _p[BR].x), 27 * _g, _p[POOL].x};
+        (_p[A].x + _p[B].x) / 2, (_p[AY].x + _p[BY].x) / 2, 27 * _g * (1 - 0.4 * MAX(0, MIN(1, _p[CROSS].x))), _p[POOL].x};
     for (int n = 0; n < 3; n++) {
         Spring *s = &_p[A + n * PIECE];
         float *to = all + 24 + n * 8;
@@ -1123,7 +1123,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 // ---- the steps ----
 
 - (void)form_v:(CGFloat)y pull:(double)pull drag:(double)drag {
-    // The V of the icon: two pieces that cross and run together at the foot.
+    // The V of the icon: two pieces that cross, and open into its wings.
     double s = 0.40 * _g, half = hypot(196, 390) / 2 * s, wide = 93 * s, turn = atan2(196, 390);
     for (int i = 0; i < 2; i++) {
         _there[i] = YES;

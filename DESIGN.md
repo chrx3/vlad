@@ -457,6 +457,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - **Each step is tried, not told**: its real shortcut does it, a click on the
   keys does too, and one can go on without either. The shortcuts do nothing else
   meanwhile. **[test]**
+- The V is that of the icon, wings, ears and drop: its numbers are the same in
+  `tools/icon.m`, `native/tour_ink.h` and `site/ink.js`, and change together.
 - It is always red, whatever the colour chosen in Appearance: it is the icon.
 - The glass is red and bends the water that is behind it. What is written on it
   shows only once it is all inside (§1).

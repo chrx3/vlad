@@ -14,7 +14,9 @@ const POOLS = [.555, .49, .30, .17, -.3], LATES = [0, .12, .36, .55, 1]
 // glass is plain: the same pieces, drawn by the browser.
 function plain(stage) {
   const add = (name) => { const el = document.createElement('i'); el.className = name; stage.append(el); return el }
-  const pool = add('pool'), bodies = [add('body'), add('body'), add('body')], pad = add('pad'), notch = add('hole')
+  const pool = add('pool'), bodies = [add('body'), add('body'), add('body')], vee = add('vee'), pad = add('pad'), notch = add('hole')
+  // The V of the icon, as in tools/icon.m.
+  vee.innerHTML = '<svg viewBox="202 262 620 510"><path d="M492 526 456 436 430 512 316 330 202 262 443.5 705.3A78 78 0 0 0 580.5 705.3L822 262 708 330 594 512 568 436 532 526Z"/><path d="M512 540C523 583 552 626 559.5 646.9A52 52 0 1 1 464.5 646.9C472 626 501 583 512 540Z"/></svg>'
   const put = (el, x, y, w, h, r, cos = 1, sin = 0) => {
     el.style.cssText = `width:${2 * w}px;height:${2 * h}px;border-radius:${Math.min(r, w, h)}px;transform:translate(${x - w}px,${y - h}px) matrix(${cos},${sin},${-sin},${cos},0,0)`
   }
@@ -26,10 +28,13 @@ function plain(stage) {
         const b = 24 + 8 * i, m = 48 + 4 * i
         put(el, a[b], a[b + 1], a[b + 2], a[b + 3], a[b + 4], a[m + 2], a[m + 3])
         el.hidden = !a[b + 6]
+        el.style.opacity = i < 2 ? 1 - a[11] : 1
         el.style.setProperty('--dark', a[b + 7])
         el.style.setProperty('--hung', i ? 0 : a[4])
         el.style.setProperty('--tint', `rgb(${[100, 101, 102].map((k) => Math.round(a[k] * 255))})`)
       })
+      put(vee, a[20], a[21] + 4 * a[28] / 93, a[28] / .3, a[28] * 255 / 93, 0)
+      vee.style.opacity = a[11]
       put(pad, a[96], a[97], a[98], a[99], a[99])
       pad.hidden = a[98] < 1
       put(notch, a[12], a[16], a[13], a[14], a[15])
@@ -142,7 +147,7 @@ export async function open(root, heard) {
   }
 
   // ---- the V of the icon ----
-  // Two pieces that cross and run together at the foot.
+  // Two pieces that cross, and open into its wings.
   s.vee = (born) => {
     const k = .40 * s.g * s.fit, half = Math.hypot(196, 390) / 2 * k, wide = 93 * k, turn = Math.atan2(196, 390)
     for (const i of [0, 1]) {
@@ -362,12 +367,12 @@ export async function open(root, heard) {
   // ---- everything the painter has to know ----
   const a = new Float32Array(LOOK * 4)
   const look = () => {
-    const { W, H, cx, g } = s, foot = P[1]
+    const { W, H, cx, g } = s
     a.set([W, H, a[2], time % 600, clamp(G.HANG.x, 0, 1), G.BLACK.x, Math.max(0, G.EDGE.x), brushed,
       clamp(G.LATE.x, 0, 1), Math.max(0, G.JOIN.x), Math.max(0, G.NECK.x), clamp(G.CROSS.x, 0, 1),
       cx, Math.max(1, G.NOTCH_W.x), Math.max(1, (G.NOTCH_H.x - G.NOTCH_T.x) / 2), Math.max(1, Math.min(G.NOTCH_R.x, (G.NOTCH_H.x - G.NOTCH_T.x) / 2)),
       (G.NOTCH_H.x + G.NOTCH_T.x) / 2, G.TOP.x, hit < 0 || clock - hit > 6 ? -1 : clock - hit, Math.max(0, G.DRINK.x),
-      foot.x.x - Math.sin(foot.t.x) * (foot.h.x - foot.r.x), foot.y.x + Math.cos(foot.t.x) * (foot.h.x - foot.r.x), 27 * g * (.7 + .3 * s.fit), G.POOL.x])
+      (P[0].x.x + P[1].x.x) / 2, (P[0].y.x + P[1].y.x) / 2, 27 * g * (.7 + .3 * s.fit) * (1 - .4 * clamp(G.CROSS.x, 0, 1)), G.POOL.x])
     const end = [cx - G.NOTCH_W.x - 60 * g, -1, cx + G.NOTCH_W.x + 60 * g, G.NOTCH_H.x + 60 * g]
     P.forEach((o, n) => {
       const cos = Math.cos(o.t.x), sin = Math.sin(o.t.x), w = Math.max(1, o.w.x), h = Math.max(1, o.h.x), j = jets[n], at = 24 + n * 8

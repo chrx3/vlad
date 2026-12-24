@@ -11,7 +11,7 @@
 // a[3] the notch: center x, half its width, half its height, its roundness
 // a[4] center y of the notch, the surface of the water, how long ago the drop
 //      broke it (less than 0: not yet), how strongly all goes back to the notch
-// a[5] the foot of the V (x, y), how wide the bend of the glass is, down to where
+// a[5] the middle of the V (x, y), how wide the bend of the glass is, down to where
 //      the water is still clear
 // a[6…11] each piece: center, half its size; roundness, turn, whether it is there
 //      and how much it is darkened for the words on it
@@ -51,6 +51,38 @@ float join(float d, float b, float k) {
 float piece(vec2 p, int i) {
   vec4 b = a[6 + 2 * i], m = a[7 + 2 * i];
   return m.z > .5 ? box(p, b, min(m.x, min(b.z, b.w)), a[12 + i].zw) : 1e5;
+}
+// The V of the icon, in the units of tools/icon.m and with the same numbers: its
+// right half, and the drop where the wings cross.
+vec2 drawn(vec2 p) {
+  p = (p - a[5].xy) * 93. / a[7].x;
+  return vec2(abs(p.x), p.y + 513.);
+}
+const vec2 WING[8] = vec2[8](vec2(0, 526), vec2(20, 526), vec2(56, 436), vec2(82, 512), vec2(196, 330), vec2(310, 262), vec2(68.5, 705.3), vec2(0, 668));
+float wings(vec2 p) {
+  p = drawn(p);
+  float d = 1e9, side = 1.;
+  for (int i = 0; i < 8; i++) {
+    vec2 c = WING[i], e = WING[(i + 7) % 8] - c, w = p - c;
+    // No edge where both halves meet, nor where the foot begins.
+    if (i > 0 && i < 7) {
+      vec2 b = w - e * clamp(dot(w, e) / dot(e, e), 0., 1.);
+      d = min(d, dot(b, b));
+    }
+    bool over = p.y >= c.y, under = p.y < c.y + e.y, left = e.x * w.y > e.y * w.x;
+    if (over == under && under == left) side = -side;
+  }
+  d = side * sqrt(d);
+  // The foot, round from where the outer side touches it.
+  vec2 c = p - vec2(0, 668);
+  if (c.y * 68.5 > c.x * 37.3) d = length(c) - 78.;
+  return d * a[7].x / 93.;
+}
+float tear(vec2 p) {
+  p = drawn(p);
+  float t = (p.y - 540.) / 106.9;
+  float d = t < 0. ? length(p - vec2(0, 540)) : t < 1. ? (p.x - 47.5 * mix(t, t * t * (3. - 2. * t), .3)) * .92 : length(p - vec2(0, 668)) - 52.;
+  return d * a[7].x / 93.;
 }
 vec4 near(sampler2D t, ivec2 p) { return texelFetch(t, clamp(p, ivec2(0), textureSize(t, 0) - 1), 0); }
 `
@@ -232,7 +264,11 @@ uniform sampler2D scene, words;
 uniform float tall;
 out vec4 to;
 float notch(vec2 p) { return box(p, vec4(a[3].x, a[4].x, a[3].yz), a[3].w, vec2(1, 0)); }
-float pieces(vec2 p) { return join(join(piece(p, 0), piece(p, 1), a[2].y), piece(p, 2), a[2].z); }
+float pieces(vec2 p) {
+  float d = join(piece(p, 0), piece(p, 1), a[2].y);
+  if (a[2].w > .001) d = mix(d, wings(p), a[2].w);
+  return join(d, piece(p, 2), a[2].z);
+}
 float solid(vec2 p) {
   float d = join(pieces(p), notch(p), a[2].z);
   return a[1].z > .5 ? join(d, p.y + 1.5, a[1].z) : d;
@@ -332,14 +368,13 @@ void main() {
     }
     float v = a[2].w;
     if (v > .01) {
-      // It shines by itself where the ink leaves no light.
-      g += v * a[2].x * vec3(.22, .006, .020) * (.45 + .55 * rise);
-      // One piece crosses over the other, and red gathers at the foot.
-      float one = piece(p, 0), over = piece(p, 1);
-      g += v * ramp(1.4, .2, abs(over)) * ramp(0., -10., one) * .34;
-      g *= 1. - v * .26 * ramp(0., -2., max(one, over));
-      vec2 foot = p - a[5].xy;
-      g += v * vec3(.80, .06, .16) * exp(-dot(foot, foot) / (bend * bend * 4.5)) * .5;
+      // It is dark wine, and shines by itself where the ink leaves no light.
+      g *= 1. - .38 * v;
+      g += v * a[2].x * vec3(.50, .012, .045) * (.55 + .45 * rise);
+      // Red gathers in the drop where the wings cross.
+      float q = tear(p);
+      g += v * vec3(.80, .03, .08) * ((.50 - .18 * a[2].x) * ramp(.7, -.7, q * px) + .12 * exp(-max(q, 0.) / 7.));
+      g += v * ramp(1.2, .2, abs(q + .8)) * .22;
     }
     // Black as the notch, and what hangs from it as far as it goes.
     float hole = notch(p), mine = exp(-max(hole, 0.) / 5.);
