@@ -300,7 +300,9 @@ void main() {
     vec2 off = n * edge * edge * bend * 2.3;
     vec3 g = seen(p - off);
     // Glass with a colour: what goes through it comes out of that colour.
-    g = g * a[25].xyz * .77 + a[25].xyz * .11;
+    // Red ink leaves next to no light for the others, which put some of their own.
+    float other = ramp(.6, .1, a[25].x - max(a[25].y, a[25].z));
+    g = g * a[25].xyz * .77 + a[25].xyz * mix(.11, .55, other);
     float ink = 0., all = 1e-4, deep = 0., hung = 0.;
     for (int i = 0; i < 3; i++) {
       float w = exp(-max(piece(p, i) + bend, 0.) / 8.);
@@ -310,7 +312,7 @@ void main() {
       all += w;
     }
     // Not all black: a trace of its colour stays in what is dark.
-    g = mix(g, a[25].xyz * .055 + vec3(.012, .004, .006), ink / max(all, 1.) * ramp(0., max(deep / all, 1.), -d));
+    g = mix(g, a[25].xyz * mix(.055, .20, other) + vec3(.012, .004, .006), ink / max(all, 1.) * ramp(0., max(deep / all, 1.), -d));
     // The light comes from above, to the left, and some goes out below.
     vec2 lit = normalize(vec2(-.45, -.9));
     float up = max(dot(n, lit), 0.), down = max(dot(n, -lit), 0.);

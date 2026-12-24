@@ -53,16 +53,16 @@ export async function open(root, heard) {
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault()
       const was = canvas
+      was.remove()
       ink = plain(stage)
       root.classList.add('plain')
       s.settled()
       wake()
       // It comes back painted: nobody waits for the drop twice.
       was.addEventListener('webglcontextrestored', async () => {
-        was.remove()
         for (const el of [...stage.querySelectorAll('i')]) el.remove()
         await paint()
-        measure()
+        measure(true)
       }, { once: true })
     })
   }
@@ -121,7 +121,7 @@ export async function open(root, heard) {
   // ---- the notch ----
   // As it is when nothing happens. A pill hides whole, past the edge.
   s.rest = () => {
-    const [w, t, h, r, black] = s.pill ? (s.out ? [70, 6, 36, 15, 200] : [70, -36, -6, 15, 200]) : [s.notch.w, -s.notch.h, s.notch.h, s.notch.r, s.notch.h]
+    const [w, t, h, r, black] = s.pill ? (s.taken?.() ? [70, -150, -120, 15, 200] : s.out ? [70, 6, 36, 15, 200] : [70, -36, -6, 15, 200]) : [s.notch.w, -s.notch.h, s.notch.h, s.notch.r, s.notch.h]
     for (const [o, v] of [[G.NOTCH_W, w], [G.NOTCH_T, t], [G.NOTCH_H, h], [G.NOTCH_R, r], [G.BLACK, black]]) move(o, v)
   }
   // It comes out: so wide, and down to there.
@@ -414,9 +414,9 @@ export async function open(root, heard) {
   s.stats = () => ({ frames: gone, asleep, rate, level: ink.level, took: ink.took, plain: !!ink.plain, refresh, canvas: [canvas?.width, canvas?.height] })
 
   // ---- its size ----
-  const measure = () => {
+  const measure = (anew) => {
     const r = stage.getBoundingClientRect(), first = !s.W
-    const w = r.width, h = Math.round(r.height), changed = first || w !== s.W || Math.abs(h - s.H) > 1
+    const w = r.width, h = Math.round(r.height), changed = first || anew || w !== s.W || Math.abs(h - s.H) > 1
     s.W = w
     s.H = h
     s.cx = w / 2
@@ -450,7 +450,7 @@ export async function open(root, heard) {
   await document.fonts.ready
   measure()
   let wait
-  new ResizeObserver(() => { clearTimeout(wait); wait = setTimeout(measure, 120) }).observe(stage)
+  new ResizeObserver(() => { clearTimeout(wait); wait = setTimeout(() => measure(), 120) }).observe(stage)
   new IntersectionObserver(([e]) => { lit = e.isIntersecting; if (lit) wake() }).observe(stage)
   calm.addEventListener('change', () => { if (calm.matches) { s.settled(); steady() } })
 

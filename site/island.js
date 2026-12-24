@@ -397,7 +397,7 @@ export function live(s, said, heard) {
 
   // ---- where everything is ----
   const DROP = 42, BAR = 18, GAP = 13
-  let view = null, docked = true, over = false, drag = null, tug = 0, saying = null, inBar = false
+  let view = null, docked = true, over = false, drag = null, tug = 0, saying = null, inBar = false, eager = null
   const pos = { x: 0, y: 0 }, big = { w: 640, h: 440 }, wide = { w: 600, h: 380 }
   const nothing = () => !view && docked && !caught_now
   const room = () => (s.step < 0 ? s.H * .6 : s.topOf(s.step)) - 14
@@ -496,7 +496,11 @@ export function live(s, said, heard) {
     }
     s.appear(0)
     mark_state()
-    if (hand) setTimeout(() => (what === 'past' ? input : field).focus({ preventScroll: true }), 80)
+    // It takes the keys at once, before it is seen: nothing typed is lost.
+    eager = hand ? (what === 'past' ? past : find) : null
+    if (!hand) return
+    eager.style.visibility = 'visible'
+    ;(what === 'past' ? input : field).focus({ preventScroll: true })
   }
   const unbar = () => {
     inBar = false
@@ -508,7 +512,7 @@ export function live(s, said, heard) {
     quiet()
     if (!view) return
     const had = isle.contains(document.activeElement)
-    view = null
+    view = eager = null
     unbar()
     heard('close', .16)
     s.warm(4)
@@ -676,6 +680,7 @@ export function live(s, said, heard) {
       if (caught_now !== mine) return
       // Sideways first and then up, so that it comes in from below.
       mine.phase = 'fly'
+      if (s.isV) { s.merge(); s.drain(0); s.drain(1) }
       s.move(C.X, s.cx, 105, 19)
       s.move(C.Y, down + rest.h / 2, 62, 14.2)
       s.move(C.W, rest.w / 2, 115, 19.5)
@@ -731,7 +736,7 @@ export function live(s, said, heard) {
     // Unseen, it stays where it was: it could make the page wider.
     if (seen > .02) el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`
     el.style.opacity = seen
-    el.style.visibility = seen > .02 ? 'visible' : 'hidden'
+    el.style.visibility = seen > .02 || el === eager ? 'visible' : 'hidden'
   }
   // It is seen inside its glass, and only there.
   const fits = (n, w, h) => {
@@ -777,6 +782,8 @@ export function live(s, said, heard) {
   s.follow = follow
   s.busy = () => !!drag || !!grip
   s.closed = () => !!view || !!caught_now
+  // The pill is not seen while the history is in its place.
+  s.taken = () => view === 'past' && docked
 
   // ---- the hand ----
   const point = (e) => { const r = s.stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
