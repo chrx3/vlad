@@ -65,6 +65,14 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Every card ends in the same foot: the icon and the name of the app it came
   from, and the hour on the right. Nothing is written over a picture. An app
   that is not on this Mac shows only its name.
+- Another filter, a search, a deletion, a pin or a new copy moves the cards, it
+  does not swap them. One that stays in its row or its column slides; one that
+  changes both leaves by the side of its row and comes in by that of the new
+  one, or fades. Two never cross. **[test]**
+- It can be caught halfway, and goes on from what is seen. With Reduce Motion
+  nothing slides: it fades. A panel that opens has its cards in place. **[test]**
+- Images and icons fade in when they are ready, and so does what the panel holds
+  when it changes for something else.
 - Cards widen with the glass as it grows; their text does not change lines. At
   the top and bottom they fade out, they are not cut.
 - A click copies and says so on the card itself. Nothing moves under the

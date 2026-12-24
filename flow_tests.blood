@@ -1,0 +1,98 @@
+namespace vlad
+
+fn flow_sample(calm: bool = false) -> State {
+    let s = varied(BIG, false, 60u64)
+    opened(mut s, 640.0, 460.0)
+    s.calm = calm
+    rest(mut s, 2u64)
+    s
+}
+
+/// Where a card is seen now, from the top of the view, and how visible.
+fn seen_at(s: State, id: u64) -> Option<(f32, f32, f32)> {
+    for c in s.mosaic.cards {
+        if c.id == id {
+            let (dx, dy, _dw, a) = flow_of(s, Piece.Card, id)
+            return .Some((c.x + dx, c.y + dy - s.scroll.x, a))
+        }
+    }
+    .None
+}
+
+test "deleting a card slides the rest of its row, and no card jumps rows in sight" {
+    let s = flow_sample()
+    assert !flow_moving(s)
+    let was = [c for c in s.mosaic.cards]
+    drop_card(mut s, was[0u64].id)
+    // At the first instant everything that slides is where it was.
+    let slid = 0u64
+    for c in was {
+        let .Some((x, y, a)) = seen_at(s, c.id) else { continue }
+        if y > view_h(s) { continue }
+        if a > 0.99 {
+            assert magnitude(x - c.x) < 1.0 && magnitude(y - c.y) < 1.0
+            slid += 1u64
+        } else {
+            // It comes in with its row, from past the edge.
+            assert a < 0.01 && x > panel_w(s) - 16.0
+        }
+    }
+    assert slid >= 2u64
+    // The one deleted is still seen, leaving, and it takes no clicks.
+    let left = false
+    for g in s.flow.gone { if g.key == was[0u64].id { left = gone_show(s, g) > 0.99 } }
+    assert left && animating(s)
+    rest(mut s, 200u64)
+    assert !flow_moving(s) && s.flow.gone.is_empty() && s.flow.moving.is_empty()
+    for c in s.mosaic.cards { assert flow_of(s, Piece.Card, c.id) == (0.0, 0.0, 0.0, 1.0) }
+}
+
+test "caught halfway, it goes on from what is seen" {
+    let s = flow_sample()
+    drop_card(mut s, s.mosaic.cards[0u64].id)
+    rest(mut s, 5u64)
+    let id = s.mosaic.cards[0u64].id
+    let .Some((x, y, a)) = seen_at(s, id) else { assert false; return }
+    assert x > s.mosaic.cards[0u64].x + 2.0
+    rearrange(mut s)
+    let .Some((x2, y2, a2)) = seen_at(s, id) else { assert false; return }
+    assert magnitude(x2 - x) < 1.0 && magnitude(y2 - y) < 1.0 && magnitude(a2 - a) < 0.02
+}
+
+test "with Reduce Motion nothing slides: it only fades" {
+    let s = flow_sample(true)
+    drop_card(mut s, s.mosaic.cards[0u64].id)
+    assert !s.flow.moving.is_empty()
+    for m in s.flow.moving { assert m.x == 0.0 && m.y == 0.0 && m.w == 0.0 }
+    rest(mut s, 200u64)
+    assert !animating(s)
+}
+
+test "a panel that opens has its cards in place, and one that closes leaves nothing on its way" {
+    let s = varied(BIG, false, 60u64)
+    rearrange(mut s)
+    assert s.flow.moving.is_empty() && s.flow.gone.is_empty()
+    let t = flow_sample()
+    send(mut t, Msg.Pick(Filter.Links))
+    assert flow_moving(t)
+    set_open(mut t, false)
+    run_for(mut t, 0.0, 0.0, false, 600u64)
+    assert !animating(t) && t.flow.gone.is_empty()
+}
+
+test "an empty filter fades its words in while the cards leave" {
+    let s = flow_sample()
+    send(mut s, Msg.Query("nada tiene estas letras"))
+    assert s.mosaic.cards.is_empty() && !s.flow.gone.is_empty() && empty_show(s) < 0.1
+    rest(mut s, 200u64)
+    assert empty_show(s) == 1.0
+}
+
+test "what the panel holds fades in when it changes" {
+    let s = flow_sample()
+    assert page_show(s) == 1.0
+    s.welcome = true
+    assert page_show(s) < 0.1 && animating(s)
+    rest(mut s, 200u64)
+    assert page_show(s) == 1.0 && !animating(s)
+}

@@ -111,6 +111,7 @@ pub struct State {
     sweeping: bool = false
     now: u64 = 0u64
     thumbs: Vec<Thumb> = []
+    flow: Flow = Flow {}
     /// The icons of the apps the copies came from.
     sources: Vec<Source> = []
     /// Opening when the Mac starts, as "vlad_login" tells it.
@@ -483,12 +484,14 @@ pub fn scroll_by(mut s: State, dy: f32, precise: bool) {
 
 /// Lays the history out again, after something in it changed.
 pub fn rearrange(mut s: State) {
+    let was = flow_seen(s)
     // The launcher has rows and no cards.
     s.mosaic = if s.launch { arrange_at(History {}, s.filter, "", panel_w(s)) } else { arrange_at(s.history, s.filter, fold(s.query.trim()), panel_w(s)) }
     s.anchor = 0u64
     s.fit_for = 0.0
     mac_compose(mut s)
     scroll_by(mut s, 0.0, true)
+    flow_on(mut s, was)
     keep_pick(mut s)
     keep_peek(mut s)
 }
@@ -826,6 +829,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     lens_step(mut s, io, dt)
     s.scroll = pull_to(s.scroll, s.scroll_goal, 320.0, 36.0, dt)
     mark_step(mut s, dt)
+    flow_step(mut s, dt)
     peek_step(mut s, dt)
 
     if s.trip == Trip.Dock && s.mass.x < 0.12 && gap < 8.0 && s.open.x < 0.01 { arrive(mut s) }
@@ -871,5 +875,5 @@ pub fn animating(s: State) -> bool {
         || !resting(s.stretch_x, 0.0, 0.004) || !resting(s.stretch_y, 0.0, 0.004)
         || magnitude(s.reach.v) > 0.05 || magnitude(s.stub.v) > 0.05
         || magnitude(s.x.v) > 2.0 || magnitude(s.y.v) > 2.0
-        || mark_moving(s) || peek_moving(s)
+        || mark_moving(s) || peek_moving(s) || flow_moving(s)
 }

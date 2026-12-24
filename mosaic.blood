@@ -27,8 +27,9 @@ pub const MAX_LINES: u64 = 7u64
 
 @derive(Copy)
 pub struct Card {
-    /// Its place in the history.
+    /// Its place in the history, and which copy it is.
     clip: u64
+    id: u64
     x: f32
     y: f32
     w: f32
@@ -125,7 +126,7 @@ pub fn arrange_at(h: History, filter: Filter, query: str, width: f32) -> Mosaic 
         let i = h.clips.len()
         while i > 0u64 {
             i -= 1u64
-            if h.clips[i].pinned == pinned && matches(h.clips[i], filter, query) { m.cards.push(Card { clip: i, x: 0.0, y: 0.0, w: 0.0, h: 0.0 }) }
+            if h.clips[i].pinned == pinned && matches(h.clips[i], filter, query) { m.cards.push(Card { clip: i, id: h.clips[i].id, x: 0.0, y: 0.0, w: 0.0, h: 0.0 }) }
         }
     }
     lay_out(h, mut m, width)
@@ -165,7 +166,7 @@ pub fn lay_out(h: History, mut m: Mosaic, width: f32) {
         }
         let into = placed % n
         let y = first + (placed / n).to_f32() * (CARD_H + GAP)
-        m.cards[i] = Card { clip: m.cards[i].clip, x: left[into], y, w: wide[into], h: CARD_H }
+        m.cards[i] = Card { clip: m.cards[i].clip, id: c.id, x: left[into], y, w: wide[into], h: CARD_H }
         placed += 1u64
         top = y + CARD_H + GAP
     }
@@ -193,6 +194,8 @@ fn pin_view(mut s: State) {
 /// Lays the cards out again without what is looked at jumping.
 pub fn reflow(mut s: State, width: f32) {
     pin_view(mut s)
+    // With the same columns the cards only stretch.
+    let was = if columns(width) != s.mosaic.cols { flow_seen(s) } else { Before {} }
     lay_out(s.history, mut s.mosaic, width)
     let last = most(s.mosaic.h - view_h(s), 0.0)
     let to = clamp(s.scroll.x, 0.0, last)
@@ -206,6 +209,7 @@ pub fn reflow(mut s: State, width: f32) {
     }
     s.scroll = Spring { x: to }
     s.scroll_goal = to
+    if was.on { flow_on(mut s, was) }
 }
 
 /// Lays out again when the size of the panel asks for it. While it moves, the

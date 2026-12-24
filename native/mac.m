@@ -566,18 +566,19 @@ uint64_t vlad_mac_icon(const uint8_t *path, size_t n, uint64_t side, uint8_t *ou
             painter = dispatch_queue_create("com.chrsx3.vlad.icons",
                 dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
         }
-        if ([coming containsObject:key]) return 0;
-        [coming addObject:key];
+        @synchronized (coming) {
+            if ([coming containsObject:key]) return 0;
+            [coming addObject:key];
+        }
         dispatch_async(painter, ^{
             @autoreleasepool {
                 NSData *drawn = mac_draw_icon(file, side);
                 // One that cannot be drawn is kept clear, or it would be asked forever.
                 if (!drawn) drawn = [NSMutableData dataWithLength:side * side * 4];
                 [mac_icons() setObject:drawn forKey:key cost:drawn.length];
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    [coming removeObject:key];
-                    vlad_tell(VLAD_MAC_NEWS, 0, 1);
-                });
+                // Here and not later: one the cache let go of can be asked again.
+                @synchronized (coming) { [coming removeObject:key]; }
+                dispatch_async(dispatch_get_main_queue(), ^{ vlad_tell(VLAD_MAC_NEWS, 0, 1); });
             }
         });
         return 0;

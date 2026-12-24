@@ -14,11 +14,12 @@ fn still_frame(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
 
 /// With "over", the pointer rests there, to see what only shows under it. "home"
 /// is a folder to read pictures from.
-fn shot(move s: State, path: str, over: Option<(f32, f32)> = .None, home: str = "") needs { ui.WindowHost, Native, std.sys.Stdio } {
+fn shot(move s: State, path: str, over: Option<(f32, f32)> = .None, home: str = "", flow: bool = false) needs { ui.WindowHost, Native, std.sys.Stdio } {
     let r = ui.app.Runner.open_headless<ui.app.Main, Msg>()
     defer r.close()
     let state = move s
-    if roomy(state) { await_sources(state, 2u64) }
+    if roomy(state) { await_sources(state) }
+    if !flow { state.flow = Flow { page: page_of(state) } }
     for i in 0..8u64 {
         if i > 0u64 && over is .Some((x, y)) {
             let _ = r.with_window(ui.app.MAIN) { mut w => let _ = w.post_event(ui.engine.EV_MOVE, 0u32, (x * 16.0).to_i32_sat(), (y * 16.0).to_i32_sat()) }
@@ -52,18 +53,21 @@ fn sample_app(i: u64, t: Tongue) -> (str, str) {
     }
 }
 
-/// The icons are drawn away from here: the picture waits for them.
-fn await_sources(s: State, scale: u64) needs { Native } {
-    let side = SOURCE.to_u32_sat().to_u64() * scale
+/// The icons are drawn away from here: a picture waits for them, though not for
+/// long.
+fn await_icon(what: str, side: u64) needs { Native } {
     let rgba = std.Vec.with_capacity<u8>(side * side * 4u64)
     for _i in 0u64..side * side * 4u64 { rgba.push(0u8) }
+    let until = Native.now() + 2000u64
+    while Native.mac_icon(std.bytes.of_str(what), side, mut rgba.items.slice_mut(0u64, side * side * 4u64)) != 1u64 && Native.now() < until {}
+}
+
+fn await_sources(s: State) needs { Native } {
     let asked: Vec<str> = []
     for c in s.history.clips {
         if c.bundle.is_empty() || asked.contains(c.bundle) { continue }
         asked.push(c.bundle.clone())
-        for _again in 0u64..2000000u64 {
-            if Native.mac_icon(std.bytes.of_str("app:${c.bundle}"), side, mut rgba.items.slice_mut(0u64, side * side * 4u64)) == 1u64 { break }
-        }
+        await_icon("app:${c.bundle}", SOURCE.to_u32_sat().to_u64() * 2u64)
     }
 }
 
@@ -207,6 +211,19 @@ fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.
         drop_card(mut s, 24u64)
         shot(move s, "${dir}/${name}.png")
     }
+    // On the way: a card just deleted, and another filter just chosen.
+    for i in 0u64..4u64 {
+        let going = sized(PANEL_W, PANEL_H, t)
+        if i < 2u64 {
+            drop_card(mut going, 23u64)
+        } else {
+            going.filter = Filter.Links
+            rearrange(mut going)
+        }
+        let frames = if i % 2u64 == 0u64 { 6u64 } else { 12u64 }
+        for _f in 0u64..frames { flow_step(mut going, 1.0 / 60.0) }
+        shot(move going, "${dir}/${58u64 + i}-transicion.png", .None, "", true)
+    }
     let said = sized(PANEL_W, PANEL_H, t)
     said.copied = said.history.clips[said.history.clips.len() - 3u64].id
     shot(move said, "${dir}/20-copiado.png")
@@ -324,14 +341,7 @@ fn mac_sample(w: f32, h: f32, filter: Filter, state: u64, t: Tongue) -> State ne
     let _ = mac_read(mut s, text)
     rearrange(mut s)
     while fit_text(mut s) {}
-    // The icons are drawn away from here: wait for them before the picture.
-    let rgba = std.Vec.with_capacity<u8>(64u64 * 64u64 * 4u64)
-    for _i in 0u64..64u64 * 64u64 * 4u64 { rgba.push(0u8) }
-    for hit in s.mac.hits {
-        for _again in 0u64..2000000u64 {
-            if Native.mac_icon(std.bytes.of_str(hit.path), 64u64, mut rgba.items.slice_mut(0u64, 64u64 * 64u64 * 4u64)) == 1u64 { break }
-        }
-    }
+    for hit in s.mac.hits { await_icon(hit.path, 64u64) }
     settle_all(mut s)
     s
 }
@@ -385,13 +395,7 @@ fn launch_sample(query: str, t: Tongue) -> State needs { Native } {
     s.mac.asked = mac_wanted(s)
     s.mac.state = MAC_DONE
     rearrange(mut s)
-    let rgba = std.Vec.with_capacity<u8>(64u64 * 64u64 * 4u64)
-    for _i in 0u64..64u64 * 64u64 * 4u64 { rgba.push(0u8) }
-    for hit in s.mac.hits {
-        for _again in 0u64..2000000u64 {
-            if Native.mac_icon(std.bytes.of_str(icon_of(hit)), 64u64, mut rgba.items.slice_mut(0u64, 64u64 * 64u64 * 4u64)) == 1u64 { break }
-        }
-    }
+    for hit in s.mac.hits { await_icon(icon_of(hit), 64u64) }
     settle_all(mut s)
     s
 }

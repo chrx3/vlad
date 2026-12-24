@@ -1,0 +1,210 @@
+namespace vlad
+
+// How the history goes from one arrangement to the next: with another filter,
+// a search, a deletion, a pin or a new copy. A card that stays in its row or in
+// its column slides to its new place; one that changes both leaves by the side
+// of its old row and comes in by that of the new one, if those rows slide, or
+// fades. So no two cross. It is all over in a moment, and it can be caught
+// halfway: the next one starts from what is seen.
+
+@derive(Copy, Eq) pub enum Piece {
+    Card
+    Day
+    Mac
+}
+
+/// Something of the history and where it is seen: "y" from the top of the view,
+/// and "a" how visible it is.
+@derive(Copy)
+pub struct Place {
+    piece: Piece
+    key: u64
+    x: f32
+    y: f32
+    w: f32
+    a: f32
+    /// How far what is gone still goes, with the row it was in.
+    by: f32 = 0.0
+}
+
+pub struct Flow {
+    p: Spring = Spring { x: 1.0 }
+    /// How far from its place each one started, and how visible.
+    moving: Vec<Place> = []
+    /// What is no longer there, from the top of the history.
+    gone: Vec<Place> = []
+    /// What the panel holds, and how much of it shows after it changed.
+    page: u64 = 0u64
+    turn: Spring = Spring { x: 1.0 }
+}
+
+/// What was seen before a change.
+pub struct Before {
+    on: bool = false
+    launch: bool = false
+    places: Vec<Place> = []
+    gone: Vec<Place> = []
+}
+
+/// How much a card that appears rises, and how far off still counts as the same
+/// row or column.
+const RISE: f32 = 10.0
+const NEAR: f32 = 12.0
+
+/// Only a history in sight flows: one that opens is already in its place.
+fn flows(s: State) -> bool { s.want_open && openness(s) > 0.5 && page_of(s) == 0u64 }
+
+/// How far from its place something is now, how much wider and how visible.
+pub fn flow_of(s: State, piece: Piece, key: u64) -> (f32, f32, f32, f32) {
+    for m in s.flow.moving {
+        if m.piece == piece && m.key == key {
+            let left = 1.0 - clamp01(s.flow.p.x)
+            return (m.x * left, m.y * left, m.w * left, mix(m.a, 1.0, smooth((s.flow.p.x - 0.1) / 0.7)))
+        }
+    }
+    (0.0, 0.0, 0.0, 1.0)
+}
+
+/// How visible something that is gone still is.
+pub fn gone_show(s: State, g: Place) -> f32 { g.a * (1.0 - smooth(s.flow.p.x / 0.5)) }
+
+/// Where something that is gone is by now, from the left.
+pub fn gone_x(s: State, g: Place) -> f32 { g.x + g.by * clamp01(s.flow.p.x) }
+
+/// How visible the words of an empty history are.
+pub fn empty_show(s: State) -> f32 { if flowing(s) { most(smooth(s.flow.p.x), 0.02) } else { 1.0 } }
+
+/// What is seen, and a screen more above and below.
+fn places(s: State) -> Vec<Place> {
+    let out: Vec<Place> = []
+    let room = view_h(s)
+    let k = panel_w(s) / s.mosaic.w
+    let top = s.scroll.x
+    for c in s.mosaic.cards {
+        let y = c.y - top
+        if y + c.h < 0.0 - room || y > 2.0 * room { continue }
+        let (dx, dy, dw, a) = flow_of(s, Piece.Card, c.id)
+        out.push(Place { piece: Piece.Card, key: c.id, x: c.x * k + dx, y: y + dy, w: c.w * k + dw, a })
+    }
+    for d in s.mosaic.days {
+        let y = d.y - top
+        if y < 0.0 - room || y > 2.0 * room { continue }
+        let (_dx, dy, _dw, a) = flow_of(s, Piece.Day, d.day)
+        out.push(Place { piece: Piece.Day, key: d.day, x: 0.0, y: y + dy, w: 0.0, a })
+    }
+    if s.mac.h > 0.0 {
+        let (_dx, dy, _dw, a) = flow_of(s, Piece.Mac, 0u64)
+        out.push(Place { piece: Piece.Mac, key: 0u64, x: 0.0, y: mac_top(s) - top + dy, w: 0.0, a })
+    }
+    out
+}
+
+/// To be called before the history changes, and "flow_on" after.
+pub fn flow_seen(s: State) -> Before {
+    if !flows(s) { return Before {} }
+    let gone: Vec<Place> = []
+    for g in s.flow.gone {
+        let a = gone_show(s, g)
+        if a > 0.05 { gone.push(Place { a, x: gone_x(s, g), y: g.y - s.scroll.x, by: g.by * (1.0 - clamp01(s.flow.p.x)), ..g }) }
+    }
+    Before { on: true, launch: s.launch, places: places(s), gone }
+}
+
+/// How far the cards of a row slide, if all that do go together: 0 if not.
+fn row_slides(rows: Vec<(f32, f32)>, y: f32) -> f32 {
+    let by: f32 = 0.0
+    for (at, x) in rows {
+        if magnitude(at - y) >= NEAR { continue }
+        if by != 0.0 && magnitude(by - x) >= 1.0 { return 0.0 }
+        by = x
+    }
+    by
+}
+
+pub fn flow_on(mut s: State, was: Before) {
+    s.flow.p = Spring { x: 1.0 }
+    s.flow.moving.clear()
+    s.flow.gone.clear()
+    // The launcher has a turn of its own.
+    if !was.on || !flows(s) || was.launch != s.launch { return }
+    let room = view_h(s)
+    let moving: Vec<Place> = []
+    let stays: Vec<bool> = [false for _w in was.places]
+    // The rows that slide: where each is now, and from how far.
+    let rows: Vec<(f32, f32)> = []
+    let fresh: Vec<(u64, f32)> = []
+    for n in places(s) {
+        let kept = false
+        let start = Place { x: 0.0, y: if s.calm { 0.0 } else { RISE }, w: 0.0, a: 0.0, ..n }
+        for i in 0u64..was.places.len() {
+            let w = was.places[i]
+            if w.piece != n.piece || w.key != n.key { continue }
+            let (dx, dy) = (w.x - n.x, w.y - n.y)
+            let level = magnitude(dy) < NEAR
+            let column = magnitude(dx) < NEAR
+            if (level && column) || (!s.calm && (level || column) && magnitude(dy) <= room) {
+                stays[i] = true
+                kept = true
+                if n.piece == Piece.Card && level && !column && !s.calm { rows.push((n.y, dx)) }
+                start = if s.calm { Place { x: 0.0, y: 0.0, w: 0.0, a: w.a, ..n } } else { Place { x: dx, y: dy, w: w.w - n.w, a: w.a, ..n } }
+            }
+            break
+        }
+        let still = magnitude(start.x) < 0.5 && magnitude(start.y) < 0.5 && magnitude(start.w) < 0.5 && start.a > 0.99
+        if !still {
+            if n.piece == Piece.Card && !kept { fresh.push((moving.len(), n.y)) }
+            moving.push(start)
+        }
+    }
+    for (i, y) in fresh {
+        let by = row_slides(rows, y)
+        if by != 0.0 { moving[i] = Place { x: by, y: 0.0, ..moving[i] } }
+    }
+    let gone: Vec<Place> = [Place { y: g.y + s.scroll.x, ..g } for g in was.gone]
+    for i in 0u64..was.places.len() {
+        let w = was.places[i]
+        if stays[i] || w.piece == Piece.Mac || w.y + CARD_H < 0.0 || w.y > room { continue }
+        // One deleted, or left out, fades where it is.
+        let by = if w.piece == Piece.Card && holds_card(s, w.key) { 0.0 - row_slides(rows, w.y) } else { 0.0 }
+        gone.push(Place { y: w.y + s.scroll.x, by, ..w })
+    }
+    if moving.is_empty() && gone.is_empty() { return }
+    s.flow.moving = move moving
+    s.flow.gone = move gone
+    s.flow.p = Spring {}
+}
+
+fn holds_card(s: State, id: u64) -> bool {
+    for c in s.mosaic.cards { if c.id == id { return true } }
+    false
+}
+
+/// What the panel holds: the history, the welcome or a conversion.
+pub fn page_of(s: State) -> u64 { if converting(s) { 2u64 } else if s.welcome { 1u64 } else { 0u64 } }
+
+/// How visible what the panel holds is, after it changed for something else.
+pub fn page_show(s: State) -> f32 {
+    if s.flow.page != page_of(s) { return if openness(s) > 0.5 { 0.02 } else { 1.0 } }
+    most(smooth(s.flow.turn.x), 0.02)
+}
+
+pub fn flow_step(mut s: State, dt: f32) {
+    let page = page_of(s)
+    if s.flow.page != page {
+        s.flow.page = page
+        s.flow.turn = Spring { x: if openness(s) > 0.5 { 0.0 } else { 1.0 } }
+    }
+    s.flow.turn = if resting(s.flow.turn, 1.0, 0.004) { Spring { x: 1.0 } } else { pull_to(s.flow.turn, 1.0, 300.0, 35.0, dt) }
+    if !flowing(s) { return }
+    s.flow.p = pull_to(s.flow.p, 1.0, 260.0, 32.0, dt)
+    // Out of sight there is nothing to follow.
+    if resting(s.flow.p, 1.0, 0.004) || !roomy(s) {
+        s.flow.p = Spring { x: 1.0 }
+        s.flow.moving.clear()
+        s.flow.gone.clear()
+    }
+}
+
+fn flowing(s: State) -> bool { !s.flow.moving.is_empty() || !s.flow.gone.is_empty() }
+
+pub fn flow_moving(s: State) -> bool { flowing(s) || s.flow.page != page_of(s) || !resting(s.flow.turn, 1.0, 0.004) }

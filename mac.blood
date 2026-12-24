@@ -606,8 +606,10 @@ pub fn mac_empty(s: State) -> Option<(str, str)> {
 /// Takes in results that have arrived, or a search that started or stopped,
 /// without the history jumping.
 pub fn mac_show(mut s: State) {
+    let was = flow_seen(s)
     mac_compose(mut s)
     scroll_by(mut s, 0.0, true)
+    flow_on(mut s, was)
 }
 
 /// Forgets the results, for a panel that opens anew or is out of sight.

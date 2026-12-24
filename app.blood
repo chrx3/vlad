@@ -587,7 +587,7 @@ fn foot(s: State, c: Clip, mut v: ui.View<Msg>, w: f32, y: f32, numbered: bool) 
     let x = INSET
     if source_icon(s, c.bundle) is .Some(image) {
         v.col("app-at", place_at(INSET - 1.0, y + (CARD_FOOT - SOURCE) / 2.0)) { mut v =>
-            v.image_styled("app", ui.Size { w: SOURCE, h: SOURCE }, image, ui.StyleId.none())
+            v.image_styled("app", ui.Size { w: SOURCE, h: SOURCE }, image, v.style(ui.Style { fade_enter: true }))
             v.decorative()
         }
         x += SOURCE + 5.0
@@ -617,14 +617,28 @@ fn foot(s: State, c: Clip, mut v: ui.View<Msg>, w: f32, y: f32, numbered: bool) 
 /// The opacity of what shows only under the pointer: too faint to leave a mark.
 const UNSEEN: f32 = 0.0001
 
-/// A card of the history. One that is not "live" is under the preview and takes
-/// no clicks; "number" is the one Command shows on it, 0 none.
-fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, live: bool, number: u64) {
+/// One that is not "live" is under the preview and takes no clicks; "number" is
+/// the one Command shows on it, 0 none; "gone" is on its way out, and "a" is how
+/// visible it is while the history changes.
+@derive(Copy)
+struct CardLook {
+    live: bool
+    number: u64 = 0u64
+    gone: bool = false
+    a: f32 = 1.0
+}
+
+/// A card of the history.
+fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, look: CardLook) {
+    let live = look.live
+    let number = look.number
     let id = c.id
     let image = c.kind == Kind.Image
     let clip = v.style(ui.Style { radius: 14.0, clip_children: true })
     let face = ui.Style { bg: .Some(veil(0.13)), hover_bg: .Some(veil(0.22)), radius: 14.0 }
-    v.col("${id}-at", place_at(x, y)) { mut v =>
+    // Never quite 0, or a screen reader would not find it.
+    let comes = if look.a < 1.0 { v.style(ui.Style { opacity: most(look.a, 0.02) }) } else { ui.StyleId.none() }
+    v.col("${id}-at", ui.Box { style: comes, ..place_at(x, y) }) { mut v =>
         v.stack("${id}", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
             // The card is a button under what it shows, so that the cross and
             // the thumbtack are its neighbours and not inside it. The click is
@@ -642,7 +656,7 @@ fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, 
             // the rounded corners of the history still cut it.
             v.stack("in", ui.Box { style: clip, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
                 if image {
-                    let round = v.style(ui.Style { radii: .Some(ui.CornerRadii { tl: 14.0, tr: 14.0 }) })
+                    let round = v.style(ui.Style { radii: .Some(ui.CornerRadii { tl: 14.0, tr: 14.0 }), fade_enter: true })
                     if thumb_of(s, id) is .Some(t) { v.image_styled("image", ui.Size { w, h: h - CARD_FOOT }, t.image, round) }
                     if broken(s, id) {
                         line_at(mut v, "broken", INSET, 12.0, say(s.tongue, "Can't show this", "No se puede mostrar"), 12.0, ui.FACE_REGULAR, 0.76)
@@ -661,7 +675,7 @@ fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, 
                         v.decorative()
                         v.text_box("t", said_words(s.tongue, s.said), .Fill, .Hug, done)
                     }
-                } else {
+                } else if !look.gone {
                     let cross = ui.Style {
                         bg: .Some(shade(0.9)), hover_bg: .Some(shade(1.0)), corners: .Circle, inherit_hover: true
                     }
@@ -738,49 +752,92 @@ fn chosen_mark(s: State, mut v: ui.View<Msg>, k: f32) {
     }
 }
 
+/// What an empty history says in its middle.
+fn nothing_here(s: State, mut v: ui.View<Msg>, w: f32, room: f32) {
+    let (title, under) = if mac_empty(s) is .Some(said) {
+        said
+    } else if s.history.clips.is_empty() {
+        (say(s.tongue, "Nothing Yet", "Todavía no hay nada"), say(s.tongue, "Copy some text or an image and it shows up here.", "Copia un texto o una imagen y aparecerá aquí."))
+    } else if s.query.is_empty() {
+        (say(s.tongue, "Nothing Here", "Nada por aquí"), say(s.tongue, "You haven't copied anything of this kind.", "No has copiado nada de este tipo."))
+    } else {
+        (say(s.tongue, "No Results", "Nada con esa búsqueda"), say(s.tongue, "Try another word.", "Prueba con otra palabra."))
+    }
+    let comes = v.style(ui.Style { opacity: empty_show(s) })
+    let big = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(15.0, ui.FACE_SEMIBOLD, .Center) })
+    let small = v.style(ui.Style { color: .Some(white(0.72)), font: ui.Font.aligned(12.5, ui.FACE_REGULAR, .Center) })
+    v.col("none", ui.Box { style: comes, w: .Fixed(w), h: .Fixed(room), gap: 4.0, justify: .Center }) { mut v =>
+        v.text_box("a", title, .Fill, .Hug, big)
+        v.text_box("b", under, .Fill, .Hug, small)
+    }
+}
+
+/// The name over the cards of a day.
+fn day_line(s: State, mut v: ui.View<Msg>, key: str, day: u64, y: f32, a: f32) {
+    let name = if day == PINNED { say(s.tongue, "Pinned", "Fijadas") } else { day_name(s.tongue, day, s.now / DAY) }
+    line_at(mut v, key, SIDE + 3.0, y + 6.0, name, 12.0, ui.FACE_SEMIBOLD, 0.85 * a)
+}
+
+/// The cards and days that are no longer there, fading where they were.
+fn leaving(s: State, mut v: ui.View<Msg>, k: f32) {
+    for i in 0u64..s.flow.gone.len() {
+        let g = s.flow.gone[i]
+        let a = gone_show(s, g)
+        if a < 0.01 { continue }
+        if g.piece == Piece.Day {
+            day_line(s, mut v, "gone${i}", g.key, g.y, a)
+            v.decorative()
+            continue
+        }
+        let look = CardLook { live: false, gone: true, a }
+        let x = whole(gone_x(s, g))
+        let w = whole(gone_x(s, g) + g.w) - x
+        // Just deleted, it is among what can still be taken back.
+        if find(s.history, g.key) is .Some(at) {
+            v.stack("gone${i}", ui.Box { w: .Fixed(s.mosaic.w * k), h: .Fixed(g.y + CARD_H) }) { mut v => card(s, mut v, s.history.clips[at], x, g.y, w, CARD_H, look) }
+        } else {
+            for c in s.trash {
+                if c.id == g.key {
+                    v.stack("gone${i}", ui.Box { w: .Fixed(s.mosaic.w * k), h: .Fixed(g.y + CARD_H) }) { mut v => card(s, mut v, c, x, g.y, w, CARD_H, look) }
+                }
+            }
+        }
+    }
+}
+
 /// The history, in a list of one tall row: only a list can start above its box.
 /// Everything widens and slides with the glass while it grows.
 fn history(s: State, mut v: ui.View<Msg>, b: Pane, room: f32, live: bool) {
-    if s.mosaic.cards.is_empty() && s.mac.rows.is_empty() {
-        let (title, under) = if mac_empty(s) is .Some(said) {
-            said
-        } else if s.history.clips.is_empty() {
-            (say(s.tongue, "Nothing Yet", "Todavía no hay nada"), say(s.tongue, "Copy some text or an image and it shows up here.", "Copia un texto o una imagen y aparecerá aquí."))
-        } else if s.query.is_empty() {
-            (say(s.tongue, "Nothing Here", "Nada por aquí"), say(s.tongue, "You haven't copied anything of this kind.", "No has copiado nada de este tipo."))
-        } else {
-            (say(s.tongue, "No Results", "Nada con esa búsqueda"), say(s.tongue, "Try another word.", "Prueba con otra palabra."))
-        }
-        let big = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(15.0, ui.FACE_SEMIBOLD, .Center) })
-        let small = v.style(ui.Style { color: .Some(white(0.72)), font: ui.Font.aligned(12.5, ui.FACE_REGULAR, .Center) })
-        v.col("none", ui.Box { w: .Fixed(b.w), h: .Fixed(room), gap: 4.0, justify: .Center }) { mut v =>
-            v.text_box("a", title, .Fill, .Hug, big)
-            v.text_box("b", under, .Fill, .Hug, small)
-        }
+    let empty = s.mosaic.cards.is_empty() && s.mac.rows.is_empty()
+    if empty && s.flow.gone.is_empty() {
+        nothing_here(s, mut v, b.w, room)
         return
     }
     let k = b.w / s.mosaic.w
     let from = scrolled(s, b)
     let top = 0.0 - from
-    let today = s.now / DAY
     let at = ui.ListAt { first: 0u64, end: 1u64, anchor: 0u64, top, ..ui.ListAt.none() }
     let g = v.open_list("cards", ui.Box { w: .Fixed(b.w), h: .Fixed(room) }, ui.ListAt { count: 1u64, ..at })
-    v.stack("all", ui.Box { w: .Fixed(b.w), h: .Fixed(s.mosaic.h) }) { mut v =>
+    v.stack("all", ui.Box { w: .Fixed(b.w), h: .Fixed(if empty { room } else { s.mosaic.h }) }) { mut v =>
+        leaving(s, mut v, k)
+        if empty { nothing_here(s, mut v, b.w, room) }
         // Keyed by place: a clock set back can bring the same day twice.
         for i in 0u64..s.mosaic.days.len() {
             let d = s.mosaic.days[i]
-            if d.y + 30.0 < from || d.y > from + room { continue }
-            let name = if d.day == PINNED { say(s.tongue, "Pinned", "Fijadas") } else { day_name(s.tongue, d.day, today) }
-            line_at(mut v, "d${i}", SIDE + 3.0, d.y + 6.0, name, 12.0, ui.FACE_SEMIBOLD, 0.85)
+            let (_dx, dy, _dw, a) = flow_of(s, Piece.Day, d.day)
+            if d.y + dy + 30.0 < from || d.y + dy > from + room { continue }
+            day_line(s, mut v, "d${i}", d.day, d.y + dy, a)
         }
         let numbers: Vec<u64> = if s.typing && s.keys.cmd && live { numbered(s) } else { [] }
         for c in s.mosaic.cards {
-            if c.y + c.h < from || c.y > from + room { continue }
-            let x = whole(c.x * k)
+            let (dx, dy, dw, a) = flow_of(s, Piece.Card, c.id)
+            let y = whole(c.y + dy)
+            if y + c.h < from || y > from + room { continue }
+            let x = whole(c.x * k + dx)
             let clip = s.history.clips[c.clip]
             let number = 0u64
             for i in 0u64..numbers.len() { if numbers[i] == clip.id { number = i + 1u64 } }
-            card(s, mut v, clip, x, c.y, whole((c.x + c.w) * k) - x, c.h, live, number)
+            card(s, mut v, clip, x, y, whole((c.x + c.w) * k + dx + dw) - x, c.h, CardLook { live, number, a })
         }
         mac_section(s, mut v, b.w, from, room, live)
         chosen_mark(s, mut v, k)
@@ -837,7 +894,7 @@ fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
     if show <= 0.0 || b.w < 60.0 || b.h < head + 20.0 { return }
     let at = spots(s, b)
     let clip = v.style(ui.Style { radius: b.r, clip_children: true })
-    let below = v.style(ui.Style { clip_children: true, opacity: show })
+    let below = v.style(ui.Style { clip_children: true, opacity: show * page_show(s) })
     v.col("${key}-at", place_at(b.x, b.y)) { mut v =>
         v.stack(key, ui.Box { style: clip, w: .Fixed(b.w), h: .Fixed(b.h) }) { mut v =>
             v.col("below-at", place_at(0.0, head)) { mut v =>

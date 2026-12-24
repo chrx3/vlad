@@ -113,7 +113,7 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
             }
             if mac_icon_of(s, key) is .Some(image) {
                 v.col("icon-at", place_at(8.0, 5.0)) { mut v =>
-                    v.image_styled("icon", ui.Size { w: ICON, h: ICON }, image, ui.StyleId.none())
+                    v.image_styled("icon", ui.Size { w: ICON, h: ICON }, image, v.style(ui.Style { fade_enter: true }))
                     v.decorative()
                 }
             }
@@ -162,7 +162,14 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
 /// body, and only what shows between "from" and "from + room" is declared.
 pub fn mac_section(s: State, mut v: ui.View<Msg>, width: f32, from: f32, room: f32, live: bool) {
     if s.mac.h <= 0.0 { return }
-    let top = mac_top(s)
+    let (_dx, dy, _dw, a) = flow_of(s, Piece.Mac, 0u64)
+    let comes = v.style(ui.Style { opacity: most(a, 0.02) })
+    v.stack("mac", ui.Box { style: comes, w: .Fixed(width), h: .Fixed(s.mosaic.h) }) { mut v =>
+        mac_rows(s, mut v, width, from, room, live, mac_top(s) + dy)
+    }
+}
+
+fn mac_rows(s: State, mut v: ui.View<Msg>, width: f32, from: f32, room: f32, live: bool, top: f32) {
     let w = width - 2.0 * MAC_SIDE
     for i in 0u64..s.mac.heads.len() {
         let y = top + s.mac.heads[i].y
