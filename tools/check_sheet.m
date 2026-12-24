@@ -13,6 +13,8 @@ uint64_t vlad_heard(uint64_t *out, size_t cap);
 - (NSRect)knob;
 - (BOOL)performKeyEquivalent:(NSEvent *)e;
 - (void)show:(NSString *)all;
+- (void)showOn:(NSScreen *)screen calm:(BOOL)calm stays:(double)stays;
+- (void)gone;
 @end
 
 static int failures;
@@ -464,6 +466,19 @@ static void catching(void) {
         for (int y = 40; y < 600; y++) for (int x = 0; x < 900; x++) left += at(d, x, y)[3] > 12;
         expect(left == 0, "and nothing of it is left once it goes in");
     }
+    // Calm, and with no turn of the run loop, its window is never put on screen.
+    __weak NSView *gone;
+    __weak NSWindow *held;
+    BOOL unseen = NO;
+    @autoreleasepool {
+        NSView *it = vlad_catch_unseen(rep.CGImage, NSMakeRect(500, 350, 300, 200), screen, NSMakeSize(185, 32), VLAD_NOTCH);
+        [it showOn:NSScreen.mainScreen calm:YES stays:6];
+        held = it.window;
+        unseen = held && !held.visible;
+        [it gone];
+        gone = it;
+    }
+    expect(unseen && !gone && !held, "once gone, neither it nor its window stays in memory");
 }
 
 int main(void) {

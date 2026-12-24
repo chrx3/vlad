@@ -456,13 +456,23 @@ static VladCatch *catch_now;
 }
 
 - (void)gone {
+    // Its own windows and timers are all that may be holding it.
+    VladCatch *me = self;
     [_link invalidate];
     _link = nil;
     [_watch invalidate];
     _watch = nil;
     [_air orderOut:nil];
     [_shelf orderOut:nil];
-    if (catch_now == self) {
+    _air = nil;
+    _airLayer = nil;
+    // The window holds this view, and this view the window: let go of it, or
+    // every picture stays in memory. While dragged, the drag ends first.
+    if (!_dragging) {
+        _shelf.contentView = nil;
+        _shelf = nil;
+    }
+    if (catch_now == me) {
         catch_now = nil;
         catch_png = nil;
     }
@@ -521,6 +531,11 @@ static VladCatch *catch_now;
 }
 - (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)operation {
     _dragging = _over = NO;
+    // Taken away while in the hand, by another picture.
+    if (catch_now != self) {
+        [self gone];
+        return;
+    }
     if (operation != NSDragOperationNone) {
         [self leave];
         return;
