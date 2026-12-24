@@ -98,9 +98,9 @@ static NSArray<NSArray *> *vlad_writers(void) {
 // one image give one each, and an icon only the first.
 static BOOL vlad_has_pages(NSString *path) {
     CGImageSourceRef from = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], NULL);
-    size_t count = from ? CGImageSourceGetCount(from) : 0;
+    BOOL several = from && CGImageSourceGetCount(from) > 1 && !vlad_retina(from, NULL);
     if (from) CFRelease(from);
-    return count > 1;
+    return several;
 }
 
 static NSString *vlad_first_page(void) { return vlad_say(@"First page only", @"Solo la 1.ª página"); }

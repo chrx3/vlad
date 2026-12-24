@@ -65,6 +65,9 @@ NSString *vlad_why(NSError *error, NSString *otherwise);
 NSString *vlad_run(VladJob *job, NSString *program, NSArray<NSString *> *arguments, NSString *folder, NSTimeInterval most);
 
 // Each one writes "out" from "source" and returns nil, or why it could not.
+/// Whether a TIFF is one picture at its size and at twice it, for a Retina
+/// screen, and not two pages. "larger" is which of the two that is.
+BOOL vlad_retina(CGImageSourceRef from, size_t *larger);
 NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSString *out);
 /// Writes what was made in memory: the only way a full disk is sure to be told,
 /// as ImageIO and CoreGraphics call a cut file a success.

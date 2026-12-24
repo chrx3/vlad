@@ -212,6 +212,21 @@ static CGImageRef vlad_drawn(NSImage *image, BOOL opaque) CF_RETURNS_RETAINED {
 
 // ---- PDF ----
 
+BOOL vlad_retina(CGImageSourceRef from, size_t *larger) {
+    if (CGImageSourceGetCount(from) != 2) return NO;
+    double seen[2][3];
+    for (size_t i = 0; i < 2; i++) {
+        NSDictionary *one = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(from, i, NULL));
+        seen[i][0] = [one[(id)kCGImagePropertyPixelWidth] doubleValue];
+        seen[i][1] = [one[(id)kCGImagePropertyPixelHeight] doubleValue];
+        seen[i][2] = [one[(id)kCGImagePropertyDPIWidth] doubleValue];
+    }
+    size_t big = seen[1][0] > seen[0][0];
+    if (larger) *larger = big;
+    for (int n = 0; n < 3; n++) if (!seen[!big][n] || seen[big][n] != seen[!big][n] * 2) return NO;
+    return YES;
+}
+
 // Adds every page of an image file to a PDF. A point for each pixel at 72 dpi.
 static NSString *vlad_pages(VladJob *job, NSString *source, CGContextRef pdf) {
     if ([vlad_format_of(source) isEqualToString:@"svg"]) {
@@ -228,7 +243,10 @@ static NSString *vlad_pages(VladJob *job, NSString *source, CGContextRef pdf) {
     // The frames of a GIF are one picture moving; the pages of a TIFF are pages.
     if (count && ![vlad_format_of(source) isEqualToString:@"tiff"]) count = 1;
     NSString *why = count ? nil : vlad_both(@"Couldn't read the image", @"No se pudo leer la imagen");
-    for (size_t i = 0; i < count && !why && !job.cancelled; i++) {
+    size_t first = 0;
+    if (count == 2 && vlad_retina(from, &first)) count = first + 1;
+    else first = 0;
+    for (size_t i = first; i < count && !why && !job.cancelled; i++) {
         @autoreleasepool {
             NSDictionary *about = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(from, i, NULL));
             CGImageRef image = vlad_decoded(from, i, source);
@@ -308,6 +326,8 @@ static NSString *vlad_image(VladJob *job, NSString *source, size_t page, BOOL al
                 if (w > widest) { widest = w; at = i; }
             }
         }
+        size_t larger = 0;
+        if ([vlad_format_of(source) isEqualToString:@"tiff"] && vlad_retina(from, &larger)) at = larger;
         about = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(from, at, NULL)) ?: @{};
         CGImageRef image = vlad_decoded(from, at, source);
         BOOL whole = image && CGImageSourceGetStatusAtIndex(from, at) == kCGImageStatusComplete;
@@ -373,7 +393,7 @@ static NSString *vlad_image(VladJob *job, NSString *source, size_t page, BOOL al
 static size_t vlad_page_count(NSString *source, NSString *format) {
     if (![vlad_format_of(source) isEqualToString:@"tiff"] || [@[@"icns", @"ico"] containsObject:format]) return 1;
     CGImageSourceRef from = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:source], NULL);
-    size_t count = from ? CGImageSourceGetCount(from) : 0;
+    size_t count = from && !vlad_retina(from, NULL) ? CGImageSourceGetCount(from) : 1;
     if (from) CFRelease(from);
     return MAX(count, 1);
 }

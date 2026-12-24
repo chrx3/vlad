@@ -804,6 +804,24 @@ static void check_pages(void) {
     expect(both.status == VLAD_DONE_ALL && both.outputs.count == 2 && [both.outputs[0].lastPathComponent isEqualToString:@"foto.jpg"]
         && inside(both.outputs[1]).count == 3, @"with another picture, each comes out as it should");
 
+    // The same picture for two screens is not two pages: the larger one is taken.
+    NSString *screens = [folder(@"retina") stringByAppendingPathComponent:@"boton.tiff"];
+    CGImageDestinationRef two = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:screens], CFSTR("public.tiff"), 2, NULL);
+    for (int k = 1; k <= 2; k++) {
+        CGImageRef one = a_picture(40 * k, 30 * k, NO, kCGColorSpaceSRGB);
+        CGImageDestinationAddImage(two, one, (__bridge CFDictionaryRef)@{(id)kCGImagePropertyDPIWidth: @(72 * k), (id)kCGImagePropertyDPIHeight: @(72 * k)});
+        CGImageRelease(one);
+    }
+    CGImageDestinationFinalize(two);
+    CFRelease(two);
+    BOOL plain = YES;
+    for (VladOffer *o in vlad_offers(@[screens], 0)) if ([o.format isEqualToString:@"png"]) plain = !o.note.length;
+    NSString *button = convert(@[screens], @"png", nil).outputs.firstObject, *sheet = convert(@[screens], @"pdf", nil).outputs.firstObject;
+    Seen b = look(button);
+    PDFDocument *paper = [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:sheet]];
+    expect(plain && [button.lastPathComponent isEqualToString:@"boton.png"] && b.w == 80 && b.h == 60 && paper.pageCount == 1
+        && NSWidth(NSRectFromCGRect([[paper pageAtIndex:0] boundsForBox:kPDFDisplayBoxMediaBox])) == 40, @"one picture at two sizes gives one, the larger");
+
     // Damaged: the whole file fails, and nothing of it stays.
     NSString *broken = folder(@"paginas-rotas");
     NSString *sound = [broken stringByAppendingPathComponent:@"sano.tiff"];
