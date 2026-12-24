@@ -14,7 +14,7 @@ pub const LAUNCH_FOOT: f32 = 36.0
 pub const LAUNCH_KIND: f32 = 104.0
 /// Asks the native side for the apps and when each was used, and no more.
 const ONLY_APPS: str = "\u{1}"
-const RECENTS: u64 = 8u64
+const RECENTS: u64 = 5u64
 /// The best results; then some copies, and then the rest.
 const LAUNCH_BEST: u64 = 7u64
 const LAUNCH_CLIPS: u64 = 4u64

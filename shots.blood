@@ -424,6 +424,13 @@ fn launch_sample(query: str, t: Tongue) -> State needs { Native } {
     launch_on(mut s)
     snap_size(mut s)
     s.query = query.clone()
+    // Just opened, there are more used apps than it shows.
+    if query.is_empty() {
+        for (i, name) in [(0u64, "Notes"), (1u64, "Music"), (2u64, "Mail"), (3u64, "Maps"), (4u64, "Photos"), (5u64, "Preview")] {
+            let path = "/System/Applications/${name}.app"
+            hits.push(MacHit { key: mac_key(path), kind: MacKind.App, name: name.clone(), path: path.clone(), used: s.now - (i + 10u64) * 60000u64 })
+        }
+    }
     for i in 0u64..s.history.clips.len() { s.history.clips[i].at = s.now - 3600000u64 }
     s.mac.home = "/Users/ana"
     s.mac.found = hits.len()

@@ -367,8 +367,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   field goes down first and the buttons leave, and then it widens, never over a
   button nor behind the notch. What the body holds changes while it cannot be
   seen. It can turn back halfway. **[test]**
-- Empty: the last used apps and the commands. Typing: an address, a sum, the best
-  7, up to 4 copies, the rest of the Mac and, always last, the web. **[test]**
+- Empty: the five last used apps, few enough for commands to show under them
+  without scrolling, and the commands. Typing: an address, a sum, the best 7, up
+  to 4 copies, the rest of the Mac and, always last, the web. **[test]**
 - An address opens as it was typed, with `https://` if it says nothing. Only what
   ends like a site counts: `main.rs` is looked for. **[test]**
 - It learns: what was chosen after typing something comes first the next time,

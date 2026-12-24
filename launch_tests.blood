@@ -55,6 +55,19 @@ test "Option and Space open the launcher on the last used apps, and close it" {
     assert d.s.launch && row_name(d.s, 0u64) == "Safari"
 }
 
+test "of the used apps only the five latest show, so that commands are in sight" {
+    let d = launched(0u64)
+    let lines = ""
+    for i in 1u64..=9u64 { lines.push("0\t${20810u64 * DAY + i * 1000u64}\t0\t0\tA${i}\tA${i}\t/Applications/A${i}.app\n") }
+    mac_reset(mut d.s)
+    launch_answer(mut d.s, MAC_DONE, lines)
+    still(mut d)
+    assert d.s.mac.rows.len() == 5u64 + 8u64 && row_name(d.s, 0u64) == "A9" && row_name(d.s, 4u64) == "A5"
+    assert row_kind(d.s, 5u64) == MacKind.Command
+    // At its own size the first two commands are whole in view.
+    assert mac_top(d.s) + d.s.mac.rows[6u64].y + MAC_ROW <= view_h(d.s)
+}
+
 test "the shortcut of the history goes on opening the history" {
     let d = launched(3u64)
     types(mut d, "x")
