@@ -376,6 +376,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   dragged there. The card is of the glass of the settings, never covers the
   list, follows that window, hides when another app comes to the front and
   leaves when it is allowed, when the window closes or with its ✕. **[test]**
+- macOS ties a permission to the build it was given to. If Vlad is not allowed,
+  its old entry is taken off the list first: turned on, it would do nothing.
 
 ## Where it comes from
 

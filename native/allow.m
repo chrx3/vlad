@@ -225,8 +225,31 @@ BOOL vlad_sees_screen(void) {
     return NO;
 }
 
+// An entry of an earlier build is still in the list, but it is for that build:
+// turning it on changes nothing. It is let go of, only Vlad's and once, so that
+// what is dragged is written down anew.
+static void allow_afresh(void (^then)(void)) {
+    static BOOL done;
+    NSString *me = NSBundle.mainBundle.bundleIdentifier;
+    if (done || !me.length) {
+        then();
+        return;
+    }
+    done = YES;
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/tccutil"];
+    task.arguments = @[@"reset", @"ScreenCapture", me];
+    task.standardOutput = NSFileHandle.fileHandleWithNullDevice;
+    task.terminationHandler = ^(NSTask *over) { dispatch_async(dispatch_get_main_queue(), then); };
+    if (![task launchAndReturnError:nil]) then();
+}
+
+static void allow_ask(void);
+
 // Opens the place where the screen is allowed, with the card beside it.
-void vlad_ask_screen(void) {
+void vlad_ask_screen(void) { allow_afresh(^{ allow_ask(); }); }
+
+static void allow_ask(void) {
     [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"]];
     allow_close();
     // Run without its package there is nothing to drag.
