@@ -288,3 +288,13 @@ test "every control of the launcher has a name, in both languages" {
         assert !spoke(h, "Quit Vlad, button") && !spoke(h, "Salir de Vlad, button")
     }
 }
+
+test "a number address, or any after http, is opened and not searched" {
+    for (typed, address) in [
+        ("192.168.1.1", "http://192.168.1.1"), ("10.0.0.1:8080/x", "http://10.0.0.1:8080/x"), ("http://192.168.1.1", "http://192.168.1.1")
+        ("http://intranet", "http://intranet"), ("https://127.0.0.1:3000", "https://127.0.0.1:3000")
+    ] {
+        assert (site_of(typed) ?? "") == address
+    }
+    for typed in ["1.2.3", "300.1.1.1", "1.2.3.4.5", "1.5", "10.0..1", "https://-a"] { assert site_of(typed) is .None }
+}

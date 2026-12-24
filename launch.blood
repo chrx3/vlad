@@ -216,6 +216,15 @@ const SITES: [str; 28] = [
     "cloud", "blog", "news", "xyz", "site", "cl", "ar", "mx", "es", "pe", "uy", "br", "uk", "us",
 ]
 
+/// Four numbers up to 255: an address of a network, such as a router's.
+fn numbered_host(parts: Vec<str>) -> bool {
+    if parts.len() != 4u64 { return false }
+    for p in parts {
+        if p.is_empty() || p.len() > 3u64 || !all_digits(p) || number(p) > 255u64 { return false }
+    }
+    true
+}
+
 /// The address that was typed, if it is one: "github.com" or "localhost:3000/x".
 pub fn site_of(typed: str) -> Option<str> {
     let small = fold(typed)
@@ -242,15 +251,18 @@ pub fn site_of(typed: str) -> Option<str> {
     let host = typed[from..if port > 0u64 { port } else { end }].clone()
     if fold(host) == "localhost" { return if scheme { .Some(typed.clone()) } else if port > 0u64 { .Some("http://${typed}") } else { .None } }
     let parts = host.split(".")
-    if parts.len() < 2u64 { return .None }
     for p in parts { if p.is_empty() || p.starts_with("-") || p.ends_with("-") { return .None } }
+    // Written with "http" it is an address, whatever its name.
+    if scheme { return .Some(typed.clone()) }
+    if numbered_host(parts) { return .Some("http://${typed}") }
+    if parts.len() < 2u64 { return .None }
     let last = fold(parts[parts.len() - 1u64])
     if last.len() < 2u64 { return .None }
     for i in 0u64..last.len() { if last.byte(i) < 97u8 { return .None } }
-    let known = scheme || end < typed.len() || port > 0u64 || fold(parts[0u64]) == "www"
+    let known = end < typed.len() || port > 0u64 || fold(parts[0u64]) == "www"
     for ending in SITES { if last == ending { known = true } }
     if !known { return .None }
-    .Some(if scheme { typed.clone() } else { "https://${typed}" })
+    .Some("https://${typed}")
 }
 
 /// The last used apps, kept so that the launcher opens on them at once.
