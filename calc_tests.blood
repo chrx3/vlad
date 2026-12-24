@@ -67,3 +67,11 @@ test "a date or a range of years is not a sum" {
     assert summed(Tongue.English, "2024-30-5") == "1989"
     assert summed(Tongue.English, "5000-2000") == "3000"
 }
+
+test "a percentage of something, in both languages, and a sum closed with =" {
+    assert summed(Tongue.English, "20% of 150") == "30" && understood(Tongue.English, "20% of 150") == "20% of 150"
+    assert summed(Tongue.Spanish, "19% de 1.000") == "190" && understood(Tongue.Spanish, "19% de 1.000") == "19% de 1000"
+    assert summed(Tongue.English, "10% OF 50 + 5") == "10"
+    assert summed(Tongue.English, "2+2=") == "4" && summed(Tongue.English, "2 + 2 = ") == "4"
+    for text in ["20 of 150", "20% off", "20% of", "of 150", "2=", "2+2==", "=2+2"] { assert summed(Tongue.English, text).is_empty() }
+}

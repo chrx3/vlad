@@ -140,18 +140,33 @@ fn raised(base: f64, top: f64) -> f64 fails { std.Malformed } {
     if top < 0.0 { 1.0 / out } else { out }
 }
 
+/// "of" after a percentage, or "de": the share of what follows.
+fn of_at(r: Reader) -> bool {
+    if r.at + 1u64 >= r.ch.len() { return false }
+    let a = r.ch[r.at] | 32u32
+    let b = r.ch[r.at + 1u64] | 32u32
+    (a == 111u32 && b == 102u32) || (a == 100u32 && b == 101u32)
+}
+
 fn read_product(mut r: Reader) -> Part fails { std.Malformed } {
     let out = read_power(mut r)?
     loop {
         let c = ahead(mut r)
         let times = c == 42u32 || c == 215u32 || c == 120u32
         let over = c == 47u32 || c == 247u32
-        if !times && !over { break }
-        r.at += 1u64
+        let of = out.share && of_at(r)
+        if !times && !over && !of { break }
+        if of {
+            let word = if (c | 32u32) == 111u32 { " of " } else { " de " }
+            r.said.push(word)
+            r.at += 2u64
+        } else {
+            r.said.push(if times { " × " } else { " ÷ " })
+            r.at += 1u64
+        }
         r.signs += 1u64
-        r.said.push(if times { " × " } else { " ÷ " })
         let next = plain_of(read_power(mut r)?)
-        out = Part { v: if times { plain_of(out) * next } else { plain_of(out) / next }, share: false }
+        out = Part { v: if over { plain_of(out) / next } else { plain_of(out) * next }, share: false }
     }
     out
 }
@@ -243,6 +258,9 @@ pub fn sum_of(t: Tongue, text: str) -> Option<Sum> {
         let c: u32 = ch
         r.ch.push(c)
     }
+    // "2+2=" asks for the same.
+    while !r.ch.is_empty() && r.ch[r.ch.len() - 1u64] == 32u32 { let _ = try { let _gone = r.ch.pop()?; true } catch { _ => false } }
+    if !r.ch.is_empty() && r.ch[r.ch.len() - 1u64] == 61u32 { let _ = try { let _gone = r.ch.pop()?; true } catch { _ => false } }
     let got = try { read_sum(mut r)? } catch { _ => return .None }
     if ahead(mut r) != 0u32 || r.signs == 0u64 { return .None }
     let .Some(answer) = number_words(t, plain_of(got)) else { return .None }
