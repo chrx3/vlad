@@ -305,7 +305,15 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             let id = if s.peek.on { s.peek.id } else { s.keys.picked }
             if id != 0u64 { pin_card(mut s, id) }
         }
-        .CopyChosen => {
+        // In the launcher there are only rows, and the panel stays as it is.
+        .CopyChosen => if s.launch {
+            by_hand(mut s)
+            let row = mac_taken(s)
+            if row != 0u64 {
+                mac_copy(mut s, row, false, mut cmds)
+                refocus(s, mut cmds)
+            }
+        } else {
             let id = if s.peek.on { s.peek.id } else { taken(s) }
             let row = mac_taken(s)
             if row != 0u64 {
@@ -1077,7 +1085,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Hotkey { id: 3u32 }, ui.Mods {}, Msg.Shoot)
     v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
     if s.want_open && !s.launch { size_keys(mut v) }
-    if s.want_open && s.typing && !converting(s) { if s.launch { launch_keys(mut v) } else { key_bindings(s, mut v) } }
+    if s.want_open && s.typing && !converting(s) { if s.launch { launch_keys(s, mut v) } else { key_bindings(s, mut v) } }
 
     v.stack("surface", ui.Box { h: .Fill }) { mut v =>
         // A native surface that changes makes Blood present this frame together

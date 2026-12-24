@@ -138,10 +138,13 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
             if s.copied == key {
                 let over = v.style(ui.Style { bg: .Some(shade(0.9)), corners: .Capsule, fade_enter: true, fade_exit: true })
                 let done = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(12.0, ui.FACE_SEMIBOLD, .Center) })
-                v.col("done-at", place_at(w - 100.0, 9.0)) { mut v =>
-                    v.col("done", ui.Box { style: over, w: .Fixed(92.0), h: .Fixed(24.0), justify: .Center }) { mut v =>
+                let said = said_words(s.tongue, s.said)
+                // Wider for the longer words, as of a copy that is gone.
+                let wide = most(whole(v.measure_text(said, ui.Font.sized(12.0, ui.FACE_SEMIBOLD))) + 20.0, 92.0)
+                v.col("done-at", place_at(w - wide - 8.0, 9.0)) { mut v =>
+                    v.col("done", ui.Box { style: over, w: .Fixed(wide), h: .Fixed(24.0), justify: .Center }) { mut v =>
                         v.decorative()
-                        v.text_box("t", said_words(s.tongue, s.said), .Fill, .Hug, done)
+                        v.text_box("t", said, .Fill, .Hug, done)
                     }
                 }
             }

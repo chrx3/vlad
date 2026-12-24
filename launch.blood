@@ -388,9 +388,17 @@ pub fn launch_numbered(s: State) -> Vec<u64> {
     out
 }
 
+/// Whether some text of the field is selected: then ⌘C is the field's, as
+/// anywhere. Only the window knows, so its loop asks: see "main.blood".
+pub fn field_marked(s: State, scene: ui.Scene<Msg>) -> bool {
+    if !s.launch || s.query.is_empty() { return false }
+    let .Some(sel) = scene.eph.selection else { return false }
+    sel.field == search_id() && sel.anchor != sel.head
+}
+
 /// The keys of the launcher. The rest go to its field: there is always one row
 /// chosen, so the arrows up and down are the rows' and the others the text's.
-pub fn launch_keys(mut v: ui.View<Msg>) {
+pub fn launch_keys(s: State, mut v: ui.View<Msg>) {
     let none = ui.Mods {}
     let cmd = ui.Mods { cmd: true }
     v.key(ui.KeyIn.Enter, none, Msg.Take)
@@ -402,6 +410,7 @@ pub fn launch_keys(mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Tab, none, Msg.Nav(Way.Down))
     v.key(ui.KeyIn.Tab, ui.Mods { shift: true }, Msg.Nav(Way.Up))
     v.key(ui.KeyIn.Char { ch: 99u32 }, ui.Mods { cmd: true, opt: true }, Msg.MacPath)
+    if !s.marked { v.key(ui.KeyIn.Char { ch: 99u32 }, cmd, Msg.CopyChosen) }
     v.key(ui.KeyIn.Char { ch: 121u32 }, cmd, Msg.Look)
     v.key(ui.KeyIn.Char { ch: 44u32 }, cmd, Msg.Settings)
     v.key(ui.KeyIn.Char { ch: 119u32 }, cmd, Msg.Launcher)
@@ -491,6 +500,12 @@ pub fn launch_foot(s: State, mut v: ui.View<Msg>, width: f32, tall: f32) {
                 let does = open_word(s.tongue, kind)
                 let said = say(s.tongue, "${does} the chosen one", "${does} lo elegido")
                 right -= foot_action(mut v, "run", does, "⏎", said, right, Msg.Take) + 4.0
+                // Of a sum or a copy, Enter already says "Copy".
+                if is_file(kind) || kind == MacKind.Site || kind == MacKind.Web {
+                    let copy = say(s.tongue, "Copy", "Copiar")
+                    let spoken = say(s.tongue, "Copy the chosen one", "Copiar lo elegido")
+                    right -= foot_action(mut v, "copy", copy, "⌘C", spoken, right, Msg.CopyChosen) + 4.0
+                }
                 if is_file(kind) {
                     let show = say(s.tongue, "Show in Finder", "Mostrar en el Finder")
                     let _ = foot_action(mut v, "show", show, "⌘⏎", show, right, Msg.MacReveal)

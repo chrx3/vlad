@@ -382,7 +382,11 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The first row is chosen, and follows the results until the arrows are used.
   **[test]** ↑ from the first goes to the last.
 - The foot says what the keys do with the chosen row: Open, Copy, Run or Search.
-  Only what is a file can be shown in the Finder, copied or dragged. **[test]**
+  Only what is a file can be shown in the Finder or dragged. **[test]**
+- ⌘C copies the chosen row and the panel stays, with "Copied" on the row: a file
+  or an app itself, a sum its answer, a copy its content, an address or a search
+  its address, which opens nothing. A command or a setting has nothing to copy.
+  With text selected in the field, ⌘C copies that text, as anywhere. **[test]**
 - The shortcut is chosen in General: Space with ⌥, ⌥⇧, ⌃⌥ or ⌘, or none. If
   macOS or another app has it, it says so right there and what to do. **[test]**
 - What is typed leaves the Mac only through the web row or that of an address.

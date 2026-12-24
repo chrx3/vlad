@@ -134,8 +134,10 @@ Type and press Enter:
 | Anything else | Searches it on Google, always the last row |
 
 ↑ and ↓ (or Tab) choose, ⌘1 to ⌘9 open one of those in view, ⌘Y is Quick Look, ⌘⌥C copies
-the path and Esc clears the text and then closes. ⌃⌥V goes from the launcher to the
-history.
+the path and Esc clears the text and then closes. ⌘C copies the chosen row and leaves the
+panel open: a file or an app itself, the answer of a sum, a copy, or the address of a site
+or a search (with text selected in the field, that text). ⌃⌥V goes from the launcher to
+the history.
 
 It learns from you: what you choose after typing something comes first the next time.
 **Settings → General** forgets it all with one button, and there you also choose another

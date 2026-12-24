@@ -829,11 +829,19 @@ pub fn mac_reveal(mut s: State, key: u64) {
     set_open(mut s, false)
 }
 
-/// Puts the file, or its path, on the clipboard and says so on its row.
+/// What goes on the clipboard for a row: a file itself, or what it says as
+/// text, which is the answer of a sum or an address.
+pub fn mac_clip(kind: MacKind) -> Kind { if is_file(kind) { Kind.Files } else { Kind.Text } }
+
+/// Puts what a row stands for, or the path of a file, on the clipboard and says
+/// so on it. A command or a setting has nothing to copy.
 pub fn mac_copy(mut s: State, key: u64, path: bool, mut cmds: ui.Cmds<Msg>) {
     let .Some(i) = mac_hit(s, key) else { return }
-    if !is_file(s.mac.hits[i].kind) { return }
-    s.mac.orders.push(if path { MacOrder.Path { key } } else { MacOrder.Copy { key } })
+    let kind = s.mac.hits[i].kind
+    if kind == MacKind.Command || kind == MacKind.Setting || (path && !is_file(kind)) { return }
+    // A copy goes back as it was, with all its text.
+    if kind == MacKind.Clip { s.orders.push(Order.Copy { id: number(s.mac.hits[i].path) }) }
+    else { s.mac.orders.push(if path { MacOrder.Path { key } } else { MacOrder.Copy { key } }) }
     s.copied = key
     s.said = SAID_COPIED
     cmds.after(std.time.millis(1100), Msg.Forget)

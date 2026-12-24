@@ -231,6 +231,90 @@ test "only what is a file is shown in the Finder, copied or dragged" {
     assert mac_menu(Tongue.Spanish, MacKind.Clip) == "${ACT_MAC_OPEN}\tCopiar\n"
 }
 
+/// What the loop of the window does after each event: see "main.blood".
+fn look_at_field(mut d: Desk) {
+    d.s.marked = field_marked(d.s, d.scene)
+    show_it(mut d)
+}
+
+fn copy_key(mut d: Desk) { command(mut d, ui.KeyIn.Char { ch: 99u32 }) }
+
+test "Command and C copy the chosen row, say so, and leave the panel open" {
+    // A sum: its answer, as text.
+    let d = launched(0u64)
+    types(mut d, "12*1.5")
+    copy_key(mut d)
+    assert d.s.want_open && d.s.launch && d.s.typing && d.s.mac.orders.len() == 1u64
+    let MacOrder.Copy { key } = d.s.mac.orders[0u64] else { assert false; return }
+    let .Some(i) = mac_hit(d.s, key) else { assert false; return }
+    assert d.s.mac.hits[i].path == "18" && mac_clip(d.s.mac.hits[i].kind) == Kind.Text
+    assert d.s.copied == key && said_words(d.s.tongue, d.s.said) == "Copied"
+    // An app: the file itself.
+    let e = launched(0u64)
+    copy_key(mut e)
+    let MacOrder.Copy { key } = e.s.mac.orders[0u64] else { assert false; return }
+    assert key == mac_key("/Applications/Safari.app") && mac_clip(MacKind.App) == Kind.Files && e.s.want_open
+    // An address, and a search of the web: their address, and nothing is opened.
+    for (typed, address) in [("github.com", "https://github.com"), ("zzz", "https://www.google.com/search?q=zzz")] {
+        let f = launched(0u64)
+        types(mut f, typed)
+        launch_answer(mut f.s, MAC_DONE, some_apps())
+        show_it(mut f)
+        copy_key(mut f)
+        assert f.s.want_open && f.s.mac.orders.len() == 1u64
+        let MacOrder.Copy { key } = f.s.mac.orders[0u64] else { assert false; return }
+        let .Some(i) = mac_hit(f.s, key) else { assert false; return }
+        assert f.s.mac.hits[i].path == address && mac_clip(f.s.mac.hits[i].kind) == Kind.Text
+    }
+}
+
+test "Command and C on a copy puts its content back, and on a command does nothing" {
+    let d = launched(6u64)
+    types(mut d, "a b c d e f g")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    press(mut d, ui.KeyIn.Down)
+    let chosen = d.s.mac.picked
+    copy_key(mut d)
+    assert d.s.want_open && d.s.mac.orders.is_empty() && d.s.orders.len() == 1u64 && d.s.copied == chosen
+    let Order.Copy { id } = d.s.orders[0u64] else { assert false; return }
+    assert id == 5u64
+    let e = launched(0u64)
+    types(mut e, "lock")
+    assert row_kind(e.s, 0u64) == MacKind.Command
+    copy_key(mut e)
+    assert e.s.want_open && e.s.mac.orders.is_empty() && e.s.orders.is_empty() && e.s.copied == 0u64
+}
+
+test "with text selected in the field, Command and C copy that text" {
+    let d = launched(0u64)
+    types(mut d, "12*1.5")
+    command(mut d, ui.KeyIn.Char { ch: 97u32 })
+    look_at_field(mut d)
+    assert d.s.marked
+    copy_key(mut d)
+    assert d.scene.clipboard == "12*1.5" && d.s.mac.orders.is_empty() && d.s.copied == 0u64 && d.s.want_open
+    // Nothing selected any more: the row again.
+    press(mut d, ui.KeyIn.Right)
+    look_at_field(mut d)
+    assert !d.s.marked
+    copy_key(mut d)
+    assert d.s.mac.orders.len() == 1u64
+    // Part of it, taken with the arrows.
+    let e = launched(0u64)
+    types(mut e, "lo")
+    launch_answer(mut e.s, MAC_DONE, some_apps())
+    show_it(mut e)
+    event(mut e, .Key { key: ui.KeyIn.Left, mods: ui.Mods { shift: true } })
+    look_at_field(mut e)
+    copy_key(mut e)
+    assert e.s.marked && e.scene.clipboard == "o" && e.s.orders.is_empty() && e.s.mac.orders.is_empty()
+    // What was left selected means nothing once the text is gone.
+    press(mut e, ui.KeyIn.Escape)
+    look_at_field(mut e)
+    assert !e.s.marked
+}
+
 test "two of the commands are the island's own" {
     let d = launched(3u64)
     types(mut d, "clipboard hist")
@@ -296,8 +380,8 @@ test "it does not close by itself while it is being used, and it has no grips" {
 
 test "every control of the launcher has a name, in both languages" {
     for (t, words) in [
-        (Tongue.English, ["Search apps, files and copies, text field", "App Safari, in Applications, button, selected, selected", "Command Lock Screen, Asks for your password to come back, button", "Open the chosen one, button", "Show in Finder, button"])
-        (Tongue.Spanish, ["Busca apps, archivos y copias, text field", "App Safari, en Aplicaciones, button, elegida, selected", "Comando Bloquear pantalla, Pide tu contraseña para volver, button", "Abrir lo elegido, button", "Mostrar en el Finder, button"])
+        (Tongue.English, ["Search apps, files and copies, text field", "App Safari, in Applications, button, selected, selected", "Command Lock Screen, Asks for your password to come back, button", "Open the chosen one, button", "Copy the chosen one, button", "Show in Finder, button"])
+        (Tongue.Spanish, ["Busca apps, archivos y copias, text field", "App Safari, en Aplicaciones, button, elegida, selected", "Comando Bloquear pantalla, Pide tu contraseña para volver, button", "Abrir lo elegido, button", "Copiar lo elegido, button", "Mostrar en el Finder, button"])
     ] {
         let d = launched(0u64)
         d.s.tongue = t

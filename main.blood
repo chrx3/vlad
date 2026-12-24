@@ -331,6 +331,11 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
             let _ = r.send(mut s, ui.app.MAIN, Msg.LostKeys, update)
             place(mut r, s)
         }
+        let marked = marked_now(mut r, s)
+        if marked != s.marked {
+            s.marked = marked
+            r.invalidate(ui.app.MAIN)
+        }
         let cmd = s.typing && Native.cmd() == 1u64
         if cmd != s.keys.cmd {
             s.keys.cmd = cmd
@@ -369,6 +374,17 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let why = if s.quit_pressed { "the Quit button" } else { "the window or the app was closed" }
     std.sys.Stdio.eprintln("vlad: exit, ${why}")
     0u8
+}
+
+/// Asks the window whether text of the field is selected: see "field_marked".
+fn marked_now(mut r: ui.app.Runner<ui.app.Main, Msg>, s: State) -> bool {
+    let .Some(ix) = r.find_slot(ui.app.MAIN) else { return false }
+    let leased = r.take_slot(ix)
+    if move leased is .Some(lw) {
+        let yes = field_marked(s, lw.session.scene)
+        r.restore_slot(ix, move lw)
+        yes
+    } else { false }
 }
 
 /// Registers the shortcut chosen for the launcher, in place of the one before.

@@ -137,8 +137,10 @@ comandos. Escribe y aprieta Enter:
 | Cualquier otra cosa | La busca en Google, siempre en la última fila |
 
 ↑ y ↓ (o Tab) eligen, ⌘1 a ⌘9 abren una de las que están a la vista, ⌘Y es la vista
-rápida, ⌘⌥C copia la ruta y Esc borra el texto y después cierra. ⌃⌥V pasa del lanzador al
-historial.
+rápida, ⌘⌥C copia la ruta y Esc borra el texto y después cierra. ⌘C copia la fila elegida
+y deja el panel abierto: el archivo o la app, el resultado de un cálculo, una copia, o la
+dirección de un sitio o de una búsqueda (con texto seleccionado en el campo, ese texto).
+⌃⌥V pasa del lanzador al historial.
 
 Aprende de ti: lo que eliges después de escribir algo sale primero la próxima vez. En
 **Ajustes → General** lo olvidas todo con un botón, y ahí también eliges otro atajo:

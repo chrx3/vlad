@@ -100,6 +100,8 @@ pub struct State {
     /// The panel has the keyboard, and what it keeps meanwhile.
     typing: bool = false
     keys: Keys = Keys {}
+    /// Some text of the field of the launcher is selected: see "field_marked".
+    marked: bool = false
     /// The preview of a card.
     peek: Peek = Peek {}
     /// The copy just put back on the clipboard, and the one to move up when the

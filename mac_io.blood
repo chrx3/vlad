@@ -70,7 +70,7 @@ pub fn obey_mac(mut s: State) needs { Native, std.sys.Stdio } {
             }
             .Copy { key } => {
                 let .Some(i) = mac_hit(s, key) else { continue }
-                if Native.put(kind_code(Kind.Files), std.bytes.of_str(s.mac.hits[i].path)) != 1u64 {
+                if Native.put(kind_code(mac_clip(s.mac.hits[i].kind)), std.bytes.of_str(s.mac.hits[i].path)) != 1u64 {
                     s.said = SAID_UNREADABLE
                     complain("could not copy")
                 }
