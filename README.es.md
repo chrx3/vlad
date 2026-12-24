@@ -188,6 +188,7 @@ Lo que se pierde aparece escrito bajo cada formato. En DOC y DOCX, las listas, l
 y las tablas quedan como texto. El resultado queda junto al original, o en Descargas si ahí
 no se puede escribir, y nunca se sobrescribe nada. Si tienes `ffmpeg`, `pandoc` o
 LibreOffice, aparecen además sus formatos; Vlad no instala nada. Todo ocurre en tu Mac.
+Un TIFF de varias páginas da una imagen por página, en una carpeta, como un PDF.
 
 ## Bueno saber
 

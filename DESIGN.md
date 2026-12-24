@@ -320,6 +320,10 @@ checks the ones marked **[test]**; the rest are checked by looking.
   **[test]**
 - What loses something says so in the pill itself. What cannot be done is not
   offered. **[test]** (`tools/check_convert.m`)
+- A TIFF of several pages becomes, in the formats of one image, one image per
+  page in a folder, as a PDF does, and says "Per page". A PDF takes them all in
+  one; an icon (ICNS, ICO) only the first, and says so. A damaged page fails the
+  whole file. **[test]** (`tools/check_convert.m`)
 - Progress is a single bar with its percentage and "Cancel"; no animations run
   by themselves: at rest nothing is drawn.
 - "Done" says where it ended up, with a card that can be dragged and "Show in

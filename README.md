@@ -186,6 +186,7 @@ What gets lost is written under each format. In DOC and DOCX, lists, links and t
 up as plain text. The result stays next to the original, or in Downloads when it cannot be
 written there, and nothing is ever overwritten. With `ffmpeg`, `pandoc` or LibreOffice
 installed, their formats show up too; Vlad installs nothing. It all happens on your Mac.
+A TIFF of several pages gives one image per page, in a folder, as a PDF does.
 
 ## Good to know
 

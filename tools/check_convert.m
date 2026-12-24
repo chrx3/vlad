@@ -710,22 +710,144 @@ static void check_bad(void) {
     expect(tidy(work), @"no half-made folders are left");
 }
 
-// The pages of a scan do not fit in a picture: it is said before.
+// Three pages of their own size: red, then one stored on its side, then another.
+static void save_scan(NSString *path, int compression) {
+    CGImageDestinationRef to = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path],
+        CFSTR("public.tiff"), 3, NULL);
+    size_t sizes[3][2] = {{40, 30}, {40, 30}, {60, 20}};
+    for (int i = 0; i < 3; i++) {
+        CGImageRef page = a_picture(sizes[i][0], sizes[i][1], NO, kCGColorSpaceSRGB);
+        CGImageDestinationAddImage(to, page, (__bridge CFDictionaryRef)@{(id)kCGImagePropertyOrientation: @(i == 1 ? 6 : 1),
+            (id)kCGImagePropertyTIFFDictionary: @{(id)kCGImagePropertyTIFFCompression: @(compression)}});
+        CGImageRelease(page);
+    }
+    CGImageDestinationFinalize(to);
+    CFRelease(to);
+}
+
+// Where a number of a big-endian TIFF is: the "tag" of its page "page", or with
+// no tag, the link to the next page.
+static size_t tiff_at(NSData *file, int page, int tag) {
+    const uint8_t *b = file.bytes;
+    size_t at = (size_t)b[4] << 24 | b[5] << 16 | b[6] << 8 | b[7];
+    for (int i = 0;; i++) {
+        int count = b[at] << 8 | b[at + 1];
+        size_t link = at + 2 + 12 * count;
+        if (i == page) {
+            if (!tag) return link;
+            for (int k = 0; k < count; k++) if ((b[at + 2 + 12 * k] << 8 | b[at + 3 + 12 * k]) == tag) return at + 10 + 12 * k;
+            return 0;
+        }
+        at = (size_t)b[link] << 24 | b[link + 1] << 16 | b[link + 2] << 8 | b[link + 3];
+    }
+}
+
+static NSArray *inside(NSString *where) {
+    return [[disk contentsOfDirectoryAtPath:where error:nil] sortedArrayUsingSelector:@selector(compare:)];
+}
+
+// The pages of a scan: a folder of images, or all of them in one PDF.
 static void check_pages(void) {
+    printf("\nTIFF OF SEVERAL PAGES\n");
     NSString *home = folder(@"paginas-tiff"), *scan = [home stringByAppendingPathComponent:@"escaneo.tiff"];
     NSString *photo = [home stringByAppendingPathComponent:@"foto.png"];
+    save_scan(scan, 5);
     CGImageRef page = a_picture(40, 30, YES, kCGColorSpaceSRGB);
-    save_picture(scan, @"public.tiff", @[(__bridge id)page, (__bridge id)page], @{});
     save_picture(photo, @"public.png", @[(__bridge id)page], @{});
     CGImageRelease(page);
+    NSArray *offers = vlad_offers(@[scan], 0);
     BOOL said = YES;
-    for (NSArray *chosen in @[@[scan], @[photo, scan]]) {
+    for (VladOffer *o in offers) {
+        NSString *note = [@[@"icns", @"ico"] containsObject:o.format] ? @"Solo la 1.ª página" : @"Por página";
+        said = said && ([o.format isEqualToString:@"pdf"] ? !o.note.length : [o.note isEqualToString:note]);
+    }
+    expect(said && offers.count > 6, @"a TIFF of several pages says which formats give one each");
+    // Of several, what one loses is said first, whichever comes first.
+    BOOL mixed = YES;
+    for (NSArray *chosen in @[@[photo, scan], @[scan, photo]]) {
         for (VladOffer *o in vlad_offers(chosen, 0)) {
-            BOOL all = [o.format hasPrefix:@"pdf"] || [o.format isEqualToString:@"tiff"];
-            said = said && (all || [o.note isEqualToString:@"Solo la 1.ª página"]);
+            if ([o.format isEqualToString:@"jpg"]) mixed = mixed && [o.note isEqualToString:@"Fondo blanco"];
+            if ([o.format isEqualToString:@"ico"]) mixed = mixed && [o.note isEqualToString:@"Solo la 1.ª página"];
+            if ([o.format isEqualToString:@"heic"]) mixed = mixed && [o.note isEqualToString:@"Por página"];
         }
     }
-    expect(said, @"a TIFF of several pages says which go");
+    expect(mixed, @"and along with another picture");
+
+    for (VladOffer *o in offers) {
+        VladJob *job = convert(@[scan], o.format, nil);
+        NSString *out = job.outputs.firstObject;
+        BOOL ok = job.status == VLAD_DONE_ALL && job.outputs.count == 1;
+        NSString *got = job.failures.firstObject ?: @"";
+        if ([o.format isEqualToString:@"pdf"]) {
+            ok = ok && [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:out]].pageCount == 3;
+        } else if ([@[@"icns", @"ico"] containsObject:o.format]) {
+            ok = ok && [out.lastPathComponent isEqualToString:[@"escaneo." stringByAppendingString:o.format]];
+        } else {
+            NSArray *files = inside(out);
+            NSString *first = [@"escaneo - 001." stringByAppendingString:o.format];
+            ok = ok && [out.lastPathComponent isEqualToString:@"escaneo páginas"] && files.count == 3 && [files[0] isEqualToString:first];
+            if (ok) {
+                Seen one = look([out stringByAppendingPathComponent:files[0]]), two = look([out stringByAppendingPathComponent:files[1]]),
+                    three = look([out stringByAppendingPathComponent:files[2]]);
+                got = [NSString stringWithFormat:@"%zu×%zu, %zu×%zu, %zu×%zu", one.w, one.h, two.w, two.h, three.w, three.h];
+                ok = one.w == 40 && one.h == 30 && two.w == 30 && two.h == 40 && three.w == 60 && three.h == 20;
+            }
+            // Out of the way of the next one.
+            [disk removeItemAtPath:out error:nil];
+        }
+        expect(ok, [NSString stringWithFormat:@"three pages → %@ %@", o.format, got]);
+    }
+    NSString *taken = convert(@[scan], @"png", nil).outputs.firstObject, *again = convert(@[scan], @"png", nil).outputs.firstObject;
+    expect([taken.lastPathComponent isEqualToString:@"escaneo páginas"] && [again.lastPathComponent isEqualToString:@"escaneo páginas 2"]
+        && inside(taken).count == 3, @"a taken folder gets a number, and nothing goes into it");
+    VladJob *both = convert(@[photo, scan], @"jpg", nil);
+    expect(both.status == VLAD_DONE_ALL && both.outputs.count == 2 && [both.outputs[0].lastPathComponent isEqualToString:@"foto.jpg"]
+        && inside(both.outputs[1]).count == 3, @"with another picture, each comes out as it should");
+
+    // Damaged: the whole file fails, and nothing of it stays.
+    NSString *broken = folder(@"paginas-rotas");
+    NSString *sound = [broken stringByAppendingPathComponent:@"sano.tiff"];
+    save_scan(sound, 5);
+    NSData *whole = bytes_of(sound);
+    [disk removeItemAtPath:sound error:nil];
+    uint8_t far[4] = {0, 0xff, 0xff, 0};
+    NSMutableData *lost = [whole mutableCopy], *chain = [whole mutableCopy];
+    // The second page says its picture, or the third one, is past the end.
+    [lost replaceBytesInRange:NSMakeRange(tiff_at(whole, 1, 273), 4) withBytes:far];
+    [chain replaceBytesInRange:NSMakeRange(tiff_at(whole, 1, 0), 4) withBytes:far];
+    // And cut short, wherever it was.
+    NSMutableArray *cases = [NSMutableArray arrayWithArray:@[@[@"perdida.tiff", lost], @[@"suelta.tiff", chain]]];
+    for (NSUInteger tenth = 4; tenth < 10; tenth++) {
+        [cases addObject:@[[NSString stringWithFormat:@"cortada-%lu.tiff", tenth], [whole subdataWithRange:NSMakeRange(0, whole.length * tenth / 10)]]];
+    }
+    for (NSArray *k in cases) {
+        NSString *path = [broken stringByAppendingPathComponent:k[0]];
+        [k[1] writeToFile:path atomically:NO];
+        VladJob *job = convert(@[path], @"png", nil);
+        // Cut early, not even a page can be read.
+        expect(job.status == VLAD_DONE_NONE && !job.outputs.count && (says(job.failures.firstObject, @"dañada")
+                || ([k[0] hasPrefix:@"cortada"] && says(job.failures.firstObject, @"No se pudo leer"))),
+            [NSString stringWithFormat:@"%@ → png: «%@»", k[0], job.failures.firstObject ?: @"(converted!)"]);
+    }
+    expect(inside(broken).count == cases.count, @"and nothing was left of them");
+
+    // Stopped with some pages made.
+    NSString *halfway = folder(@"paginas-paradas"), *thick = [halfway stringByAppendingPathComponent:@"gordo.tiff"];
+    CGImageRef big = a_picture(2000, 2000, NO, kCGColorSpaceSRGB);
+    NSMutableArray *many = [NSMutableArray array];
+    for (int i = 0; i < 20; i++) [many addObject:(__bridge id)big];
+    save_picture(thick, @"public.tiff", many, @{});
+    CGImageRelease(big);
+    __block BOOL over = NO;
+    __block double part = 0;
+    VladJob *stopped = vlad_start(@[thick], @"png", nil, ^(VladJob *j, double p) { part = p; }, ^(VladJob *j) { over = YES; });
+    pump(^{ return (BOOL)(part > 0 || over); }, 30);
+    double reached = part;
+    [stopped cancel];
+    pump(^{ return over; }, 30);
+    expect(reached > 0 && reached < 1 && stopped.status == VLAD_DONE_CANCELLED && !stopped.outputs.count && inside(halfway).count == 1,
+        [NSString stringWithFormat:@"cancelled at %.0f%%, nothing of it stays", reached * 100]);
+    expect(tidy(work), @"no half-made folders are left");
 }
 
 static void check_names(void) {
@@ -915,6 +1037,8 @@ static void check_disks(void) {
     NSMutableString *words = [NSMutableString string];
     while (words.length < 300000) [words appendFormat:@"%08x %08x\n", arc4random(), arc4random()];
     put(book, words);
+    NSString *scan = [volume stringByAppendingPathComponent:@"hojas.tiff"];
+    save_picture(scan, @"public.tiff", @[(__bridge id)rep.CGImage, (__bridge id)rep.CGImage], @{});
     // Filled to the brim, then a little given back.
     NSString *ballast = [volume stringByAppendingPathComponent:@"lastre"];
     int fd = open(ballast.fileSystemRepresentation, O_WRONLY | O_CREAT, 0600);
@@ -926,6 +1050,7 @@ static void check_disks(void) {
     close(fd);
     NSUInteger before = [disk contentsOfDirectoryAtPath:volume error:nil].count;
     for (NSArray *c in @[@[picture, @"bmp"], @[picture, @"tiff"], @[picture, @"jpg"], @[picture, @"pdf"], @[wav, @"caf"],
+            @[scan, @"png"],
             @[book, @"pdf"], @[book, @"docx"], @[book, @"rtf"], @[book, @"html"], @[book, @"odt"], @[book, @"doc"], @[book, @"webarchive"], @[book, @"rtfd"]]) {
         VladJob *job = convert(@[c[0]], c[1], nil);
         expect(job.status == VLAD_DONE_NONE && says(job.failures.firstObject, @"espacio") && !job.outputs.count,

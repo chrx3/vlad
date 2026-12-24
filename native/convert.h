@@ -72,6 +72,10 @@ NSString *vlad_store(NSData *data, NSString *out);
 NSString *vlad_pictures_pdf(VladJob *job, NSArray<NSString *> *sources, NSString *out);
 NSString *vlad_document(VladJob *job, NSString *source, NSString *format, NSString *out, NSString *scratch);
 NSString *vlad_from_pdf(VladJob *job, NSString *source, NSString *format, NSString *out);
+/// An image for each page of "source", as "draw" makes it: of one page, "out";
+/// of several, in a folder of their own beside it.
+NSString *vlad_each_page(VladJob *job, NSString *source, NSString *format, NSString *out, NSUInteger count,
+    NSString *(^draw)(NSUInteger page, NSString *to));
 NSString *vlad_table(VladJob *job, NSString *source, NSString *format, NSString *out);
 NSString *vlad_media(VladJob *job, NSString *source, NSString *format, NSString *out);
 NSString *vlad_external(VladJob *job, NSString *source, NSString *format, NSString *out, NSString *scratch);

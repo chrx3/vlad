@@ -746,6 +746,26 @@ static NSString *vlad_page_image(PDFPage *page, BOOL png, NSString *out) {
     return done ? vlad_store(made, out) : vlad_both(@"Couldn't save the image", @"No se pudo guardar la imagen");
 }
 
+NSString *vlad_each_page(VladJob *job, NSString *source, NSString *format, NSString *out, NSUInteger count,
+    NSString *(^draw)(NSUInteger page, NSString *to)) {
+    NSError *error = nil;
+    NSString *folder = [out.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"paginas"];
+    if (count > 1 && ![NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:NO
+            attributes:nil error:&error]) return vlad_why(error, vlad_both(@"Couldn't create the folder", @"No se pudo crear la carpeta"));
+    NSString *name = source.lastPathComponent.stringByDeletingPathExtension;
+    if (name.length > 60) name = [name substringWithRange:[name rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 60)]];
+    NSString *why = nil;
+    for (NSUInteger i = 0; i < count && !why && !job.cancelled; i++) {
+        @autoreleasepool {
+            NSString *to = count == 1 ? out : [folder stringByAppendingPathComponent:
+                [NSString stringWithFormat:@"%@ - %0*lu.%@", name, count > 999 ? 4 : 3, i + 1, format]];
+            why = draw(i, to);
+            [job report:(i + 1.0) / count];
+        }
+    }
+    return why;
+}
+
 NSString *vlad_from_pdf(VladJob *job, NSString *source, NSString *format, NSString *out) {
     PDFDocument *pdf = [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:source]];
     if (!pdf) return vlad_both(@"The PDF is damaged", @"El PDF está dañado");
@@ -755,21 +775,9 @@ NSString *vlad_from_pdf(VladJob *job, NSString *source, NSString *format, NSStri
     NSError *error = nil;
     if ([format isEqualToString:@"png"] || [format isEqualToString:@"jpg"]) {
         BOOL png = [format isEqualToString:@"png"];
-        NSString *folder = [out.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"paginas"];
-        if (count > 1 && ![NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:NO
-                attributes:nil error:&error]) return vlad_why(error, vlad_both(@"Couldn't create the folder", @"No se pudo crear la carpeta"));
-        NSString *name = source.lastPathComponent.stringByDeletingPathExtension;
-        if (name.length > 60) name = [name substringWithRange:[name rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 60)]];
-        NSString *why = nil;
-        for (NSUInteger i = 0; i < count && !why && !job.cancelled; i++) {
-            @autoreleasepool {
-                NSString *to = count == 1 ? out : [folder stringByAppendingPathComponent:
-                    [NSString stringWithFormat:@"%@ - %0*lu.%@", name, count > 999 ? 4 : 3, i + 1, format]];
-                why = vlad_page_image([pdf pageAtIndex:i], png, to);
-                [job report:(i + 1.0) / count];
-            }
-        }
-        return why;
+        return vlad_each_page(job, source, format, out, count, ^(NSUInteger i, NSString *to) {
+            return vlad_page_image([pdf pageAtIndex:i], png, to);
+        });
     }
     NSMutableArray<NSString *> *pages = [NSMutableArray array];
     BOOL words = NO;

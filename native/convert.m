@@ -94,7 +94,8 @@ static NSArray<NSArray *> *vlad_writers(void) {
     return found;
 }
 
-// A scanned TIFF may hold several pages: only a PDF takes them all.
+// A scanned TIFF may hold several pages: a PDF takes them all, the formats of
+// one image give one each, and an icon only the first.
 static BOOL vlad_has_pages(NSString *path) {
     CGImageSourceRef from = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], NULL);
     size_t count = from ? CGImageSourceGetCount(from) : 0;
@@ -103,6 +104,7 @@ static BOOL vlad_has_pages(NSString *path) {
 }
 
 static NSString *vlad_first_page(void) { return vlad_say(@"First page only", @"Solo la 1.ª página"); }
+static NSString *vlad_per_page(void) { return vlad_say(@"Per page", @"Por página"); }
 
 static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
     VladKind kind = vlad_kind(path);
@@ -125,8 +127,10 @@ static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
                 else if ([format isEqualToString:@"icns"]) note = vlad_say(@"Square", @"Cuadrado");
                 else if ([format isEqualToString:@"ico"]) note = vlad_say(@"Up to 256 px", @"Hasta 256 px");
                 else if (moves && ![format isEqualToString:@"pdf"]) note = vlad_say(@"Still image", @"Imagen fija");
-                // What is left out matters more than how it comes out.
-                if (pages && ![format isEqualToString:@"pdf"]) note = vlad_first_page();
+                // What is left out, or a folder coming out, matters more than how it looks.
+                if (pages && ![format isEqualToString:@"pdf"]) {
+                    note = [@[@"icns", @"ico"] containsObject:format] ? vlad_first_page() : vlad_per_page();
+                }
                 add(format, one[1], note);
             }
             break;
@@ -152,8 +156,8 @@ static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
         }
         case VladPDF:
             add(@"txt", @"TXT", vlad_say(@"Text only", @"Solo el texto"));
-            add(@"png", @"PNG", vlad_say(@"Per page", @"Por página"));
-            add(@"jpg", @"JPG", vlad_say(@"Per page", @"Por página"));
+            add(@"png", @"PNG", vlad_per_page());
+            add(@"jpg", @"JPG", vlad_per_page());
             add(@"docx", @"DOCX", vlad_say(@"Text only", @"Solo el texto"));
             add(@"rtf", @"RTF", vlad_say(@"Text only", @"Solo el texto"));
             break;
@@ -235,7 +239,11 @@ NSArray<VladOffer *> *vlad_offers(NSArray<NSString *> *paths, NSUInteger tools) 
         BOOL every = YES;
         for (NSUInteger i = 0; i < paths.count && every; i++) {
             VladOffer *mine = each[i][o.format];
-            if (mine) { if (!note.length || [mine.note isEqualToString:vlad_first_page()]) note = mine.note; }
+            // Of several, what one of them loses is said before the folder of another.
+            if (mine) {
+                if (!note.length || [mine.note isEqualToString:vlad_first_page()]
+                    || ([note isEqualToString:vlad_per_page()] && mine.note.length)) note = mine.note;
+            }
             else every = each[i].count && [vlad_format_of(paths[i]) isEqualToString:o.format];
         }
         if (every) [all addObject:vlad_offer_of(o.format, o.label, note)];

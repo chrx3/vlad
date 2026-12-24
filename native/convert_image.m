@@ -106,6 +106,57 @@ static BOOL vlad_cut_png(NSString *path) {
     return NO;
 }
 
+// A TIFF of several pages that says they go on past the end of the file.
+// ImageIO draws such a page blank and calls it complete, or counts fewer pages.
+static BOOL vlad_cut_tiff(NSString *path) {
+    NSData *file = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
+    const uint8_t *b = file.bytes;
+    uint64_t length = file.length;
+    if (length < 16 || (memcmp(b, "II", 2) && memcmp(b, "MM", 2))) return NO;
+    BOOL motorola = b[0] == 'M';
+    uint64_t (^number)(uint64_t, uint64_t) = ^(uint64_t at, uint64_t size) {
+        uint64_t v = 0;
+        for (uint64_t i = 0; i < size; i++) v = v << 8 | b[at + (motorola ? i : size - 1 - i)];
+        return v;
+    };
+    uint64_t magic = number(2, 2);
+    if (magic != 42 && magic != 43) return NO;
+    // BigTIFF has longer numbers.
+    BOOL big = magic == 43;
+    uint64_t word = big ? 8 : 4, entry = big ? 20 : 12, head = big ? 8 : 2;
+    uint64_t at = number(big ? 8 : 4, word);
+    // The pages are a chain: one that goes round is broken too.
+    for (int pages = 0; at; pages++) {
+        if (pages == 100000 || at > length || length - at < head) return YES;
+        uint64_t count = number(at, head);
+        if (count > (length - at - head) / entry || length - at - head - count * entry < word) return pages > 0;
+        uint64_t next = number(at + head + count * entry, word);
+        // One page alone is left to ImageIO.
+        BOOL several = pages > 0 || next;
+        // Where the strips or tiles of the picture are, and how long each.
+        uint64_t where[2] = {0}, size[2] = {0}, many[2] = {0};
+        for (uint64_t i = 0; i < count; i++) {
+            uint64_t e = at + head + i * entry, tag = number(e, 2), type = number(e + 2, 2);
+            // Bytes to a value, by its type. What does not fit here is elsewhere.
+            uint64_t each = type < 19 ? (uint64_t []){0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4, 0, 0, 8, 8, 8}[type] : 0;
+            if (!each) continue;
+            uint64_t n = number(e + 4, word), values = e + 4 + word;
+            if (n > length / each) return several;
+            if (n * each > word) values = number(values, word);
+            if (values > length || length - values < n * each) return several;
+            int which = tag == 273 || tag == 324 ? 0 : tag == 279 || tag == 325 ? 1 : -1;
+            if (which < 0 || (type != 3 && type != 4 && type != 16)) continue;
+            where[which] = values, size[which] = each, many[which] = n;
+        }
+        for (uint64_t i = 0; i < MIN(many[0], many[1]); i++) {
+            uint64_t from = number(where[0] + i * size[0], size[0]), n = number(where[1] + i * size[1], size[1]);
+            if (from > length || n > length - from) return several;
+        }
+        at = next;
+    }
+    return NO;
+}
+
 // ImageIO makes an image of a cut PNG or HEIC, calls it complete and draws
 // nothing: the file and the pixels are asked.
 static CGImageRef vlad_decoded(CGImageSourceRef from, size_t at, NSString *source) CF_RETURNS_RETAINED {
@@ -229,8 +280,9 @@ static NSData *vlad_encoded(NSArray *images, NSString *type, NSDictionary *about
     return done ? made : nil;
 }
 
-NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSString *out) {
-    if ([format isEqualToString:@"pdf"]) return vlad_pictures_pdf(job, @[source], out);
+// The page "page" of a picture, or the only one there is to take, as "format".
+// "alone" when it is all there is to do, and says how far it is.
+static NSString *vlad_image(VladJob *job, NSString *source, size_t page, BOOL alone, NSString *format, NSString *out) {
     NSString *type = vlad_types()[format];
     if (!type) return vlad_both(@"That format isn't available", @"Ese formato no está disponible");
     BOOL opaque = [format isEqualToString:@"jpg"] || [format isEqualToString:@"bmp"];
@@ -246,8 +298,8 @@ NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSStrin
             if (from) CFRelease(from);
             return vlad_both(@"Couldn't read the image", @"No se pudo leer la imagen");
         }
-        // The largest of an icon's sizes; the first frame or page of the rest.
-        size_t at = 0;
+        // The largest of an icon's sizes; the first frame or the page asked of the rest.
+        size_t at = page;
         if ([@[@"icns", @"ico"] containsObject:vlad_format_of(source)]) {
             long widest = 0;
             for (size_t i = 0; i < CGImageSourceGetCount(from); i++) {
@@ -277,7 +329,7 @@ NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSStrin
         CGImageRelease(seen);
         return vlad_both(@"Canceled", @"Cancelado");
     }
-    [job report:0.4];
+    if (alone) [job report:0.4];
 
     // What the file said of itself goes along, but it is upright now.
     NSMutableDictionary *keep = [about mutableCopy];
@@ -315,4 +367,28 @@ NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSStrin
     NSData *made = images.count ? vlad_encoded(images, type, keep) : nil;
     CGImageRelease(seen);
     return made ? vlad_store(made, out) : vlad_both(@"Couldn't save the image", @"No se pudo guardar la imagen");
+}
+
+// How many images a picture comes to: a TIFF has pages, but an icon takes one.
+static size_t vlad_page_count(NSString *source, NSString *format) {
+    if (![vlad_format_of(source) isEqualToString:@"tiff"] || [@[@"icns", @"ico"] containsObject:format]) return 1;
+    CGImageSourceRef from = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:source], NULL);
+    size_t count = from ? CGImageSourceGetCount(from) : 0;
+    if (from) CFRelease(from);
+    return MAX(count, 1);
+}
+
+NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSString *out) {
+    if ([format isEqualToString:@"pdf"]) return vlad_pictures_pdf(job, @[source], out);
+    // Asked before counting: of a cut file fewer pages may be counted.
+    if ([vlad_format_of(source) isEqualToString:@"tiff"] && ![@[@"icns", @"ico"] containsObject:format]
+        && vlad_cut_tiff(source)) return vlad_both(@"The image is damaged", @"La imagen está dañada");
+    size_t count = vlad_page_count(source, format);
+    if (count == 1) return vlad_image(job, source, 0, YES, format, out);
+    return vlad_each_page(job, source, format, out, count, ^NSString *(NSUInteger i, NSString *to) {
+        NSString *why = vlad_image(job, source, i, NO, format, to);
+        if (!why) return nil;
+        return vlad_both([NSString stringWithFormat:@"Page %lu: %@", i + 1, vlad_in(why, NO)],
+            [NSString stringWithFormat:@"Página %lu: %@", i + 1, vlad_in(why, YES)]);
+    });
 }
