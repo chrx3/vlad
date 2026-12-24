@@ -62,9 +62,9 @@ NSPanel *vlad_panel(void) {
     static __weak NSPanel *mine;
     if (mine) return mine;
     for (NSWindow *window in NSApp.windows) {
-        // Nor are the settings or the colours the island.
+        // Nor are the settings, the colours or the card of a permission the island.
         if ([window isKindOfClass:[NSPanel class]] && ![window isKindOfClass:NSSavePanel.class]
-            && ![window isKindOfClass:NSColorPanel.class] && !vlad_is_sheet(window)) return mine = (NSPanel *)window;
+            && ![window isKindOfClass:NSColorPanel.class] && !vlad_is_sheet(window) && !vlad_is_allow(window)) return mine = (NSPanel *)window;
     }
     return nil;
 }
@@ -92,7 +92,7 @@ uint64_t vlad_hold(uint64_t on) {
     return 1;
 }
 
-enum { PANES = 3, PANE = 7, PADS = 5, PAD = 5 };
+enum { PANES = 3, PANE = 7, PADS = 6, PAD = 5 };
 
 // The panes on screen, as last given to vlad_glass.
 static float vlad_panes[PANES * PANE];
@@ -531,11 +531,12 @@ uint64_t vlad_pads(const float *in, size_t cap) {
 // the pads, below Blood's view, which still takes the clicks.
 // in: symbol, center x, center y, point size and strength of each, from the top left.
 uint64_t vlad_icons(const float *in, size_t cap) {
-    enum { ICONS = 7, ICON = 5 };
+    enum { ICONS = 8, ICON = 5 };
     // In the order of the ICON_* constants of paint.blood.
     static NSString *const names[] = {
         @"doc.on.clipboard", @"magnifyingglass", @"gearshape.fill",
         @"pip.exit", @"arrow.up.to.line", @"power", @"chevron.left", @"doc.on.doc",
+        @"camera.viewfinder",
     };
     static CALayer *layers[ICONS];
     static float shown[ICONS][3];

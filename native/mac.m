@@ -628,12 +628,13 @@ static int (*mac_locker(void))(void) {
 // For tools/check_search.m, which must not lock anything.
 int vlad_can_lock(void) { return mac_locker() != NULL; }
 
-// The commands of the launcher: these three and no other, whatever comes.
+// The commands of the launcher: these and no other, whatever comes.
 uint64_t vlad_mac_run(const uint8_t *text, size_t n) {
     @autoreleasepool {
         NSString *what = vlad_string(text, n);
         if ([what isEqualToString:@"sleep"]) return mac_launch(@"/usr/bin/pmset", @[@"sleepnow"]);
         if ([what isEqualToString:@"dark"]) return mac_launch(@"/usr/bin/pmset", @[@"displaysleepnow"]);
+        if (vlad_shoot(what)) return 1;
         if (![what isEqualToString:@"lock"]) return 0;
         int (*lock)(void) = mac_locker();
         if (!lock) return 0;

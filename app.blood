@@ -15,6 +15,10 @@ pub enum Msg {
     Toggle
     /// Option + Space: see launch.blood.
     Launcher
+    /// Takes a picture of an area of the screen.
+    Shoot
+    /// The same from its button: the panel leaves first.
+    Snap
     /// Something was copied somewhere.
     Arrived
     Pick(Filter)
@@ -227,6 +231,11 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 take_keys(mut s)
                 cmds.focus(search_id())
             }
+        }
+        .Shoot => s.orders.push(Order.Shoot)
+        .Snap => {
+            set_open(mut s, false)
+            s.orders.push(Order.Shoot)
         }
         .Launcher => if s.want_open && s.launch {
             set_open(mut s, false)
@@ -873,6 +882,7 @@ pub fn shortcuts(t: Tongue, hotkey: u64 = 0u64) -> Vec<(str, str)> {
     let launcher = if hotkey == HOTKEY_NONE { "—" } else { hotkey_name(t, hotkey) }
     [
         ("⌃⌥V", say(t, "Control + Option + V: open and close", "Control + Opción + V: abre y cierra"))
+        ("⌃⌥S", say(t, "Control + Option + S: take a screenshot", "Control + Opción + S: captura la pantalla"))
         (launcher, say(t, "Launcher: apps, files, sums and more", "Lanzador: apps, archivos, cálculos y más"))
         (say(t, "Type", "Escribir"), say(t, "Search right away", "Busca al instante"))
         (say(t, "Arrows, Return", "Flechas y Enter"), say(t, "Choose a card and copy it", "Eligen una tarjeta y la copian"))
@@ -924,6 +934,9 @@ fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
                         _ => .Pass
                     }
                 }
+            }
+            if at.snaps > 0.0 {
+                hit(mut v, "camera", say(s.tongue, "Take a Screenshot", "Capturar un área"), at.camera, at.y, ACTION, ACTION, at.snaps, false, Msg.Snap)
             }
             if at.tools > 0.0 {
                 let gear = if s.settings { say(s.tongue, "Close Settings", "Cerrar ajustes") } else { say(s.tongue, "Settings", "Ajustes") }
@@ -1060,6 +1073,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     let l = layout(s)
     v.key(ui.KeyIn.Hotkey { id: 1u32 }, ui.Mods {}, Msg.Toggle)
     v.key(ui.KeyIn.Hotkey { id: 2u32 }, ui.Mods {}, Msg.Launcher)
+    v.key(ui.KeyIn.Hotkey { id: 3u32 }, ui.Mods {}, Msg.Shoot)
     v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
     if s.want_open && !s.launch { size_keys(mut v) }
     if s.want_open && s.typing && !converting(s) { if s.launch { launch_keys(mut v) } else { key_bindings(s, mut v) } }

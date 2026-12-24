@@ -30,6 +30,8 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
   escrito dentro de los documentos y los ajustes del sistema.
 - **Lanza lo que sea** con Opción + Espacio: apps, archivos, copias, cálculos, comandos y
   la web, en un solo campo.
+- **Captura la pantalla** con Control + Opción + S, o solo el texto que se ve: queda directo
+  en el historial.
 - **Convierte archivos** soltándolos en la isla: imágenes, documentos, PDF, tablas, audio
   y video.
 - **A tu gusto:** color, intensidad, vidrio, tamaño del texto y movimiento, con el cambio a
@@ -82,6 +84,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 |---|---|
 | Abrir o cerrar | Control + Opción + V (⌃⌥V), o clic en la isla |
 | Ver la última copia sin abrir | Deja el puntero sobre la isla acoplada |
+| Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); arrastra, o Espacio para una ventana |
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
 | Copiar de nuevo | Clic en una tarjeta |
 | Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |
@@ -124,6 +127,7 @@ comandos. Escribe y aprieta Enter:
 | Un cálculo: `12*1,19`, `200+19%`, `2^10` | Copia el resultado |
 | Algo que copiaste | Lo copia de nuevo |
 | Una dirección web: `github.com` | La abre en tu navegador |
+| Capturar un área, Capturar toda la pantalla, Copiar texto de la pantalla | Lo deja en el portapapeles y en el historial |
 | Bloquear pantalla, Apagar pantalla, Poner en reposo, Historial de copias, Ajustes de Vlad | Lo ejecuta |
 | Cualquier otra cosa | La busca en Google, siempre en la última fila |
 

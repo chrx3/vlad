@@ -10,6 +10,7 @@ pub const HEARD_DRAG_DONE: u64 = 3u64
 pub const HEARD_READ: u64 = 4u64
 pub const HEARD_UNSAVED: u64 = 5u64
 pub const HEARD_LEAVE: u64 = 12u64
+pub const HEARD_SHOT: u64 = 13u64
 
 /// The entries of the menu of a card. Zero is a separator.
 pub const ACT_COPY: u64 = 1u64
@@ -196,6 +197,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         cmds.after(std.time.millis(1400), Msg.Forget)
     } else if what == HEARD_UNSAVED {
         s.unsaved = true
+    } else if what == HEARD_SHOT {
+        shot_heard(mut s, a)
     } else if what == HEARD_LEAVE {
         cmds.quit()
     } else if what == HEARD_SHEET {

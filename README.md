@@ -30,6 +30,8 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
   written inside documents, and system settings.
 - **Launch things** with Option + Space: apps, files, copies, sums, commands and the web,
   in a single field.
+- **Take screenshots** with Control + Option + S, or just the text in them: they go straight
+  to the history.
 - **Convert files** by dropping them on the island: images, documents, PDF, tables, audio
   and video.
 - **Make it yours:** colour, strength, glass, text size and motion, seen as you change them.
@@ -79,6 +81,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 |---|---|
 | Open or close | Control + Option + V (⌃⌥V), or click the island |
 | See the last copy without opening | Rest the pointer on the docked island |
+| Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); drag, or Space for a window |
 | Open or close the launcher | Option + Space (⌥Space) |
 | Copy again | Click a card |
 | Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |
@@ -121,6 +124,7 @@ Type and press Enter:
 | A sum: `200+19%`, `(3+4)*2`, `2^10` | Copies the answer |
 | Something you copied | Copies it again |
 | A web address: `github.com` | Opens it in your browser |
+| Take a Screenshot, Take a Full Screenshot, Copy Text from Screen | Leaves it on the clipboard and in the history |
 | Lock Screen, Turn Off Display, Sleep, Clipboard History, Vlad Settings | Runs it |
 | Anything else | Searches it on Google, always the last row |
 

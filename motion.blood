@@ -116,6 +116,9 @@ pub struct State {
     /// see "glance.blood".
     dwell: f32 = 0.0
     glance: Spring = Spring {}
+    /// What the island says by itself, and for how much longer.
+    word: Word = Word.None
+    telling: f32 = 0.0
     /// The icons of the apps the copies came from.
     sources: Vec<Source> = []
     /// Opening when the Mac starts, as "vlad_login" tells it.
@@ -195,6 +198,8 @@ pub enum Order {
     /// What the launcher has learned changed.
     Habits
     Convert(ConvertOrder)
+    /// A picture of an area of the screen.
+    Shoot
 }
 
 /// An image ready to be drawn: a copied one, or the picture of a text with emoji.
@@ -430,13 +435,16 @@ pub struct Spots {
     search_y: f32
     search_w: f32
     search_h: f32
+    camera: f32
     gear: f32
     mode: f32
     quit: f32
     /// They wait until there is room for them beside the notch.
     show: f32
-    /// The same for the three buttons, which the launcher does not have.
+    /// The same for the buttons, which the launcher does not have.
     tools: f32
+    /// The camera, the first to go when there is not enough room for four.
+    snaps: f32
 }
 
 pub const ACTION: f32 = 28.0
@@ -457,11 +465,13 @@ pub fn spots(s: State, body: Pane) -> Spots {
         search_y: whole(mix(y, launch_top(s), turn_down(s)))
         search_w: whole(mix(small, wide, turn_wide(s)))
         search_h: whole(mix(ACTION, LAUNCH_FIELD, turn_down(s)))
+        camera: last - 3.0 * (ACTION + 6.0)
         gear: last - 2.0 * (ACTION + 6.0)
         mode: last - ACTION - 6.0
         quit: last
         show
         tools: show * (1.0 - turn_down(s))
+        snaps: show * (1.0 - turn_down(s)) * smooth((room - 124.0) / 14.0)
     }
 }
 

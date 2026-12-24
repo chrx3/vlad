@@ -69,3 +69,65 @@ test "a glance says a copy in one line, without coloured emoji" {
     let files = Clip { id: 3u64, at: 1u64, kind: Kind.Files, bytes: 1u64, text: "/Users/ana/Informe final.pdf\n/Users/ana/b.txt" }
     assert glance_words(Tongue.English, files) == "Informe final.pdf"
 }
+
+test "the island tells how a picture of the screen went, and then goes back in" {
+    for (how, english, spanish) in [(2u64, "No text found there", "Ahí no hay texto"), (3u64, "Allow Screen Recording in System Settings", "Permite grabar la pantalla en Ajustes"), (4u64, "Couldn't take the screenshot", "No se pudo capturar")] {
+        let s = at_rest(notched(), 5u64)
+        let cmds = ui.Cmds<Msg>.new()
+        update(mut s, Msg.Heard { what: HEARD_SHOT, a: how, b: 0u64 }, mut cmds)
+        assert word_of(s) == english && animating(s)
+        run_for(mut s, 0.0, 0.0, false, 120u64)
+        assert s.glance.x > 0.9
+        s.tongue = Tongue.Spanish
+        assert word_of(s) == spanish
+        run_for(mut s, 0.0, 0.0, false, 500u64)
+        assert s.glance.x < 0.01 && !animating(s) && s.word == Word.None && word_of(s) == ""
+    }
+}
+
+test "of a picture that was kept it shows the copy, once it is there" {
+    let s = at_rest(notched(), 5u64)
+    shot_heard(mut s, 1u64)
+    assert !animating(s) && s.word == Word.Coming
+    shot_kept(mut s)
+    run_for(mut s, 0.0, 0.0, false, 120u64)
+    assert s.glance.x > 0.9 && word_of(s) == ""
+    // Any other copy says nothing by itself.
+    run_for(mut s, 0.0, 0.0, false, 500u64)
+    shot_kept(mut s)
+    assert !animating(s) && s.telling == 0.0
+    // Paused, there is no copy to wait for.
+    s.history.paused = true
+    shot_heard(mut s, 1u64)
+    assert s.word == Word.Kept && word_of(s) == "Paused"
+}
+
+test "the shortcut and the launcher take pictures, and the panel is left as it was" {
+    let s = at_rest(notched(), 5u64)
+    send(mut s, Msg.Shoot)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Shoot && !s.want_open
+    let names = [d.code.clone() for d in deeds(Tongue.English)]
+    for code in [RUN_AREA, RUN_WORDS, RUN_SCREEN] { assert names.contains(code) }
+}
+
+test "the camera of the panel closes it and takes the picture, and never lands on another control" {
+    for sc in [notched(), BIG] {
+        for floating in [false, true] {
+            for width in [460.0f32, 520.0, 640.0, 1240.0] {
+                let s = varied(sc, floating, 20u64)
+                opened(mut s, width, 460.0)
+                let at = spots(s, body_of(s))
+                assert at.camera + ACTION <= at.gear
+                if at.snaps > 0.01 {
+                    assert at.camera >= at.search_x + at.search_w
+                    if on_edge(s) { assert at.camera >= body_of(s).w / 2.0 + sc.notch_w / 2.0 }
+                }
+                if width >= 640.0 || floating { assert at.snaps > 0.9 }
+            }
+        }
+    }
+    let s = varied(BIG, false, 20u64)
+    opened(mut s, 640.0, 460.0)
+    send(mut s, Msg.Snap)
+    assert !s.want_open && s.orders.len() == 1u64 && s.orders[0u64] is .Shoot
+}

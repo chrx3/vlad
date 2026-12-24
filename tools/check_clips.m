@@ -132,6 +132,18 @@ int main(void) {
         t = take();
         expect(t.count == 1 && t.kind == VLAD_IMAGE && files_in(home, @"images") == 1, "a good image is kept");
 
+        // Pictures of the screen. None is taken here: only what comes of one.
+        NSArray *area = vlad_shot_args(@"area", @"/x.png"), *whole = vlad_shot_args(@"screen", @"/x.png");
+        expect([area containsObject:@"-i"] && [area containsObject:@"-x"] && [area.lastObject isEqual:@"/x.png"], "an area is chosen by hand, without a sound");
+        expect(![whole containsObject:@"-i"] && [whole containsObject:@"-R"], "the whole screen is not");
+        expect(!vlad_shot_args(@"lock", @"/x.png") && !vlad_shot_args(@"", @"/x.png"), "nothing else is a picture");
+        vlad_keep_shot(a_png());
+        wait_a_look();
+        t = take();
+        expect(t.count == 1 && t.kind == VLAD_IMAGE, "a picture of the screen is kept, once");
+        expect([@(t.who) hasSuffix:@"\tcom.apple.screenshot.launcher"], "and it says it is one");
+        expect([board dataForType:NSPasteboardTypePNG].length > 0, "it is on the clipboard too");
+
         // 200 at once: many of them share their millisecond.
         uint64_t info[7], last = 0, seen = 0;
         uint8_t who[512];

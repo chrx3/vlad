@@ -1,13 +1,29 @@
 namespace vlad
 
 // What the docked island shows under a pointer that rests on it: it comes out a
-// little more and says what was copied last. A click opens it, as always.
+// little more and says what was copied last. A click opens it, as always. It also
+// tells by itself how a picture of the screen went.
 
 /// How long the pointer has to stay: crossing the menu bar is not asking.
 const DWELL: f32 = 0.3
 /// How much wider, on each side, and taller it gets.
 const GLANCE_W: f32 = 66.0
 const GLANCE_H: f32 = 22.0
+
+/// For how long it tells something by itself.
+const TELLING: f32 = 2.2
+
+/// What it tells by itself. "Kept" shows the copy it made.
+@derive(Copy, Eq)
+pub enum Word {
+    None
+    /// A picture was taken, and its copy is on its way.
+    Coming
+    Kept
+    NoText
+    NotAllowed
+    Failed
+}
 
 /// The pointer is on the closed island, and nothing else is going on.
 fn watched(s: State) -> bool {
@@ -17,19 +33,57 @@ fn watched(s: State) -> bool {
 /// There is something to say.
 fn has_glance(s: State) -> bool { s.history.paused || !s.history.clips.is_empty() }
 
-fn glance_goal(s: State) -> f32 { if s.dwell >= DWELL && has_glance(s) { 1.0 } else { 0.0 } }
+/// Docked and closed, it tells how a picture went.
+fn tells(s: State) -> bool { s.telling > 0.0 && s.mode == Mode.Docked && !s.want_open }
+
+fn glance_goal(s: State) -> f32 { if tells(s) || (s.dwell >= DWELL && has_glance(s)) { 1.0 } else { 0.0 } }
+
+fn tell(mut s: State, word: Word) {
+    s.word = word
+    s.telling = TELLING
+}
+
+/// How a picture of the screen went: see native/shot.m.
+pub fn shot_heard(mut s: State, how: u64) {
+    match how {
+        // The copy comes a moment later, unless none is being kept.
+        1u64 => if s.history.paused { tell(mut s, Word.Kept) } else { s.word = Word.Coming }
+        2u64 => tell(mut s, Word.NoText)
+        3u64 => tell(mut s, Word.NotAllowed)
+        _ => tell(mut s, Word.Failed)
+    }
+}
+
+/// New copies were taken in: one may be the picture that was awaited.
+pub fn shot_kept(mut s: State) { if s.word == Word.Coming { tell(mut s, Word.Kept) } }
+
+/// What it says that is not a copy, empty if it is one.
+fn word_of(s: State) -> str {
+    if s.telling > 0.0 || !watched(s) {
+        match s.word {
+            .NoText => return say(s.tongue, "No text found there", "Ahí no hay texto")
+            .NotAllowed => return say(s.tongue, "Allow Screen Recording in System Settings", "Permite grabar la pantalla en Ajustes")
+            .Failed => return say(s.tongue, "Couldn't take the screenshot", "No se pudo capturar")
+            _ => {}
+        }
+    }
+    if s.history.paused { say(s.tongue, "Paused", "En pausa") } else { "" }
+}
 
 pub fn glance_step(mut s: State, dt: f32, real_dt: f32) {
     s.dwell = if watched(s) { most(s.dwell + real_dt, 0.0) } else { 0.0 }
+    // Its last word stays while it goes back in.
+    if s.telling > 0.0 { s.telling = most(s.telling - real_dt, 0.0) }
+    if s.telling <= 0.0 && s.word != Word.Coming && s.glance.x < 0.02 { s.word = Word.None }
     s.glance = settle(s, s.glance, glance_goal(s), 300.0, 24.0, dt)
 }
 
 pub fn glance_moving(s: State) -> bool {
-    (watched(s) && s.dwell < DWELL) || !resting(s.glance, glance_goal(s), 0.004)
+    s.telling > 0.0 || (watched(s) && s.dwell < DWELL) || !resting(s.glance, glance_goal(s), 0.004)
 }
 
 /// It is out, or about to be: its icon and the day are needed.
-pub fn glancing(s: State) -> bool { watched(s) || s.glance.x > 0.01 }
+pub fn glancing(s: State) -> bool { watched(s) || tells(s) || s.glance.x > 0.01 }
 
 /// How much of it there is: it gives way to the panel as it opens.
 fn glance_now(s: State) -> f32 { most(s.glance.x, 0.0) * (1.0 - clamp01(s.edge.x * 3.0)) }
@@ -106,7 +160,7 @@ pub fn glance_view(s: State, mut v: ui.View<Msg>, b: Pane) {
     v.col("glance-at", place_at(b.x, b.y)) { mut v =>
         v.stack("glance", ui.Box { style: clip, w: .Fixed(b.w), h: .Fixed(b.h) }) { mut v =>
             v.decorative()
-            let word = if s.history.paused { say(s.tongue, "Paused", "En pausa") } else { "" }
+            let word = word_of(s)
             if !word.is_empty() {
                 let (upto, cut) = fit_end(mut v, word, font, b.w - 2.0 * side)
                 line_at(mut v, "words", side, row, if cut { "${word[0u64..upto]}…" } else { word }, 12.0, ui.FACE_MEDIUM, 0.95, SOURCE)

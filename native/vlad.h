@@ -7,11 +7,12 @@
 enum { VLAD_TEXT = 1, VLAD_IMAGE = 2, VLAD_FILES = 3, VLAD_LINK = 4 };
 // News for Blood: see "hear" in carry.blood.
 // VLAD_SHEET is about the settings, VLAD_MAC_NEWS about the search of the Mac
-// (see mac.m) and the last four about the converter.
+// (see mac.m), the four after it about the converter and VLAD_SHOT about a
+// picture of the screen (see shot.m).
 enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE = 4, VLAD_UNSAVED = 5,
     VLAD_SHEET = 6, VLAD_MAC_NEWS = 7,
     VLAD_CONVERTING = 8, VLAD_CONVERTED = 9, VLAD_DROP_OVER = 10, VLAD_DROPPED = 11,
-    VLAD_LEAVE = 12 };
+    VLAD_LEAVE = 12, VLAD_SHOT = 13 };
 
 // How a reading of an image ended.
 enum { VLAD_NOTHING = 0, VLAD_FOUND = 1, VLAD_UNREADABLE = 2 };
@@ -54,6 +55,20 @@ NSString *vlad_string(const uint8_t *text, size_t n);
 void vlad_poke(void);
 NSInteger vlad_changes(void);
 void vlad_keep_text(NSString *text, NSInteger asked);
+void vlad_keep_shot(NSData *png);
+// menu.m: the text in an image.
+NSString *vlad_ocr(NSString *path);
+// shot.m: "area", "words" or "screen".
+uint64_t vlad_shoot(NSString *what);
+NSArray<NSString *> *vlad_shot_args(NSString *what, NSString *file);
+
+// allow.m: the permissions that are given in System Settings.
+BOOL vlad_is_allow(NSWindow *window);
+BOOL vlad_sees_screen(void);
+void vlad_ask_screen(void);
+// For tools/check_sheet.m: built and never put on screen, and where it would go.
+NSWindow *vlad_allow_new(NSString *why);
+NSRect vlad_allow_place(NSRect window, NSRect screen);
 
 // drag.m
 void vlad_tell(uint64_t what, uint64_t a, uint64_t b);

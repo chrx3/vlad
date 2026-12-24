@@ -15,7 +15,7 @@ fn on_tab(s: State, f: Filter) -> (f32, f32) {
     (l.frame.x + l.bar.x + (from + to) / 2.0, l.frame.y + l.frame.h - l.bar.y - BAR_H / 2.0)
 }
 
-fn glass_of(s: State) -> f32 { pads_of(s, layout(s))[25u64] }
+fn glass_of(s: State) -> f32 { pads_of(s, layout(s))[30u64] }
 
 test "a tap turns the chosen filter into glass on its way, and it rests as a pad" {
     for floating in [false, true] {

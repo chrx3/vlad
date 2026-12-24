@@ -476,6 +476,22 @@ void vlad_poke(void) {
 // How many times the clipboard has changed.
 NSInteger vlad_changes(void) { return vlad_board().changeCount; }
 
+// A picture of the screen: it goes to the clipboard and, unless saving is
+// paused, to the history, whatever app is in front.
+void vlad_keep_shot(NSData *png) {
+    NSPasteboard *board = vlad_board();
+    [board clearContents];
+    [board setData:png forType:NSPasteboardTypePNG];
+    vlad_seen = board.changeCount;
+    if (vlad_paused || !vlad_ready) return;
+    VladClip *clip = [VladClip new];
+    clip.kind = IMAGE;
+    clip.stamp = vlad_stamp();
+    clip.app = vlad_say(@"Screenshot", @"Captura de pantalla");
+    clip.bundle = @"com.apple.screenshot.launcher";
+    vlad_save_image(clip, ^{ return png; });
+}
+
 // Text that Vlad itself made: it goes to the clipboard and, unless saving is
 // paused, to the history. It took a while: something copied since it was asked
 // for is not written over.

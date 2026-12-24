@@ -349,6 +349,33 @@ static void original(void) {
         "with nothing chosen the layers are painted as they always were");
 }
 
+// The card to drag to a list of permissions.
+static void allowing(void) {
+    for (int spanish = 0; spanish < 2; spanish++) {
+        vlad_tongue(spanish);
+        NSWindow *card = vlad_allow_new(vlad_say(@"So it can take screenshots.", @"Así podrá capturar la pantalla."));
+        BOOL fits = YES;
+        for (NSView *v in card.contentView.subviews) {
+            if (![v isKindOfClass:NSTextField.class]) continue;
+            NSSize needs = [((NSTextField *)v).cell cellSizeForBounds:NSMakeRect(0, 0, v.frame.size.width, 1000)];
+            fits = fits && needs.height <= v.frame.size.height;
+        }
+        expect(fits, spanish ? "the card of a permission fits in Spanish" : "the card of a permission fits in English");
+        expect(vlad_is_allow(card) && !card.canBecomeKeyWindow && named(card, vlad_say(@"Close", @"Cerrar"))
+            && vlad_panel() != card, "it is not the island, takes no focus and can be closed");
+    }
+    NSRect screen = NSMakeRect(0, 70, 1470, 850);
+    BOOL clear = YES, inside = YES;
+    for (CGFloat x = 0; x <= 600; x += 50) {
+        for (CGFloat y = 70; y <= 300; y += 10) {
+            NSRect window = NSMakeRect(x, y, 865, 620), list = NSMakeRect(x + 270, y, 595, 620), card = vlad_allow_place(window, screen);
+            clear = clear && !NSIntersectsRect(card, list);
+            inside = inside && NSContainsRect(screen, card) && card.size.height == 146;
+        }
+    }
+    expect(clear && inside, "it goes beside the list, on the screen and never over it");
+}
+
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -364,6 +391,7 @@ int main(void) {
         layout();
         tongues();
         original();
+        allowing();
         printf("%d failed\n", failures);
     }
     return failures != 0;

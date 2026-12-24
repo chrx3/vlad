@@ -66,10 +66,10 @@ pub fn drop_fall(s: State, l: Layout) -> [f32; 6] {
     [b.y, b.y, b.y + falls(s, b.h * 0.92), 1.0, if s.plain { 0.92 } else { 0.0 }, most(kept, clamp01(s.open.x))]
 }
 
-/// The pads: search, settings, float or dock, quit, and the lens over the chosen
+/// The pads: search, settings, float or dock, quit, camera, and the lens over the chosen
 /// filter. Each is x, y, width, height and strength; then how much of the lens
 /// is glass, which it never is with less transparency.
-pub fn pads_of(s: State, l: Layout) -> [f32; 26] {
+pub fn pads_of(s: State, l: Layout) -> [f32; 31] {
     let b = if on_edge(s) { l.edge } else { l.drop }
     let at = spots(s, b)
     let y = b.y + at.y
@@ -79,6 +79,7 @@ pub fn pads_of(s: State, l: Layout) -> [f32; 26] {
         b.x + at.gear, y, ACTION, ACTION, at.tools,
         b.x + at.mode, y, ACTION, ACTION, at.tools,
         b.x + at.quit, y, ACTION, ACTION, at.tools,
+        b.x + at.camera, y, ACTION, ACTION, at.snaps,
         lens_x, lens_y, lens_w, lens_h, if converting(s) { 0.0 } else { tabs_show(s) }
         if s.plain { 0.0 } else { clamp01(s.lens.glass.x) }
     ]
@@ -105,11 +106,12 @@ const ICON_DOCK: f32 = 4.0
 const ICON_QUIT: f32 = 5.0
 const ICON_BACK: f32 = 6.0
 const ICON_COPY: f32 = 7.0
+const ICON_CAMERA: f32 = 8.0
 
 /// The icons: the one of the closed drop, search, settings, float or dock, quit,
-/// and the back and copy of the preview. Each is symbol, center, point size and
+/// the back and copy of the preview, and the camera. Each is symbol, center, point size and
 /// strength.
-pub fn icons_of(s: State, l: Layout) -> [f32; 35] {
+pub fn icons_of(s: State, l: Layout) -> [f32; 40] {
     let edge = on_edge(s)
     let b = if edge { l.edge } else { l.drop }
     let at = spots(s, b)
@@ -130,7 +132,8 @@ pub fn icons_of(s: State, l: Layout) -> [f32; 35] {
         if s.mode == Mode.Docked || s.lent { ICON_FLOAT } else { ICON_DOCK }, b.x + at.mode + half, row, 13.0, at.tools,
         ICON_QUIT, b.x + at.quit + half, row, 13.0, at.tools,
         ICON_BACK, back, foot, 13.0, seen,
-        ICON_COPY, copy, foot, 12.0, seen
+        ICON_COPY, copy, foot, 12.0, seen,
+        ICON_CAMERA, b.x + at.camera + half, row, 13.0, at.snaps
     ]
 }
 

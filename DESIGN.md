@@ -358,6 +358,25 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Sums read and write numbers as the language of the interface does. What is not
   a whole sum shows nothing. **[test]**
 
+## 15. Pictures of the screen
+
+- An area or a window, all of it, or only the text of an area: three commands of
+  the launcher, and ⌃⌥S for the first. The system's own tool takes them, with
+  the crosshair everybody knows.
+- The camera at the top of the panel does the same as ⌃⌥S. Beside a notch it is
+  the first button to go if there is no room for the four. **[test]**
+- The panel leaves before, so as not to be in the picture. ⌃⌥S leaves it
+  as it is: it may be what is wanted. **[test]**
+- What comes out is a copy like any other: on the clipboard and in the history,
+  as "Screenshot". No file is left anywhere else.
+- It makes no sound: the docked island comes out and shows the copy, or says
+  what went wrong. Given up with Esc, it says nothing. **[test]**
+- Its permission is asked for the first time one is taken, never before. System
+  Settings opens on its list, and beside it goes a card with Vlad's icon to be
+  dragged there. The card is of the glass of the settings, never covers the
+  list, follows that window, hides when another app comes to the front and
+  leaves when it is allowed, when the window closes or with its ✕. **[test]**
+
 ## Where it comes from
 
 From Apple:

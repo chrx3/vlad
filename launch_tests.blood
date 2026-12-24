@@ -43,8 +43,8 @@ test "Option and Space open the launcher on the last used apps, and close it" {
     assert d.s.launch && d.s.want_open && d.s.typing && d.s.mosaic.cards.is_empty()
     assert row_name(d.s, 0u64) == "Safari" && row_name(d.s, 1u64) == "Mail" && row_name(d.s, 2u64) == "Notes"
     // One never used is not recent; the commands come after.
-    assert d.s.mac.heads.len() == 2u64 && d.s.mac.rows.len() == 3u64 + 5u64
-    for i in 3u64..8u64 { assert row_kind(d.s, i) == MacKind.Command }
+    assert d.s.mac.heads.len() == 2u64 && d.s.mac.rows.len() == 3u64 + 8u64
+    for i in 3u64..11u64 { assert row_kind(d.s, i) == MacKind.Command }
     assert chosen_name(d.s) == "Safari"
     launch_key(mut d)
     assert !d.s.want_open && !d.s.typing

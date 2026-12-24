@@ -308,6 +308,7 @@ pub fn take_copies(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.
         s.now = Native.now()
         rearrange(mut s)
         pulse(mut s)
+        shot_kept(mut s)
     }
 }
 
@@ -377,6 +378,9 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                 let on: u64 = if s.history.paused { 1u64 } else { 0u64 }
                 let _ = Native.pause(on)
                 let _ = note(mut s, home, "p\t${on}\n")
+            }
+            .Shoot => {
+                if Native.mac_run(std.bytes.of_str(RUN_AREA)) != 1u64 { complain("could not take the picture") }
             }
             .AskLogin => {
                 s.login = Native.login(0u64)

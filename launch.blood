@@ -24,6 +24,10 @@ const LAUNCH_REST: u64 = 24u64
 pub const RUN_LOCK: str = "lock"
 pub const RUN_SLEEP: str = "sleep"
 pub const RUN_DARK: str = "dark"
+/// Pictures of the screen, as in native/shot.m.
+pub const RUN_AREA: str = "area"
+pub const RUN_WORDS: str = "words"
+pub const RUN_SCREEN: str = "screen"
 /// These two are the island's own.
 const RUN_COPIES: str = "copies"
 const RUN_SETTINGS: str = "settings"
@@ -142,6 +146,9 @@ struct Deed {
 fn deeds(t: Tongue) -> Vec<Deed> {
     [
         Deed { code: RUN_COPIES, icon: "symbol:doc.on.clipboard", english: "Clipboard History", spanish: "Historial de copias", about: say(t, "Everything you have copied", "Todo lo que has copiado") }
+        Deed { code: RUN_AREA, icon: "symbol:camera.viewfinder", english: "Take a Screenshot", spanish: "Capturar un área", about: say(t, "Drag over an area, or press Space for a window", "Arrastra, o pulsa Espacio para una ventana") }
+        Deed { code: RUN_WORDS, icon: "symbol:text.viewfinder", english: "Copy Text from Screen", spanish: "Copiar texto de la pantalla", about: say(t, "Reads the text of an area", "Lee el texto de un área") }
+        Deed { code: RUN_SCREEN, icon: "symbol:macbook", english: "Take a Full Screenshot", spanish: "Capturar toda la pantalla", about: say(t, "The one with the pointer", "La que tiene el puntero") }
         Deed { code: RUN_SETTINGS, icon: "symbol:gearshape", english: "Vlad Settings", spanish: "Ajustes de Vlad", about: say(t, "Appearance, language and shortcuts", "Apariencia, idioma y atajos") }
         Deed { code: RUN_LOCK, icon: "symbol:lock", english: "Lock Screen", spanish: "Bloquear pantalla", about: say(t, "Asks for your password to come back", "Pide tu contraseña para volver") }
         Deed { code: RUN_DARK, icon: "symbol:display", english: "Turn Off Display", spanish: "Apagar pantalla", about: say(t, "Your Mac keeps working", "Tu Mac sigue trabajando") }
