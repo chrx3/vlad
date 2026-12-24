@@ -340,7 +340,10 @@ export async function open(root, heard) {
     if (!first && !calm.matches) {
       s.never(drinks)
       move(G.DRINK, step < was ? 2600 : 0, 30, 11)
-      if (step < was) drinks = after(3.4, () => move(G.DRINK, 0, 30, 11))
+      if (step < was) {
+        words(true)
+        drinks = after(3.4, () => { move(G.DRINK, 0, 30, 11); drinks = after(5.2, () => words(false)) })
+      }
     }
     s.warm(9)
     if (calm.matches) steady()
