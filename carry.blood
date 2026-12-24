@@ -83,6 +83,7 @@ pub struct Choice {
 /// What the menu of a copy offers.
 pub fn menu_of(t: Tongue, c: Clip) -> Vec<Choice> {
     let items: Vec<Choice> = [Choice { code: ACT_COPY, label: say(t, "Copy", "Copiar") }, Choice { code: ACT_VIEW, label: say(t, "View", "Ver") }]
+    if c.kind == Kind.Image { items.push(Choice { code: ACT_EDIT, label: say(t, "Edit", "Editar") }) }
     if link_of(c) is .Some(_) { items.push(Choice { code: ACT_OPEN, label: say(t, "Open Link", "Abrir enlace") }) }
     if c.kind != Kind.Text { items.push(Choice { code: ACT_REVEAL, label: say(t, "Show in Finder", "Mostrar en el Finder") }) }
     if c.kind == Kind.Image {
@@ -209,6 +210,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         // the screens changed: see "native/clips.m".
         if a == 3u64 { s.new_screens = true } else { s.hop = a == 2u64 }
         s.woke = true
+    } else if what == HEARD_EDIT {
+        edit_heard(mut s, b)
     } else if what == HEARD_TOUR {
         tour_heard(mut s, a, b, mut cmds)
     } else if what == HEARD_LEAVE {
@@ -236,6 +239,8 @@ fn choose(mut s: State, id: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
         ignore_card(mut s, id, mut cmds)
     } else if code == ACT_VIEW {
         open_peek(mut s, id)
+    } else if code == ACT_EDIT {
+        edit_card(mut s, id)
     } else if code >= ACT_CONVERT {
         convert_card(mut s, id, code - ACT_CONVERT)
     } else {

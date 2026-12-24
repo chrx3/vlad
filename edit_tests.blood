@@ -1,0 +1,106 @@
+namespace vlad
+
+// The way to the image editor, from the menu, the keyboard and the preview, and
+// what is remembered of it. The editor itself: tools/check_mark.m.
+
+/// An image, the oldest, among texts, and nothing open.
+fn gallery() -> Desk {
+    let s = closed(5u64, 420.0)
+    s.history.clips[0u64] = Clip { id: 1u64, at: s.history.clips[0u64].at, kind: Kind.Image, bytes: 9u64, w: 800u64, h: 600u64 }
+    s.screen = Screen { center_x: 960.0, top: 1080.0, notch_w: 185.0, notch_h: 32.0, vx: 0.0, vy: 0.0, vw: 1920.0, vh: 1050.0 }
+    let d = desk(move s)
+    shortcut(mut d)
+    still(mut d)
+    d
+}
+
+fn command_e(mut d: Desk) { command(mut d, ui.KeyIn.Char { ch: 101u32 }) }
+
+/// All of it over the body of the island, on the screen.
+fn over_it(s: State, p: Pane) -> bool {
+    let l = layout(s)
+    let left = l.frame.x + l.edge.x
+    let top = l.frame.y + l.frame.h - l.edge.y
+    p.w > 0.0 && p.h > 0.0 && p.x >= left && p.x + p.w <= left + l.edge.w && p.y <= top && p.y - p.h >= top - l.edge.h
+}
+
+test "an image is edited from its menu, and the panel gives way" {
+    let d = gallery()
+    d.s.menu = true
+    d.s.orders.clear()
+    told(mut d.s, HEARD_MENU_DONE, 1u64, ACT_EDIT)
+    assert !d.s.want_open && d.s.orders.len() == 1u64
+    assert d.s.orders[0u64] is .Edit { id: 1u64, .. }
+}
+
+test "command E edits the chosen image, and does nothing on a text" {
+    let d = gallery()
+    d.s.orders.clear()
+    d.s.keys.picked = 0u64
+    command_e(mut d)
+    assert d.s.orders.is_empty() && d.s.want_open
+    d.s.keys.picked = 3u64
+    command_e(mut d)
+    assert d.s.orders.is_empty() && d.s.want_open
+    d.s.keys.picked = 1u64
+    command_e(mut d)
+    assert d.s.orders.len() == 1u64 && !d.s.want_open && !d.s.typing
+    assert d.s.orders[0u64] is .Edit { id: 1u64, .. }
+}
+
+test "and so does the preview, with the image it shows" {
+    let d = gallery()
+    d.s.keys.picked = 1u64
+    let card = picture_at(d.s, 1u64)
+    event(mut d, .Key { key: ui.KeyIn.Space })
+    if !d.s.peek.on { open_peek(mut d.s, 1u64) }
+    still(mut d)
+    let shown = picture_at(d.s, 1u64)
+    // All of the image, as it is in the preview: larger than its card, and in its
+    // proportion.
+    assert over_it(d.s, shown) && shown.w * shown.h > card.w * card.h
+    assert magnitude(shown.w / shown.h - 800.0 / 600.0) < 0.02
+    d.s.orders.clear()
+    command_e(mut d)
+    assert d.s.orders.len() == 1u64 && !d.s.want_open
+}
+
+test "the editor comes out of where the image shows" {
+    let d = gallery()
+    follow_card(mut d.s, 1u64)
+    still(mut d)
+    assert over_it(d.s, picture_at(d.s, 1u64))
+    // Of what is out of sight, or gone, there is nowhere to come out of.
+    assert picture_at(d.s, 99u64).w == 0.0
+    set_open(mut d.s, false)
+    assert picture_at(d.s, 1u64).w == 0.0
+}
+
+test "the last colours and thickness are remembered, in Spanish" {
+    let s = State {}
+    let p = Prefs {}
+    keep_choices(mut p, s)
+    // As it came, nothing is written.
+    for line in p.lines { assert !line.starts_with("marca") && !line.starts_with("grosor") }
+    let before = s.choices
+    // Blue lines, a yellow highlighter, a white cover, thick.
+    told(mut s, HEARD_EDIT, 1u64, 3u64 + 16u64 + 5u64 * 256u64 + 2u64 * 4096u64)
+    assert s.choices == before + 1u64
+    told(mut s, HEARD_EDIT, 1u64, s.brush)
+    assert s.choices == before + 1u64
+    keep_choices(mut p, s)
+    assert (pref(p, "marca") ?? "") == "azul" && (pref(p, "tapado") ?? "") == "blanco" && (pref(p, "grosor") ?? "") == "grueso"
+    assert pref(p, "resaltador") is .None
+    let back = State {}
+    restore_choices(mut back, p)
+    assert back.brush == s.brush
+    // One that is broken leaves only its own as it came.
+    set_pref(mut p, "marca", "malva")
+    restore_choices(mut back, p)
+    assert back.brush == s.brush - 3u64
+    // Back to what it came with, it says so instead of keeping the old one.
+    s.brush = BRUSH
+    keep_choices(mut p, s)
+    restore_choices(mut back, p)
+    assert back.brush == BRUSH
+}

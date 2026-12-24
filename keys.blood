@@ -346,6 +346,7 @@ pub fn key_bindings(s: State, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Char { ch: 44u32 }, cmd, Msg.Settings)
     v.key(ui.KeyIn.Char { ch: 102u32 }, cmd, Msg.Find)
     v.key(ui.KeyIn.Char { ch: 112u32 }, cmd, Msg.PinChosen)
+    v.key(ui.KeyIn.Char { ch: 101u32 }, cmd, Msg.EditChosen)
     v.key(ui.KeyIn.Char { ch: 119u32 }, cmd, Msg.Toggle)
     // The panel goes and Vlad stays: quitting for good is the button's.
     v.key(ui.KeyIn.Char { ch: 113u32 }, cmd, Msg.Toggle)

@@ -40,6 +40,8 @@ extern service Native {
     fn open(url: [u8]) -> u64 = "vlad_open";
     fn reveal(what: [u8], named: [u8]) -> u64 = "vlad_reveal";
     fn save(from: [u8], name: [u8]) -> u64 = "vlad_save";
+    fn edit(id: u64, path: [u8], small: [u8], place: [f32]) -> u64 = "vlad_edit";
+    fn edit_look(look: u64) -> u64 = "vlad_edit_look";
     fn read_text(id: u64, path: [u8]) -> u64 = "vlad_read_text";
     fn cursor(kind: u64) -> u64 = "vlad_cursor";
     fn mark(at: [f32]) -> u64 = "vlad_mark";
@@ -227,6 +229,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     s.habits = load_habits(home)
     // The native side writes in the same language: see "native/tongue.m".
     let spoken = tell_tongue(s.tongue)
+    let _ = Native.edit_look(s.brush)
     let kept = kept_of(s)
     if home.is_empty() { s.unsaved = true }
     // No copy takes the name of one already there, even if the clock went back.

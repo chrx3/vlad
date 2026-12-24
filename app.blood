@@ -80,8 +80,9 @@ pub enum Msg {
     LostKeys
     /// A press on the preview.
     Touch
-    /// ⌘P and ⌘C, on the chosen card.
+    /// ⌘P, ⌘E and ⌘C, on the chosen card.
     PinChosen
+    EditChosen
     CopyChosen
     // The rows of the search of the Mac: see mac.blood.
     MacOpen { key: u64 }
@@ -304,6 +305,10 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             by_hand(mut s)
             let id = if s.peek.on { s.peek.id } else { s.keys.picked }
             if id != 0u64 { pin_card(mut s, id) }
+        }
+        .EditChosen => {
+            by_hand(mut s)
+            edit_card(mut s, if s.peek.on { s.peek.id } else { s.keys.picked })
         }
         // In the launcher there are only rows, and the panel stays as it is.
         .CopyChosen => if s.launch {
@@ -898,6 +903,7 @@ pub fn shortcuts(t: Tongue, hotkey: u64 = 0u64) -> Vec<(str, str)> {
         (say(t, "⌘1 to ⌘9", "⌘1 a ⌘9"), say(t, "Copy one of the latest", "Copian una de las recientes"))
         (say(t, "Space", "Espacio"), say(t, "See all of it", "La muestra completa"))
         ("⌘Z · ⌘P", say(t, "Undo a deletion · pin the chosen one", "Deshace un borrado · fija la elegida"))
+        ("⌘E", say(t, "Draw on the chosen image", "Dibuja en la imagen elegida"))
         ("Esc", say(t, "Go back a step or close", "Vuelve un paso o cierra"))
         (say(t, "Right-click", "Clic derecho"), say(t, "Pin, delete and more", "Fijar, borrar y más"))
         (say(t, "Drag", "Arrastrar"), say(t, "Take a card out; from the top, detach", "Saca una tarjeta; desde arriba, despega"))

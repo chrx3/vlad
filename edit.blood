@@ -1,0 +1,94 @@
+namespace vlad
+
+// Drawing on an image: from its card, its menu or its preview it goes to the
+// editor, a window of its own that lives in native/mark.m. Here is where it
+// starts from on the screen, and what is remembered of what was drawn with.
+
+pub const ACT_EDIT: u64 = 24u64
+/// See "VLAD_EDIT" in native/vlad.h.
+pub const HEARD_EDIT: u64 = 18u64
+
+/// How the native side packs a look: the colour of the lines, of the
+/// highlighter and of the cover, and the thickness, four bits each. This is the
+/// one it comes with.
+pub const BRUSH: u64 = 5136u64
+
+/// On disk they stay in Spanish, as everything there.
+const INKS: [str; 6] = ["rojo", "amarillo", "verde", "azul", "negro", "blanco"]
+const THICKS: [str; 3] = ["fino", "medio", "grueso"]
+const BRUSH_KEYS: [str; 4] = ["marca", "resaltador", "tapado", "grosor"]
+const PLACES: [u64; 4] = [1u64, 16u64, 256u64, 4096u64]
+
+/// Air around the image of the preview: see "peek_image".
+const FRAME: f32 = 10.0
+
+/// Where the image of a copy shows, on the screen: its left, its top, its width
+/// and its height. Of no size if it is out of sight.
+pub fn picture_at(s: State, id: u64) -> Pane {
+    let none = Pane { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }
+    let .Some(i) = find(s.history, id) else { return none }
+    if !s.want_open { return none }
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let head = head_of(s)
+    let room = most(b.h - head, 0.0)
+    let at = none
+    if s.peek.on && s.peek.id == id {
+        let p = peek_box(s, b)
+        let high = most(p.h - FOOT, 0.0)
+        let (w, h) = fit_image(s.history.clips[i], p.w - 2.0 * FRAME, high - FRAME)
+        at = Pane { x: p.x + whole((p.w - w) / 2.0), y: p.y + whole((high + FRAME - h) / 2.0), w, h, r: 8.0 }
+    } else {
+        let k = b.w / s.mosaic.w
+        for c in s.mosaic.cards {
+            if c.clip != i { continue }
+            let y = c.y - scrolled(s, b)
+            let top = clamp(y, 0.0, room)
+            at = Pane { x: whole(c.x * k), y: top, w: whole(c.w * k), h: clamp(y + c.h, 0.0, room) - top, r: 14.0 }
+        }
+    }
+    if at.w < 1.0 || at.h < 1.0 { return none }
+    Pane { x: l.frame.x + b.x + at.x, y: l.frame.y + l.frame.h - b.y - head - at.y, w: at.w, h: at.h, r: at.r }
+}
+
+/// Opens the editor on an image. The panel would be over it.
+pub fn edit_card(mut s: State, id: u64) {
+    let .Some(i) = find(s.history, id) else { return }
+    if s.history.clips[i].kind != Kind.Image { return }
+    s.orders.push(Order.Edit { id, at: picture_at(s, id) })
+    set_open(mut s, false)
+}
+
+/// Another colour or thickness is in use.
+pub fn edit_heard(mut s: State, look: u64) {
+    if look == s.brush { return }
+    s.brush = look
+    s.choices += 1u64
+}
+
+fn part_of(look: u64, at: u64) -> u64 { look / PLACES[at] % 16u64 }
+
+fn brush_name(at: u64, part: u64) -> str {
+    let names: Vec<str> = if at == 3u64 { [n.clone() for n in THICKS] } else { [n.clone() for n in INKS] }
+    if part < names.len() { names[part].clone() } else { "" }
+}
+
+pub fn brush_from(p: Prefs) -> u64 {
+    let look = 0u64
+    for at in 0u64..4u64 {
+        let part = part_of(BRUSH, at)
+        let said = pref(p, BRUSH_KEYS[at]) ?? ""
+        for i in 0u64..INKS.len() { if !said.is_empty() && brush_name(at, i) == said { part = i } }
+        look += part * PLACES[at]
+    }
+    look
+}
+
+/// What is as it came is not written down.
+pub fn keep_brush(mut p: Prefs, look: u64) {
+    for at in 0u64..4u64 {
+        let part = part_of(look, at)
+        let key = BRUSH_KEYS[at]
+        if part != part_of(BRUSH, at) || pref(p, key) is .Some(_) { set_pref(mut p, key, brush_name(at, part)) }
+    }
+}

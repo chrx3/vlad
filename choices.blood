@@ -62,6 +62,7 @@ pub fn restore_choices(mut s: State, p: Prefs) {
     s.no_beat = (pref(p, "latido") ?? "") == "no"
     s.sounds = (pref(p, "sonidos") ?? "") == "si"
     s.hotkey = hotkey_from(pref(p, "lanzador") ?? "")
+    s.brush = brush_from(p)
     s.welcomed = pref(p, "bienvenida") is .Some(_)
 }
 
@@ -76,6 +77,7 @@ pub fn keep_choices(mut p: Prefs, s: State) {
     let tongue = pref(p, "idioma") ?? ""
     if s.tongue != Tongue.English || tongue == "en" || tongue == "es" { set_pref(mut p, "idioma", tongue_code(s.tongue)) }
     if s.welcomed { set_pref(mut p, "bienvenida", "vista") }
+    keep_brush(mut p, s.brush)
     keep_skin(mut p, s.skin)
 }
 

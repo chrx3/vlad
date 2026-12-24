@@ -135,7 +135,7 @@ test "a drag that left the panel closes it at once" {
 
 test "each kind of copy has its own menu" {
     let s = four()
-    assert codes(s.history.clips[0u64]) == "1 9 3 4 5 7 0 6"
+    assert codes(s.history.clips[0u64]) == "1 9 24 3 4 5 7 0 6"
     assert codes(s.history.clips[1u64]) == "1 9 3 7 0 6"
     assert codes(s.history.clips[2u64]) == "1 9 2 7 0 6"
     assert codes(s.history.clips[3u64]) == "1 9 7 0 6"

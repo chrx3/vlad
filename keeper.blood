@@ -394,6 +394,14 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                     complain("could not show the menu")
                 }
             }
+            .Edit { id, at } => {
+                let place: [f32; 4] = [at.x, at.y, at.w, at.h]
+                if Native.edit(id, std.bytes.of_str(image_path(home, id)), std.bytes.of_str(small_path(home, id)), place) != 1u64 {
+                    s.said = SAID_GONE
+                    tell(mut s, Word.Gone)
+                    complain("could not open the image to edit it")
+                }
+            }
             .Act { id, code } => {
                 let .Some(i) = find(s.history, id) else { continue }
                 if !act(s.tongue, s.history.clips[i], home, code) {

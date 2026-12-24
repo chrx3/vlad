@@ -160,6 +160,8 @@ pub struct State {
     /// The everyday sounds and those asked for this turn: see ring.blood.
     sounds: bool = false
     rings: Vec<u64> = []
+    /// What images were drawn on with last: see "edit.blood".
+    brush: u64 = BRUSH
     welcome: bool = false
     welcomed: bool = false
     /// The tour is on show, over everything: see tour.blood.
@@ -208,6 +210,8 @@ pub enum Order {
     Menu { id: u64 }
     /// An entry of the menu that needs the system.
     Act { id: u64, code: u64 }
+    /// Draws on an image: "at" is where it shows on the screen.
+    Edit { id: u64, at: Pane }
     Pause
     Sweep
     AskLogin
