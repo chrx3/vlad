@@ -62,6 +62,7 @@ export async function open(root, heard) {
       was.addEventListener('webglcontextrestored', async () => {
         for (const el of [...stage.querySelectorAll('i')]) el.remove()
         await paint()
+        written = ''
         measure(true)
       }, { once: true })
     })
@@ -257,7 +258,7 @@ export async function open(root, heard) {
   const words = (on) => {
     if (ink.plain) return
     if (on) {
-      ink.words(write())
+      inscribe()
       brushed = 1
       root.classList.add('brushed', 'dyed')
     } else {
@@ -267,11 +268,18 @@ export async function open(root, heard) {
     wake()
   }
   s.under = (on) => { if (on !== !!brushed && s.shown && !root.classList.contains('plain')) words(on) }
+  // It takes a while, so it is done before it is needed, and once.
+  let written = ''
+  const inscribe = () => {
+    const now = [s.step, s.W, s.H, devicePixelRatio].join()
+    if (now !== written) ink.words(write())
+    written = now
+  }
   const write = () => {
     const paper = document.createElement('canvas'), k = Math.min(devicePixelRatio || 1, 2), from = stage.getBoundingClientRect()
     paper.width = Math.round(s.W * k)
     paper.height = Math.round(s.H * k)
-    const to = paper.getContext('2d')
+    const to = paper.getContext('2d', { willReadFrequently: true })
     to.scale(k, k)
     to.fillStyle = '#000'
     to.fillRect(0, 0, s.W, s.H)
@@ -305,7 +313,7 @@ export async function open(root, heard) {
   s.snap = () => {
     if (ink.plain) return null
     const was = brushed
-    ink.words(write())
+    inscribe()
     brushed = 1
     ink.draw(look(), 0)
     brushed = was
@@ -480,6 +488,7 @@ export async function open(root, heard) {
       s.go(step, true)
       if (!calm.matches) s.warm(5)
     } else {
+      inscribe()
       begin()
       s.warm(12)
     }
