@@ -319,6 +319,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
         }
         if read_sheet(mut s, home) { r.invalidate(ui.app.MAIN) }
         let fitted = fit_text(mut s)
+        if glancing(s) { s.now = Native.now() }
         let more = false
         let scale = Native.scale()
         let _ = r.with_window(ui.app.MAIN) { mut w =>

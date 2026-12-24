@@ -575,7 +575,7 @@ fn words(s: State, c: Clip, mut v: ui.View<Msg>, w: f32) {
 /// The icon of the app in the foot of a card, in points.
 pub const SOURCE: f32 = 18.0
 
-fn source_icon(s: State, bundle: str) -> Option<ui.ImageId> {
+pub fn source_icon(s: State, bundle: str) -> Option<ui.ImageId> {
     for i in s.sources { if i.bundle == bundle && !i.image.is_none() { return .Some(i.image) } }
     .None
 }
@@ -1077,6 +1077,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             filters(s, mut v, l.bar)
             grips(s, mut v, b)
         }
+        if edge { glance_view(s, mut v, b) }
     }
     v.on_input { move e =>
         match e.kind {

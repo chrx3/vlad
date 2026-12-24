@@ -1,0 +1,136 @@
+namespace vlad
+
+// What the docked island shows under a pointer that rests on it: it comes out a
+// little more and says what was copied last. A click opens it, as always.
+
+/// How long the pointer has to stay: crossing the menu bar is not asking.
+const DWELL: f32 = 0.3
+/// How much wider, on each side, and taller it gets.
+const GLANCE_W: f32 = 66.0
+const GLANCE_H: f32 = 22.0
+
+/// The pointer is on the closed island, and nothing else is going on.
+fn watched(s: State) -> bool {
+    s.hover && s.mode == Mode.Docked && !s.want_open && s.trip == Trip.None && !s.tied && !s.pressed && !s.carrying && !s.menu && s.edge.x < 0.05
+}
+
+/// There is something to say.
+fn has_glance(s: State) -> bool { s.history.paused || !s.history.clips.is_empty() }
+
+fn glance_goal(s: State) -> f32 { if s.dwell >= DWELL && has_glance(s) { 1.0 } else { 0.0 } }
+
+pub fn glance_step(mut s: State, dt: f32, real_dt: f32) {
+    s.dwell = if watched(s) { most(s.dwell + real_dt, 0.0) } else { 0.0 }
+    s.glance = settle(s, s.glance, glance_goal(s), 300.0, 24.0, dt)
+}
+
+pub fn glance_moving(s: State) -> bool {
+    (watched(s) && s.dwell < DWELL) || !resting(s.glance, glance_goal(s), 0.004)
+}
+
+/// It is out, or about to be: its icon and the day are needed.
+pub fn glancing(s: State) -> bool { watched(s) || s.glance.x > 0.01 }
+
+/// How much of it there is: it gives way to the panel as it opens.
+fn glance_now(s: State) -> f32 { most(s.glance.x, 0.0) * (1.0 - clamp01(s.edge.x * 3.0)) }
+
+/// The edge with room for it.
+pub fn glanced(s: State, k: Shape) -> Shape {
+    let g = glance_now(s)
+    Shape { hw: k.hw + GLANCE_W * g, h: k.h + GLANCE_H * g, r: k.r + 4.0 * clamp01(g), s: k.s }
+}
+
+/// How far down the black of the notch goes, so that the words can be read.
+pub fn glance_dark(s: State, h: f32) -> f32 { clamp01(glance_now(s)) * most(h - s.screen.notch_h - 9.0, 0.0) }
+
+/// A text in one line, without coloured emoji: Blood would paint silhouettes.
+fn one_line(text: str) -> str {
+    let out = ""
+    let gap = false
+    let count = 0u64
+    for ch in text.chars() {
+        let c: u32 = ch
+        if c == 32u32 || (c >= 9u32 && c <= 13u32) {
+            gap = !out.is_empty()
+            continue
+        }
+        let joins = c == 0x200Du32 || (c >= 0xFE00u32 && c <= 0xFE0Fu32) || c == 0x20E3u32
+        let one = ""
+        std.text.push_scalar(mut one, c)
+        if joins || has_emoji(one) { continue }
+        if gap { out.push(" ") }
+        gap = false
+        out.push(one)
+        count += 1u64
+        if count == 90u64 { break }
+    }
+    out
+}
+
+/// What it says of a copy.
+pub fn glance_words(t: Tongue, c: Clip) -> str {
+    let image = say(t, "Image", "Imagen")
+    let said = match c.kind {
+        .Image => if c.w > 0u64 { "${image} · ${c.w} × ${c.h}" } else { image.clone() }
+        .Files => {
+            // The name of the first one.
+            let from = body_from(c)
+            let to = from
+            while to < c.text.len() && c.text.byte(to) != 10u8 { to += 1u64 }
+            one_line(c.text[from..to])
+        }
+        .Text => if c.look == Look.Link {
+            let (from, to) = host_of(c.text)
+            one_line(c.text[from..to])
+        } else {
+            one_line(c.text)
+        }
+    }
+    // Only emoji: then the app it came from says enough.
+    if said.is_empty() { if c.app.is_empty() { say(t, "Text", "Texto") } else { c.app.clone() } } else { said }
+}
+
+/// The copy it tells about.
+pub fn latest(s: State) -> Option<u64> { if s.history.clips.is_empty() { .None } else { .Some(s.history.clips.len() - 1u64) } }
+
+pub fn glance_view(s: State, mut v: ui.View<Msg>, b: Pane) {
+    let show = smooth((glance_now(s) - 0.35) / 0.6)
+    if show <= 0.01 { return }
+    let clip = v.style(ui.Style { radius: b.r, clip_children: true, opacity: show })
+    let font = ui.Font.sized(12.0, ui.FACE_MEDIUM)
+    let small = ui.Font.sized(11.0, ui.FACE_REGULAR)
+    // In what sticks out from under the notch.
+    let top = closed_shape(s.screen).h
+    let row = whole(top + (b.h - top - SOURCE) / 2.0 - 1.0)
+    let side: f32 = 16.0
+    v.col("glance-at", place_at(b.x, b.y)) { mut v =>
+        v.stack("glance", ui.Box { style: clip, w: .Fixed(b.w), h: .Fixed(b.h) }) { mut v =>
+            v.decorative()
+            let word = if s.history.paused { say(s.tongue, "Paused", "En pausa") } else { "" }
+            if !word.is_empty() {
+                let (upto, cut) = fit_end(mut v, word, font, b.w - 2.0 * side)
+                line_at(mut v, "words", side, row, if cut { "${word[0u64..upto]}…" } else { word }, 12.0, ui.FACE_MEDIUM, 0.95, SOURCE)
+                v.decorative()
+            } else if latest(s) is .Some(i) {
+                let c = s.history.clips[i]
+                let x = side
+                if source_icon(s, c.bundle) is .Some(image) {
+                    v.col("app-at", place_at(side - 1.0, row)) { mut v =>
+                        v.image_styled("app", ui.Size { w: SOURCE, h: SOURCE }, image, v.style(ui.Style { fade_enter: true }))
+                        v.decorative()
+                    }
+                    x += SOURCE + 6.0
+                }
+                // Of another day, the hour would say little.
+                let when = if c.at / DAY == s.now / DAY { hour(c.at) } else { day_name(s.tongue, c.at / DAY, s.now / DAY) }
+                let end = b.w - side - whole(v.measure_text(when, small)) - 1.0
+                line_at(mut v, "hour", end, row, when, 11.0, ui.FACE_REGULAR, 0.72, SOURCE)
+                v.decorative()
+                let words = glance_words(s.tongue, c)
+                let (upto, cut) = fit_end(mut v, words, font, end - 10.0 - x)
+                line_at(mut v, "words", x, row, if cut { "${words[0u64..upto]}…" } else { words }, 12.0, ui.FACE_MEDIUM, 0.95, SOURCE)
+                v.decorative()
+            }
+        }
+    }
+}

@@ -211,6 +211,18 @@ fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.
         drop_card(mut s, 24u64)
         shot(move s, "${dir}/${name}.png")
     }
+    // The notch under a pointer that rests on it.
+    for i in 0u64..2u64 {
+        let still = sized(PANEL_W, PANEL_H, t)
+        set_open(mut still, false)
+        settle_all(mut still)
+        if i == 1u64 { still.screen = Screen { center_x: 960.0, top: 1080.0, vw: 1920.0, vh: 1055.0 } }
+        still.hover = true
+        still.swell = Spring { x: 1.0 }
+        still.glance = Spring { x: 1.0 }
+        await_sources(still)
+        shot(move still, "${dir}/${62u64 + i}-asomo.png")
+    }
     // On the way: a card just deleted, and another filter just chosen.
     for i in 0u64..4u64 {
         let going = sized(PANEL_W, PANEL_H, t)

@@ -81,6 +81,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Acción | Cómo |
 |---|---|
 | Abrir o cerrar | Control + Opción + V (⌃⌥V), o clic en la isla |
+| Ver la última copia sin abrir | Deja el puntero sobre la isla acoplada |
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
 | Copiar de nuevo | Clic en una tarjeta |
 | Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |

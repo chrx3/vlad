@@ -186,11 +186,11 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
     new
 }
 
-/// Loads the icons of the apps the cards in view came from, and lets go of all
-/// once closed. Says whether it changed what there is to draw.
+/// Loads the icons of the apps the cards in view came from, or that of the last
+/// copy under the pointer, and lets go of all once closed. Says whether it changed what there is to draw.
 pub fn load_sources(mut s: State, scale: u64, mut w: ui.Window) -> bool needs { ui.WindowHost, Native } {
     let side = SOURCE.to_u32_sat().to_u64() * scale
-    let open = roomy(s)
+    let open = roomy(s) || glancing(s)
     let i = 0u64
     while i < s.sources.len() {
         if open && s.sources[i].side == side {
@@ -204,7 +204,14 @@ pub fn load_sources(mut s: State, scale: u64, mut w: ui.Window) -> bool needs { 
     let from = s.scroll.x - 200.0
     let to = s.scroll.x + view_h(s) + 200.0
     let want: Vec<str> = []
+    if !roomy(s) {
+        if latest(s) is .Some(i) {
+            let bundle = s.history.clips[i].bundle.clone()
+            if !bundle.is_empty() && !has_source(s, bundle) { want.push(move bundle) }
+        }
+    }
     for c in s.mosaic.cards {
+        if !roomy(s) { break }
         if c.y + c.h < from || c.y > to { continue }
         let bundle = s.history.clips[c.clip].bundle
         if bundle.is_empty() || want.contains(bundle) || has_source(s, bundle) { continue }

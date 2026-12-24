@@ -1,0 +1,71 @@
+namespace vlad
+
+fn at_rest(sc: Screen, count: u64) -> State {
+    let s = varied(sc, false, count)
+    set_open(mut s, false)
+    run_for(mut s, 0.0, 0.0, false, 600u64)
+    s
+}
+
+/// The pointer on the notch, for some seconds.
+fn hovering(mut s: State, seconds: f32) {
+    run_for(mut s, s.screen.center_x, s.screen.top - 5.0, false, (seconds / 0.0083).to_u32_sat().to_u64())
+}
+
+test "the notch tells the last copy to a pointer that stays, and not to one that crosses" {
+    for sc in [notched(), BIG] {
+        let s = at_rest(sc, 5u64)
+        assert !animating(s) && s.glance.x == 0.0
+        let small = layout(s).edge
+        hovering(mut s, 0.2)
+        assert s.swell.x > 0.5 && s.glance.x < 0.01
+        // It keeps counting though the bulge is still.
+        assert animating(s)
+        hovering(mut s, 2.0)
+        let l = layout(s)
+        assert !animating(s) && resting(s.glance, 1.0, 0.01)
+        assert l.edge.w > small.w + 100.0 && l.edge.h > small.h + 30.0
+        // It fits in its window, and it does not open by itself.
+        assert l.edge.x >= 0.0 && l.edge.x + l.edge.w <= l.frame.w && !s.want_open
+        run_for(mut s, 0.0, 0.0, false, 400u64)
+        assert !animating(s) && layout(s).edge.w == small.w && layout(s).edge.h == small.h
+        hovering(mut s, 0.15)
+        run_for(mut s, 0.0, 0.0, false, 400u64)
+        assert s.glance.x < 0.01
+    }
+}
+
+test "with nothing copied it only swells, and a click opens it from there" {
+    let none = at_rest(notched(), 0u64)
+    hovering(mut none, 2.0)
+    assert none.glance.x < 0.01 && none.swell.x > 0.9 && !animating(none)
+    let s = at_rest(notched(), 5u64)
+    hovering(mut s, 2.0)
+    set_open(mut s, true)
+    run_for(mut s, 0.0, 0.0, false, 60u64)
+    assert s.glance.x < 0.2
+}
+
+test "with Reduce Motion the notch comes out without bouncing" {
+    let s = at_rest(notched(), 5u64)
+    s.calm = true
+    for _i in 0u64..300u64 {
+        hovering(mut s, 0.01)
+        assert s.glance.x <= 1.001
+    }
+}
+
+test "a glance says a copy in one line, without coloured emoji" {
+    let c = worded("  hola 🎉\n\n  equipo ❤️ 1️⃣ ", Look.Plain)
+    assert glance_words(Tongue.English, c) == "hola equipo ❤ 1"
+    c.text = "👨‍👩‍👧"
+    c.app = "Notas"
+    assert glance_words(Tongue.English, c) == "Notas"
+    c.app = ""
+    assert glance_words(Tongue.Spanish, c) == "Texto"
+    assert glance_words(Tongue.English, worded("https://ejemplo.cl/uno?dos", Look.Link)) == "ejemplo.cl"
+    let picture = Clip { id: 2u64, at: 1u64, kind: Kind.Image, bytes: 1u64, w: 800u64, h: 600u64 }
+    assert glance_words(Tongue.Spanish, picture) == "Imagen · 800 × 600"
+    let files = Clip { id: 3u64, at: 1u64, kind: Kind.Files, bytes: 1u64, text: "/Users/ana/Informe final.pdf\n/Users/ana/b.txt" }
+    assert glance_words(Tongue.English, files) == "Informe final.pdf"
+}

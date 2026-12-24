@@ -78,6 +78,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Action | How |
 |---|---|
 | Open or close | Control + Option + V (⌃⌥V), or click the island |
+| See the last copy without opening | Rest the pointer on the docked island |
 | Open or close the launcher | Option + Space (⌥Space) |
 | Copy again | Click a card |
 | Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |

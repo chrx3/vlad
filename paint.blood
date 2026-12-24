@@ -56,7 +56,7 @@ pub fn edge_fall(s: State, l: Layout) -> [f32; 6] {
     // would dissolve and it would look cut off. Next to a drop it lets go of
     // it: the neck between them is clear glass.
     let small = 0.6 * (1.0 - smooth(s.edge.x * 1.6)) * (1.0 - clamp01(s.reach.x * 1.4))
-    [l.edge.y, l.edge.y + s.screen.notch_h, l.edge.y + falls(s, l.edge.h), heat_of(s), if s.plain { 0.92 } else { small }, 1.0]
+    [l.edge.y, l.edge.y + s.screen.notch_h + glance_dark(s, l.edge.h), l.edge.y + falls(s, l.edge.h), heat_of(s), if s.plain { 0.92 } else { small }, 1.0]
 }
 
 /// Near the edge the drop's colour drains, so that both can become one.

@@ -32,6 +32,11 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Pulled by a side it stays where it is until it closes; dragged, the drop goes
   with it. The next time it opens in the middle again. **[test]**
 - Only files held over the island open it right there, under them. **[test]**
+- Under the pointer the closed island swells at once. If the pointer stays 0.3 s,
+  the docked one comes out more and says the last copy: icon, one line and when.
+  Crossing the menu bar is not asking, and it never opens by itself. **[test]**
+- The words are over the black of the notch, which goes down behind them; only
+  the lower edge keeps its colour.
 
 ## 3. Legibility over clear glass
 

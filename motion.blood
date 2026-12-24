@@ -112,6 +112,10 @@ pub struct State {
     now: u64 = 0u64
     thumbs: Vec<Thumb> = []
     flow: Flow = Flow {}
+    /// How long the pointer has been on the closed island, and what shows of it:
+    /// see "glance.blood".
+    dwell: f32 = 0.0
+    glance: Spring = Spring {}
     /// The icons of the apps the copies came from.
     sources: Vec<Source> = []
     /// Opening when the Mac starts, as "vlad_login" tells it.
@@ -378,7 +382,7 @@ pub fn layout(s: State) -> Layout {
 
     // The edge.
     let rest = closed_shape(sc)
-    let k = shape_between(sc, open_sized(sc, pw / 2.0, ph - FLOAT_HEAD), s.edge.x, bulge(s))
+    let k = glanced(s, shape_between(sc, open_sized(sc, pw / 2.0, ph - FLOAT_HEAD), s.edge.x, bulge(s)))
     let shown = if sc.notch_h > 0.0 { 1.0 } else { most(s.stub.x, 0.0) }
     let dock = Shape {
         hw: rest.hw + whole(k.hw - rest.hw)
@@ -818,6 +822,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     keys_pointer(mut s, io.px, io.py)
     feel_grips(mut s, io)
     s.swell = settle(s, s.swell, swell_goal(s), 340.0, 17.0, dt)
+    glance_step(mut s, dt, real_dt)
 
     // Only the body in use opens; the other one finishes closing.
     let docked = s.mode == Mode.Docked
@@ -875,5 +880,5 @@ pub fn animating(s: State) -> bool {
         || !resting(s.stretch_x, 0.0, 0.004) || !resting(s.stretch_y, 0.0, 0.004)
         || magnitude(s.reach.v) > 0.05 || magnitude(s.stub.v) > 0.05
         || magnitude(s.x.v) > 2.0 || magnitude(s.y.v) > 2.0
-        || mark_moving(s) || peek_moving(s) || flow_moving(s)
+        || mark_moving(s) || peek_moving(s) || flow_moving(s) || glance_moving(s)
 }
