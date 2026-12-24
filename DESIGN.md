@@ -446,6 +446,17 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Skip, Esc and ⌘Q leave at once and open nothing. **[test]**
 - With Reduce Motion nothing falls, flows or flies: the ink only comes up, the
   glass is in its place and the words fade.
+- It never gets stuck. The keyboard and the buttons do not wait for the graphics
+  card: if a picture is not ready, the last one stays and the water goes slower,
+  but it never does more to catch up.
+- It is painted at its best where the Mac can. Where it cannot, first it is a
+  little less fine and then less often, in steps nobody should notice, chosen
+  before the drop falls: `EASE` in `native/tour.m`. **[test]**
+- At any rate of the screen the ink goes at the same speed. The fluid does up to
+  some 75 steps a second and what is in between is carried on by its movement.
+- What is wide (noise, colour of the ink) is worked out on few cells and what is
+  thin (the glass, the surface) at every pixel. Nothing new goes at every pixel
+  if it can go in the others.
 - `native/tour.m` moves the glass; `native/tour_ink.h` moves the water and paints
   it all with Metal, which comes with macOS.
 

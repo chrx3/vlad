@@ -6,6 +6,7 @@
 #import "vlad.h"
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
+#include <stdatomic.h>
 
 #include "tour_ink.h"
 
@@ -23,7 +24,7 @@ typedef struct { double x, v, to, pull, drag; } Spring;
 // Ink that comes into the water for a while: where, how big, how much a second,
 // where to, and until when.
 typedef struct { double x, y, r, ink, vx, vy, until; } Jet;
-enum { JETS = 3, LOOK = 23 };
+enum { JETS = 3, LOOK = 24 };
 
 static NSColor *tour_white(CGFloat a) { return [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:a]; }
 static NSColor *tour_ink(CGFloat a) { return [NSColor colorWithSRGBRed:0.10 green:0.01 blue:0.03 alpha:a]; }
@@ -342,6 +343,74 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
     }
 }
 
+// ---- what this Mac can do ----
+
+// How well the water is painted, the best first: how fine the picture is, how
+// fine the ink, the rounds its pressure takes, times a second at most and what
+// it costs the graphics card next to the first.
+typedef struct { double fine, ink; int rounds; double most, cost; } Ease;
+static const Ease EASE[] = {{1, 1, 22, 1000, 1}, {0.85, 0.9, 18, 1000, 0.8}, {0.85, 0.9, 18, 75, 0.8}, {0.7, 0.8, 16, 75, 0.64}, {0.55, 0.65, 14, 75, 0.5}, {0.55, 0.65, 14, 37, 0.75}};
+enum { EASES = sizeof EASE / sizeof *EASE };
+
+// Every so many refreshes of the screen: always as many, or it would limp.
+static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / refresh / EASE[level].most - 0.1)); }
+
+// Chooses among them by what the graphics card really takes. It goes down at
+// once and as far as it has to, and up slowly: a change should not be seen, and
+// two in a row would be.
+@interface VladTourEase : NSObject
+@property (readonly) int level;
+// What the next picture goes on, and whether it was asked for: see "ask".
+@property (atomic) id<CAMetalDrawable> next;
+@property (atomic) BOOL asked;
+@end
+@implementation VladTourEase {
+    double _hot, _full, _cool, _wait, _risen;
+    BOOL _known;
+@public
+    // Told by Metal from a thread of its own.
+    atomic_int busy;
+    _Atomic double took;
+}
+- (int)from:(int)level under:(double)share refresh:(double)refresh {
+    while (level < EASES - 1 && _full * EASE[level].cost > share * refresh * tour_every(level, refresh)) level++;
+    return level;
+}
+// What the last picture took, and what a refresh of the screen lasts.
+- (void)hear:(double)seconds refresh:(double)refresh {
+    if (seconds <= 0) return;
+    if (!_known) {
+        // The first time, by a try nobody sees: from here on there is no hurry.
+        _known = YES;
+        _wait = 4, _risen = -1;
+        _full = seconds;
+        _level = [self from:0 under:0.8 refresh:refresh];
+        return;
+    }
+    double now = seconds / EASE[_level].cost, lasts = refresh * tour_every(_level, refresh);
+    _full += (now - _full) * 0.25;
+    // With little to do the card slows down and takes its time: only what hardly
+    // fits is too much.
+    BOOL hot = seconds > 0.9 * lasts;
+    _hot = hot ? _hot + (seconds > 2 * lasts ? 2 : 1) * lasts : MAX(0, _hot - lasts);
+    if (_risen >= 0) _risen += lasts;
+    if (_hot > 0.12 && _level < EASES - 1) {
+        _full = MAX(_full, now);
+        // It went up too soon: back to where it was, and it will think twice.
+        BOOL soon = _risen >= 0 && _risen < 6;
+        _level = soon ? _level + 1 : [self from:_level + 1 under:0.65 refresh:refresh];
+        if (soon) _wait *= 4;
+        _risen = -1;
+        _hot = 0, _cool = 0;
+    } else if (_level && (seconds < 0.5 * lasts || _full * EASE[_level - 1].cost < 0.65 * refresh * tour_every(_level - 1, refresh))) {
+        // And so, what it could do is only known by asking for it.
+        if ((_cool += lasts) < _wait) return;
+        _level--;
+        _risen = 0, _cool = 0;
+    } else _cool = MAX(0, _cool - 8 * lasts);
+}
+@end
+
 // ---- the whole of it ----
 
 @interface VladTourTimer : NSObject
@@ -376,15 +445,23 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
     CAMetalLayer *_metal;
     id<MTLDevice> _card;
     id<MTLCommandQueue> _queue;
-    id<MTLComputePipelineState> _painter, _flow, _turns, _press, _even, _carry;
+    id<MTLComputePipelineState> _painter, _flow, _turns, _press, _even, _carry, _drift, _veil, _dye;
     id<MTLTexture> _still;
     // The water: how it moves, its pressure and the ink in it, each twice, to
     // read one while the other is written.
     id<MTLTexture> _way[2], _push[2], _ink[2], _curl, _gap;
+    // And how it is seen.
+    id<MTLTexture> _bent, _mist, _veils, _scene;
     Jet _jets[JETS];
     double _hit;
     NSPoint _hand, _handWas;
-    CGFloat _scale;
+    // How fine the picture is, and how fine it would be at best.
+    CGFloat _scale, _finest;
+    VladTourEase *_ease;
+    int _level, _turn;
+    dispatch_queue_t _aside;
+    id<CAMetalDrawable> _done;
+    double _owed;
 }
 
 - (BOOL)isFlipped { return YES; }
@@ -398,10 +475,10 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
     if (!_card) return nil;
     NSError *why;
     id<MTLLibrary> library = [_card newLibraryWithSource:@(VLAD_INK) options:nil error:&why];
-    id<MTLComputePipelineState> made[6];
-    NSArray *names = @[@"water", @"flow", @"turns", @"press", @"even", @"carry"];
+    id<MTLComputePipelineState> made[9];
+    NSArray *names = @[@"water", @"flow", @"turns", @"press", @"even", @"carry", @"drift", @"veils", @"dye"];
     BOOL all = library != nil;
-    for (int i = 0; i < 6 && all; i++) {
+    for (int i = 0; i < 9 && all; i++) {
         made[i] = [_card newComputePipelineStateWithFunction:[library newFunctionWithName:names[i]] error:&why];
         all = made[i] != nil;
     }
@@ -410,11 +487,14 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
         return nil;
     }
     _painter = made[0], _flow = made[1], _turns = made[2], _press = made[3], _even = made[4], _carry = made[5];
+    _drift = made[6], _veil = made[7], _dye = made[8];
     _queue = [_card newCommandQueue];
+    _aside = dispatch_queue_create("vlad.tour", DISPATCH_QUEUE_SERIAL);
     self.wantsLayer = YES;
     CGFloat w = frame.size.width, h = frame.size.height;
     // Enough of them, and no more, on a very big screen: nothing in it is thin.
-    _scale = MIN(scale, sqrt(6.2e6 / (w * h)));
+    _scale = _finest = MIN(scale, sqrt(6.2e6 / (w * h)));
+    _ease = [VladTourEase new];
     _sky = unseen ? [CALayer layer] : metal;
     if (!unseen) {
         _metal = metal;
@@ -469,25 +549,79 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
     MTLTextureDescriptor *how = [NSClassFromString(@"MTLTextureDescriptor") texture2DDescriptorWithPixelFormat:format
         width:(NSUInteger)MAX(16, round(w)) height:(NSUInteger)MAX(16, round(h)) mipmapped:NO];
     how.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
-    how.storageMode = MTLStorageModeShared;
+    // The card's alone: with those of Intel and AMD a texture cannot be shared.
+    how.storageMode = MTLStorageModePrivate;
     id<MTLTexture> sheet = [_card newTextureWithDescriptor:how];
     // Still, and with nothing in it.
-    NSUInteger row = sheet.width * 4;
-    [sheet replaceRegion:MTLRegionMake2D(0, 0, sheet.width, sheet.height) mipmapLevel:0
-        withBytes:[NSMutableData dataWithLength:row * sheet.height].bytes bytesPerRow:row];
+    NSUInteger row = sheet.width * (format == MTLPixelFormatRGBA16Float ? 8 : 4);
+    id<MTLBuffer> none = [_card newBufferWithLength:row * sheet.height options:MTLResourceStorageModePrivate];
+    id<MTLCommandBuffer> work = [_queue commandBuffer];
+    id<MTLBlitCommandEncoder> copy = [work blitCommandEncoder];
+    [copy fillBuffer:none range:NSMakeRange(0, none.length) value:0];
+    [copy copyFromBuffer:none sourceOffset:0 sourceBytesPerRow:row sourceBytesPerImage:none.length sourceSize:MTLSizeMake(sheet.width, sheet.height, 1)
+        toTexture:sheet destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
+    [copy endEncoding];
+    [work commit];
     return sheet;
+}
+
+// A part of the picture, back from the card.
+- (NSData *)bits:(MTLRegion)part {
+    NSUInteger row = part.size.width * 4;
+    id<MTLBuffer> bits = [_card newBufferWithLength:row * part.size.height options:MTLResourceStorageModeShared];
+    id<MTLCommandBuffer> work = [_queue commandBuffer];
+    id<MTLBlitCommandEncoder> copy = [work blitCommandEncoder];
+    [copy copyFromTexture:_still sourceSlice:0 sourceLevel:0 sourceOrigin:part.origin sourceSize:part.size
+        toBuffer:bits destinationOffset:0 destinationBytesPerRow:row destinationBytesPerImage:bits.length];
+    [copy endEncoding];
+    [work commit];
+    [work waitUntilCompleted];
+    return [NSData dataWithBytes:bits.contents length:bits.length];
 }
 
 // As fine as the eye asks for, and no more: the ink is finer than its movement.
 - (void)fill {
-    double w = NSWidth(self.bounds), h = NSHeight(self.bounds), less = MIN(1, _scale), cell = MAX(w / 460, h / 460) / MAX(less, 0.4), dot = MAX(1.15, w / 1500) / less;
+    double w = NSWidth(self.bounds), h = NSHeight(self.bounds), cell = MAX(w / 460, h / 460) / MAX(MIN(1, _finest), 0.4), wide = MAX(4, w / 480);
     for (int i = 0; i < 2; i++) {
         _way[i] = [self sheet:MTLPixelFormatRG16Float w:w / cell h:h / cell];
         _push[i] = [self sheet:MTLPixelFormatR32Float w:w / cell h:h / cell];
-        _ink[i] = [self sheet:MTLPixelFormatR16Float w:w / dot h:h / dot];
     }
+    _bent = [self sheet:MTLPixelFormatRGBA16Float w:w / wide h:h / wide];
+    _mist = [self sheet:MTLPixelFormatRGBA16Float w:w / wide h:h / wide];
     _curl = [self sheet:MTLPixelFormatR16Float w:w / cell h:h / cell];
     _gap = [self sheet:MTLPixelFormatR16Float w:w / cell h:h / cell];
+    [self soak];
+}
+
+- (void)soak {
+    double w = NSWidth(self.bounds), h = NSHeight(self.bounds), dot = MAX(1.15, w / 1500) / MIN(1, _finest) / EASE[_level].ink;
+    for (int i = 0; i < 2; i++) _ink[i] = [self sheet:MTLPixelFormatR16Float w:w / dot h:h / dot];
+    _veils = [self sheet:MTLPixelFormatR16Float w:w / dot h:h / dot];
+    _scene = [self sheet:MTLPixelFormatRGBA16Float w:w / dot h:h / dot];
+}
+
+// As this Mac can: the same picture, finer or less so. The ink stays as it was.
+- (void)settle {
+    if (_level == _ease.level) return;
+    _level = _ease.level;
+    CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds);
+    if (_scale != _finest * EASE[_level].fine) {
+        _scale = _finest * EASE[_level].fine;
+        _still = nil;
+        _metal.drawableSize = CGSizeMake(round(w * _scale), round(h * _scale));
+    }
+    id<MTLTexture> was = _ink[0];
+    [self soak];
+    // Carried nowhere, in no time: only from one to the other.
+    float a[LOOK * 4];
+    [self look:a step:0];
+    a[90] = 1;
+    id<MTLCommandBuffer> work = [_queue commandBuffer];
+    id<MTLComputeCommandEncoder> brush = [work computeCommandEncoder];
+    [brush setBytes:a length:sizeof a atIndex:0];
+    [self run:_carry on:brush with:@[was, _way[0], _mist, _ink[0]]];
+    [brush endEncoding];
+    [work commit];
 }
 
 - (void)run:(id<MTLComputePipelineState>)what on:(id<MTLComputeCommandEncoder>)brush with:(NSArray<id<MTLTexture>> *)sheets {
@@ -505,14 +639,14 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
     if (!self.calm) {
         [self run:_flow on:brush with:@[_way[0], _ink[0], _curl, _way[1]]];
         [self run:_turns on:brush with:@[_way[1], _curl, _gap]];
-        for (int i = 0; i < 22; i++) {
+        for (int i = 0; i < EASE[_level].rounds; i++) {
             [self run:_press on:brush with:@[_push[0], _gap, _push[1]]];
             id<MTLTexture> was = _push[0];
             _push[0] = _push[1], _push[1] = was;
         }
         [self run:_even on:brush with:@[_way[1], _push[0], _way[0]]];
     }
-    [self run:_carry on:brush with:@[_ink[0], _way[0], _ink[1]]];
+    [self run:_carry on:brush with:@[_ink[0], _way[0], _mist, _ink[1]]];
     id<MTLTexture> was = _ink[0];
     _ink[0] = _ink[1], _ink[1] = was;
 }
@@ -574,6 +708,7 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
 }
 
 - (void)pass:(double)dt {
+    if (_metal) [self present];
     dt = MIN(dt, 0.05);
     _clock += dt;
     for (VladTourTimer *t in _timers.copy) {
@@ -590,11 +725,19 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
             s->x += s->v * d;
         }
     }
+    if (!_metal) [self follow];
+    [self paint:dt];
+}
+
+// What was painted since the last time, and so nobody has to wait for it, with
+// the words where they were then: in the same frame.
+- (void)present {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [self follow];
-    [self paint:dt];
+    [_done present];
     [CATransaction commit];
+    _done = nil;
 }
 
 - (void)follow {
@@ -638,14 +781,14 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
         _cx, 0, MAX(0, _p[FAR].x), MAX(0, MIN(1, _p[DIM].x)),
         MAX(0, MIN(1, _p[LATE].x)), MAX(0, _p[JOIN].x), _p[NECK].x, MAX(0, MIN(1, _p[CROSS].x)),
         _cx, _p[NOTCH_W].x, _p[NOTCH_H].x, _p[NOTCH_R].x,
-        _notchH, _p[TOP].x, _hit < 0 ? -1 : _clock - _hit, _p[DRINK].x,
+        _notchH, _p[TOP].x, _hit < 0 || _clock - _hit > 6 ? -1 : _clock - _hit, _p[DRINK].x,
         _p[B].x - sin(_p[BT].x) * (_p[BH].x - _p[BR].x), _p[BY].x + cos(_p[BT].x) * (_p[BH].x - _p[BR].x), 27 * _g, _p[POOL].x};
     for (int n = 0; n < 3; n++) {
         Spring *s = &_p[A + n * PIECE];
         float *to = all + 24 + n * 8;
         to[0] = s[0].x, to[1] = s[1].x, to[2] = MAX(1, s[2].x), to[3] = MAX(1, s[3].x);
         to[4] = MAX(1, s[4].x), to[5] = s[5].x, to[6] = _there[n], to[7] = MAX(0, MIN(1, s[6].x));
-        all[48 + n * 4] = s[0].v, all[49 + n * 4] = s[1].v;
+        all[48 + n * 4] = s[0].v, all[49 + n * 4] = s[1].v, all[50 + n * 4] = cos(s[5].x), all[51 + n * 4] = sin(s[5].x);
         Jet j = _jets[n];
         float *in = all + 64 + n * 8;
         in[0] = j.x, in[1] = j.y, in[2] = j.r, in[3] = _clock < j.until ? j.ink : 0, in[4] = j.vx, in[5] = j.vy;
@@ -656,6 +799,14 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
         _handWas = _hand;
     }
     all[89] = w / _way[0].width, all[90] = self.calm;
+    // As far as a shadow can reach, and two pieces run together.
+    float *end = all + 92;
+    end[0] = _cx - _p[NOTCH_W].x - 60 * _g, end[1] = -1, end[2] = _cx + _p[NOTCH_W].x + 60 * _g, end[3] = _p[NOTCH_H].x + 60 * _g;
+    for (int n = 0; n < 3; n++) {
+        if (!_there[n]) continue;
+        float *b = all + 24 + n * 8, c = fabsf(all[50 + n * 4]), s = fabsf(all[51 + n * 4]), x = b[2] * c + b[3] * s + 170, y = b[2] * s + b[3] * c + 170;
+        end[0] = MIN(end[0], b[0] - x), end[1] = MIN(end[1], b[1] - y), end[2] = MAX(end[2], b[0] + x), end[3] = MAX(end[3], b[1] + y);
+    }
     memcpy(a, all, sizeof all);
 }
 
@@ -665,35 +816,113 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
     return _still;
 }
 
-- (void)paint:(double)dt {
+// Never more than one step of the water in a picture, however late it comes, or
+// two when they are few: more of them would make the next one later still.
+- (id<MTLCommandBuffer>)draw:(double)dt on:(id<MTLTexture>)to {
     float a[LOOK * 4];
-    [self look:a step:dt];
-    id<CAMetalDrawable> drawable = _metal && dt > 0 ? [_metal nextDrawable] : nil;
-    id<MTLTexture> to = _metal && dt > 0 ? drawable.texture : [self paper];
+    _owed += dt;
+    // Up to some 75 times a second, whatever the screen's rate; in between, the
+    // ink goes on the way it was going.
+    int steps = EASE[_level].most < 50 ? 2 : 1;
+    double most = steps / 48.0, step = dt > 0 && _owed > 1.0 / 95 ? MIN(_owed, most) : 0;
+    [self look:a step:step];
+    if (step > 0) _owed = 0;
+    a[88] = step / steps, a[91] = MIN(_owed, most);
+    // One asked for before the picture changed its size still fills the screen.
+    if (to) a[2] = to.width / NSWidth(self.bounds);
     id<MTLCommandBuffer> work = [_queue commandBuffer];
     id<MTLComputeCommandEncoder> brush = [work computeCommandEncoder];
-    // In small even steps, whatever the screen's rate.
-    int steps = (int)ceil(dt * 60 - 0.05);
-    a[88] = steps ? dt / steps : 0;
     [brush setBytes:a length:sizeof a atIndex:0];
-    for (int i = 0; i < steps; i++) [self stir:brush];
-    if (to) [self run:_painter on:brush with:@[to, _ink[0]] size:to];
+    [self run:_drift on:brush with:@[_bent, _mist]];
+    for (int i = 0; i < steps && step > 0; i++) [self stir:brush];
+    [self run:_veil on:brush with:@[_ink[0], _way[0], _bent, _veils]];
+    [self run:_dye on:brush with:@[_veils, _mist, _scene]];
+    if (to) [self run:_painter on:brush with:@[to, _scene] size:to];
     [brush endEncoding];
-    [work commit];
-    if (drawable) {
-        // With the words, in the same frame.
-        [work waitUntilScheduled];
-        [drawable present];
-    } else {
+    return work;
+}
+
+- (void)time:(id<MTLCommandBuffer>)work trying:(BOOL)trying {
+    VladTourEase *ease = _ease;
+    atomic_fetch_add(&ease->busy, 1);
+    [work addCompletedHandler:^(id<MTLCommandBuffer> done) {
+        double now = done.GPUEndTime - done.GPUStartTime, best = atomic_load(&ease->took);
+        // The first ones wake the card up: of the tries, the best.
+        atomic_store(&ease->took, trying && best > 0 ? MIN(best, now) : now);
+        atomic_fetch_sub(&ease->busy, 1);
+    }];
+}
+
+- (void)paint:(double)dt {
+    if (!_metal || dt <= 0) {
+        id<MTLCommandBuffer> work = [self draw:dt on:self.paper];
+        [work commit];
         [work waitUntilCompleted];
+        return;
     }
+    _done = _ease.next;
+    _ease.next = nil;
+    id<MTLCommandBuffer> work = [self draw:dt on:_done.texture];
+    [self time:work trying:NO];
+    [work commit];
+    [self ask];
+}
+
+// macOS makes whoever asks for the next one wait until the screen lets it go,
+// up to a second: that is waited for elsewhere.
+- (void)ask {
+    VladTourEase *ease = _ease;
+    CAMetalLayer *metal = _metal;
+    if (ease.asked) return;
+    ease.asked = YES;
+    dispatch_async(_aside, ^{
+        @autoreleasepool { ease.next = [metal nextDrawable]; }
+        ease.asked = NO;
+    });
+}
+
+// Whether to paint in this refresh. The keyboard and the buttons live in the
+// same thread: rather than wait here for the card, the water waits.
+- (BOOL)due:(double)refresh {
+    if (refresh <= 0) refresh = 1.0 / 60;
+    if (++_turn < tour_every(_level, refresh)) return NO;
+    if (atomic_load(&_ease->busy)) return NO;
+    if (!_ease.next) {
+        [self ask];
+        return NO;
+    }
+    _turn = 0;
+    [_ease hear:atomic_load(&_ease->took) refresh:refresh];
+    [self settle];
+    return YES;
+}
+
+// The heaviest picture there is, a few times, before there is anything to see:
+// so the drop already falls as this Mac can paint it.
+- (void)weigh {
+    CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds);
+    double at[PIECE] = {_cx, _mid, 332 * _g, 172 * _g, 32 * _g, 0, 0.66}, pool = _p[POOL].x, top = _p[TOP].x;
+    for (int i = 0; i < PIECE; i++) [self put:A + i at:at[i]];
+    _there[0] = YES;
+    [self put:FAR at:hypot(w, h) * 2];
+    [self put:POOL at:0];
+    [self put:TOP at:-80];
+    for (int i = 0; i < 8; i++) {
+        id<MTLCommandBuffer> work = [self draw:1.0 / 60 on:self.paper];
+        [self time:work trying:YES];
+        [work commit];
+    }
+    [self tuck:0];
+    [self put:POOL at:pool];
+    [self put:TOP at:top];
+    [self fill];
+    [self ask];
 }
 
 // For the pictures: what is painted now, with everything on it.
 - (NSBitmapImageRep *)picture {
     NSUInteger w = _still.width, h = _still.height, row = w * 4;
-    NSMutableData *data = [NSMutableData dataWithLength:row * h];
-    [_still getBytes:data.mutableBytes bytesPerRow:row fromRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0];
+    NSData *data = [self bits:MTLRegionMake2D(0, 0, w, h)];
     CGColorSpaceRef colours = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGDataProviderRef from = CGDataProviderCreateWithCFData((CFDataRef)data);
     CGImageRef image = CGImageCreate(w, h, 8, 32, row, colours, kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaPremultipliedFirst, from, NULL, NO, kCGRenderingIntentDefault);
@@ -1056,8 +1285,7 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
     id<MTLTexture> all = self.paper;
     NSUInteger x = MAX(0, r.origin.x * _scale), y = MAX(0, r.origin.y * _scale);
     NSUInteger w = MIN(all.width - x, r.size.width * _scale), h = MIN(all.height - y, r.size.height * _scale);
-    NSMutableData *data = [NSMutableData dataWithLength:w * h * 4];
-    [all getBytes:data.mutableBytes bytesPerRow:w * 4 fromRegion:MTLRegionMake2D(x, y, w, h) mipmapLevel:0];
+    NSData *data = [self bits:MTLRegionMake2D(x, y, w, h)];
     CGColorSpaceRef colours = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGDataProviderRef from = CGDataProviderCreateWithCFData((CFDataRef)data);
     CGImageRef image = CGImageCreate(w, h, 8, 32, w * 4, colours, kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaPremultipliedFirst, from, NULL, NO, kCGRenderingIntentDefault);
@@ -1293,6 +1521,7 @@ static id tour_moved;
     CFTimeInterval _last;
 }
 - (void)tick:(CADisplayLink *)link {
+    if (![(VladTourView *)tour_window.contentView due:link.duration]) return;
     CFTimeInterval now = link.targetTimestamp;
     double dt = _last ? now - _last : 1.0 / 60;
     _last = now;
@@ -1354,6 +1583,7 @@ uint64_t vlad_tour(uint64_t what, uint64_t with) {
         VladTourClock *clock = [VladTourClock new];
         tour_link = [view displayLinkWithTarget:clock selector:@selector(tick:)];
         [tour_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+        [view weigh];
         [view begin];
         return 1;
     }
@@ -1378,6 +1608,21 @@ void vlad_tour_do(NSWindow *window, int what) {
     if (what == 0) [view press];
     else if (what == 1) [view go_on];
     else [view end:NO];
+}
+
+// A Mac that takes "seconds" to paint it at its best, for as many pictures. Says
+// what part of its time each takes in the end, and how many times it changed.
+double vlad_tour_ease(double seconds, double refresh, int pictures, int *changes) {
+    VladTourEase *ease = [VladTourEase new];
+    [ease hear:seconds refresh:refresh];
+    *changes = 0;
+    for (int i = 0; i < pictures; i++) {
+        int was = ease.level;
+        // Now this way and now that, as they come.
+        [ease hear:seconds * EASE[was].cost * (i % 3 ? 0.94 : 1.12) refresh:refresh];
+        *changes += ease.level != was;
+    }
+    return seconds * EASE[ease.level].cost / (refresh * tour_every(ease.level, refresh));
 }
 
 NSInteger vlad_tour_step(NSWindow *window) { return ((VladTourView *)window.contentView).step; }

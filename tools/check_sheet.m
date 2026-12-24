@@ -415,6 +415,20 @@ static void touring(void) {
         vlad_tour_pass(w, 1.2);
     }
     vlad_tongue(1);
+    // Macs from the fastest to a slow one, on screens from 60 to 144 Hz.
+    BOOL quick = YES, fits = YES, calm = YES;
+    int changes;
+    for (int hz = 60; hz <= 144; hz += 12) {
+        for (double ms = 0.5; ms < 24; ms *= 1.3) {
+            double share = vlad_tour_ease(ms / 1000, 1.0 / hz, 6000, &changes);
+            if (ms * hz < 500) quick = quick && !changes && fabs(share - ms * hz / 1000) < 1e-6;
+            fits = fits && share < 0.9;
+            calm = calm && changes <= 6;
+        }
+    }
+    expect(quick, "a fast Mac paints the water at its best, and stays there");
+    expect(fits, "a slower one paints it so that it always has time to spare");
+    expect(calm, "and seldom changes its way of painting it");
 }
 
 // A picture of the screen on its way to the notch, without ever showing it.

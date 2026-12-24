@@ -15,20 +15,25 @@
 //      where the water is still clear
 // a[6…11] each piece: center, half its size; roundness, turn, whether it is
 //      there and how much it is darkened for the words on it
-// a[12…14] how each piece moves (x, y)
+// a[12…14] how each piece moves (x, y), the cosine and the sine of its turn
 // a[15] the pointer (x, y) and how it moves (x, y)
 // a[16…21] each jet: center, radius, ink per second; how it moves (x, y)
-// a[22] seconds of this step, points per cell of the water, whether it is still
+// a[22] seconds of this step, points per cell of the water, whether it is still,
+//      seconds since the last step
+// a[23] where the glass and its shadow end: left, top, right, bottom
+//
+// What is wide is worked out once, on few cells, and what is thin at every
+// pixel: "drift" the noises, "veils" and "dye" the ink as it is seen, and
+// "water" only the surface and the glass, reading the rest.
 #define INK(...) #__VA_ARGS__
 static const char *const VLAD_INK = "#include <metal_stdlib>\nusing namespace metal;\n" INK(
-struct Look { float4 a[23]; };
+struct Look { float4 a[24]; };
 
 constexpr sampler soft(coord::normalized, address::clamp_to_edge, filter::linear);
 
-static float box(float2 p, float4 b, float r, float turn) {
+static float box(float2 p, float4 b, float r, float2 turn) {
     p -= b.xy;
-    float c = cos(turn), s = sin(turn);
-    p = float2(c * p.x + s * p.y, c * p.y - s * p.x);
+    p = float2(turn.x * p.x + turn.y * p.y, turn.x * p.y - turn.y * p.x);
     float2 q = abs(p) - b.zw + r;
     return length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - r;
 }
@@ -41,7 +46,7 @@ static float join(float a, float b, float k) {
 
 static float piece(float2 p, constant Look &u, int i) {
     float4 b = u.a[6 + 2 * i], m = u.a[7 + 2 * i];
-    return m.z > 0.5f ? box(p, b, min(m.x, min(b.z, b.w)), m.y) : 1e5f;
+    return m.z > 0.5f ? box(p, b, min(m.x, min(b.z, b.w)), u.a[12 + i].zw) : 1e5f;
 }
 
 static float pieces(float2 p, constant Look &u) {
@@ -50,7 +55,7 @@ static float pieces(float2 p, constant Look &u) {
 
 static float solid(float2 p, constant Look &u) {
     float4 n = u.a[3];
-    return join(pieces(p, u), box(p, float4(n.x, 0, n.y, n.z), n.w, 0), u.a[2].z);
+    return join(pieces(p, u), box(p, float4(n.x, 0, n.y, n.z), n.w, float2(1, 0)), u.a[2].z);
 }
 
 static float hash(float2 p) { return fract(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f); }
@@ -62,6 +67,19 @@ static float noise(float2 p) {
 }
 
 static float clouds(float2 p) { return noise(p) * .55f + noise(p * 2.1f + 9.2f) * .29f + noise(p * 4.3f + 3.7f) * .16f; }
+
+// All the noise that is wider than a cell of it, for whoever reads it after: how
+// the veils of ink are bent, and the light in the water and the clouds of what
+// has settled.
+kernel void drift(texture2d<float, access::write> bent [[texture(0)]], texture2d<float, access::write> mist [[texture(1)]],
+                  constant Look &u [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {
+    float2 p = (float2(at) + .5f) / float2(bent.get_width(), bent.get_height()) * u.a[0].xy;
+    float t = u.a[0].w;
+    bent.write(float4((float2(noise(p / 38 + t * .22f), noise(p / 38 + 31 - t * .19f)) - .5f) * 26,
+                      (float2(noise(p / 74 + 11 - t * .15f), noise(p / 74 + 53 + t * .13f)) - .5f) * 58), at);
+    float ray = noise(float2((p.x + p.y * .32f) / 130 + t * .05f, t * .11f)) + .5f * noise(float2((p.x + p.y * .32f) / 52 - t * .07f, 4 + t * .13f));
+    mist.write(float4(ray, clouds(p / 150 + float2(t * .05f, t * .11f)), clouds(p / 95 + float2(-t * .06f, 7.3f)), 0), at);
+}
 
 // ---- the fluid ----
 
@@ -138,18 +156,20 @@ kernel void even(texture2d<float> v [[texture(0)]], texture2d<float> push [[text
 // Read between its cells without blurring it: the thin threads have to last.
 static float sharp(texture2d<float> t, float2 uv) {
     float2 many = float2(t.get_width(), t.get_height()), p = uv * many - .5f, i = floor(p), f = p - i;
+    // Never out of what is around it; and where there is nothing, nothing to do.
+    float4 near = t.gather(soft, (i + 1) / many);
+    float least = min(min(near.x, near.y), min(near.z, near.w)), most = max(max(near.x, near.y), max(near.z, near.w));
+    if (most <= 0) return 0;
     float2 w0 = f * (-.5f + f * (1 - .5f * f)), w1 = 1 + f * f * (-2.5f + 1.5f * f), w2 = f * (.5f + f * (2 - 1.5f * f)), w3 = f * f * (-.5f + .5f * f);
     float2 w12 = w1 + w2, c = (i + .5f + w2 / w12) / many, a = (i - .5f) / many, b = (i + 2.5f) / many;
     float sum = t.sample(soft, float2(c.x, a.y)).x * w12.x * w0.y + t.sample(soft, float2(a.x, c.y)).x * w0.x * w12.y + t.sample(soft, c).x * w12.x * w12.y
               + t.sample(soft, float2(b.x, c.y)).x * w3.x * w12.y + t.sample(soft, float2(c.x, b.y)).x * w12.x * w3.y;
     float all = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
-    float2 q = (i + .5f) / many, one = 1 / many;
-    float x = t.sample(soft, q).x, y = t.sample(soft, q + float2(one.x, 0)).x, z = t.sample(soft, q + float2(0, one.y)).x, w = t.sample(soft, q + one).x;
-    return clamp(sum / all, min(min(x, y), min(z, w)), max(max(x, y), max(z, w)));
+    return clamp(sum / all, least, most);
 }
 
 // The ink goes where the water takes it.
-kernel void carry(texture2d<float> from [[texture(0)]], texture2d<float> v [[texture(1)]], texture2d<float, access::write> to [[texture(2)]],
+kernel void carry(texture2d<float> from [[texture(0)]], texture2d<float> v [[texture(1)]], texture2d<float> mist [[texture(2)]], texture2d<float, access::write> to [[texture(3)]],
                   constant Look &u [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {
     float2 uv = (float2(at) + .5f) / float2(to.get_width(), to.get_height()), size = u.a[0].xy, p = uv * size;
     float dt = u.a[22].x, t = u.a[0].w, still = u.a[22].z;
@@ -160,12 +180,14 @@ kernel void carry(texture2d<float> from [[texture(0)]], texture2d<float> v [[tex
         float4 j = u.a[16 + 2 * i];
         if (j.w <= 0) continue;
         float2 away = p - j.xy;
+        if (dot(away, away) >= j.z * j.z) continue;
         ink += j.w * dt * smoothstep(j.z, j.z * .5f, length(away)) * (.15f + 1.7f * noise(float2(away.x / (j.z * .2f), away.y / (j.z * .8f) + t * 8)));
     }
     // What has settled: it comes up with every step, with an edge of clouds.
-    float y = p.y - u.a[5].w, rough = still > .5f ? .5f : clouds(p / 150 + float2(t * .05f, t * .11f));
+    float2 edge = still > .5f ? float2(.5f) : mist.sample(soft, uv).yz;
+    float y = p.y - u.a[5].w, rough = edge.x;
     float depth = y + (rough - .5f) * size.y * .22f;
-    float full = smoothstep(0.f, size.y * .075f, depth) * (.70f + .80f * (still > .5f ? .5f : clouds(p / 95 + float2(-t * .06f, 7.3f))));
+    float full = smoothstep(0.f, size.y * .075f, depth) * (.70f + .80f * edge.y);
     ink += max(full - ink, 0.f) * min(1.f, dt * (still > .5f ? 9.f : 2.6f));
     // And over it, it thins out little by little.
     ink *= 1 - min(1.f, dt * .10f) * smoothstep(0.f, -size.y * .12f, y);
@@ -176,83 +198,96 @@ kernel void carry(texture2d<float> from [[texture(0)]], texture2d<float> v [[tex
 
 // The water is as deep as the screen is wide, and the ink folds inside it: what
 // is seen is several sheets of the same cloud, one behind the other.
-static float cloud(float2 p, texture2d<float> ink, constant Look &u) {
-    float2 size = u.a[0].xy;
-    float t = u.a[0].w, k = 1 - u.a[22].z;
-    float2 w = (float2(noise(p / 38 + t * .22f), noise(p / 38 + 31 - t * .19f)) - .5f) * 26 * k;
-    float2 z = (float2(noise(p / 74 + 11 - t * .15f), noise(p / 74 + 53 + t * .13f)) - .5f) * 58 * k;
-    return ink.sample(soft, p / size).x * .50f + ink.sample(soft, (p + w) / size).x * .30f + ink.sample(soft, (p + z) / size).x * .26f;
+// Between two steps of the water, it is as far as it will have gone.
+kernel void veils(texture2d<float> ink [[texture(0)]], texture2d<float> v [[texture(1)]], texture2d<float> bent [[texture(2)]], texture2d<float, access::write> to [[texture(3)]],
+                  constant Look &u [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {
+    float2 uv = (float2(at) + .5f) / float2(to.get_width(), to.get_height()), size = u.a[0].xy;
+    float4 far = bent.sample(soft, uv) * (1 - u.a[22].z);
+    if (u.a[22].w > 0) uv -= v.sample(soft, uv).xy * u.a[22].w / size;
+    to.write(float4(ink.sample(soft, uv).x * .50f + ink.sample(soft, uv + far.xy / size).x * .30f + ink.sample(soft, uv + far.zw / size).x * .26f), at);
 }
 
-static float3 scene(float2 p, texture2d<float> ink, constant Look &u) {
-    float2 size = u.a[0].xy, uv = p / size;
-    float t = u.a[0].w, late = u.a[2].x;
+kernel void dye(texture2d<float> veils [[texture(0)]], texture2d<float> mist [[texture(1)]], texture2d<float, access::write> to [[texture(2)]],
+                constant Look &u [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {
+    float2 size = u.a[0].xy, uv = (float2(at) + .5f) / float2(to.get_width(), to.get_height()), p = uv * size;
     // Clear water, lit from above, with the light moving through it.
     float2 c = (uv - float2(.5f, .30f)) * float2(size.x / size.y, 1);
     float3 water = mix(float3(.965f, .957f, .945f), float3(.800f, .784f, .772f), smoothstep(.10f, 1.10f, length(c)));
-    float ray = noise(float2((p.x + p.y * .32f) / 130 + t * .05f, t * .11f)) + .5f * noise(float2((p.x + p.y * .32f) / 52 - t * .07f, 4 + t * .13f));
-    water += (ray - .75f) * .045f * smoothstep(.95f, .0f, uv.y);
-    float d = cloud(p, ink, u);
-    float2 e = float2(4.6f, 0);
-    float2 g = float2(cloud(p + e.xy, ink, u) - cloud(p - e.xy, ink, u), cloud(p + e.yx, ink, u) - cloud(p - e.yx, ink, u));
+    water += (mist.sample(soft, uv).x - .75f) * .045f * smoothstep(.95f, .0f, uv.y);
+    float d = veils.sample(soft, uv).x;
+    float2 e = 4.6f / size;
+    float2 g = float2(veils.sample(soft, uv + float2(e.x, 0)).x - veils.sample(soft, uv - float2(e.x, 0)).x,
+                      veils.sample(soft, uv + float2(0, e.y)).x - veils.sample(soft, uv - float2(0, e.y)).x);
     // The deeper it is, the more ink there is to look through.
     float down = smoothstep(0.f, size.y * .5f, p.y - u.a[5].w);
-    float thick = d * (1.20f + .22f * down + .10f * late);
+    float thick = d * (1.20f + .22f * down + .10f * u.a[2].x);
     // Thin, it lets red through and even some yellow; thick, next to nothing.
-    float3 seen = water * exp(-thick * float3(.42f, 3.0f, 3.2f)) * exp(-thick * thick * float3(.065f, .1f, .1f));
+    float3 seen = water * exp(-thick * float3(.42f, 3.0f, 3.2f) - thick * thick * float3(.065f, .1f, .1f));
     // Its folds catch the light from above, to the left, and shade each other.
     float fold = clamp(dot(g, float2(.45f, .89f)) * 1.3f, -.55f, .55f);
     seen *= 1 + fold * .50f * smoothstep(.04f, .5f, d);
     seen += max(fold, 0.f) * float3(.09f, .006f, .009f) * smoothstep(.2f, .9f, d);
-    return max(seen, 0.f);
+    to.write(float4(max(seen, 0.f), 1), at);
 }
 
-kernel void water(texture2d<float, access::write> to [[texture(0)]], texture2d<float> ink [[texture(1)]], constant Look &u [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {
+kernel void water(texture2d<float, access::write> to [[texture(0)]], texture2d<float> scene [[texture(1)]], constant Look &u [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {
     float px = u.a[0].z, t = u.a[0].w;
-    float2 p = (float2(at) + .5f) / px;
+    float2 p = (float2(at) + .5f) / px, size = u.a[0].xy;
     float dim = u.a[1].w, far = u.a[1].z;
     float3 c = 0;
     float a = dim;
-    // The surface: it rocks, and the drop leaves rings on it.
-    float cx = u.a[3].x, x = p.x - cx, hit = u.a[4].z, rock = (sin(p.x / 97 + t * 2.3f) * 2.6f + sin(p.x / 41 - t * 3.1f) * 1.1f);
-    float ring = hit < 0 ? 0 : sin(abs(x) / 17 - hit * 15) * 13 * exp(-hit * 1.9f) * exp(-max(abs(x) - hit * 430, 0.f) / 26) * exp(-abs(x) / 420);
-    float top = u.a[4].y + (rock + ring) * step(.5f, 1 - u.a[22].z), under = p.y - top;
-    // How much of it is seen: all, but for the end.
-    float2 away = p - u.a[1].xy;
-    float gone = length(away), angle = atan2(away.y, away.x);
-    float brim = gone - far * (1 + .030f * sin(angle * 7 + t * 2.6f) + .018f * sin(angle * 13 - t * 3.7f));
-    float in = smoothstep(-.7f, .7f, under) * smoothstep(1.f, -1.f, brim);
-    if (in > 0) {
-        float rim = exp(min(brim, 0.f) / 46);
-        float skin = exp(-max(under, 0.f) / 13);
-        c = scene(p - away / max(gone, 1.f) * rim * rim * 90 + float2(0, skin * 22), ink, u);
-        // Seen from just under it: darker, with a bright line on top.
-        c *= 1 - .20f * skin;
-        c += smoothstep(2.2f, .2f, abs(under - 1.2f)) * .16f;
-        c += rim * rim * .10f;
-        if (hit >= 0) {
-            // Where the drop went through, as flat rings.
-            for (int i = 0; i < 2; i++) {
-                float wide = 34 + (hit - .13f * i) * (250 - 90 * i), flat = length(float2(x, (under - 10 - 5 * i) * 12)) - wide;
-                c *= 1 - smoothstep(16.f, 2.f, abs(flat)) * (.80f - .2f * i) * exp(-hit * 1.7f) * step(.13f * i, hit);
-            }
+    // Most of the screen is far from the glass, and what is in it hides the rest.
+    float d = all(p > u.a[23].xy && p < u.a[23].zw) ? solid(p, u) : 1e5f;
+    if (d * px > -.6f) {
+        // The surface: it rocks, and the drop leaves rings on it.
+        float x = p.x - u.a[3].x, hit = u.a[4].z, under = p.y - u.a[4].y;
+        if (under < 160 && u.a[22].z < .5f) {
+            under -= sin(p.x / 97 + t * 2.3f) * 2.6f + sin(p.x / 41 - t * 3.1f) * 1.1f;
+            if (hit >= 0) under -= sin(abs(x) / 17 - hit * 15) * 13 * exp(-hit * 1.9f - max(abs(x) - hit * 430, 0.f) / 26 - abs(x) / 420);
         }
-        c *= in;
-        a = mix(dim, 1.f, in);
-    }
-    float d = solid(p, u);
-    if (d < 130) {
-        float cast = exp(-max(pieces(p - float2(0, 20), u), 0.f) / 34) * .30f * smoothstep(-2.f, 4.f, d) * smoothstep(20.f, 140.f, p.y - u.a[4].x);
-        c *= 1 - cast;
-        a = a + (1 - a) * cast;
+        // How much of it is seen: all, but for the end.
+        float2 away = p - u.a[1].xy;
+        float gone = length(away), brim = gone - far * .952f;
+        if (brim > -300) {
+            float angle = atan2(away.y, away.x);
+            brim = gone - far * (1 + .030f * sin(angle * 7 + t * 2.6f) + .018f * sin(angle * 13 - t * 3.7f));
+        }
+        float in = smoothstep(-.7f, .7f, under) * smoothstep(1.f, -1.f, brim);
+        if (in > 0) {
+            float rim = exp(min(brim, 0.f) / 46);
+            float skin = exp(-max(under, 0.f) / 13);
+            c = scene.sample(soft, (p - away / max(gone, 1.f) * rim * rim * 90 + float2(0, skin * 22)) / size).xyz;
+            // Seen from just under it: darker, with a bright line on top.
+            c *= 1 - .20f * skin;
+            c += smoothstep(2.2f, .2f, abs(under - 1.2f)) * .16f;
+            c += rim * rim * .10f;
+            if (hit >= 0) {
+                // Where the drop went through, as flat rings.
+                for (int i = 0; i < 2; i++) {
+                    float wide = 34 + (hit - .13f * i) * (250 - 90 * i), flat = length(float2(x, (under - 10 - 5 * i) * 12)) - wide;
+                    c *= 1 - smoothstep(16.f, 2.f, abs(flat)) * (.80f - .2f * i) * exp(-hit * 1.7f) * step(.13f * i, hit);
+                }
+            }
+            c *= in;
+            a = mix(dim, 1.f, in);
+        }
+        if (d < 130) {
+            float cast = exp(-max(pieces(p - float2(0, 20), u), 0.f) / 34) * .30f * smoothstep(-2.f, 4.f, d) * smoothstep(20.f, 140.f, p.y - u.a[4].x);
+            c *= 1 - cast;
+            a = a + (1 - a) * cast;
+        }
     }
     if (d < 1) {
-        float2 e = float2(.8f, 0);
-        float2 n = float2(solid(p + e.xy, u) - solid(p - e.xy, u), solid(p + e.yx, u) - solid(p - e.yx, u));
-        n /= max(length(n), 1e-4f);
         float bend = u.a[5].z, rise = clamp(-d / bend, 0.f, 1.f), edge = 1 - rise;
+        float2 n = 0;
+        // Only its edge is bent.
+        if (edge > 0) {
+            float2 e = float2(.8f, 0);
+            n = float2(solid(p + e.xy, u) - solid(p - e.xy, u), solid(p + e.yx, u) - solid(p - e.yx, u));
+            n /= max(length(n), 1e-4f);
+        }
         float2 off = n * edge * edge * bend * 2.3f;
-        float3 g = scene(p - off, ink, u);
+        float3 g = scene.sample(soft, (p - off) / size).xyz;
         // Red glass: what goes through it comes out of its colour.
         g = g * float3(.66f, .040f, .070f) + float3(.095f, .004f, .012f);
         float ink = 0, all = 1e-4f, deep = 0;

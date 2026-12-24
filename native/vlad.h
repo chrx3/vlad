@@ -122,6 +122,7 @@ void vlad_tour_pass(NSWindow *window, double seconds);
 void vlad_tour_do(NSWindow *window, int what);
 NSInteger vlad_tour_step(NSWindow *window);
 NSBitmapImageRep *vlad_tour_picture(NSWindow *window);
+double vlad_tour_ease(double seconds, double refresh, int pictures, int *changes);
 
 // drag.m
 void vlad_tell(uint64_t what, uint64_t a, uint64_t b);
