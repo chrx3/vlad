@@ -58,6 +58,15 @@ test "a search ignores case and accents" {
     assert !matches(c, Filter.All, "gato")
 }
 
+test "a search of several words finds them in any order" {
+    let c = text_clip(1u64, 1u64, "Acta de la reunión\ndel lunes")
+    assert matches(c, Filter.All, fold("reunion lunes"))
+    assert matches(c, Filter.All, fold("lunes  acta"))
+    // The app counts as well.
+    assert matches(c, Filter.All, fold("acta notas"))
+    assert !matches(c, Filter.All, fold("acta martes"))
+}
+
 test "a search finds accents written as a letter and a mark" {
     // The way the names of files come from the Mac.
     let c = text_clip(1u64, 1u64, "/tmp/Cancio\u{301}n del N\u{303}andu\u{301}.pdf")
