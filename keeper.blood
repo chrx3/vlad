@@ -158,8 +158,13 @@ fn note(mut s: State, home: str, text: str) -> bool needs { std.sys.Fs, std.sys.
 
 fn erase(home: str, id: u64) needs { std.sys.Fs } {
     // A copy with a name may have been made in either language.
-    let named = [named_path(Tongue.English, home, id), named_path(Tongue.Spanish, home, id)]
-    for path in [image_path(home, id), small_path(home, id), text_path(home, id), named[0u64].clone(), named[1u64].clone()] {
+    let paths: Vec<str> = [image_path(home, id), small_path(home, id), text_path(home, id)]
+    for t in [Tongue.English, Tongue.Spanish] {
+        let named = named_path(t, home, id)
+        // And it ends in what the image really is: see "vlad_named".
+        for kind in ["png", "jpg", "heic"] { paths.push("${named[0u64..named.len() - 3u64]}${kind}") }
+    }
+    for path in paths {
         let _ = try { std.sys.Fs.remove(path)?; true } catch { _ => false }
     }
 }

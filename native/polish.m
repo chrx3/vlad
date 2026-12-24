@@ -1152,3 +1152,25 @@ NSData *vlad_compress(CGImageRef image, VladSqueeze want, VladSqueezed *got) {
     got->bytes = best.length;
     return best;
 }
+
+// ---- what an image of the history really is ----
+
+NSString *vlad_picture_kind(NSData *data) {
+    const uint8_t *b = data.bytes;
+    if (data.length < 12) return nil;
+    if (!memcmp(b, "\x89PNG", 4)) return @"png";
+    if (!memcmp(b, "\xff\xd8\xff", 3)) return @"jpg";
+    if (!memcmp(b + 4, "ftyphei", 7) || !memcmp(b + 4, "ftypmif1", 8)) return @"heic";
+    return nil;
+}
+
+NSPasteboardType vlad_picture_type(NSString *kind) {
+    if ([kind isEqualToString:@"jpg"]) return UTTypeJPEG.identifier;
+    return [kind isEqualToString:@"heic"] ? UTTypeHEIC.identifier : NSPasteboardTypePNG;
+}
+
+NSString *vlad_picture_named(NSString *name, NSData *data) {
+    NSString *kind = vlad_picture_kind(data), *now = name.pathExtension;
+    if (!kind || !now.length || [now.lowercaseString isEqualToString:kind]) return name;
+    return [name.stringByDeletingPathExtension stringByAppendingPathExtension:kind];
+}

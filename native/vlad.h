@@ -66,6 +66,8 @@ NSInteger vlad_changes(void);
 void vlad_keep_text(NSString *text, NSInteger asked);
 /// Says the stamp it has in the history.
 uint64_t vlad_keep_shot(NSData *png);
+/// An image that Vlad itself made, kept as the file it is: see "vlad_keep_text".
+void vlad_keep_picture(NSData *data, NSInteger asked);
 /// A picture of the screen to be dragged, with a file of its own.
 NSPasteboardItem *vlad_shot_item(NSData *png, uint64_t stamp);
 // menu.m: the text in an image.
@@ -193,6 +195,13 @@ typedef struct { VladBack back; uint32_t colour; double margin, corner, shadow; 
 /// its corners. One cut out keeps its shape, and throws its own shadow. NULL if it
 /// would be too large.
 CGImageRef vlad_backdrop(CGImageRef image, VladBackdrop look) CF_RETURNS_RETAINED;
+// Every image of the history is called ".png", and one made smaller may hold a JPEG:
+// what leaves Vlad goes by what it is.
+/// "png", "jpg" or "heic", from its first bytes. Nil if it is something else.
+NSString *vlad_picture_kind(NSData *data);
+NSPasteboardType vlad_picture_type(NSString *kind);
+/// The name with the ending that goes with what it holds.
+NSString *vlad_picture_named(NSString *name, NSData *data);
 
 // drop.m and convert_ui.m
 void vlad_land_on(NSView *view);

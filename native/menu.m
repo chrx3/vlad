@@ -99,7 +99,10 @@ uint64_t vlad_reveal(const uint8_t *what, size_t n, const uint8_t *named, size_t
 uint64_t vlad_save(const uint8_t *from, size_t n, const uint8_t *name, size_t m) {
     @autoreleasepool {
         NSString *source = vlad_string(from, n), *suggested = vlad_string(name, m).lastPathComponent;
-        if (![NSFileManager.defaultManager fileExistsAtPath:source]) return 0;
+        NSData *start = [NSData dataWithContentsOfFile:source options:NSDataReadingMappedIfSafe error:nil];
+        if (!start) return 0;
+        suggested = vlad_picture_named(suggested, start);
+        UTType *type = [UTType typeWithIdentifier:vlad_picture_type(vlad_picture_kind(start))];
         vlad_later(^{
             NSRunningApplication *before = NSWorkspace.sharedWorkspace.frontmostApplication;
             NSSavePanel *panel = [NSSavePanel savePanel];
@@ -108,7 +111,7 @@ uint64_t vlad_save(const uint8_t *from, size_t n, const uint8_t *name, size_t m)
             panel.prompt = vlad_say(@"Save", @"Guardar");
             panel.nameFieldLabel = vlad_say(@"Save As:", @"Guardar como:");
             panel.nameFieldStringValue = suggested;
-            panel.allowedContentTypes = @[UTTypePNG];
+            panel.allowedContentTypes = @[type];
             panel.level = NSModalPanelWindowLevel;
             [NSApp activateIgnoringOtherApps:YES];
             [panel beginWithCompletionHandler:^(NSModalResponse said) {

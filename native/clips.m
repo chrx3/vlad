@@ -22,6 +22,8 @@ void vlad_knock(NSString *folder);
 @property uint64_t kind, bytes, wide, high, stamp, print;
 @property(copy) NSString *app, *bundle;
 @property(copy) NSData *text;
+// Vlad itself made it: its image is kept as the file it is.
+@property BOOL made;
 @end
 @implementation VladClip
 @end
@@ -159,8 +161,9 @@ static void vlad_save_image(VladClip *clip, NSData *(^read)(void)) {
             // Turned on its side by its orientation.
             if ([about[(id)kCGImagePropertyOrientation] intValue] >= 5) { size_t was = w; w = h; h = was; }
             BOOL png = [(__bridge NSString *)CGImageSourceGetType(from) isEqualToString:UTTypePNG.identifier];
-            NSData *whole = png ? data : nil;
-            if (!png && w && h) {
+            // Made smaller as a JPEG, a PNG of it would undo it.
+            NSData *whole = png || clip.made ? data : nil;
+            if (!whole && w && h) {
                 CGImageRef image = vlad_reduced(from, MAX(w, h));
                 if (image) { whole = vlad_png(image); CGImageRelease(image); }
             }
@@ -327,6 +330,15 @@ uint64_t vlad_next(uint64_t *info, size_t n, uint8_t *app, size_t cap) {
 // The text of the copy last taken.
 uint64_t vlad_text(uint8_t *out, size_t cap) { return vlad_copy_out(vlad_current.text, out, cap); }
 
+// An image goes on the clipboard as what it is. Not every app takes a JPEG from
+// there, but they all take a file: it goes with one, as when it is dragged.
+static BOOL vlad_put_picture(NSPasteboard *board, NSData *data, uint64_t stamp) {
+    NSString *kind = vlad_picture_kind(data) ?: @"png";
+    NSPasteboardItem *item = [kind isEqualToString:@"png"] ? nil : vlad_shot_item(data, stamp);
+    [board clearContents];
+    return item ? [board writeObjects:@[item]] : [board setData:data forType:vlad_picture_type(kind)];
+}
+
 // Puts something back on the clipboard: text, the path of an image, or paths.
 uint64_t vlad_put(uint64_t kind, const uint8_t *text, size_t n) {
     @autoreleasepool {
@@ -336,8 +348,7 @@ uint64_t vlad_put(uint64_t kind, const uint8_t *text, size_t n) {
         if (kind == IMAGE) {
             NSData *data = [NSData dataWithContentsOfFile:s];
             if (!data) return 0;
-            [board clearContents];
-            done = [board setData:data forType:NSPasteboardTypePNG];
+            done = vlad_put_picture(board, data, strtoull(s.lastPathComponent.UTF8String, NULL, 10));
         } else if (kind == FILES) {
             NSMutableArray *urls = [NSMutableArray array];
             // A name with a line break leaves empty pieces, which are no path. What
@@ -509,13 +520,30 @@ NSPasteboardItem *vlad_shot_item(NSData *png, uint64_t stamp) {
     how.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:0];
     how.dateFormat = @"yyyy-MM-dd HH.mm";
     NSString *name = [NSString stringWithFormat:@"%@ %@.png", vlad_say(@"Image", @"Imagen"), [how stringFromDate:[NSDate dateWithTimeIntervalSince1970:stamp / 1000.0]]];
+    name = vlad_picture_named(name, png);
     NSString *folder = [vlad_folder stringByAppendingPathComponent:[NSString stringWithFormat:@"arrastre/%llu", stamp]], *file = [folder stringByAppendingPathComponent:name];
     [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions: @0700} error:nil];
     if (![png writeToFile:file atomically:YES]) return nil;
     NSPasteboardItem *item = [NSPasteboardItem new];
     [item setString:[NSURL fileURLWithPath:file].absoluteString forType:NSPasteboardTypeFileURL];
-    [item setData:png forType:NSPasteboardTypePNG];
+    [item setData:png forType:vlad_picture_type(vlad_picture_kind(png))];
     return item;
+}
+
+void vlad_keep_picture(NSData *data, NSInteger asked) {
+    NSPasteboard *board = vlad_board();
+    uint64_t stamp = vlad_stamp();
+    if (board.changeCount == asked) {
+        vlad_put_picture(board, data, stamp);
+        vlad_seen = board.changeCount;
+    }
+    if (vlad_paused || !vlad_ready) return;
+    VladClip *clip = [VladClip new];
+    clip.kind = IMAGE;
+    clip.stamp = stamp;
+    clip.app = @"Vlad";
+    clip.made = YES;
+    vlad_save_image(clip, ^{ return data; });
 }
 
 // Text that Vlad itself made: it goes to the clipboard and, unless saving is
