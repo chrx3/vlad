@@ -62,9 +62,9 @@ NSPanel *vlad_panel(void) {
     static __weak NSPanel *mine;
     if (mine) return mine;
     for (NSWindow *window in NSApp.windows) {
-        // Nor are the settings, the colours or the card of a permission the island.
+        // Nor are the settings, the colours, the editor or the card of a permission the island.
         if ([window isKindOfClass:[NSPanel class]] && ![window isKindOfClass:NSSavePanel.class]
-            && ![window isKindOfClass:NSColorPanel.class] && !vlad_is_sheet(window) && !vlad_is_allow(window) && !vlad_is_aside(window)) return mine = (NSPanel *)window;
+            && ![window isKindOfClass:NSColorPanel.class] && !vlad_is_sheet(window) && !vlad_is_edit(window) && !vlad_is_allow(window) && !vlad_is_aside(window)) return mine = (NSPanel *)window;
     }
     return nil;
 }

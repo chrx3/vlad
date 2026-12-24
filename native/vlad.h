@@ -14,7 +14,9 @@ enum { VLAD_TEXT = 1, VLAD_IMAGE = 2, VLAD_FILES = 3, VLAD_LINK = 4 };
 enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE = 4, VLAD_UNSAVED = 5,
     VLAD_SHEET = 6, VLAD_MAC_NEWS = 7,
     VLAD_CONVERTING = 8, VLAD_CONVERTED = 9, VLAD_DROP_OVER = 10, VLAD_DROPPED = 11,
-    VLAD_LEAVE = 12, VLAD_SHOT = 13, VLAD_TOUR = 14, VLAD_NEAR = 15 };
+    VLAD_LEAVE = 12, VLAD_SHOT = 13, VLAD_TOUR = 14, VLAD_NEAR = 15,
+    // The image editor: 1 is that another colour or thickness is in use.
+    VLAD_EDIT = 18 };
 // How a picture of the screen ended: see "shot_heard" in glance.blood. One that
 // was given up says nothing. HELD hangs from the notch, and OPEN is a click there.
 enum { VLAD_SHOT_DONE = 1, VLAD_SHOT_NO_TEXT = 2, VLAD_SHOT_NOT_ALLOWED = 3, VLAD_SHOT_FAILED = 4, VLAD_SHOT_HELD = 5, VLAD_SHOT_OPEN = 6 };
@@ -110,6 +112,12 @@ void vlad_catch_off(void);
 void vlad_catch_ready(void);
 id vlad_catch_unseen(CGImageRef image, NSRect from, NSSize screen, NSSize notch, VladRest rest);
 NSData *vlad_catch_pass(id it, double seconds, BOOL leave, NSSize screen);
+
+// mark.m: the image editor. "ident" is the copy it is of, "first" what there is of
+// it to show meanwhile and "from" where it was on the screen, empty if nowhere.
+// NO if it cannot be read. "over" is called when it closes.
+BOOL vlad_is_edit(NSWindow *window);
+BOOL vlad_edit_image(uint64_t ident, NSData *png, CGImageRef first, NSRect from, void (^over)(void));
 
 // allow.m: the permissions that are given in System Settings.
 BOOL vlad_is_allow(NSWindow *window);
