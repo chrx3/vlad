@@ -189,16 +189,20 @@ pub fn matches(c: Clip, filter: Filter, query: str) -> bool {
         .Mac => false
     }
     if !kept { return false }
-    if !query.contains(" ") { return has_word(c, query) }
+    if !query.contains(" ") { return query.is_empty() || folded_contains(c.text, query) || folded_contains(c.app, query) }
     // Every word, wherever it is.
     for word in query.split(" ") {
-        if !has_word(c, word) { return false }
+        if !word.is_empty() && !folded_contains(c.text, word) && !folded_contains(c.app, word) { return false }
     }
     true
 }
 
-fn has_word(c: Clip, word: str) -> bool {
-    word.is_empty() || folded_contains(c.text, word) || folded_contains(c.app, word)
+/// The text of a copy has every word of what is looked for, already folded.
+pub fn has_words(text: str, query: str) -> bool {
+    for word in query.split(" ") {
+        if !word.is_empty() && !folded_contains(text, word) { return false }
+    }
+    true
 }
 
 pub fn find(h: History, id: u64) -> Option<u64> {

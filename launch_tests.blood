@@ -104,6 +104,17 @@ test "copies are found by their text, and Enter copies one and closes" {
     assert id == 5u64
 }
 
+test "copies are found word by word" {
+    let d = launched(1u64)
+    d.s.history.clips[0u64].text = "The numbers of the quarter, for Thursday"
+    types(mut d, "thursday num")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    assert row_kind(d.s, 0u64) == MacKind.Clip
+    types(mut d, " friday")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    assert row_kind(d.s, 0u64) == MacKind.Web
+}
+
 test "apps and commands come before files, and the web is the last" {
     let d = launched(0u64)
     types(mut d, "lo")

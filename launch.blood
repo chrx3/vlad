@@ -184,7 +184,7 @@ fn add_clips(mut s: State) -> Vec<u64> {
     while i > 0u64 && found.len() < LAUNCH_CLIPS {
         i -= 1u64
         let c = s.history.clips[i]
-        if c.kind == Kind.Text && folded_contains(c.text, query) { found.push(clip_hit(s, c)) }
+        if c.kind == Kind.Text && has_words(c.text, query) { found.push(clip_hit(s, c)) }
     }
     let out: Vec<u64> = []
     for h in found { out.push(add_own(mut s, h.clone())) }
