@@ -183,24 +183,25 @@ test "while it is open the island stays, to show what changes" {
     assert !s.want_open
 }
 
-test "another size of text lays the cards out again and leaves the saved lines" {
+test "another size of text breaks the lines again and moves no card, and leaves the saved ones" {
     provide { std.sys.Host } { provide { Native } {
         let s = sized(PANEL_W, PANEL_H)
         send(mut s, Msg.Settings)
         let cuts = [c.cuts.clone() for c in s.history.clips]
-        let tall = [card.h for card in s.mosaic.cards]
+        let tall = [(card.y, card.h) for card in s.mosaic.cards]
+        let shown = [text_lines(s.tongue, c).len() for c in s.history.clips]
         touch(mut s, SHEET_LETTER, LETTER_LARGE)
         while fit_text(mut s) {}
-        let larger = [card.h for card in s.mosaic.cards]
-        assert larger != tall && s.mosaic.cards.len() == tall.len()
+        let larger = [(card.y, card.h) for card in s.mosaic.cards]
+        assert larger == tall
         for i in 0u64..s.history.clips.len() { assert s.history.clips[i].cuts == cuts[i] }
         for c in s.history.clips {
             for l in text_lines(s.tongue, c) { assert l.h == 20.0 }
         }
         touch(mut s, SHEET_LETTER, LETTER_NORMAL)
         while fit_text(mut s) {}
-        let back = [card.h for card in s.mosaic.cards]
-        assert back == tall
+        let back = [text_lines(s.tongue, c).len() for c in s.history.clips]
+        assert back == shown
         for c in s.history.clips { assert c.fit_w == 0.0 }
     } }
 }

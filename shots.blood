@@ -18,6 +18,7 @@ fn shot(move s: State, path: str, over: Option<(f32, f32)> = .None, home: str = 
     let r = ui.app.Runner.open_headless<ui.app.Main, Msg>()
     defer r.close()
     let state = move s
+    if roomy(state) { await_sources(state, 2u64) }
     for i in 0..8u64 {
         if i > 0u64 && over is .Some((x, y)) {
             let _ = r.with_window(ui.app.MAIN) { mut w => let _ = w.post_event(ui.engine.EV_MOVE, 0u32, (x * 16.0).to_i32_sat(), (y * 16.0).to_i32_sat()) }
@@ -30,12 +31,40 @@ fn shot(move s: State, path: str, over: Option<(f32, f32)> = .None, home: str = 
             more = load_images(mut state, home, 2u64, mut w)
             if load_peek(mut state, home, 2u64, mut w) { more = true }
             if load_mac_icons(mut state, 2u64, mut w) { more = true }
+            if load_sources(mut state, 2u64, mut w) { more = true }
         }
         if more { r.invalidate(ui.app.MAIN) }
     }
     let ok = false
     let _ = r.with_window(ui.app.MAIN) { mut w => ok = w.screenshot(path) }
     std.sys.Stdio.eprintln("${path}: ${ok}")
+}
+
+/// The app the text number "i" of the samples came from, and its bundle.
+fn sample_app(i: u64, t: Tongue) -> (str, str) {
+    match i {
+        2u64 | 7u64 | 8u64 => ("Terminal", "com.apple.Terminal")
+        3u64 => ("Safari", "com.apple.Safari")
+        4u64 => (say(t, "Digital Color Meter", "Medidor de color digital"), "com.apple.DigitalColorMeter")
+        // One that is not on this Mac: only its name shows.
+        6u64 => (say(t, "Addresses", "Direcciones"), "com.example.none")
+        _ => (say(t, "Notes", "Notas"), "com.apple.Notes")
+    }
+}
+
+/// The icons are drawn away from here: the picture waits for them.
+fn await_sources(s: State, scale: u64) needs { Native } {
+    let side = SOURCE.to_u32_sat().to_u64() * scale
+    let rgba = std.Vec.with_capacity<u8>(side * side * 4u64)
+    for _i in 0u64..side * side * 4u64 { rgba.push(0u8) }
+    let asked: Vec<str> = []
+    for c in s.history.clips {
+        if c.bundle.is_empty() || asked.contains(c.bundle) { continue }
+        asked.push(c.bundle.clone())
+        for _again in 0u64..2000000u64 {
+            if Native.mac_icon(std.bytes.of_str("app:${c.bundle}"), side, mut rgba.items.slice_mut(0u64, side * side * 4u64)) == 1u64 { break }
+        }
+    }
 }
 
 /// Copies of every kind, their lines broken as when they are taken in.
@@ -53,8 +82,10 @@ fn samples(t: Tongue) -> Vec<Clip> needs { Native } {
     ]
     let clips: Vec<Clip> = []
     for i in 0u64..24u64 {
-        let text = texts[(i * 4u64 + 1u64) % 9u64].clone()
-        let c = Clip { id: i + 1u64, at: DAY + i * 3600000u64, kind: Kind.Text, bytes: text.len(), app: say(t, "Notes", "Notas"), text: text.clone(), look: look_of(text) }
+        let which = (i * 4u64 + 1u64) % 9u64
+        let text = texts[which].clone()
+        let (app, bundle) = sample_app(which, t)
+        let c = Clip { id: i + 1u64, at: DAY + i * 3600000u64, kind: Kind.Text, bytes: text.len(), app: move app, bundle: move bundle, text: text.clone(), look: look_of(text) }
         break_lines(mut c)
         clips.push(move c)
     }

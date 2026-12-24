@@ -37,7 +37,27 @@ test "a picture holds all the lines of its card, at whole points" {
     assert x == INSET - BLEED && y == lines[0u64].y - BLEED
     assert x + w == COL
     assert y + h == lines[2u64].y + LINE + BLEED
-    assert y >= 0.0 && y + h <= card_h(c, COL)
+    assert y >= 0.0 && y + h <= CARD_H - CARD_FOOT
+}
+
+test "at every size of text the lines stay above the foot, and the last says there is more" {
+    for letter in [LETTER_SMALL, LETTER_NORMAL, LETTER_LARGE] {
+        for look in [Look.Plain, Look.Code, Look.Link] {
+            let c = worded("https://a.cl uno dos tres cuatro", look)
+            c.fit_letter = letter
+            let most = if look == Look.Link { 2u32 } else { MAX_LINES.to_u32() }
+            for i in 0u32..most {
+                c.cuts.push(12u32 + i)
+                c.cuts.push(13u32 + i)
+            }
+            let lines = text_lines(Tongue.English, c)
+            for l in lines { assert l.y + l.h <= CARD_H - CARD_FOOT }
+            if look != Look.Link {
+                assert lines.len() < MAX_LINES && lines.len() >= 4u64
+                assert lines[lines.len() - 1u64].text.ends_with("…") && !lines[0u64].text.ends_with("…")
+            }
+        }
+    }
 }
 
 test "a link says its site and then the rest" {

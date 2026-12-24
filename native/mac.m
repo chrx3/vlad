@@ -507,6 +507,11 @@ static NSImage *mac_symbol(NSString *name, size_t side) {
 // are kept here. The colours come out as Blood takes them: not multiplied.
 static NSData *mac_draw_icon(NSString *path, size_t side) {
     NSString *file = [path hasPrefix:@"x-apple.systempreferences:"] ? @"/System/Applications/System Settings.app" : path;
+    if ([path hasPrefix:@"app:"]) {
+        // By its bundle. None when it is not on this Mac.
+        file = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:[path substringFromIndex:4]].path;
+        if (!file) return nil;
+    }
     NSImage *icon = [path hasPrefix:@"symbol:"] ? mac_symbol([path substringFromIndex:7], side) : [NSWorkspace.sharedWorkspace iconForFile:file];
     if (!icon) return nil;
     NSMutableData *data = [NSMutableData dataWithLength:side * side * 4];

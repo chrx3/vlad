@@ -20,7 +20,8 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 
 ## What it does
 
-- **Unlimited history** of texts, images, links, colours and files, in a mosaic.
+- **Unlimited history** of texts, images, links, colours and files, in an even grid, with
+  the icon of the app each one came from.
 - **All from the keyboard:** Control + Option + V, type to search, Enter to copy.
 - **Drag a card** into another app, the Finder or a terminal.
 - **Preview** with the space bar, and copy the text inside an image.

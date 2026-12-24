@@ -59,6 +59,12 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - As many columns as fit (cards of 180 pt or more, from 2 to 6), always from
   edge to edge; the newest first and grouped by day. Cards do not overlap.
   **[test]**
+- Every card is the same height and they line up in rows, read from left to
+  right; only a new day starts a row early. What does not fit ends in an
+  ellipsis: the preview shows it whole. **[test]**
+- Every card ends in the same foot: the icon and the name of the app it came
+  from, and the hour on the right. Nothing is written over a picture. An app
+  that is not on this Mac shows only its name.
 - Cards widen with the glass as it grows; their text does not change lines. At
   the top and bottom they fade out, they are not cut.
 - A click copies and says so on the card itself. Nothing moves under the
@@ -76,7 +82,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - A deletion can be undone: the "Deleted · Undo" pill lasts 6 s, and nothing
   leaves the disk until it goes, something else is deleted, the panel closes or
   Vlad quits. All of it undoes, and it sits on the strip that fades. **[test]**
-- Pinned cards go on top, under "Pinned", with a pin next to the time, and the
+- Pinned cards go on top, under "Pinned", with a pin before the hour, and the
   clean-up leaves them alone. The pin is drawn by Blood: native icons do not
   move with the cards. **[test]**
 - The keyboard is taken when it opens with ⌃⌥V or on a click on "Search";
@@ -163,8 +169,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   comes with its frost. **[test]**
 - Frosting is a material over the whole body, not another glass; at zero it is
   not built.
-- Another size of text lays the mosaic out again; the saved line breaks are not
-  touched. **[test]**
+- Another size of text breaks the lines of the cards again, and moves none of
+  them; the saved line breaks are not touched. **[test]**
 - "Motion" changes the speed and the bounce; Reduce Motion rules over it.
   **[test]**
 

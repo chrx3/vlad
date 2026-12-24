@@ -325,6 +325,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
             more = load_images(mut s, home, scale, mut w)
             if load_peek(mut s, home, scale, mut w) { more = true }
             if load_mac_icons(mut s, scale, mut w) { more = true }
+            if load_sources(mut s, scale, mut w) { more = true }
             if s.hotkey != s.hotkey_bound { bind_launcher(mut s, mut w) }
         }
         if more || fitted { r.invalidate(ui.app.MAIN) }

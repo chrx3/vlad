@@ -1,7 +1,7 @@
 namespace vlad
 
-// Where every card of the history goes: as many columns as fit, newest first,
-// by day.
+// Where every card of the history goes: as many columns as fit, in rows of cards
+// of one height, newest first, by day.
 
 /// Card and text widths of a panel of the default size. The log keeps its lines
 /// broken for this one.
@@ -12,6 +12,12 @@ const SIDE: f32 = 15.0
 const CARD_MIN: f32 = 180.0
 const MOST_COLS: u64 = 6u64
 pub const LINE: f32 = 17.0
+/// Every card is this tall, so that they line up in rows.
+pub const CARD_H: f32 = 140.0
+/// The strip at the foot of every card: where it came from, and when.
+pub const CARD_FOOT: f32 = 32.0
+/// Between the top of a card and its text.
+pub const CARD_TOP: f32 = 10.0
 /// Between the edge of a card and its text.
 pub const INSET: f32 = 12.0
 pub const TEXT_W: f32 = 172.0
@@ -101,24 +107,12 @@ pub fn lines_for(c: Clip) -> u64 {
     if c.look == Look.Link || c.kind == Kind.Files { 2u64 } else if c.look == Look.Color { 0u64 } else { MAX_LINES }
 }
 
-pub fn card_h(c: Clip, col: f32) -> f32 {
-    // As tall as the lines it has now: see "fit_letter".
-    let line = type_of(c.fit_letter).line
-    let lines = line_count(c).to_f32() * line
-    match c.kind {
-        .Image => {
-            if c.w == 0u64 || c.h == 0u64 { return 120.0 }
-            // A small one keeps its size, with some air around.
-            if c.w.to_f32() < col { return clamp(c.h.to_f32() + 40.0, 84.0, 300.0) }
-            clamp(whole(col * c.h.to_f32() / c.w.to_f32()), 64.0, 300.0)
-        }
-        .Files => 10.0 + lines + line + 26.0
-        .Text => match c.look {
-            .Link => 10.0 + line + lines + 26.0
-            .Color => 88.0
-            _ => 10.0 + lines + 26.0
-        }
-    }
+/// How many of its broken lines a card has room for, above its foot. The log
+/// keeps up to MAX_LINES of them.
+pub fn shown_lines(c: Clip) -> u64 {
+    let fit = std.f32.floor((CARD_H - CARD_FOOT - CARD_TOP) / type_of(c.fit_letter).line).to_u32_sat().to_u64()
+    let count = line_count(c)
+    if count < fit { count } else { fit }
 }
 
 /// Lays out what the filter and the search leave. "query" is already folded.
@@ -138,8 +132,8 @@ pub fn arrange_at(h: History, filter: Filter, query: str, width: f32) -> Mosaic 
     m
 }
 
-/// Places the cards a mosaic already holds in a panel of another width, or
-/// after their lines changed.
+/// Places the cards a mosaic already holds in a panel of another width: rows
+/// from left to right, a new one for each day.
 pub fn lay_out(h: History, mut m: Mosaic, width: f32) {
     let n = columns(width)
     let col = col_w(width, n)
@@ -155,26 +149,26 @@ pub fn lay_out(h: History, mut m: Mosaic, width: f32) {
         left[k] = whole(x)
         wide[k] = whole(x + col) - whole(x)
     }
-    let cols: [f32; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    // The top of the next day, and how many cards the one being placed has.
     let top = 0.0
+    let first = 0.0
     let day = 0u64
+    let placed = 0u64
     for i in 0u64..m.cards.len() {
         let c = h.clips[m.cards[i].clip]
         let its = if c.pinned { PINNED } else { c.at / DAY }
         if i == 0u64 || its != day {
             day = its
-            for k in 0u64..n { top = most(top, cols[k]) }
             m.days.push(DayMark { y: top, day })
-            top += 28.0
-            for k in 0u64..n { cols[k] = top }
+            first = top + 28.0
+            placed = 0u64
         }
-        let into = 0u64
-        for k in 1u64..n { if cols[k] < cols[into] { into = k } }
-        let tall = card_h(c, wide[into])
-        m.cards[i] = Card { clip: m.cards[i].clip, x: left[into], y: cols[into], w: wide[into], h: tall }
-        cols[into] += tall + GAP
+        let into = placed % n
+        let y = first + (placed / n).to_f32() * (CARD_H + GAP)
+        m.cards[i] = Card { clip: m.cards[i].clip, x: left[into], y, w: wide[into], h: CARD_H }
+        placed += 1u64
+        top = y + CARD_H + GAP
     }
-    for k in 0u64..n { top = most(top, cols[k]) }
     m.h = if m.cards.is_empty() { m.tail } else { top + 22.0 + m.tail }
 }
 
@@ -230,13 +224,11 @@ fn stale(c: Clip, width: f32, letter: u64) -> bool {
     c.kind != Kind.Image && lines_for(c) > 0u64 && (wrapped_w(c) != width || c.fit_letter != letter)
 }
 
-/// Cards broken in one go, and the most of the same day looked after first.
+/// Cards broken in one go.
 const BATCH: u64 = 120u64
-const AHEAD: u64 = 300u64
 
 /// The copies whose lines must be broken now, by their place in the history:
-/// the ones in view and, once the size is still, what comes before them in the
-/// same day, which decides their columns, and then the rest, some each time.
+/// the ones in view and, once the size is still, the rest, some each time.
 pub fn due(mut s: State, mut out: Vec<u64>) {
     out.clear()
     let width = text_w(s.mosaic.col)
@@ -247,17 +239,9 @@ pub fn due(mut s: State, mut out: Vec<u64>) {
     let still = !resizing(s)
     let top = s.scroll.x - 200.0
     let end = s.scroll.x + view_h(s) + 200.0
-    let day_top = top
-    for d in s.mosaic.days { if d.y <= s.scroll.x { day_top = d.y } }
-    let ahead = 0u64
     for c in s.mosaic.cards {
-        if c.y > end { continue }
-        let seen = c.y + c.h >= top
-        if !seen && (!still || c.y < day_top || ahead >= AHEAD) { continue }
-        if stale(s.history.clips[c.clip], width, s.skin.letter) {
-            out.push(c.clip)
-            if !seen { ahead += 1u64 }
-        }
+        if c.y > end || c.y + c.h < top { continue }
+        if stale(s.history.clips[c.clip], width, s.skin.letter) { out.push(c.clip) }
     }
     if !still || !out.is_empty() { return }
     while s.fit_at < s.mosaic.cards.len() && out.len() < BATCH {

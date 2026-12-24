@@ -134,6 +134,28 @@ test "the columns fill every width" {
     }
 }
 
+test "the cards are all as tall, in even rows, newest first" {
+    for width in [460.0f32, 640.0, 1000.0, 1240.0] {
+        let s = varied(BIG, false, 60u64)
+        opened(mut s, width, 600.0)
+        let m = s.mosaic
+        for i in 0u64..m.cards.len() {
+            assert m.cards[i].h == CARD_H
+            if i == 0u64 { continue }
+            let (a, b) = (m.cards[i - 1u64], m.cards[i])
+            let day = s.history.clips[a.clip].at / DAY != s.history.clips[b.clip].at / DAY
+            // Beside the one before, or at the start of the next row.
+            if b.y == a.y {
+                assert b.x > a.x && magnitude(b.x - a.x - a.w - 8.0) <= 1.0 && !day
+            } else {
+                assert b.x == m.cards[0u64].x && b.y >= a.y + CARD_H + 8.0
+                // Only a day ends a row early.
+                assert day || a.x + a.w > width - 17.0
+            }
+        }
+    }
+}
+
 test "at every width, with and without a notch, everything keeps its place" {
     for sc in [BIG, notched()] {
         for floating in [false, true] {

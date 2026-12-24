@@ -20,11 +20,12 @@ pub const BLEED: f32 = 4.0
 
 fn push_cuts(c: Clip, mut out: Vec<Line>, top: f32, size: f32, face: u8, alpha: f32) {
     let h = type_of(c.fit_letter).line
-    let count = line_count(c)
+    let count = shown_lines(c)
+    let more = goes_on(c) || count < line_count(c)
     for i in 0u64..count {
         let from = cut_at(c, i * 2u64)
         let to = cut_at(c, i * 2u64 + 1u64)
-        let cut_off = goes_on(c) && i + 1u64 == count
+        let cut_off = more && i + 1u64 == count
         let text = if cut_off { "${c.text[from..to]}…" } else { c.text[from..to].clone() }
         out.push(Line { y: top + i.to_f32() * h, size, face, alpha, text, h })
     }
@@ -36,18 +37,18 @@ pub fn text_lines(tongue: Tongue, c: Clip) -> Vec<Line> {
     let t = type_of(c.fit_letter)
     if c.look == Look.Link {
         let (from, to) = host_of(c.text)
-        out.push(Line { y: 10.0, size: t.size, face: ui.FACE_SEMIBOLD, alpha: 1.0, text: c.text[from..to].clone(), h: t.line })
-        push_cuts(c, mut out, 10.0 + t.line, t.size, ui.FACE_REGULAR, 0.72)
+        out.push(Line { y: CARD_TOP, size: t.size, face: ui.FACE_SEMIBOLD, alpha: 1.0, text: c.text[from..to].clone(), h: t.line })
+        push_cuts(c, mut out, CARD_TOP + t.line, t.size, ui.FACE_REGULAR, 0.72)
     } else if c.kind == Kind.Files {
-        push_cuts(c, mut out, 10.0, t.size, ui.FACE_SEMIBOLD, 1.0)
+        push_cuts(c, mut out, CARD_TOP, t.size, ui.FACE_SEMIBOLD, 1.0)
         let count = c.text.split("\n").len()
         let what = if count == 1u64 { say(tongue, "File", "Archivo") } else { say(tongue, "and ${count - 1u64} more", "y ${count - 1u64} más") }
-        let y = 10.0 + line_count(c).to_f32() * t.line
+        let y = CARD_TOP + shown_lines(c).to_f32() * t.line
         out.push(Line { y, size: t.size - 0.5, face: ui.FACE_REGULAR, alpha: 0.72, text: what, h: t.line })
     } else if c.look == Look.Code {
-        push_cuts(c, mut out, 11.0, t.code, ui.FACE_MONO, 0.95)
+        push_cuts(c, mut out, CARD_TOP + 1.0, t.code, ui.FACE_MONO, 0.95)
     } else if c.look != Look.Color {
-        push_cuts(c, mut out, 10.0, t.size, ui.FACE_REGULAR, 1.0)
+        push_cuts(c, mut out, CARD_TOP, t.size, ui.FACE_REGULAR, 1.0)
     }
     out
 }
@@ -99,7 +100,7 @@ pub fn shows_emoji(c: Clip) -> bool {
         let (from, to) = host_of(c.text)
         if has_emoji(c.text[from..to]) { return true }
     }
-    let count = line_count(c)
+    let count = shown_lines(c)
     if count == 0u64 { return false }
     has_emoji(c.text[cut_at(c, 0u64)..cut_at(c, count * 2u64 - 1u64)])
 }

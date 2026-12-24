@@ -111,6 +111,8 @@ pub struct State {
     sweeping: bool = false
     now: u64 = 0u64
     thumbs: Vec<Thumb> = []
+    /// The icons of the apps the copies came from.
+    sources: Vec<Source> = []
     /// Opening when the Mac starts, as "vlad_login" tells it.
     login: u64 = 0u64
     /// The one of the app bundle, empty when there is none.
@@ -202,6 +204,15 @@ pub struct Thumb {
     scale: u64
     /// The text width its lines were broken for.
     fit: f32
+}
+
+/// The icon of an app, by its bundle. One that is not on this Mac has no image:
+/// then only its name shows.
+pub struct Source {
+    bundle: str
+    image: ui.ImageId
+    /// Pixels on a side.
+    side: u64
 }
 
 /// What the outside world says this frame.

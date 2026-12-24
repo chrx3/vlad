@@ -169,7 +169,7 @@ fn wear(mut s: State, k: Skin) {
     if k == s.skin { return }
     let letter = k.letter != s.skin.letter
     s.skin = k
-    // The mosaic is laid out again; the lines saved in the log stay as they are.
+    // The cards break their lines again; those saved in the log stay as they are.
     if letter { rearrange(mut s) }
 }
 

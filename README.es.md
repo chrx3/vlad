@@ -20,7 +20,8 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
 
 ## Qué hace
 
-- **Historial sin límite** de textos, imágenes, enlaces, colores y archivos, en un mosaico.
+- **Historial sin límite** de textos, imágenes, enlaces, colores y archivos, en una cuadrícula
+  pareja y con el icono de la app de donde vino cada uno.
 - **Todo con el teclado:** Control + Opción + V, escribes para buscar y Enter lo copia.
 - **Arrastra una tarjeta** a otra app, al Finder o a la terminal.
 - **Vista previa** con la barra espaciadora, y copia el texto que aparece en una imagen.

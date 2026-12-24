@@ -212,7 +212,6 @@ pub fn fit_text(mut s: State) -> bool needs { Native } {
     due(mut s, mut todo)
     let width = s.fit_for
     for i in todo { fit_lines(mut s.history.clips[i], width, s.skin.letter) }
-    if !todo.is_empty() { reflow(mut s, s.mosaic.w) }
     !todo.is_empty() || (fit_pending(s) && !resizing(s))
 }
 
@@ -527,7 +526,7 @@ pub fn load_images(mut s: State, home: str, scale: u64, mut w: ui.Window) -> boo
             let ph: f32 = 0.0
             if clip.kind == Kind.Image {
                 pw = c.w
-                ph = c.h
+                ph = c.h - CARD_FOOT
             } else if shows_emoji(clip) {
                 let (_x, _y, bw, bh) = picture_box(text_lines(s.tongue, clip), c.w)
                 pw = bw
@@ -572,7 +571,11 @@ pub fn load_images(mut s: State, home: str, scale: u64, mut w: ui.Window) -> boo
             // A small copy may be too small for a wide card: then the image itself.
             let path = small_path(home, id)
             let own = s.history.clips[at].w
-            let needed = if pw < own { pw } else { own }
+            // A long one fills the height, and its sides are cut: it has to be
+            // wider, though a little softness is better than the wait.
+            let cover = if s.history.clips[at].h > 0u64 { ph * own / s.history.clips[at].h * 3u64 / 4u64 } else { 0u64 }
+            let fills = if cover > pw { cover } else { pw }
+            let needed = if fills < own { fills } else { own }
             large = needed > 400u64 && Native.pixels(std.bytes.of_str(path)) < needed
             if large { path = image_path(home, id) }
             Native.thumb(std.bytes.of_str(path), pw, ph, scale.to_f32(), mut rgba.items.slice_mut(0u64, pw * ph * 4u64))

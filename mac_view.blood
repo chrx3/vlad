@@ -24,7 +24,7 @@ fn mac_name_font(marked: bool) -> ui.Font { ui.Font.sized(13.0, if marked { ui.F
 
 /// As much of a name as fits, with an ellipsis when it is cut: the end of what
 /// is kept, and whether something was left out.
-fn fit_end(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> (u64, bool) {
+pub fn fit_end(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> (u64, bool) {
     if v.measure_text(text, font) <= room { return (text.len(), false) }
     let lo = 0u64
     let hi = text.len()

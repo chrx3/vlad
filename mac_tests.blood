@@ -389,6 +389,8 @@ test "a new letter filters what there is while the next answer comes" {
 
 test "every row and its buttons have a name" {
     let s = looking_for(1u64, Filter.All, 4u64, 6u64)
+    // Tall enough for a card and all the rows under it.
+    opened(mut s, PANEL_W, 620.0)
     let h = listen(s)
     assert h.mute == 0u64
     assert spoke(h, "App Info 0, in Applications, button")

@@ -547,13 +547,13 @@ fn colour_of(text: str) -> ui.Color {
 }
 
 /// What a card says about its text.
-fn words(s: State, c: Clip, mut v: ui.View<Msg>) {
+fn words(s: State, c: Clip, mut v: ui.View<Msg>, w: f32) {
     if c.look == Look.Color {
         let swatch = v.style(ui.Style { bg: .Some(colour_of(c.text)), radius: 8.0, border_w: 1.0, border: .Some(veil(0.25)) })
         v.col("swatch-at", place_at(INSET, INSET)) { mut v =>
-            v.col("swatch", ui.Box { style: swatch, w: .Fixed(28.0), h: .Fixed(28.0) }) { mut v => v.decorative() }
+            v.col("swatch", ui.Box { style: swatch, w: .Fixed(w - 2.0 * INSET), h: .Fixed(58.0) }) { mut v => v.decorative() }
         }
-        line_at(mut v, "code", INSET + 38.0, 18.0, c.text.trim(), 12.5, ui.FACE_MONO, 1.0)
+        line_at(mut v, "code", INSET, INSET + 66.0, c.text.trim(), 12.5, ui.FACE_MONO, 1.0)
         v.decorative()
         return
     }
@@ -570,6 +570,48 @@ fn words(s: State, c: Clip, mut v: ui.View<Msg>) {
         line_at(mut v, "l${i}", INSET, lines[i].y, lines[i].text, lines[i].size, lines[i].face, lines[i].alpha, lines[i].h)
         v.decorative()
     }
+}
+
+/// The icon of the app in the foot of a card, in points.
+pub const SOURCE: f32 = 18.0
+
+fn source_icon(s: State, bundle: str) -> Option<ui.ImageId> {
+    for i in s.sources { if i.bundle == bundle && !i.image.is_none() { return .Some(i.image) } }
+    .None
+}
+
+/// The foot of a card, the same in all: the app it came from and the hour, with
+/// the pin before it. Under a number the hour gives way.
+fn foot(s: State, c: Clip, mut v: ui.View<Msg>, w: f32, y: f32, numbered: bool) {
+    let font = ui.Font.sized(11.0, ui.FACE_REGULAR)
+    let x = INSET
+    if source_icon(s, c.bundle) is .Some(image) {
+        v.col("app-at", place_at(INSET - 1.0, y + (CARD_FOOT - SOURCE) / 2.0)) { mut v =>
+            v.image_styled("app", ui.Size { w: SOURCE, h: SOURCE }, image, ui.StyleId.none())
+            v.decorative()
+        }
+        x += SOURCE + 5.0
+    }
+    let end = w - INSET
+    if numbered {
+        end -= 24.0
+    } else {
+        let at = hour(c.at)
+        end -= whole(v.measure_text(at, font)) + 1.0
+        line_at(mut v, "hour", end, y + 8.0, at, 11.0, ui.FACE_REGULAR, 0.76)
+        v.decorative()
+        if c.pinned {
+            end -= 15.0
+            let ink = v.style(ui.Style { bg: .Some(veil(0.85)), corners: .Capsule })
+            tack(mut v, "pinned", end, y + 10.0, ink)
+            v.decorative()
+        }
+    }
+    if c.app.is_empty() { return }
+    let (upto, cut) = fit_end(mut v, c.app, font, end - 6.0 - x)
+    let name = if cut { "${c.app[0u64..upto]}…" } else { c.app.clone() }
+    line_at(mut v, "source", x, y + 8.0, name, 11.0, ui.FACE_REGULAR, 0.76)
+    v.decorative()
 }
 
 /// The opacity of what shows only under the pointer: too faint to leave a mark.
@@ -600,29 +642,16 @@ fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, 
             // the rounded corners of the history still cut it.
             v.stack("in", ui.Box { style: clip, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
                 if image {
-                    let round = v.style(ui.Style { radius: 14.0 })
-                    if thumb_of(s, id) is .Some(t) { v.image_styled("image", ui.Size { w, h }, t.image, round) }
+                    let round = v.style(ui.Style { radii: .Some(ui.CornerRadii { tl: 14.0, tr: 14.0 }) })
+                    if thumb_of(s, id) is .Some(t) { v.image_styled("image", ui.Size { w, h: h - CARD_FOOT }, t.image, round) }
                     if broken(s, id) {
                         line_at(mut v, "broken", INSET, 12.0, say(s.tongue, "Can't show this", "No se puede mostrar"), 12.0, ui.FACE_REGULAR, 0.76)
                         v.decorative()
                     }
-                    // So that the time can be read over any picture.
-                    let fall = v.style(ui.Style { gradient: .Some(ui.Gradient { from: shade(0.0), to: shade(0.62), vertical: true }) })
-                    v.col("fall-at", place_at(0.0, h - 44.0)) { mut v =>
-                        v.col("fall", ui.Box { style: fall, w: .Fixed(w), h: .Fixed(44.0) }) { mut v => v.decorative() }
-                    }
                 } else {
-                    words(s, c, mut v)
+                    words(s, c, mut v, w)
                 }
-                let said = if c.app.is_empty() { hour(c.at) } else { "${hour(c.at)} · ${c.app}" }
-                let after: f32 = if c.pinned { 15.0 } else { 0.0 }
-                if c.pinned {
-                    let ink = v.style(ui.Style { bg: .Some(veil(0.85)), corners: .Capsule })
-                    tack(mut v, "pinned", INSET, h - 22.0, ink)
-                    v.decorative()
-                }
-                line_at(mut v, "meta", INSET + after, h - 24.0, said, 11.0, ui.FACE_REGULAR, if image { 0.92 } else { 0.76 })
-                v.decorative()
+                foot(s, c, mut v, w, h - CARD_FOOT, number > 0u64)
 
                 if s.copied == id {
                     let over = v.style(ui.Style { bg: .Some(shade(0.94)), radius: 14.0, fade_enter: true, fade_exit: true })
@@ -671,7 +700,7 @@ fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, 
                 if number > 0u64 {
                     let tag = v.style(ui.Style { bg: .Some(shade(0.94)), corners: .Circle, border_w: 1.0, border: .Some(veil(0.35)) })
                     let digit = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(12.0, ui.FACE_BOLD, .Center) })
-                    v.col("number-at", place_at(w - 29.0, h - 29.0)) { mut v =>
+                    v.col("number-at", place_at(w - 29.0, h - 27.0)) { mut v =>
                         v.col("number", ui.Box { style: tag, w: .Fixed(22.0), h: .Fixed(22.0), justify: .Center }) { mut v =>
                             v.decorative()
                             v.text_box("t", "${number}", .Fill, .Hug, digit)

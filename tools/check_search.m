@@ -114,6 +114,8 @@ static void launcher(void) {
         if (solid < 40 || solid > 1600) { blank++; printf("     %s: %d\n", name.UTF8String, solid); }
     }
     check(!blank, "every symbol of the launcher is drawn");
+    check(drawn(@"app:com.apple.finder") > 400, "an app is drawn by its bundle");
+    check(drawn(@"app:com.example.nobody") == 0, "one that is not on this Mac has no icon");
     check(vlad_can_lock(), "this system can lock the screen");
     check(!vlad_mac_run((const uint8_t *)"rm", 2) && !vlad_mac_run(NULL, 0), "nothing but its commands is run");
     // Spotlight's depends on this Mac; nobody has this one.
