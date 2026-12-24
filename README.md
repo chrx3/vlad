@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/cover.png" alt="Vlad open under the notch, with copied texts and images in a mosaic" width="860">
+  <img src="docs/assets/cover.png" alt="Vlad open under the notch, with cards of copied texts and images in rows" width="860">
 </p>
 
 <p align="center">
