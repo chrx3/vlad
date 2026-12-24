@@ -484,7 +484,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   what was on the clipboard when it started, and all of it during the tour.
   **[test]**
 - A picture of the screen has the glass and not the drip as well. **[test]**
-- Soft: each peaks under -18 dBFS, far below the tour. **[test]**
+- Soft: to the ear, a little under the sounds of macOS itself, and that of a copy
+  the softest. **[test]**
 - A burst is one sound: two equal ones are at least 150 ms apart. **[test]** The
   newest cuts the one before; opening and closing cut each other.
 - Closing is played from 0.45 s in: its file swells to its end, and whole it

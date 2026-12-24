@@ -194,12 +194,13 @@ void vlad_sound_off(double seconds, NSString *last) {
 
 // ---- the everyday sounds ----
 
-// Drops of the tour, each much softer than it is there: they come often. Close
+// Drops of the tour. As loud to the ear, each is some 4 dB under the sounds of
+// macOS itself, and that of a copy, the one that comes most often, some 7. Close
 // is played from the middle: it swells to its end, and from its start it would
 // be heard well after the island has gone.
 static const struct { const char *file; float loud; double from; } RINGS[] = {
-    [VLAD_CHIME_COPY] = {"drip", 0.08, 0}, [VLAD_CHIME_OPEN] = {"open", 0.12, 0}, [VLAD_CHIME_CLOSE] = {"close", 0.07, 0.45},
-    [VLAD_CHIME_SHOT] = {"glass", 0.14, 0}, [VLAD_CHIME_FILE] = {"bead", 0.10, 0},
+    [VLAD_CHIME_COPY] = {"drip", 0.16, 0}, [VLAD_CHIME_OPEN] = {"open", 0.32, 0}, [VLAD_CHIME_CLOSE] = {"close", 0.16, 0.45},
+    [VLAD_CHIME_SHOT] = {"glass", 0.40, 0}, [VLAD_CHIME_FILE] = {"bead", 0.20, 0},
 };
 enum { RING_KINDS = sizeof RINGS / sizeof *RINGS };
 // Two of the same are never closer than this, and this long after the last one

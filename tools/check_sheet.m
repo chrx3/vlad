@@ -458,8 +458,8 @@ static void ringing(void) {
         vlad_chime_render(1.0, &peak, &rms);
         printf("     %s: peak %.1f dBFS, rms %.1f dBFS over 1 s\n", names[what - 1], 20 * log10(peak), 20 * log10(rms));
         heard_all = heard_all && peak > 0.01;
-        // The music of the tour peaks at full scale by 0.32 and 0.7: -13 dB.
-        soft = soft && peak < 0.12;
+        // The sounds of macOS peak between -14 and -8 dBFS.
+        soft = soft && peak < 0.3;
     }
     expect(heard_all, "each moment has its sound");
     expect(soft, "all of them well under the tour");
