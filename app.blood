@@ -221,7 +221,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             // The shortcut brings the docked island to where the pointer is, and
             // a drop only if no screen shows it any more.
             s.follow = !s.want_open
-            set_open(mut s, !s.want_open)
+            if s.want_open { set_open(mut s, false) } else { open_up(mut s) }
             // Opened with the keyboard, it is for the keyboard.
             if s.want_open {
                 take_keys(mut s)
@@ -232,7 +232,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             set_open(mut s, false)
         } else {
             s.follow = !s.want_open
-            set_open(mut s, true)
+            open_up(mut s)
             launch_on(mut s)
             cmds.focus(search_id())
         }
@@ -439,7 +439,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Knock => {
             s.knocked = true
             s.follow = !s.want_open
-            set_open(mut s, true)
+            open_up(mut s)
         }
         .OpenAtLogin => {
             s.woke = true
@@ -461,7 +461,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             refocus(s, mut cmds)
         }
         .Convert(what) => convert_msg(mut s, what, mut cmds)
-        .SwitchMode => if s.mode == Mode.Docked { leave_edge(mut s) } else { go_to_edge(mut s) }
+        .SwitchMode => if s.mode == Mode.Docked || s.lent { leave_edge(mut s) } else { go_to_edge(mut s) }
         .Quit => {
             s.quit_pressed = true
             lose(mut s)
@@ -841,7 +841,7 @@ fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
             }
             if at.tools > 0.0 {
                 let gear = if s.settings { say(s.tongue, "Close Settings", "Cerrar ajustes") } else { say(s.tongue, "Settings", "Ajustes") }
-                let mode = if s.mode == Mode.Docked { say(s.tongue, "Detach from Edge", "Despegar del borde") } else { say(s.tongue, "Dock to Edge", "Acoplar al borde") }
+                let mode = if s.mode == Mode.Docked || s.lent { say(s.tongue, "Detach from Edge", "Despegar del borde") } else { say(s.tongue, "Dock to Edge", "Acoplar al borde") }
                 hit(mut v, "gear", gear, at.gear, at.y, ACTION, ACTION, at.tools, s.settings, Msg.Settings)
                 hit(mut v, "mode", mode, at.mode, at.y, ACTION, ACTION, at.tools, false, Msg.SwitchMode)
                 hit(mut v, "quit", say(s.tongue, "Quit Vlad", "Salir de Vlad"), at.quit, at.y, ACTION, ACTION, at.tools, false, Msg.Quit)

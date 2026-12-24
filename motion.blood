@@ -157,6 +157,8 @@ pub struct State {
     /// A panel that opens from the drop goes to the middle of its screen, until
     /// it is pulled or dragged: then "apart" is how far from the drop it stays.
     centered: bool = false
+    /// The docked island is out of the edge only while its panel is open.
+    lent: bool = false
     apart_x: f32 = 0.0
     apart_y: f32 = 0.0
     /// What it has learned, its shortcut, the one registered and how it stands:
@@ -376,8 +378,9 @@ pub fn layout(s: State) -> Layout {
 
     // The drop, centered on its position; its panel hangs below it.
     let d = DROP * most(s.mass.x, 0.0) + if free { s.swell.x * 8.0 } else { 0.0 }
-    let half = whole(mix(d * (1.0 + s.stretch_x.x), pw, o) / 2.0)
-    let tall = mix(d * (1.0 + s.stretch_y.x), ph, o)
+    // The bounce of closing goes past nothing when it is being swallowed.
+    let half = whole(most(mix(d * (1.0 + s.stretch_x.x), pw, o), 0.0) / 2.0)
+    let tall = most(mix(d * (1.0 + s.stretch_y.x), ph, o), 0.0)
     let h = whole(tall)
     let smaller = if half * 2.0 < h { half * 2.0 } else { h }
     let drop = Pane {
@@ -495,6 +498,8 @@ pub fn set_open(mut s: State, open: bool) {
     s.want_open = open
     s.visited = false
     s.away = 0.0
+    // Closing, it goes back to where it came out of.
+    if s.lent { s.trip = if open { Trip.None } else { Trip.Dock } }
     // The keyboard goes back at once; who opens decides whether it takes it.
     s.typing = false
     s.keys.hands = false
@@ -575,7 +580,27 @@ fn bud(mut s: State) {
     s.hover = false
 }
 
+/// Opens the panel in the middle of the screen. The docked island comes out of
+/// the edge for it, and goes back in when it closes.
+pub fn open_up(mut s: State) {
+    if s.want_open { return }
+    if s.trip == Trip.Dock {
+        s.lent = true
+    } else if s.mode == Mode.Docked && openness(s) < 0.02 {
+        bud(mut s)
+        s.lent = true
+    }
+    set_open(mut s, true)
+}
+
 pub fn leave_edge(mut s: State) {
+    if s.lent {
+        // It is out already: it only stays.
+        s.lent = false
+        set_open(mut s, false)
+        s.trip = Trip.Leave
+        return
+    }
     set_open(mut s, false)
     bud(mut s)
     s.trip = Trip.Leave
@@ -591,6 +616,7 @@ pub fn go_to_edge(mut s: State) {
 fn arrive(mut s: State) {
     s.mode = Mode.Docked
     s.trip = Trip.None
+    s.lent = false
     s.x = Spring { x: s.screen.center_x }
     s.y = Spring { x: anchor_y(s.screen) }
     s.mass = Spring {}
@@ -607,9 +633,9 @@ fn release(mut s: State) {
     s.pressed = false
     if !s.moved {
         if !s.want_open {
-            set_open(mut s, true)
-            // From the drop it goes to the middle, away from the pointer.
-            s.visited = s.mode == Mode.Docked
+            open_up(mut s)
+            // It goes to the middle, away from the pointer.
+            s.visited = on_edge(s)
         } else {
             let l = layout(s)
             let top = if on_edge(s) { l.edge.y } else { l.drop.y }
@@ -638,6 +664,7 @@ fn drag(mut s: State, io: Input, dt: f32) {
             s.x.x += x * clamp01(s.open.x)
             s.y.x += y * clamp01(s.open.x)
             s.centered = false
+            s.lent = false
             s.apart_x = 0.0
             s.apart_y = 0.0
             s.start_x = s.x.x
@@ -695,7 +722,13 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     if s.follow {
         s.follow = false
         // A drop stays where it is while a screen shows it: see "find_drop".
-        if s.mode == Mode.Docked { s.screen = io.screen }
+        if s.mode == Mode.Docked {
+            s.screen = io.screen
+        } else if s.lent && (s.screen.center_x != io.screen.center_x || s.screen.top != io.screen.top) {
+            s.screen = io.screen
+            s.x = Spring { x: s.screen.center_x }
+            s.y = Spring { x: anchor_y(s.screen) }
+        }
         // Another screen may take another size.
         if s.want_open {
             snap_size(mut s)
@@ -725,8 +758,9 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
             .Dock => {
                 s.x = pull_to(s.x, s.screen.center_x, 170.0, 24.0, dt)
                 s.y = pull_to(s.y, anchor_y(s.screen), 170.0, 24.0, dt)
-                // Swallowed as it goes in, never in the open.
-                s.mass = pull_to(s.mass, smooth((gap - 8.0) / 60.0), 260.0, 30.0, dt)
+                // Swallowed as it goes in, never in the open nor while there is
+                // some of its panel left.
+                s.mass = pull_to(s.mass, most(smooth((gap - 8.0) / 60.0), clamp01(s.open.x * 4.0)), 260.0, 30.0, dt)
             }
             .Leave => {
                 let ty = s.screen.top - 190.0
@@ -747,9 +781,10 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     }
 
     // The edge leans out while there is a drop to meet.
-    let near = if s.mode == Mode.Docked { 0.0 }
+    let away = if s.centered || s.apart_x != 0.0 || s.apart_y != 0.0 { 1.0 - clamp01(s.open.x) } else { 1.0 }
+    let near = away * if s.mode == Mode.Docked { 0.0 }
         else if s.tied || s.trip == Trip.Dock { most(nearness(s, s.x.x, s.y.x), if gap < MAGNET { 0.6 } else { 0.0 }) }
-        else { nearness(s, s.x.x, s.y.x) * if s.centered { 1.0 - clamp01(s.open.x) } else { 1.0 } }
+        else { nearness(s, s.x.x, s.y.x) }
     s.reach = settle(s, s.reach, near, 240.0, 22.0, dt)
     s.stub = settle(s, s.stub, if s.mode == Mode.Docked { 1.0 } else { clamp01(near * 1.8) }, 220.0, 24.0, dt)
 
@@ -782,7 +817,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     mark_step(mut s, dt)
     peek_step(mut s, dt)
 
-    if s.trip == Trip.Dock && s.mass.x < 0.12 && gap < 8.0 { arrive(mut s) }
+    if s.trip == Trip.Dock && s.mass.x < 0.12 && gap < 8.0 && s.open.x < 0.01 { arrive(mut s) }
 
     // Close by itself once the pointer has visited and then left, unless the
     // keyboard is in use (see "keys_hold"), a copy is on its way out, a menu is

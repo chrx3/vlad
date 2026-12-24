@@ -25,12 +25,13 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The button, dragging and the magnet follow that same path.
 - Any path can be caught halfway. **[test]**
 - The filter bar also comes out of the body and goes back into it.
-- From the drop, wherever it is, the panel opens in the middle of its screen,
-  filters included, and closes back to the drop. Another size or the launcher
-  keep it there. **[test]**
+- Docked or floating, the panel opens in the middle of its screen, filters
+  included, and closes back to where the island was. Docked, it comes out of the
+  edge for it and goes back in: it is still a docked island. Another size or the
+  launcher keep it in the middle. **[test]**
 - Pulled by a side it stays where it is until it closes; dragged, the drop goes
   with it. The next time it opens in the middle again. **[test]**
-- Only files held over the drop open it right there, under them. **[test]**
+- Only files held over the island open it right there, under them. **[test]**
 
 ## 3. Legibility over clear glass
 

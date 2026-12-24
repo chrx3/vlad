@@ -185,16 +185,16 @@ test "from the history to the launcher and back everything flows, over no button
         still(mut d)
         assert d.s.turn.x == 0.0
         for back in [false, true] {
-            let before = spots(d.s, layout(d.s).edge)
+            let before = spots(d.s, body_of(d.s))
             if back { shortcut(mut d) } else { launch_key(mut d) }
             // Nothing has moved yet, and what it holds is not in sight.
-            assert spots(d.s, layout(d.s).edge).search_w == before.search_w && turn_show(d.s) == 0.0 && animating(d.s)
+            assert spots(d.s, body_of(d.s)).search_w == before.search_w && turn_show(d.s) == 0.0 && animating(d.s)
             let last = before.search_w
             let steps = 0u64
             while animating(d.s) && steps < 400u64 {
                 step(mut d.s, Input { px: 0.0, py: 0.0, down: false, screen: d.s.screen }, 0.0083)
                 in_place(d.s)
-                let w = spots(d.s, layout(d.s).edge).search_w
+                let w = spots(d.s, body_of(d.s)).search_w
                 assert magnitude(w - last) < 45.0
                 last = w
                 steps += 1u64

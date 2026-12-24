@@ -89,5 +89,5 @@ pub fn greet(mut s: State) {
     s.welcome = true
     s.welcomed = true
     s.choices += 1u64
-    set_open(mut s, true)
+    open_up(mut s)
 }

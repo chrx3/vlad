@@ -20,7 +20,7 @@ test "a click opens it" {
     run_for(mut s, 720.0, 890.0, true, 2u64)
     run_for(mut s, 720.0, 890.0, false, 200u64)
     assert s.want_open
-    assert magnitude(s.edge.x - 1.0) < 0.02
+    assert magnitude(s.open.x - 1.0) < 0.02 && in_the_middle(s)
 }
 
 test "dragging down tears off a floating drop" {
@@ -67,9 +67,9 @@ test "a moving drop stretches along its path and settles round" {
 test "it closes by itself after the pointer leaves" {
     let s = State {}
     send(mut s, Msg.Toggle)
-    run_for(mut s, 720.0, 820.0, false, 60u64)
+    run_for(mut s, 720.0, 450.0, false, 60u64)
     // Opened with the shortcut, only moving inside hands it over to the pointer.
-    run_for(mut s, 740.0, 815.0, false, 5u64)
+    run_for(mut s, 740.0, 445.0, false, 5u64)
     run_for(mut s, 100.0, 100.0, false, 500u64)
     assert !s.want_open
     assert !animating(s)
@@ -197,8 +197,8 @@ test "the drop's icon does not blink once it is out" {
 test "an open panel rests, and still closes when the pointer leaves" {
     let s = State {}
     send(mut s, Msg.Toggle)
-    run_for(mut s, 720.0, 860.0, false, 400u64)
-    run_for(mut s, 730.0, 850.0, false, 5u64)
+    run_for(mut s, 720.0, 450.0, false, 400u64)
+    run_for(mut s, 730.0, 440.0, false, 5u64)
     assert s.want_open
     assert !animating(s)
     // From here on it only looks around a few times per second.
@@ -412,4 +412,46 @@ test "files held over a drop open it under them" {
     convert_heard(mut s, HEARD_DROP_OVER, 1u64, 0u64)
     run_for(mut s, 400.0, 600.0, false, 400u64)
     assert magnitude(panel_on_screen(s).0 - 400.0) <= 1.0
+}
+
+test "the docked island comes out to the middle and goes back into the edge" {
+    for notch in [false, true] {
+        let s = State {}
+        if notch { s.screen = Screen { notch_w: 185.0, notch_h: 32.0 } }
+        for _again in 0u64..2u64 {
+            open_up(mut s)
+            for _i in 0u64..400u64 {
+                run_for(mut s, 0.0, 0.0, false, 1u64)
+                assert fits_window(s) && holds_together(s)
+            }
+            assert in_the_middle(s) && !animating(s)
+            // It is still a docked island: that is what is remembered.
+            assert s.lent && !kept_of(s).floating
+            let was = layout(s).drop.w
+            set_open(mut s, false)
+            for _i in 0u64..600u64 {
+                run_for(mut s, 0.0, 0.0, false, 1u64)
+                let l = layout(s)
+                // It shrinks on the way, and is not swallowed whole.
+                if s.mode == Mode.Floating { assert was - l.drop.w < 90.0 }
+                was = l.drop.w
+            }
+            assert s.mode == Mode.Docked && !s.lent && !animating(s)
+        }
+    }
+}
+
+test "opened again on its way back, or detached, it does what is asked" {
+    let s = State {}
+    open_up(mut s)
+    run_for(mut s, 0.0, 0.0, false, 300u64)
+    set_open(mut s, false)
+    run_for(mut s, 0.0, 0.0, false, 12u64)
+    assert s.mode == Mode.Floating
+    open_up(mut s)
+    run_for(mut s, 0.0, 0.0, false, 400u64)
+    assert in_the_middle(s) && s.lent && !animating(s)
+    send(mut s, Msg.SwitchMode)
+    run_for(mut s, 0.0, 0.0, false, 600u64)
+    assert s.mode == Mode.Floating && !s.lent && !s.want_open && kept_of(s).floating && !animating(s)
 }

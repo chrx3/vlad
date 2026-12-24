@@ -120,8 +120,8 @@ test "the shortcut takes the keyboard and the pointer does not" {
     assert by_pointer.s.keys.picked == 0u64
     // The search does take it.
     let l = layout(by_pointer.s)
-    let at = spots(by_pointer.s, l.edge)
-    click_at(mut by_pointer, l.edge.x + at.search_x + 60.0, l.edge.y + at.y + 14.0)
+    let at = spots(by_pointer.s, l.drop)
+    click_at(mut by_pointer, l.drop.x + at.search_x + 60.0, l.drop.y + at.y + 14.0)
     assert by_pointer.s.typing && by_pointer.s.keys.finding && !by_pointer.s.keys.hands
     types(mut by_pointer, "7")
     assert by_pointer.s.query == "7"
@@ -131,7 +131,7 @@ test "the first letter is not lost, not even before the panel is seen" {
     let d = desk(closed(12u64, 640.0))
     shortcut(mut d)
     // Not one frame has gone by: the panel is still the size of the island.
-    assert d.s.edge.x == 0.0
+    assert d.s.open.x == 0.0
     types(mut d, "a")
     assert d.s.query == "a" && d.s.keys.finding
     // The space bar, which in a search writes one.
@@ -153,12 +153,12 @@ test "the keyboard holds the panel open until the pointer is moved inside" {
     let d = desk(closed(12u64, 640.0))
     shortcut(mut d)
     // The pointer happens to rest where the panel opens, and then is elsewhere.
-    run_for(mut d.s, 960.0, 800.0, false, 200u64)
+    run_for(mut d.s, 720.0, 450.0, false, 200u64)
     assert d.s.hover && d.s.keys.hands
     run_for(mut d.s, 10.0, 10.0, false, 500u64)
     assert d.s.want_open
     // Moved inside, it is the pointer's: leaving closes it.
-    run_for(mut d.s, 900.0, 800.0, false, 5u64)
+    run_for(mut d.s, 700.0, 440.0, false, 5u64)
     assert !d.s.keys.hands
     run_for(mut d.s, 10.0, 10.0, false, 500u64)
     assert !d.s.want_open && !d.s.typing
@@ -166,8 +166,8 @@ test "the keyboard holds the panel open until the pointer is moved inside" {
 
 test "a key after the pointer holds it open again" {
     let d = at_work(12u64, 640.0)
-    run_for(mut d.s, 900.0, 800.0, false, 5u64)
-    run_for(mut d.s, 920.0, 790.0, false, 5u64)
+    run_for(mut d.s, 700.0, 440.0, false, 5u64)
+    run_for(mut d.s, 720.0, 430.0, false, 5u64)
     assert !d.s.keys.hands
     press(mut d, .Down)
     run_for(mut d.s, 10.0, 10.0, false, 500u64)
@@ -192,8 +192,8 @@ test "after clicking a filter or the gear, typing still searches" {
     assert d.s.filter == Filter.Texts && d.s.typing
     types(mut d, "1")
     assert d.s.query == "1"
-    let at = spots(d.s, l.edge)
-    click_at(mut d, l.edge.x + at.gear + 14.0, l.edge.y + at.y + 14.0)
+    let at = spots(d.s, l.drop)
+    click_at(mut d, l.drop.x + at.gear + 14.0, l.drop.y + at.y + 14.0)
     // The gear opens a window, which takes the keyboard with it.
     assert d.s.settings && !d.s.typing
     // Closing the window gives it back.
@@ -201,7 +201,7 @@ test "after clicking a filter or the gear, typing still searches" {
     still(mut d)
     assert !d.s.settings && d.s.typing
     // A press on the panel between two cards, too.
-    click_at(mut d, l.edge.x + 4.0, l.edge.y + l.edge.h - 6.0)
+    click_at(mut d, l.drop.x + 4.0, l.drop.y + l.drop.h - 6.0)
     still(mut d)
     types(mut d, "2")
     assert d.s.query == "12"
@@ -310,11 +310,11 @@ test "the mark flows to the chosen card and then rests" {
     // The pointer moving does not take the choice anywhere.
     let chosen = d.s.keys.picked
     let l = layout(d.s)
-    event(mut d, .Move { x: l.edge.x + 300.0, y: l.edge.y + 200.0 })
+    event(mut d, .Move { x: l.drop.x + 300.0, y: l.drop.y + 200.0 })
     assert d.s.keys.picked == chosen
     // Nor does the frame over it take its clicks.
     let c = card_of(d.s, chosen)
-    click_at(mut d, l.edge.x + c.x + 40.0, l.edge.y + head_of(d.s) + c.y + 12.0)
+    click_at(mut d, l.drop.x + c.x + 40.0, l.drop.y + head_of(d.s) + c.y + 12.0)
     assert d.s.copied == chosen
 }
 

@@ -81,7 +81,7 @@ pub struct Kept {
 }
 
 pub fn kept_of(s: State) -> Kept {
-    let floating = s.mode == Mode.Floating
+    let floating = s.mode == Mode.Floating && !s.lent
     Kept {
         w: s.size.want_w
         h: s.size.want_h

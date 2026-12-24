@@ -245,7 +245,7 @@ test "everything of the launcher stays inside its glass, on every screen" {
             let b = if on_edge(d.s) { l.edge } else { l.drop }
             let at = spots(d.s, b)
             assert at.tools == 0.0 && at.show > 0.99
-            assert at.search_y >= d.s.screen.notch_h * if floating { 0.0 } else { 1.0 }
+            assert at.search_y >= d.s.screen.notch_h * if on_edge(d.s) { 1.0 } else { 0.0 }
             assert at.search_y + at.search_h <= head_of(d.s) && at.search_x + at.search_w <= b.w - at.search_x + 0.5
             // Between the head and the foot there is just the room for the rows.
             assert magnitude(b.h - head_of(d.s) - LAUNCH_FOOT - view_h(d.s)) < 1.01 && view_h(d.s) > 100.0
