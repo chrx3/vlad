@@ -151,6 +151,14 @@ pub struct State {
     mac: Mac = Mac {}
     /// The open panel is the launcher and not the history: see launch.blood.
     launch: bool = false
+    /// How far it has gone from one to the other.
+    turn: Spring = Spring {}
+    /// What it has learned, its shortcut, the one registered and how it stands:
+    /// see habits.blood and hotkey.blood.
+    habits: Vec<Habit> = []
+    hotkey: u64 = 0u64
+    hotkey_bound: u64 = HOTKEYS
+    hotkey_state: u64 = 0u64
 }
 
 /// Needs the system: files, the clipboard or the graphics card.
@@ -169,6 +177,8 @@ pub enum Order {
     Pin { id: u64, on: bool }
     /// The list of ignored apps changed.
     Ignore
+    /// What the launcher has learned changed.
+    Habits
     Convert(ConvertOrder)
 }
 
@@ -398,25 +408,27 @@ pub fn spots(s: State, body: Pane) -> Spots {
     let taken = if on_edge(s) && s.screen.notch_h > 0.0 { s.screen.notch_w / 2.0 + 8.0 } else { 8.0 }
     let room = body.w / 2.0 - taken - MARGIN
     let last = body.w - MARGIN - ACTION
-    let y = whole((head_of(s) - ACTION) / 2.0)
+    let y = whole((plain_head(s) - ACTION) / 2.0)
+    let small = clamp(room, ACTION, 176.0)
+    let wide = most(body.w - 2.0 * MARGIN, ACTION)
     // Past 90 the three buttons clear the notch.
     let show = show_of(openness(s)) * smooth((room - 90.0) / 14.0)
     Spots {
         y
         search_x: MARGIN
-        search_y: if s.launch { launch_top(s) } else { y }
-        search_w: if s.launch { whole(most(body.w - 2.0 * MARGIN, ACTION)) } else { whole(clamp(room, ACTION, 176.0)) }
-        search_h: if s.launch { LAUNCH_FIELD } else { ACTION }
+        search_y: whole(mix(y, launch_top(s), turn_down(s)))
+        search_w: whole(mix(small, wide, turn_wide(s)))
+        search_h: whole(mix(ACTION, LAUNCH_FIELD, turn_down(s)))
         gear: last - 2.0 * (ACTION + 6.0)
         mode: last - ACTION - 6.0
         quit: last
         show
-        tools: if s.launch { 0.0 } else { show }
+        tools: show * (1.0 - turn_down(s))
     }
 }
 
 /// Room for the controls, above the history.
-pub fn head_of(s: State) -> f32 { if s.launch { launch_top(s) + LAUNCH_FIELD + 10.0 } else { plain_head(s) } }
+pub fn head_of(s: State) -> f32 { whole(mix(plain_head(s), launch_top(s) + LAUNCH_FIELD + 10.0, turn_down(s))) }
 
 fn plain_head(s: State) -> f32 { if on_edge(s) { head_room(s.screen) } else { FLOAT_HEAD } }
 
@@ -424,10 +436,7 @@ fn plain_head(s: State) -> f32 { if on_edge(s) { head_room(s.screen) } else { FL
 pub fn show_of(open: f32) -> f32 { smooth((open - 0.35) / 0.5) }
 
 /// The height of the part that scrolls, once open. The same on both bodies.
-pub fn view_h(s: State) -> f32 {
-    let room = panel_h(s) - FLOAT_HEAD
-    if s.launch { room + plain_head(s) - head_of(s) - LAUNCH_FOOT } else { room }
-}
+pub fn view_h(s: State) -> f32 { panel_h(s) - FLOAT_HEAD + plain_head(s) - head_of(s) - foot_of(s) }
 
 /// Moves the history, staying inside it.
 pub fn scroll_by(mut s: State, dy: f32, precise: bool) {
@@ -479,9 +488,12 @@ pub fn set_open(mut s: State, open: bool) {
     if open {
         // Opened again as the history while the launcher was still leaving: it
         // goes on from the size it has.
-        let leaving = s.launch && openness(s) >= 0.02
+        let leaving = s.turn.x > 0.0 && openness(s) >= 0.02
         s.launch = false
-        if !leaving { snap_size(mut s) }
+        if !leaving {
+            snap_size(mut s)
+            s.turn = Spring {}
+        }
         s.copied = 0u64
         s.keys.picked = 0u64
         s.keys.show = Spring {}
@@ -712,6 +724,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     s.stretch_x = pull_to(s.stretch_x, if loose { fast_x - fast_y * 0.55 } else { 0.0 }, 320.0, 13.0, dt)
     s.stretch_y = pull_to(s.stretch_y, if loose { fast_y - fast_x * 0.55 } else { 0.0 }, 320.0, 13.0, dt)
 
+    if s.want_open { turn_step(mut s, dt) }
     resize_step(mut s, io, dt)
 
     s.hover = pointer_over(s, io.px, io.py)
@@ -775,6 +788,7 @@ pub fn animating(s: State) -> bool {
         || s.size.asked != Grip.None || s.size.held != Grip.None || (s.want_open && !size_settled(s))
         || !resting(s.open, if docked { 0.0 } else { wide }, 0.001) || !resting(s.edge, if docked { wide } else { 0.0 }, 0.001)
         || !resting(s.bar, if s.launch { 0.0 } else { wide }, 0.004)
+        || turning(s)
         || !resting(s.tab_left, left, 0.2) || !resting(s.tab_right, right, 0.2) || !resting(s.scroll, s.scroll_goal, 0.3)
         || !resting(s.swell, swell_goal(s), 0.01) || !resting(s.mass, if docked { 0.0 } else { 1.0 }, 0.004)
         || !resting(s.stretch_x, 0.0, 0.004) || !resting(s.stretch_y, 0.0, 0.004)

@@ -775,10 +775,11 @@ pub fn old_words(t: Tongue, count: u64, bytes: u64, asking: bool) -> str {
 }
 
 /// The main shortcuts: what to do, and what it does.
-pub fn shortcuts(t: Tongue) -> Vec<(str, str)> {
+pub fn shortcuts(t: Tongue, hotkey: u64 = 0u64) -> Vec<(str, str)> {
+    let launcher = if hotkey == HOTKEY_NONE { "—" } else { hotkey_name(t, hotkey) }
     [
         ("⌃⌥V", say(t, "Control + Option + V: open and close", "Control + Opción + V: abre y cierra"))
-        (say(t, "⌥Space", "⌥Espacio"), say(t, "Launcher: apps, files, sums and more", "Lanzador: apps, archivos, cálculos y más"))
+        (launcher, say(t, "Launcher: apps, files, sums and more", "Lanzador: apps, archivos, cálculos y más"))
         (say(t, "Type", "Escribir"), say(t, "Search right away", "Busca al instante"))
         (say(t, "Arrows, Return", "Flechas y Enter"), say(t, "Choose a card and copy it", "Eligen una tarjeta y la copian"))
         (say(t, "⌘1 to ⌘9", "⌘1 a ⌘9"), say(t, "Copy one of the latest", "Copian una de las recientes"))
@@ -812,7 +813,7 @@ fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
                         // The history gives way while the preview grows over it.
                         let under: f32 = if peeking(s) { 1.0 - clamp01(s.peek.grow.x * 2.5) } else { 1.0 }
                         if under > 0.0 {
-                            let gone = v.style(ui.Style { opacity: under })
+                            let gone = v.style(ui.Style { opacity: under * turn_show(s) })
                             let room = most(b.h - head - foot_of(s), 0.0)
                             v.col("history", ui.Box { style: gone, w: .Fixed(b.w), h: .Fixed(room) }) { mut v =>
                                 history(s, mut v, b, room, !(s.peek.on && peeking(s)))
@@ -853,9 +854,11 @@ fn search(s: State, mut v: ui.View<Msg>, b: Pane) {
     v.stack("search-at", ui.Box { style: fade, pad: ui.Insets { left: b.x + at.search_x, top: b.y + at.search_y, right: 0.0, bottom: 0.0 } }) { mut v =>
         // The field of the launcher is the same, larger.
         let empty = if s.launch { say(s.tongue, "Search apps, files and copies", "Busca apps, archivos y copias") } else { say(s.tongue, "Search", "Buscar") }
-        let size: f32 = if s.launch { 17.0 } else { 12.5 }
-        let left: f32 = if s.launch { 40.0 } else { 27.0 }
-        let above: f32 = if s.launch { 9.0 } else { 6.0 }
+        let k = turn_down(s)
+        // In half points: each size of a letter is drawn apart.
+        let size = whole(mix(25.0, 34.0, k)) / 2.0
+        let left = whole(mix(27.0, 40.0, k))
+        let above = whole(mix(6.0, 9.0, k))
         if s.typing {
             let ink = v.style(ui.Style {
                 pad: ui.Insets { left, top: above, right: 10.0, bottom: above }

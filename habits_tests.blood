@@ -1,0 +1,220 @@
+namespace vlad
+
+// What the launcher learns, addresses, its shortcut and how it turns into the
+// history and back.
+
+const TWO_CA: str = "0\t0\t0\t0\tCalendar\tCalendar\t/Applications/Calendar.app\n0\t0\t0\t0\tCalculator\tCalculator\t/Applications/Calculator.app\n"
+
+/// The launcher with "query" typed and the two apps that start with "ca".
+fn looking_up(move s: State, query: str) -> Desk {
+    let d = desk(move s)
+    if !d.s.launch || !d.s.want_open { launch_key(mut d) }
+    types(mut d, query)
+    launch_answer(mut d.s, MAC_DONE, TWO_CA)
+    d
+}
+
+fn with_habits(d: Desk) -> State {
+    let s = closed(0u64, PANEL_W)
+    s.now = d.s.now
+    for h in d.s.habits { s.habits.push(Habit { typed: h.typed.clone(), key: h.key, times: h.times, at: h.at }) }
+    s
+}
+
+/// Chooses the app of that name after typing "query", and gives what comes after.
+fn go_to(move s: State, query: str, name: str) -> State {
+    let d = looking_up(move s, query)
+    for _i in 0u64..d.s.mac.rows.len() {
+        if chosen_name(d.s) == name { break }
+        press(mut d, ui.KeyIn.Down)
+    }
+    assert chosen_name(d.s) == name
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open
+    with_habits(d)
+}
+
+fn first_for(move s: State, query: str) -> str { row_name(looking_up(move s, query).s, 0u64) }
+
+test "what is chosen comes first the next time, also with more or fewer letters" {
+    let before = first_for(closed(0u64, PANEL_W), "ca")
+    let other = if before == "Calendar" { "Calculator" } else { "Calendar" }
+    let s = go_to(closed(0u64, PANEL_W), "ca", other)
+    assert s.habits.len() == 1u64 && s.habits[0u64].typed == "ca" && s.habits[0u64].times == 1u64
+    for query in ["ca", "CA", " cá ", "cal", "c"] {
+        let t = closed(0u64, PANEL_W)
+        t.habits = parse_habits(habits_text(s.habits))
+        assert first_for(move t, query) == other
+    }
+}
+
+test "a change of mind wins after a few times" {
+    let s = closed(0u64, PANEL_W)
+    for _i in 0u64..6u64 { s = go_to(move s, "ca", "Calendar") }
+    assert s.habits.len() == 1u64 && s.habits[0u64].times == HABIT_MOST
+    s = go_to(move s, "ca", "Calculator")
+    assert s.habits.len() == 2u64
+    s = go_to(move s, "ca", "Calculator")
+    s = go_to(move s, "ca", "Calculator")
+    assert first_for(move s, "ca") == "Calculator"
+}
+
+test "only the launcher learns, and only what lasts" {
+    // A sum, the web, a site and a copy are not learned.
+    for query in ["2+2", "zzz", "github.com", "a b c d e f g"] {
+        let d = launched(3u64)
+        types(mut d, query)
+        launch_answer(mut d.s, MAC_DONE, "")
+        press(mut d, ui.KeyIn.Enter)
+        assert !d.s.want_open && d.s.habits.is_empty()
+    }
+    // One of those recent, with nothing typed.
+    let d = launched(0u64)
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && d.s.habits.is_empty()
+    // The search under the history goes on as it was.
+    let s = looking_for(0u64, Filter.Mac, 2u64, 0u64)
+    let other = mac_key_at(s, 1u64)
+    mac_open(mut s, other)
+    assert s.habits.is_empty()
+    let long = State { query: "a very long thing that nobody types to open an app", now: NOW_A }
+    learn_habit(mut long, MAC_KEY + 5u64)
+    assert long.habits.is_empty()
+}
+
+test "what it learned is written, read back and forgotten" {
+    let s = State { now: NOW_A }
+    for i in 0u64..450u64 {
+        s.query = "q${i}"
+        learn_habit(mut s, MAC_KEY + i)
+    }
+    // Never without end: the oldest go.
+    assert s.habits.len() == HABITS_KEPT && s.habits[0u64].typed == "q50"
+    let text = habits_text(s.habits)
+    assert habits_text(parse_habits(text)) == text
+    assert parse_habits("ca\nca\t5\t1\t0\nca\t${MAC_KEY}\t9\t0\n\t${MAC_KEY}\t1\t0\nhalf\t${MAC_KEY}").is_empty()
+    s.settings = true
+    assert sheet_text(s).contains("button\t7\tForget\t")
+    touch(mut s, SHEET_FORGET, 0u64)
+    assert s.habits.is_empty() && !sheet_text(s).contains("\tForget\t")
+}
+
+test "what it learned goes to its own file, and forgotten the file goes too" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        let habits: Vec<Habit> = [Habit { typed: "ca", key: MAC_KEY + 7u64, times: 2u64, at: 9u64 }]
+        assert load_habits(home).is_empty()
+        assert save_habits(home, habits) && habits_text(load_habits(home)) == habits_text(habits)
+        assert save_habits(home, []) && load_habits(home).is_empty() && !there("${home}/costumbres")
+        assert save_habits(home, [])
+        std.r#test.TempDir.close(move dir)?
+    }
+}
+
+test "an address is told from a file, a sum and plain words" {
+    for (typed, address) in [
+        ("github.com", "https://github.com"), ("www.sii.cl", "https://www.sii.cl"), ("GitHub.com/chrx3?a=1#b", "https://GitHub.com/chrx3?a=1#b")
+        ("http://a.bc", "http://a.bc"), ("https://ejemplo.cl", "https://ejemplo.cl"), ("localhost:3000", "http://localhost:3000"), ("localhost:8080/x", "http://localhost:8080/x")
+        ("blood.rs/guide", "https://blood.rs/guide"), ("ñandú.cl", "https://ñandú.cl"), ("a.dev:8443", "https://a.dev:8443")
+    ] {
+        assert (site_of(typed) ?? "") == address
+    }
+    for typed in [
+        "", "github", "main.rs", "informe.pdf", "notas.txt", "Safari.app", "foto.ai", "leeme.md", "ana@ejemplo.com", "hola mundo.com", ".com", "a..com", "-a.com"
+        "1.5", "1.234,5", "12*1.19", "v1.2", "https://", "http:// x", "localhost", "a.com:", "a.com:80x", "javascript:alert(1)", "file:///etc/hosts", "/Users/ana", "..", "com."
+    ] {
+        assert site_of(typed) is .None
+    }
+}
+
+test "Enter opens the address that was typed, and the web stays the last" {
+    let d = launched(0u64)
+    types(mut d, "github.com")
+    // It asks for nothing of the Mac: there is no need to wait.
+    assert row_kind(d.s, 0u64) == MacKind.Site && row_name(d.s, 0u64) == "Open github.com"
+    assert row_kind(d.s, d.s.mac.rows.len() - 1u64) == MacKind.Web
+    press(mut d, ui.KeyIn.Enter)
+    let MacOrder.Open { key } = d.s.mac.orders[0u64] else { assert false; return }
+    let .Some(i) = mac_hit(d.s, key) else { assert false; return }
+    assert d.s.mac.hits[i].path == "https://github.com" && !d.s.want_open
+}
+
+test "the shortcut is chosen, written and read back, and says when it is taken" {
+    let s = with_window()
+    assert s.hotkey == 0u64 && !sheet_text(s).contains("Is Taken") && sheet_text(s).contains("key\t⌥Space\t")
+    let p = Prefs {}
+    keep_choices(mut p, s)
+    assert pref(p, "lanzador") is .None
+    for i in 0u64..HOTKEYS {
+        touch(mut s, SHEET_HOTKEY, i)
+        assert s.hotkey == i
+        keep_choices(mut p, s)
+        let back = State {}
+        restore_choices(mut back, p)
+        assert back.hotkey == i
+    }
+    assert sheet_text(s).contains("key\t—\t")
+    touch(mut s, SHEET_HOTKEY, 9u64)
+    assert s.hotkey == HOTKEY_NONE && hotkey_from("cualquiera") == 0u64
+    touch(mut s, SHEET_HOTKEY, 3u64)
+    s.hotkey_state = HOTKEY_SYSTEM
+    assert sheet_text(s).contains("note\t⌘Space Is Taken\tmacOS uses it.")
+    s.hotkey_state = HOTKEY_TAKEN
+    assert sheet_text(s).contains("Another app uses it")
+}
+
+/// The field, the buttons and the notch, at any moment of the way.
+fn in_place(s: State) {
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let at = spots(s, b)
+    let right = at.search_x + at.search_w
+    assert at.search_y + at.search_h <= head_of(s) + 0.5 && right <= b.w - at.search_x + 0.5
+    assert at.tools < 0.01 || right <= at.gear
+    if on_edge(s) && s.screen.notch_h > 0.0 && right > b.w / 2.0 - s.screen.notch_w / 2.0 { assert at.search_y >= s.screen.notch_h }
+    for v in [at.search_y, at.search_w, at.search_h, head_of(s), foot_of(s)] { assert v == whole(v) }
+}
+
+test "from the history to the launcher and back everything flows, over no button and not behind the notch" {
+    for notch in [false, true] {
+        let s = closed(4u64, PANEL_W)
+        if notch { s.screen = Screen { notch_w: 185.0, notch_h: 32.0 } }
+        let d = desk(move s)
+        shortcut(mut d)
+        still(mut d)
+        assert d.s.turn.x == 0.0
+        for back in [false, true] {
+            let before = spots(d.s, layout(d.s).edge)
+            if back { shortcut(mut d) } else { launch_key(mut d) }
+            // Nothing has moved yet, and what it holds is not in sight.
+            assert spots(d.s, layout(d.s).edge).search_w == before.search_w && turn_show(d.s) == 0.0 && animating(d.s)
+            let last = before.search_w
+            let steps = 0u64
+            while animating(d.s) && steps < 400u64 {
+                step(mut d.s, Input { px: 0.0, py: 0.0, down: false, screen: d.s.screen }, 0.0083)
+                in_place(d.s)
+                let w = spots(d.s, layout(d.s).edge).search_w
+                assert magnitude(w - last) < 45.0
+                last = w
+                steps += 1u64
+            }
+            assert steps > 10u64 && d.s.turn.x == if back { 0.0 } else { 1.0 }
+            assert turn_show(d.s) == 1.0
+        }
+    }
+}
+
+test "caught halfway it turns back from where it is" {
+    let d = desk(closed(4u64, PANEL_W))
+    shortcut(mut d)
+    still(mut d)
+    launch_key(mut d)
+    for _i in 0u64..12u64 { step(mut d.s, Input { px: 0.0, py: 0.0, down: false, screen: d.s.screen }, 0.0083) }
+    let half = d.s.turn.x
+    assert half > 0.1 && half < 0.99
+    shortcut(mut d)
+    assert d.s.turn.x == half
+    still(mut d)
+    assert d.s.turn.x == 0.0 && !d.s.launch
+}

@@ -118,12 +118,18 @@ Type and press Enter:
 | An app, a folder, a file or a system setting | Opens it; ⌘Enter shows it in the Finder |
 | A sum: `200+19%`, `(3+4)*2`, `2^10` | Copies the answer |
 | Something you copied | Copies it again |
+| A web address: `github.com` | Opens it in your browser |
 | Lock Screen, Turn Off Display, Sleep, Clipboard History, Vlad Settings | Runs it |
 | Anything else | Searches it on Google, always the last row |
 
 ↑ and ↓ (or Tab) choose, ⌘1 to ⌘9 open one of those in view, ⌘Y is Quick Look, ⌘⌥C copies
 the path and Esc clears the text and then closes. ⌃⌥V goes from the launcher to the
-history. If another app already uses Option + Space, the launcher does not open.
+history.
+
+It learns from you: what you choose after typing something comes first the next time.
+**Settings → General** forgets it all with one button, and there you also choose another
+shortcut: Space with ⌥, ⌥⇧, ⌃⌥ or ⌘, or none. If macOS or another app already uses it, it
+says so.
 
 ## Find things on your Mac
 
@@ -145,8 +151,9 @@ Vlad keeps no index of its own: it asks Spotlight, so it stays light, and it sha
 limits. Hidden files, `/opt` (Homebrew), `/private` and the inside of apps are not there,
 nor what you exclude from Spotlight. If recent files are missing, `mdutil -s /` tells how
 the index is doing. macOS may ask before letting it see Desktop, Documents or Downloads.
-What you search is neither kept nor sent anywhere, unless you choose the row of the
-launcher that searches the web.
+What you search here is neither kept nor sent anywhere. The launcher keeps, on your Mac,
+what you typed before opening something, and sends it out only if you choose the row that
+searches the web or opens an address.
 
 ## Convert files
 
@@ -171,7 +178,7 @@ installed, their formats show up too; Vlad installs nothing. It all happens on y
 
 - **Your data** is in `~/Library/Application Support/Vlad/`, readable only by your user and
   **not encrypted**. The error log is `~/Library/Logs/Vlad.log` (64 KB at most). Nothing
-  leaves your Mac but what you choose to search on the web.
+  leaves your Mac but what you choose to search or open on the web.
 - **Passwords** are skipped only when their app marks them as secret.
 - **Ignored apps:** what counts is the app in front when something is copied. Copies made by
   an app in the background cannot be told apart.

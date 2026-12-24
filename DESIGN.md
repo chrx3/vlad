@@ -77,7 +77,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   another app closes the panel.
 - What a password manager marks as secret is neither read nor saved.
 - Nothing deletes itself and nothing leaves the Mac, but for a search in the web
-  that was asked for (see §14).
+  or an address that was asked for (see §14).
 - Nothing is read from an ignored app: neither its text nor its images.
 - If something cannot be saved, the panel says so and Vlad goes on. Half a copy
   is not saved as if it were whole. **[test]**
@@ -188,8 +188,10 @@ checks the ones marked **[test]**; the rest are checked by looking.
   (`ancho`, `alto`, `modo`, `gota_x`, `gota_y`, `latido`, `bienvenida`,
   `idioma` (`en` or `es`), an `ignorar.<bundle>=<name>` per app and, from
   Appearance, `color`, `intensidad`, `degradado`, `vidrio`, `oscurecido`,
-  `letra` and `movimiento`). What is not understood is kept. It is written when
-  a change ends. **[test]**
+  `letra` and `movimiento`; and `lanzador`, the shortcut of §14). What is not
+  understood is kept. It is written when a change ends. **[test]**
+- In `costumbres`, beside it, what the launcher learned (see §14). With nothing
+  learned there is no file. **[test]**
 - What is as it came is not written. A value that is broken or out of range
   leaves only its own setting as it came. **[test]**
 - The line breaks in the log are always those of the original card (172 pt of
@@ -199,8 +201,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   which older versions skip. A half line is sealed before another is written.
   **[test]**
 - The names on disk are in Spanish and stay so, whatever the language of the
-  interface: `historial.log`, `ajustes` and its keys and values, `images/`,
-  `texts/` and `arrastre/`.
+  interface: `historial.log`, `ajustes` and its keys and values, `costumbres`,
+  `images/`, `texts/` and `arrastre/`.
 
 ## 10. Accessibility
 
@@ -238,8 +240,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   loose letters; ignoring case and accents), and apps, settings, what was used
   lately and the user's folders go up; caches, libraries, dependencies and what
   is hidden go down. **[test]**
-- Nothing searched for is saved or leaves the Mac, and Vlad does not open files
-  to read them. Quick Look only when asked.
+- Nothing searched for here is saved or leaves the Mac (the launcher learns: see
+  §14), and Vlad does not open files to read them. Quick Look only when asked.
 
 ## 12. Converting
 
@@ -296,17 +298,30 @@ checks the ones marked **[test]**; the rest are checked by looking.
   below it. **[test]**
 - It has a size of its own, 640×520 or what fits; the one chosen for the history
   is left alone. **[test]**
-- Empty: the last used apps and the commands. Typing: a sum, the best 7, up to 4
-  copies, the rest of the Mac and, always last, the web. **[test]**
+- Between the history and the launcher everything flows and nothing jumps: the
+  field goes down first and the buttons leave, and then it widens, never over a
+  button nor behind the notch. What the body holds changes while it cannot be
+  seen. It can turn back halfway. **[test]**
+- Empty: the last used apps and the commands. Typing: an address, a sum, the best
+  7, up to 4 copies, the rest of the Mac and, always last, the web. **[test]**
+- An address opens as it was typed, with `https://` if it says nothing. Only what
+  ends like a site counts: `main.rs` is looked for. **[test]**
+- It learns: what was chosen after typing something comes first the next time,
+  and a change of mind wins after a few times. Copies, sums and the web are not
+  learned. Only what was typed (40 letters at most) and a number for the row are
+  kept, on this Mac, up to 400; General says how many and forgets them.
+  **[test]**
 - Each row says at its end what kind of thing it is; with ⌘ held, its number.
   What is not a file has a white symbol on a veil for an icon.
 - The first row is chosen, and follows the results until the arrows are used.
   **[test]** ↑ from the first goes to the last.
 - The foot says what the keys do with the chosen row: Open, Copy, Run or Search.
   Only what is a file can be shown in the Finder, copied or dragged. **[test]**
-- What is typed leaves the Mac only through the web row. While there are results
-  to come it is never chosen by itself: Enter cannot send a file name out by
-  surprise. **[test]**
+- The shortcut is chosen in General: Space with ⌥, ⌥⇧, ⌃⌥ or ⌘, or none. If
+  macOS or another app has it, it says so right there and what to do. **[test]**
+- What is typed leaves the Mac only through the web row or that of an address.
+  While there are results to come the web is never chosen by itself: Enter
+  cannot send a file name out by surprise. **[test]**
 - Commands are a closed list. None deletes anything. **[test]**
   (`tools/check_search.m`)
 - Sums read and write numbers as the language of the interface does. What is not

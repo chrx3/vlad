@@ -7,7 +7,7 @@ namespace vlad
 @derive(Copy, Eq) pub enum MacKind {
     App, Setting, Folder, Document, Image, Other
     // Of the launcher only: see launch.blood.
-    Sum, Command, Clip, Web
+    Sum, Command, Clip, Site, Web
 }
 
 pub struct MacHit {
@@ -472,19 +472,24 @@ pub fn mac_group_name(t: Tongue, kind: MacKind) -> str {
         .Image => say(t, "Images", "Imágenes")
         .Other => say(t, "Other", "Otros")
         // The launcher names its own groups.
-        .Sum | .Command | .Clip | .Web => ""
+        .Sum | .Command | .Clip | .Site | .Web => ""
     }
 }
 
 /// The results that answer, best first, as places in "hits".
 pub fn mac_order(s: State) -> Vec<u64> {
     let words = mac_words(s.query)
+    // What was chosen before after typing this: see habits.blood.
+    let typed = if s.launch { habit_text(s.query) } else { "" }
     let keys: Vec<u64> = []
     let n = if s.mac.hits.len() > 9999u64 { 9999u64 } else { s.mac.hits.len() }
     for i in 0u64..n {
         let score = mac_rank(s.mac.hits[i], words, s.now, s.mac.home)
         // The place breaks ties: what arrived first stays first.
-        if score > 0i64 { keys.push(score.to_u64() * 10000u64 + (9999u64 - i)) }
+        if score > 0i64 {
+            score += habit_points(s.habits, typed, s.mac.hits[i].key)
+            keys.push(score.to_u64() * 10000u64 + (9999u64 - i))
+        }
     }
     keys.sort()
     let out: Vec<u64> = []
@@ -734,6 +739,7 @@ pub fn mac_taken(s: State) -> u64 {
 /// Opens it and closes the panel, giving the keyboard back.
 pub fn mac_open(mut s: State, key: u64) {
     let .Some(i) = mac_hit(s, key) else { return }
+    launch_learn(mut s, i)
     if launch_run(mut s, i) { return }
     s.mac.orders.push(MacOrder.Open { key })
     drop_keys(mut s)
@@ -743,6 +749,7 @@ pub fn mac_open(mut s: State, key: u64) {
 pub fn mac_reveal(mut s: State, key: u64) {
     let .Some(i) = mac_hit(s, key) else { return }
     if !is_file(s.mac.hits[i].kind) { return }
+    launch_learn(mut s, i)
     s.mac.orders.push(MacOrder.Reveal { key })
     drop_keys(mut s)
     set_open(mut s, false)
@@ -866,7 +873,7 @@ fn mac_kind_word(t: Tongue, kind: MacKind) -> str {
         .Sum => say(t, "Calculator", "Calculadora")
         .Command => say(t, "Command", "Comando")
         .Clip => say(t, "Copy", "Copia")
-        .Web => "Web"
+        .Site | .Web => "Web"
     }
 }
 

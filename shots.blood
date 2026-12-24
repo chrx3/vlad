@@ -127,6 +127,9 @@ fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.
     shown.no_beat = true
     shown.login = 2u64
     window_shot(shown, "${dir}/33-ajustes-apariencia-elegida.png", 1u64)
+    shown.hotkey = 3u64
+    shown.hotkey_state = HOTKEY_SYSTEM
+    shown.habits = [Habit { typed: "ca", key: 1u64, times: 1u64, at: DAY }]
     window_shot(shown, "${dir}/34-ajustes-general-elegido.png", 0u64)
     for (letter, name) in [(LETTER_SMALL, "35-letra-chica"), (LETTER_LARGE, "36-letra-grande")] {
         for (w, h, size) in [(MIN_W, MIN_H, "-minimo"), (PANEL_W, PANEL_H, "")] {
@@ -326,6 +329,13 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     shot(move flat, "${dir}/58-lanzador-sin-notch.png")
     let web = launch_sample(say(t, "how to grow tomatoes", "cómo cultivar tomates"), t)
     shot(move web, "${dir}/59-lanzador-web.png")
+    shot(launch_sample("github.com", t), "${dir}/60-lanzador-direccion.png")
+    // On the way from the history: the field first goes down and then widens.
+    for (at, name) in [(0.3f32, "61-lanzador-bajando"), (0.65f32, "62-lanzador-ensanchando")] {
+        let way = launch_sample("", t)
+        way.turn = Spring { x: at }
+        shot(move way, "${dir}/${name}.png")
+    }
 }
 
 /// The results of "mac_sample" in the launcher, with "query" typed.

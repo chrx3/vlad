@@ -1,0 +1,72 @@
+namespace vlad
+
+// The shortcut of the launcher: Space with one of these, or none. Pure;
+// main.blood registers it.
+
+pub const HOTKEYS: u64 = 5u64
+pub const HOTKEY_NONE: u64 = 4u64
+
+// How it stands.
+pub const HOTKEY_FINE: u64 = 0u64
+/// Another app has it, or macOS does, as Spotlight with ⌘Space.
+pub const HOTKEY_TAKEN: u64 = 1u64
+pub const HOTKEY_SYSTEM: u64 = 2u64
+
+pub fn hotkey_mods(which: u64) -> ui.Mods {
+    match which {
+        1u64 => ui.Mods { opt: true, shift: true }
+        2u64 => ui.Mods { ctrl: true, opt: true }
+        3u64 => ui.Mods { cmd: true }
+        _ => ui.Mods { opt: true }
+    }
+}
+
+/// The same for the native side: 1 Control, 2 Option, 4 Shift and 8 Command.
+pub fn hotkey_bits(which: u64) -> u64 {
+    match which {
+        1u64 => 6u64
+        2u64 => 3u64
+        3u64 => 8u64
+        _ => 2u64
+    }
+}
+
+fn hotkey_sign(which: u64) -> str {
+    match which {
+        1u64 => "⌥⇧"
+        2u64 => "⌃⌥"
+        3u64 => "⌘"
+        _ => "⌥"
+    }
+}
+
+pub fn hotkey_name(t: Tongue, which: u64) -> str { "${hotkey_sign(which)}${say(t, "Space", "Espacio")}" }
+
+/// As it is written in "ajustes".
+fn hotkey_code(which: u64) -> str {
+    match which {
+        1u64 => "opcion-mayusculas"
+        2u64 => "control-opcion"
+        3u64 => "comando"
+        4u64 => "ninguno"
+        _ => "opcion"
+    }
+}
+
+pub fn hotkey_from(code: str) -> u64 {
+    for i in 0u64..HOTKEYS { if hotkey_code(i) == code { return i } }
+    0u64
+}
+
+/// Why it does not answer, and what to do. None when it does.
+pub fn hotkey_trouble(s: State) -> Option<(str, str)> {
+    if s.hotkey == HOTKEY_NONE || s.hotkey_state == HOTKEY_FINE { return .None }
+    let t = s.tongue
+    let name = hotkey_name(t, s.hotkey)
+    let title = say(t, "${name} Is Taken", "${name} está ocupado")
+    if s.hotkey_state == HOTKEY_SYSTEM {
+        let how = say(t, "macOS uses it. Turn it off in System Settings › Keyboard › Keyboard Shortcuts, or choose another.", "Lo usa macOS. Desactívalo en Ajustes del Sistema › Teclado › Funciones rápidas de teclado, o elige otro.")
+        return .Some((title, how))
+    }
+    .Some((title, say(t, "Another app uses it: choose another one.", "Lo usa otra app: elige otro.")))
+}

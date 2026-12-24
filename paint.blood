@@ -94,7 +94,7 @@ pub fn back_of(s: State, l: Layout) -> [f32; 7] {
     let b = if on_edge(s) { l.edge } else { l.drop }
     let head = head_of(s)
     // The rows of the launcher fade out over its foot.
-    [b.x, b.y + head - 8.0, b.w, b.h - head + 8.0, show_of(openness(s)), b.y + if s.launch { head - 10.0 } else { head }, b.y + b.h - foot_of(s)]
+    [b.x, b.y + head - 8.0, b.w, b.h - head + 8.0, show_of(openness(s)), b.y + head - whole(10.0 * turn_down(s)), b.y + b.h - foot_of(s)]
 }
 
 // The symbols `vlad_icons` knows.
@@ -126,7 +126,7 @@ pub fn icons_of(s: State, l: Layout) -> [f32; 35] {
     let copy = b.x + box.x + box.w - 8.0 - half
     [
         ICON_CLIPS, b.x + b.w / 2.0, b.y + b.h / 2.0, 18.0, alone,
-        ICON_SEARCH, b.x + at.search_x + if s.launch { 21.0 } else { 15.0 }, b.y + at.search_y + at.search_h / 2.0, if s.launch { 15.0 } else { 12.0 }, at.show,
+        ICON_SEARCH, b.x + at.search_x + whole(mix(15.0, 21.0, turn_down(s))), b.y + at.search_y + at.search_h / 2.0, whole(mix(12.0, 15.0, turn_down(s))), at.show,
         ICON_GEAR, b.x + at.gear + half, row, 13.0, at.tools,
         if s.mode == Mode.Docked { ICON_FLOAT } else { ICON_DOCK }, b.x + at.mode + half, row, 13.0, at.tools,
         ICON_QUIT, b.x + at.quit + half, row, 13.0, at.tools,

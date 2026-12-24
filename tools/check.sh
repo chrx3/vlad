@@ -17,7 +17,7 @@ trap cleanup EXIT
 frameworks="-framework AppKit -framework QuartzCore -framework CoreText -framework ImageIO
     -framework UniformTypeIdentifiers -framework ServiceManagement -framework Vision
     -framework PDFKit -framework AVFoundation -framework CoreMedia -framework CoreVideo
-    -framework CoreServices -framework Quartz"
+    -framework CoreServices -framework Quartz -framework Carbon"
 clang -fobjc-arc -Inative tools/check_clips.m native/*.m -o "$work/check" $frameworks
 VLAD_HOME="$work/history" VLAD_BOARD="vlad-check-$$" "$work/check"
 clang -fobjc-arc -Inative tools/check_sheet.m native/*.m -o "$work/sheet" $frameworks

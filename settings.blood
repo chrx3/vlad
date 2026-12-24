@@ -14,6 +14,8 @@ pub const SHEET_KEEP: u64 = 2u64
 pub const SHEET_BEAT: u64 = 3u64
 pub const SHEET_SWEEP: u64 = 4u64
 pub const SHEET_TONGUE: u64 = 5u64
+pub const SHEET_HOTKEY: u64 = 6u64
+pub const SHEET_FORGET: u64 = 7u64
 pub const SHEET_COLOR: u64 = 10u64
 pub const SHEET_CUSTOM: u64 = 11u64
 pub const SHEET_TINT: u64 = 12u64
@@ -51,12 +53,30 @@ fn slider_row(mut out: str, id: u64, value: u64, lo: u64, hi: u64, step: u64, ti
 
 fn percent(t: Tongue, value: u64) -> str { say(t, "${value}%", "${value} %") }
 
+/// Its shortcut, why it does not answer if so, and what it has learned.
+fn launcher_group(s: State, mut out: str) {
+    let t = s.tongue
+    row(mut out, ["group", say(t, "Launcher", "Lanzador")])
+    row(mut out, ["segments", "${SHEET_HOTKEY}", "${s.hotkey}", say(t, "Shortcut: Space with…", "Atajo: Espacio con…"), "⌥|⌥⇧|⌃⌥|⌘|${say(t, "None", "Ninguno")}"])
+    if hotkey_trouble(s) is .Some((title, how)) { row(mut out, ["note", title, how]) }
+    let learned = say(t, "Learned from You", "Lo que aprendió de ti")
+    if s.habits.is_empty() {
+        row(mut out, ["note", learned, say(t, "Nothing yet: what you choose will come first.", "Nada todavía: lo que elijas saldrá primero.")])
+    } else {
+        let count = s.habits.len()
+        let words = say(t, "Forget", "Olvidar")
+        let about = say(t, "${counted(count, "search", "searches")}, only on this Mac.", "${counted(count, "búsqueda", "búsquedas")}, solo en este Mac.")
+        row(mut out, ["button", "${SHEET_FORGET}", words, say(t, "Forget what the launcher learned", "Olvidar lo que aprendió el lanzador"), learned, about])
+    }
+}
+
 fn general_page(s: State, mut out: str) {
     let t = s.tongue
     row(mut out, ["page", "General"])
     row(mut out, ["group", ""])
     switch_row(mut out, SHEET_LOGIN, s.login == 2u64, s.login != 0u64, say(t, "Open at Login", "Abrir al iniciar sesión"), login_words(t, s.login))
     switch_row(mut out, SHEET_BEAT, !s.no_beat, true, say(t, "Pulse on Save", "Latido al guardar"), say(t, "The edge peeks out when a copy comes in.", "El borde se asoma cuando entra una copia."))
+    launcher_group(s, mut out)
     row(mut out, ["group", ""])
     // Each language is named in its own.
     row(mut out, ["segments", "${SHEET_TONGUE}", if t == Tongue.Spanish { "1" } else { "0" }, say(t, "Language", "Idioma"), "English|Español"])
@@ -126,10 +146,10 @@ fn history_page(s: State, mut out: str) {
     }
 }
 
-fn keys_page(t: Tongue, mut out: str) {
+fn keys_page(t: Tongue, hotkey: u64, mut out: str) {
     row(mut out, ["page", say(t, "Shortcuts", "Atajos")])
     row(mut out, ["group", ""])
-    for (key, does) in shortcuts(t) { row(mut out, ["key", key.clone(), does.clone()]) }
+    for (key, does) in shortcuts(t, hotkey) { row(mut out, ["key", key.clone(), does.clone()]) }
 }
 
 /// Everything the window shows, empty while it is closed.
@@ -141,7 +161,7 @@ pub fn sheet_text(s: State) -> str {
     general_page(s, mut out)
     look_page(s, mut out)
     history_page(s, mut out)
-    keys_page(s.tongue, mut out)
+    keys_page(s.tongue, s.hotkey, mut out)
     out
 }
 
@@ -179,6 +199,13 @@ pub fn sheet_said(mut s: State, id: u64, value: u64, mut cmds: ui.Cmds<Msg>) {
         update(mut s, Msg.Sweep, mut cmds)
     } else if id == SHEET_TONGUE {
         if value <= 1u64 { switch_tongue(mut s, if value == 1u64 { Tongue.Spanish } else { Tongue.English }) }
+    } else if id == SHEET_HOTKEY {
+        if value < HOTKEYS && value != s.hotkey {
+            s.hotkey = value
+            s.choices += 1u64
+        }
+    } else if id == SHEET_FORGET {
+        forget_habits(mut s)
     } else if id == SHEET_SETTLED {
         s.choices += 1u64
     } else if id == SHEET_COLOR {

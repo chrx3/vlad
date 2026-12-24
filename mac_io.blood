@@ -59,7 +59,7 @@ pub fn obey_mac(mut s: State) needs { Native, std.sys.Stdio } {
                 let done = match s.mac.hits[i].kind {
                     .Sum => Native.put(kind_code(Kind.Text), what)
                     .Command => Native.mac_run(what)
-                    .Web => Native.open(what)
+                    .Site | .Web => Native.open(what)
                     _ => Native.mac_open(what)
                 }
                 if done != 1u64 { complain("could not open that") }

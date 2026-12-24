@@ -121,12 +121,17 @@ comandos. Escribe y aprieta Enter:
 | Una app, una carpeta, un archivo o un ajuste del sistema | Lo abre; ⌘Enter lo muestra en el Finder |
 | Un cálculo: `12*1,19`, `200+19%`, `2^10` | Copia el resultado |
 | Algo que copiaste | Lo copia de nuevo |
+| Una dirección web: `github.com` | La abre en tu navegador |
 | Bloquear pantalla, Apagar pantalla, Poner en reposo, Historial de copias, Ajustes de Vlad | Lo ejecuta |
 | Cualquier otra cosa | La busca en Google, siempre en la última fila |
 
 ↑ y ↓ (o Tab) eligen, ⌘1 a ⌘9 abren una de las que están a la vista, ⌘Y es la vista
 rápida, ⌘⌥C copia la ruta y Esc borra el texto y después cierra. ⌃⌥V pasa del lanzador al
-historial. Si otra app ya usa Opción + Espacio, el lanzador no se abre.
+historial.
+
+Aprende de ti: lo que eliges después de escribir algo sale primero la próxima vez. En
+**Ajustes → General** lo olvidas todo con un botón, y ahí también eliges otro atajo:
+Espacio con ⌥, ⌥⇧, ⌃⌥ o ⌘, o ninguno. Si macOS u otra app ya lo usa, te lo dice.
 
 ## Buscar en el Mac
 
@@ -148,8 +153,9 @@ Vlad no arma un índice propio: le pregunta a Spotlight. Por eso es liviano, y t
 mismos límites: no aparecen los archivos ocultos, `/opt` (Homebrew), `/private`, el
 interior de las apps ni lo que excluyas de Spotlight. Si faltan archivos recientes,
 `mdutil -s /` dice cómo está el índice. macOS puede preguntar antes de dejarlo ver
-Escritorio, Documentos o Descargas. Lo que buscas no se guarda ni sale del Mac,
-salvo que elijas la fila del lanzador que busca en la web.
+Escritorio, Documentos o Descargas. Lo que buscas aquí no se guarda ni
+sale del Mac. El lanzador guarda, en tu Mac, lo que escribiste antes de abrir algo, y solo
+lo manda afuera si eliges la fila que busca en la web o la que abre una dirección.
 
 ## Convertir archivos
 
@@ -174,7 +180,8 @@ LibreOffice, aparecen además sus formatos; Vlad no instala nada. Todo ocurre en
 
 - **Tus datos** están en `~/Library/Application Support/Vlad/`, legibles solo por tu
   usuario y **sin cifrar**. El registro de errores está en `~/Library/Logs/Vlad.log`
-  (no pasa de 64 KB). Nada sale del Mac, salvo lo que elijas buscar en la web.
+  (no pasa de 64 KB). Nada sale del Mac, salvo lo que elijas buscar o
+  abrir en la web.
 - **Contraseñas:** solo se saltan las que su app marca como secretas. Una contraseña
   copiada desde otro lugar sí queda guardada.
 - **Apps ignoradas:** cuenta la app que está al frente al copiar. Lo que copie una app

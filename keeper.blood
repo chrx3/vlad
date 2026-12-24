@@ -340,6 +340,7 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                 let mark: u64 = if on { 1u64 } else { 0u64 }
                 let _ = note(mut s, home, "*\t${id}\t${mark}\n")
             }
+            .Habits => if !save_habits(home, s.habits) { complain("could not save what the launcher learned") }
             .Ignore => {
                 let _ = Native.ignore(std.bytes.of_str(ignore_lines(s)))
             }
@@ -378,7 +379,10 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                 let _ = Native.pause(on)
                 let _ = note(mut s, home, "p\t${on}\n")
             }
-            .AskLogin => s.login = Native.login(0u64)
+            .AskLogin => {
+                s.login = Native.login(0u64)
+                check_hotkey(mut s)
+            }
             .SwitchLogin => s.login = Native.login(if s.login == 2u64 { 2u64 } else { 1u64 })
             .Sweep => {
                 s.now = Native.now()

@@ -1,0 +1,117 @@
+namespace vlad
+
+// What the launcher learns: which row was chosen after typing what, so that it
+// comes first the next time. It is kept in "costumbres", in the folder of the
+// history, and forgotten from the settings.
+
+pub struct Habit {
+    /// What was typed, folded.
+    typed: str
+    /// The key of the row, which is not its path: see "mac_key".
+    key: u64
+    /// How settled it is, up to HABIT_MOST.
+    times: u64
+    at: u64
+}
+
+const HABIT_MOST: u64 = 4u64
+const HABITS_KEPT: u64 = 400u64
+/// Something longer is not what one types to open a thing.
+const HABIT_LONG: u64 = 40u64
+/// What one choice is worth: more than having been used today (see "mac_rank").
+const HABIT_POINTS: i64 = 2200i64
+
+// ---- pure ----
+
+fn habit_text(query: str) -> str {
+    let typed = fold(query.trim())
+    if typed.len() > HABIT_LONG || typed.contains("\t") || typed.contains("\n") { "" } else { typed }
+}
+
+/// Takes in a choice. The others made with the same words lose a little: a
+/// change of mind wins after a few times.
+pub fn learn_habit(mut s: State, key: u64) {
+    let typed = habit_text(s.query)
+    if typed.is_empty() { return }
+    let next: Vec<Habit> = []
+    let times = 1u64
+    let oldest = 0u64
+    for h in s.habits {
+        if h.typed == typed && h.key == key {
+            times = if h.times < HABIT_MOST { h.times + 1u64 } else { HABIT_MOST }
+            continue
+        }
+        let left = if h.typed == typed { h.times - 1u64 } else { h.times }
+        if left > 0u64 { next.push(Habit { typed: h.typed.clone(), key: h.key, times: left, at: h.at }) }
+    }
+    next.push(Habit { typed, key, times, at: s.now })
+    // The first is the one that has gone longest without being chosen.
+    if next.len() > HABITS_KEPT { let _ = try { let _gone = next.remove(0u64)?; true } catch { _ => false } }
+    s.habits = move next
+    s.orders.push(Order.Habits)
+}
+
+pub fn forget_habits(mut s: State) {
+    s.habits.clear()
+    s.orders.push(Order.Habits)
+}
+
+/// What a row gains from what was chosen before. With more or fewer letters of
+/// the same word it counts for half.
+pub fn habit_points(habits: Vec<Habit>, typed: str, key: u64) -> i64 {
+    let best = 0i64
+    if typed.is_empty() { return best }
+    for h in habits {
+        if h.key != key { continue }
+        let points = h.times.to_i64() * HABIT_POINTS
+        if h.typed != typed {
+            if !h.typed.starts_with(typed) && !typed.starts_with(h.typed) { continue }
+            points = points / 2i64
+        }
+        if points > best { best = points }
+    }
+    best
+}
+
+pub fn habits_text(habits: Vec<Habit>) -> str {
+    let out = ""
+    for h in habits { out.push("${h.typed}\t${h.key}\t${h.times}\t${h.at}\n") }
+    out
+}
+
+/// A line that is not understood is left out.
+pub fn parse_habits(text: str) -> Vec<Habit> {
+    let out: Vec<Habit> = []
+    for line in text.split("\n") {
+        let f = line.split("\t")
+        if f.len() != 4u64 || f[0u64].is_empty() { continue }
+        let key = number(f[1u64])
+        let times = number(f[2u64])
+        if key < MAC_KEY || times == 0u64 || times > HABIT_MOST || out.len() == HABITS_KEPT { continue }
+        out.push(Habit { typed: f[0u64].clone(), key, times, at: number(f[3u64]) })
+    }
+    out
+}
+
+// ---- files ----
+
+pub fn load_habits(home: str) -> Vec<Habit> needs { std.sys.Fs } {
+    if home.is_empty() { return [] }
+    let raw: Vec<u8> = try { std.sys.Fs.read("${home}/costumbres")? } catch { _ => [] }
+    parse_habits(std.text.from_utf8_lossy(raw.view_of()))
+}
+
+/// Whole and swapped, as the settings. With nothing to keep there is no file.
+pub fn save_habits(home: str, habits: Vec<Habit>) -> bool needs { std.sys.Fs } {
+    if home.is_empty() { return true }
+    try {
+        let path = "${home}/costumbres"
+        if habits.is_empty() {
+            if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+        } else {
+            std.sys.Fs.write("${path}.nuevo", std.bytes.of_str(habits_text(habits)))?
+            std.sys.Fs.rename("${path}.nuevo", path)?
+        }
+        true
+    } catch { _ => false }
+}

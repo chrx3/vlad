@@ -58,6 +58,7 @@ extern service Native {
     fn mac_look(path: [u8]) -> u64 = "vlad_mac_look";
     fn mac_looking() -> u64 = "vlad_mac_looking";
     fn mac_run(what: [u8]) -> u64 = "vlad_mac_run";
+    fn hotkey_used(code: u64, held: u64) -> u64 = "vlad_hotkey_used";
     fn convert_select(kind: u64, what: [u8], named: [u8]) -> u64 = "vlad_select";
     fn convert_offer(mut out: [u8]) -> u64 = "vlad_offer";
     fn convert_targets(kind: u64, what: [u8], mut out: [u8]) -> u64 = "vlad_targets";
@@ -213,6 +214,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let prefs = load_prefs(home)
     restore(mut s, prefs, floating)
     restore_choices(mut s, prefs)
+    s.habits = load_habits(home)
     // The native side writes in the same language: see "native/tongue.m".
     let spoken = tell_tongue(s.tongue)
     let kept = kept_of(s)
@@ -231,10 +233,9 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     shell(s, mut r.sh)
     r.reconcile_windows()
     let hotkey = false
-    let launcher = false
     let opened = r.with_window(ui.app.MAIN) { mut w =>
         hotkey = w.register_hotkey(1u32, HOTKEY_V, ui.Mods { ctrl: true, opt: true })
-        launcher = w.register_hotkey(2u32, HOTKEY_SPACE, ui.Mods { opt: true })
+        bind_launcher(mut s, mut w)
         let _ = w.set_dock_icon_visible(false)
     }
     if !opened { return 2u8 }
@@ -243,7 +244,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let _ = Native.drag_ready(std.bytes.of_str(if home.is_empty() { "" } else { "${home}/arrastre" }))
     let _ = Native.drop_ready()
     if !hotkey { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+V shortcut is taken") }
-    if !launcher { std.sys.Stdio.eprintln("vlad: the Option+Space shortcut is taken") }
+    if s.hotkey_state != HOTKEY_FINE { std.sys.Stdio.eprintln("vlad: the shortcut of the launcher is taken") }
     place(mut r, s)
 
     let moving = false
@@ -324,6 +325,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
             more = load_images(mut s, home, scale, mut w)
             if load_peek(mut s, home, scale, mut w) { more = true }
             if load_mac_icons(mut s, scale, mut w) { more = true }
+            if s.hotkey != s.hotkey_bound { bind_launcher(mut s, mut w) }
         }
         if more || fitted { r.invalidate(ui.app.MAIN) }
         // What VoiceOver is told without its focus moving.
@@ -344,6 +346,23 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let why = if s.quit_pressed { "the Quit button" } else { "the window or the app was closed" }
     std.sys.Stdio.eprintln("vlad: exit, ${why}")
     0u8
+}
+
+/// Registers the shortcut chosen for the launcher, in place of the one before.
+fn bind_launcher(mut s: State, mut w: ui.Window) needs { ui.WindowHost, Native } {
+    let _ = w.unregister_hotkey(2u32)
+    s.hotkey_bound = s.hotkey
+    s.hotkey_state = HOTKEY_FINE
+    if s.hotkey == HOTKEY_NONE { return }
+    if !w.register_hotkey(2u32, HOTKEY_SPACE, hotkey_mods(s.hotkey)) { s.hotkey_state = HOTKEY_TAKEN }
+    check_hotkey(mut s)
+}
+
+/// macOS keeps the shortcuts of its own, and says nothing on registering one.
+fn check_hotkey(mut s: State) needs { Native } {
+    if s.hotkey == HOTKEY_NONE || s.hotkey_state == HOTKEY_TAKEN { return }
+    let used = Native.hotkey_used(HOTKEY_SPACE.to_u64(), hotkey_bits(s.hotkey)) == 1u64
+    s.hotkey_state = if used { HOTKEY_SYSTEM } else { HOTKEY_FINE }
 }
 
 /// Says which language the native side writes in.

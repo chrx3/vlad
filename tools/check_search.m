@@ -17,6 +17,7 @@ uint64_t vlad_mac_icon(const uint8_t *path, size_t n, uint64_t side, uint8_t *ou
 uint64_t vlad_mac_looking(void);
 uint64_t vlad_mac_run(const uint8_t *what, size_t n);
 int vlad_can_lock(void);
+uint64_t vlad_hotkey_used(uint64_t code, uint64_t held);
 NSURL *vlad_mac_target(NSString *path);
 NSString *vlad_mac_escape(NSString *word);
 uint64_t vlad_heard(uint64_t *out, size_t cap);
@@ -107,7 +108,7 @@ static int drawn(NSString *name) {
 // The launcher. Its commands are never run here: they would lock this Mac.
 static void launcher(void) {
     int blank = 0;
-    for (NSString *name in @[@"doc.on.clipboard", @"gearshape", @"lock", @"display", @"moon", @"doc.on.doc", @"link", @"paintpalette", @"equal", @"globe"]) {
+    for (NSString *name in @[@"doc.on.clipboard", @"gearshape", @"lock", @"display", @"moon", @"doc.on.doc", @"link", @"paintpalette", @"equal", @"globe", @"safari"]) {
         int solid = drawn([@"symbol:" stringByAppendingString:name]);
         // The veil behind is faint: what is solid is the symbol.
         if (solid < 40 || solid > 1600) { blank++; printf("     %s: %d\n", name.UTF8String, solid); }
@@ -115,6 +116,9 @@ static void launcher(void) {
     check(!blank, "every symbol of the launcher is drawn");
     check(vlad_can_lock(), "this system can lock the screen");
     check(!vlad_mac_run((const uint8_t *)"rm", 2) && !vlad_mac_run(NULL, 0), "nothing but its commands is run");
+    // Spotlight's depends on this Mac; nobody has this one.
+    printf("     Command + Space is %s\n", vlad_hotkey_used(49, 8) ? "of macOS" : "free");
+    check(!vlad_hotkey_used(111, 15), "a shortcut nobody has is free");
     double first, end;
     NSArray *found = results(answer(@"\x01", &first, &end));
     NSUInteger used = 0, others = 0;

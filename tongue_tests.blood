@@ -174,9 +174,10 @@ fn mac_screens(mut out: Vec<str>, t: Tongue) {
 
 /// The launcher: just opened, with something of each kind, and waiting.
 fn launch_screens(mut out: Vec<str>, t: Tongue) {
-    for (query, state) in [("", MAC_DONE), ("", MAC_SEARCHING), ("u", MAC_OFF), ("uno", MAC_DONE), ("2+2", MAC_DONE), ("zzz", MAC_SEARCHING)] {
+    for (query, state) in [("", MAC_DONE), ("", MAC_SEARCHING), ("u", MAC_OFF), ("uno", MAC_DONE), ("2+2", MAC_DONE), ("zzz", MAC_SEARCHING), ("uno.cl", MAC_DONE)] {
         let s = open_at(t, plain_clips())
         launch_on(mut s)
+        s.turn = Spring { x: 1.0 }
         s.query = query.clone()
         launch_answer(mut s, state, "0\t9\t0\t0\tUno\tUno\t/Applications/Uno.app\n3\t0\t0\t0\tuno.pdf\tuno.pdf\t/tmp/x/uno.pdf\n")
         s.size.w = Spring { x: LAUNCH_W }
@@ -184,7 +185,7 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
         written(mut out, s)
         for h in s.mac.hits { out.push(mac_spoken(t, h, s.mac.home, s.now)) }
     }
-    for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Web] {
+    for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Site, MacKind.Web] {
         out.push(mac_menu(t, kind))
         out.push(mac_kind_word(t, kind))
     }
@@ -240,6 +241,9 @@ fn settings_and_words(mut out: Vec<str>, t: Tongue) {
             s.ignored.push(Ignored { bundle: "com.example.Keys", name: "Safari" })
         }
         if login == 3u64 { s.history.clips.clear() }
+        s.hotkey = if login == 1u64 { HOTKEY_NONE } else { 3u64 }
+        s.hotkey_state = login % 3u64
+        for i in 0u64..login { s.habits.push(Habit { typed: "x", key: MAC_KEY + i, times: 1u64, at: 0u64 }) }
         // Every field of every line but the names of the rows and their numbers.
         for line in sheet_text(s).split("\n") {
             let fields = line.split("\t")

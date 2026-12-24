@@ -32,7 +32,7 @@ const RUN_SETTINGS: str = "settings"
 pub fn is_file(kind: MacKind) -> bool {
     match kind {
         .App | .Folder | .Document | .Image | .Other => true
-        .Setting | .Sum | .Command | .Clip | .Web => false
+        .Setting | .Sum | .Command | .Clip | .Site | .Web => false
     }
 }
 
@@ -54,8 +54,11 @@ pub fn launch_on(mut s: State) {
     mac_reset(mut s)
     take_keys(mut s)
     s.keys.finding = true
-    // Already in sight, it grows into its size.
-    if openness(s) < 0.02 { snap_size(mut s) }
+    // Already in sight, it grows into its size and its field.
+    if openness(s) < 0.02 {
+        snap_size(mut s)
+        s.turn = Spring { x: 1.0 }
+    }
     rearrange(mut s)
 }
 
@@ -72,13 +75,35 @@ pub fn launch_off(mut s: State) {
 
 // ---- where things go ----
 
+// Between the history and the launcher "State.turn" goes from 0 to 1, and all of
+// it follows: first the field goes down and the buttons leave, and then it
+// widens. That way it never passes over a button nor behind the notch.
+
+/// How far down the field is, and how wide.
+pub fn turn_down(s: State) -> f32 { smooth(clamp01(s.turn.x) / 0.5) }
+pub fn turn_wide(s: State) -> f32 { smooth((clamp01(s.turn.x) - 0.35) / 0.65) }
+
+/// How much shows of what the body holds: it changes while it cannot be seen.
+pub fn turn_show(s: State) -> f32 {
+    let on = if s.launch { clamp01(s.turn.x) } else { 1.0 - clamp01(s.turn.x) }
+    smooth((on - 0.2) / 0.8)
+}
+
+pub fn turn_step(mut s: State, dt: f32) {
+    let to: f32 = if s.launch { 1.0 } else { 0.0 }
+    s.turn = settle(s, s.turn, to, 200.0, 28.0, dt)
+    if resting(s.turn, to, 0.004) { s.turn = Spring { x: to } }
+}
+
+pub fn turning(s: State) -> bool { s.want_open && s.turn.x != if s.launch { 1.0 } else { 0.0 } }
+
 /// Top of the field: under the notch, if there is one.
 pub fn launch_top(s: State) -> f32 {
     if on_edge(s) && s.screen.notch_h > 0.0 { head_room(s.screen) + 4.0 } else { 14.0 }
 }
 
 /// What does not scroll at the foot of the body.
-pub fn foot_of(s: State) -> f32 { if s.launch { LAUNCH_FOOT } else { 0.0 } }
+pub fn foot_of(s: State) -> f32 { whole(LAUNCH_FOOT * turn_down(s)) }
 
 // ---- what is asked ----
 
@@ -177,6 +202,50 @@ pub fn web_address(text: str) -> str {
     out
 }
 
+// Endings of a site that are not those of a file. "main.rs" or "photo.ai" are
+// looked for unless what follows says it is an address.
+const SITES: [str; 28] = [
+    "com", "org", "net", "edu", "gov", "io", "dev", "co", "me", "tv", "info", "tech", "online", "store",
+    "cloud", "blog", "news", "xyz", "site", "cl", "ar", "mx", "es", "pe", "uy", "br", "uk", "us",
+]
+
+/// The address that was typed, if it is one: "github.com" or "localhost:3000/x".
+pub fn site_of(typed: str) -> Option<str> {
+    let small = fold(typed)
+    let scheme = small.starts_with("https://") || small.starts_with("http://")
+    let from = if small.starts_with("https://") { 8u64 } else if scheme { 7u64 } else { 0u64 }
+    if typed.len() <= from || typed.len() > 2000u64 { return .None }
+    // Where the name of the site ends.
+    let end = typed.len()
+    let port = 0u64
+    for i in from..typed.len() {
+        let b = typed.byte(i)
+        if b <= 32u8 { return .None }
+        if i >= end { continue }
+        if b == 47u8 || b == 63u8 || b == 35u8 { end = i }
+        else if b == 58u8 && port == 0u64 { port = i }
+        else if port > 0u64 {
+            if b < 48u8 || b > 57u8 { return .None }
+        } else {
+            let plain = (b >= 48u8 && b <= 57u8) || (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || b == 45u8 || b == 46u8 || b >= 128u8
+            if !plain { return .None }
+        }
+    }
+    if port > 0u64 && (port + 1u64 == end || port > end) { return .None }
+    let host = typed[from..if port > 0u64 { port } else { end }].clone()
+    if fold(host) == "localhost" { return if scheme { .Some(typed.clone()) } else if port > 0u64 { .Some("http://${typed}") } else { .None } }
+    let parts = host.split(".")
+    if parts.len() < 2u64 { return .None }
+    for p in parts { if p.is_empty() || p.starts_with("-") || p.ends_with("-") { return .None } }
+    let last = fold(parts[parts.len() - 1u64])
+    if last.len() < 2u64 { return .None }
+    for i in 0u64..last.len() { if last.byte(i) < 97u8 { return .None } }
+    let known = scheme || end < typed.len() || port > 0u64 || fold(parts[0u64]) == "www"
+    for ending in SITES { if last == ending { known = true } }
+    if !known { return .None }
+    .Some(if scheme { typed.clone() } else { "https://${typed}" })
+}
+
 /// The last used apps, kept so that the launcher opens on them at once.
 fn remember_recents(mut s: State) {
     if s.mac.asked != ONLY_APPS || !launch_settled(s) || s.mac.found == 0u64 { return }
@@ -232,6 +301,12 @@ pub fn launch_compose(mut s: State) -> f32 {
     if sum_of(t, typed) is .Some(sum) {
         let at = add_own(mut s, MacHit {
             key: mac_key("vlad:sum"), kind: MacKind.Sum, name: sum.answer.clone(), path: sum.answer.clone(), icon: "symbol:equal", about: sum.said.clone()
+        })
+        put_row(mut s, at, mut y)
+    }
+    if site_of(typed) is .Some(address) {
+        let at = add_own(mut s, MacHit {
+            key: mac_key("vlad:site"), kind: MacKind.Site, name: say(t, "Open ${typed}", "Abrir ${typed}"), path: address.clone(), icon: "symbol:safari", about: address
         })
         put_row(mut s, at, mut y)
     }
@@ -319,6 +394,13 @@ pub fn launch_keys(mut v: ui.View<Msg>) {
 
 // ---- what is done with a row ----
 
+/// What was typed leads to this row from now on. Only for what stays the same
+/// from one day to another.
+pub fn launch_learn(mut s: State, i: u64) {
+    let h = s.mac.hits[i]
+    if s.launch && (is_file(h.kind) || h.kind == MacKind.Setting || h.kind == MacKind.Command) { learn_habit(mut s, h.key) }
+}
+
 /// Does what a row is for. True when it was one of the launcher's own.
 pub fn launch_run(mut s: State, i: u64) -> bool {
     let kind = s.mac.hits[i].kind
@@ -379,7 +461,7 @@ fn foot_action(mut v: ui.View<Msg>, key: str, words: str, keys: str, spoken: str
 /// It is placed from the lower edge of the body, "tall" under the head.
 pub fn launch_foot(s: State, mut v: ui.View<Msg>, width: f32, tall: f32) {
     let line = v.style(ui.Style { bg: .Some(veil(0.14)) })
-    v.col("foot-at", place_at(0.0, tall - LAUNCH_FOOT)) { mut v =>
+    v.col("foot-at", place_at(0.0, tall - foot_of(s))) { mut v =>
         v.stack("foot", ui.Box { w: .Fixed(width), h: .Fixed(LAUNCH_FOOT) }) { mut v =>
             v.col("line", ui.Box { style: line, w: .Fixed(width), h: .Fixed(1.0) }) { mut v => v.decorative() }
             if mac_hit(s, mac_taken(s)) is .Some(i) {

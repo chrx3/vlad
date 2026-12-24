@@ -4,6 +4,7 @@
 // icons, and what only the system can do with a result: open it, show it or look
 // at it. Nothing that is typed or found is written anywhere.
 #import <AppKit/AppKit.h>
+#import <Carbon/Carbon.h>
 #import <CoreServices/CoreServices.h>
 #import <Quartz/Quartz.h>
 #include <dlfcn.h>
@@ -633,6 +634,22 @@ uint64_t vlad_mac_run(const uint8_t *text, size_t n) {
         lock();
         return 1;
     }
+}
+
+// Whether macOS has this shortcut for itself, such as Command + Space for
+// Spotlight. held: 1 Control, 2 Option, 4 Shift, 8 Command.
+uint64_t vlad_hotkey_used(uint64_t code, uint64_t held) {
+    CFArrayRef list = NULL;
+    if (CopySymbolicHotKeys(&list) != noErr || !list) return 0;
+    NSArray<NSDictionary *> *all = CFBridgingRelease(list);
+    NSInteger wanted = (held & 1 ? controlKey : 0) | (held & 2 ? optionKey : 0) | (held & 4 ? shiftKey : 0) | (held & 8 ? cmdKey : 0);
+    for (NSDictionary *one in all) {
+        if (![one[(__bridge id)kHISymbolicHotKeyEnabled] boolValue]) continue;
+        if ([one[(__bridge id)kHISymbolicHotKeyCode] unsignedLongLongValue] != code) continue;
+        NSInteger mods = [one[(__bridge id)kHISymbolicHotKeyModifiers] integerValue];
+        if ((mods & (controlKey | optionKey | shiftKey | cmdKey)) == wanted) return 1;
+    }
+    return 0;
 }
 
 @interface VladLook : NSResponder <QLPreviewPanelDataSource, QLPreviewPanelDelegate>
