@@ -304,6 +304,56 @@ fn loose_in(n: Letters, typed: Vec<u32>, mut found: Vec<u64>) -> bool {
     false
 }
 
+/// The beginnings of the words of a name, one after another from its first:
+/// "vsc" and "vscode" are Visual Studio Code. Where each letter is.
+fn initials_in(n: Letters, typed: Vec<u32>, done: u64, from: u64, mut found: Vec<u64>) -> bool {
+    let k = 0u64
+    while done + k < typed.len() && from + k < n.ch.len() && n.ch[from + k] == typed[done + k] {
+        found.push(from + k)
+        k += 1u64
+        // Two words at least: the start of one is another thing.
+        if done + k == typed.len() && done > 0u64 { return true }
+        let next = from + k
+        while next < n.ch.len() && !n.start[next] { next += 1u64 }
+        // Past a dash or a bracket that stands alone.
+        while next + 1u64 < n.ch.len() && n.start[next + 1u64] { next += 1u64 }
+        if done + k < typed.len() && next < n.ch.len() && initials_in(n, typed, done + k, next, mut found) { return true }
+    }
+    for _i in 0u64..k { let _ = try { let _gone = found.pop()?; true } catch { _ => false } }
+    false
+}
+
+/// A word of the name starts with what was typed but for two letters swapped,
+/// or one too many. Never the first letter.
+fn slipped(n: Letters, typed: Vec<u32>) -> bool {
+    if typed.len() < 4u64 { return false }
+    for i in 1u64..typed.len() {
+        let swapped: Vec<u32> = [c for c in typed]
+        if i + 1u64 < typed.len() {
+            swapped[i] = typed[i + 1u64]
+            swapped[i + 1u64] = typed[i]
+            if place_in(n, swapped, true) is .Some(_) { return true }
+        }
+        if typed.len() > 4u64 {
+            let less: Vec<u32> = []
+            for k in 0u64..typed.len() { if k != i { less.push(typed[k]) } }
+            if place_in(n, less, true) is .Some(_) { return true }
+        }
+    }
+    false
+}
+
+/// Apps and panes, which are what is opened by name, answer to their initials
+/// and to a slip too.
+fn app_tier(name: str, words: Vec<Vec<u32>>) -> u64 {
+    let tier = mac_tier(name, words)
+    if tier >= TIER_WORDS || words.len() != 1u64 { return tier }
+    let n = letters_of(name)
+    let found: Vec<u64> = []
+    if initials_in(n, words[0u64], 0u64, 0u64, mut found) { return TIER_WORDS }
+    if tier == TIER_NONE && slipped(n, words[0u64]) { TIER_LOOSE } else { tier }
+}
+
 fn joined(words: Vec<Vec<u32>>) -> Vec<u32> {
     let out: Vec<u32> = []
     for i in 0u64..words.len() {
@@ -351,7 +401,10 @@ pub fn mac_marks(name: str, words: Vec<Vec<u32>>) -> Vec<(u64, u64)> {
             }
         }
         let found: Vec<u64> = []
-        if missing && loose_in(n, typed, mut found) {
+        if missing && words.len() == 1u64 && initials_in(n, typed, 0u64, 0u64, mut found) {
+            for k in 0u64..lit.len() { lit[k] = false }
+            for i in found { lit[i] = true }
+        } else if missing && loose_in(n, typed, mut found) {
             for i in found { lit[i] = true }
         }
     }
@@ -416,11 +469,12 @@ fn ago(now: u64, at: u64) -> u64 { if at == 0u64 { 1000000u64 } else { now.satur
 /// and settings, what was used lately and the user's folders, and what belongs
 /// to programs goes down.
 pub fn mac_rank(h: MacHit, words: Vec<Vec<u32>>, now: u64, home: str) -> i64 {
-    let tier = mac_tier(h.name, words)
+    let app = h.kind == MacKind.App || h.kind == MacKind.Setting
+    let tier = if app { app_tier(h.name, words) } else { mac_tier(h.name, words) }
     let second = false
     // The other name: of an app or a pane, in the other language; of a file, with its ending.
     if tier < TIER_START && !h.other.is_empty() && h.other != h.name {
-        let t = mac_tier(h.other, words)
+        let t = if app { app_tier(h.other, words) } else { mac_tier(h.other, words) }
         // Loosely, only for what can be told apart at a glance.
         if t > tier && (t > TIER_LOOSE || h.kind == MacKind.App || !is_file(h.kind)) {
             tier = t

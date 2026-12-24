@@ -456,3 +456,26 @@ test "a pane of Settings is only opened" {
     mac_open(mut s, key)
     assert s.mac.orders.len() == 1u64 && !s.want_open
 }
+
+test "an app is found by its initials and with a slip of the fingers" {
+    for (path, typed) in [
+        ("/Applications/Visual Studio Code.app", "vsc"), ("/Applications/Visual Studio Code.app", "vscode")
+        ("/Applications/Google Chrome.app", "gc"), ("/Applications/Activity Monitor.app", "am")
+        ("/Applications/Google Chrome.app", "chorme"), ("/Applications/Google Chrome.app", "chrmoe")
+        ("/Applications/Calculator.app", "calcualtor"), ("/Applications/Spotify.app", "spotifyy")
+    ] {
+        assert mac_rank(found(MacKind.App, path), mac_words(typed), NOW_A, HOME_A) > 0i64
+    }
+    // Not from the middle of a name, and only apps and settings.
+    for (path, typed) in [("/Applications/Visual Studio Code.app", "sc"), ("/Applications/Google Chrome.app", "gx"), ("/Applications/Chess.app", "hcess")] {
+        assert mac_rank(found(MacKind.App, path), mac_words(typed), NOW_A, HOME_A) == 0i64
+    }
+    for typed in ["vsc", "chorme"] {
+        assert mac_rank(found(MacKind.Document, "${HOME_A}/Visual Studio Chrome.txt"), mac_words(typed), NOW_A, HOME_A) == 0i64
+    }
+    // A name that starts with what was typed still wins.
+    let words = mac_words("gc")
+    assert mac_rank(found(MacKind.App, "/Applications/GCalc.app"), words, NOW_A, HOME_A) > mac_rank(found(MacKind.App, "/Applications/Google Chrome.app"), words, NOW_A, HOME_A)
+    // And the letters that found it are lit.
+    assert mac_marks("Visual Studio Code", mac_words("vsc")) == [(0u64, 1u64), (7u64, 8u64), (14u64, 15u64)]
+}
