@@ -40,7 +40,7 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 - **English and Spanish.**
 - **Private:** everything stays on your Mac. What password managers mark as secret is not
   kept, and you can ignore any app.
-- **Light:** under 4 MB, and next to no processor use at rest.
+- **Light:** under 6 MB, and next to no processor use at rest.
 
 | Floating | Preview |
 |---|---|
@@ -84,7 +84,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Open or close | Control + Option + V (⌃⌥V), or click the island |
 | See the last copy without opening | Rest the pointer on the docked island |
 | Hide the island until you need it | Settings → Appearance → Floating Pill; it comes out when the pointer goes up to it |
-| See the welcome tour again | Settings → General → Welcome Tour |
+| See the welcome tour again | Settings → General → Welcome Tour; it has sound, and M mutes it |
 | Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); drag, or Space for a window. It hangs from the notch for a few seconds: drag it anywhere |
 | Open or close the launcher | Option + Space (⌥Space) |
 | Copy again | Click a card |

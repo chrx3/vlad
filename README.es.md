@@ -41,7 +41,7 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
 - **En inglés y en español.**
 - **Privado:** todo queda en tu Mac. No guarda lo que los gestores de contraseñas marcan
   como secreto, y puedes ignorar las apps que elijas.
-- **Liviano:** pesa menos de 4 MB, y en reposo casi no usa procesador.
+- **Liviano:** pesa menos de 6 MB, y en reposo casi no usa procesador.
 
 | Flotante | Vista previa |
 |---|---|
@@ -87,7 +87,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Abrir o cerrar | Control + Opción + V (⌃⌥V), o clic en la isla |
 | Ver la última copia sin abrir | Deja el puntero sobre la isla acoplada |
 | Esconder la isla hasta que la necesites | Ajustes → Apariencia → Píldora flotante; sale al acercar el puntero |
-| Ver de nuevo la bienvenida | Ajustes → General → Bienvenida |
+| Ver de nuevo la bienvenida | Ajustes → General → Bienvenida; tiene sonido, y M lo silencia |
 | Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); arrastra, o Espacio para una ventana. Queda unos segundos colgando del notch: arrástrala adonde quieras |
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
 | Copiar de nuevo | Clic en una tarjeta |
