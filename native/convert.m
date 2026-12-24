@@ -102,7 +102,7 @@ static BOOL vlad_has_pages(NSString *path) {
     return count > 1;
 }
 
-static NSString *vlad_first_page(void) { return vlad_say(@"First page only", @"Solo la primera página"); }
+static NSString *vlad_first_page(void) { return vlad_say(@"First page only", @"Solo la 1.ª página"); }
 
 static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
     VladKind kind = vlad_kind(path);

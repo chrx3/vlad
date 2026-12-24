@@ -722,7 +722,7 @@ static void check_pages(void) {
     for (NSArray *chosen in @[@[scan], @[photo, scan]]) {
         for (VladOffer *o in vlad_offers(chosen, 0)) {
             BOOL all = [o.format hasPrefix:@"pdf"] || [o.format isEqualToString:@"tiff"];
-            said = said && (all || [o.note isEqualToString:@"Solo la primera página"]);
+            said = said && (all || [o.note isEqualToString:@"Solo la 1.ª página"]);
         }
     }
     expect(said, @"a TIFF of several pages says which go");
