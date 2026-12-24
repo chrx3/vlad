@@ -253,6 +253,7 @@ pub fn take_in(mut s: State, home: str, move c: Clip, whole: Vec<u8>) -> bool ne
         raise_copied(mut s)
         raise(mut s.history, id, c.at)
         let _ = note(mut s, home, "^\t${id}\t${c.at}\n")
+        keep_newer_above(mut s, home, c.id)
         if c.kind == Kind.Image { erase(home, c.id) }
         return true
     }
@@ -272,8 +273,29 @@ pub fn take_in(mut s: State, home: str, move c: Clip, whole: Vec<u8>) -> bool ne
     extras_of(c, mut line)
     let _ = note(mut s, home, line)
     raise_copied(mut s)
+    let stamp = c.id
     s.history.clips.push(move c)
+    keep_newer_above(mut s, home, stamp)
     true
+}
+
+const SAVING_MOST: u64 = 60000u64
+
+/// An image takes a moment to save: what was copied after it goes back above,
+/// in the log as well. Never that long: further ahead is a clock set back.
+fn keep_newer_above(mut s: State, home: str, stamp: u64) needs { std.sys.Fs, std.sys.Stdio } {
+    let ids: Vec<u64> = []
+    let ats: Vec<u64> = []
+    for c in s.history.clips {
+        if c.at > stamp && c.at - stamp < SAVING_MOST && c.id != stamp {
+            ids.push(c.id)
+            ats.push(c.at)
+        }
+    }
+    for i in 0u64..ids.len() {
+        raise(mut s.history, ids[i], ats[i])
+        let _ = note(mut s, home, "^\t${ids[i]}\t${ats[i]}\n")
+    }
 }
 
 /// Takes in whatever was copied since the last time.

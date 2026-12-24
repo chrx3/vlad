@@ -271,6 +271,12 @@ fn take(mut s: State, home: str, id: u64, text: str) -> bool needs { Native, std
     take_in(mut s, home, text_in(id), std.bytes.of_str(text))
 }
 
+fn order(h: History) -> str {
+    let out = ""
+    for c in h.clips { out.push("${c.id} ") }
+    out
+}
+
 /// Makes what a history folder holds.
 fn prepare(home: str) needs { std.sys.Fs } {
     let _ = try { std.sys.Fs.make_dir_all("${home}/texts")?; true } catch { _ => false }
@@ -317,6 +323,30 @@ test "a card copied again stays under what is copied after it" {
         let back = load(home)
         assert s.history.clips[2u64].text == "tres" && s.history.clips[1u64].text == "uno"
         assert back.clips[2u64].text == "tres" && back.clips[1u64].text == "uno"
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+test "an image that takes long to save stays under what was copied after it" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        assert take(mut s, home, 10u64, "antes")
+        assert take(mut s, home, 30u64, "despues")
+        let picture = Clip { id: 20u64, at: 20u64, kind: Kind.Image, bytes: 9u64, w: 4u64, h: 4u64, hash: 5u64, app: "Fotos" }
+        assert take_in(mut s, home, picture, [])
+        assert order(s.history) == "10 20 30 " && order(load(home)) == "10 20 30 "
+        // The same picture copied again, and again slow to arrive.
+        assert take(mut s, home, 50u64, "luego")
+        let again = Clip { id: 40u64, at: 40u64, kind: Kind.Image, bytes: 9u64, w: 4u64, h: 4u64, hash: 5u64, app: "Fotos" }
+        assert take_in(mut s, home, again, [])
+        assert order(s.history) == "10 30 20 50 " && order(load(home)) == "10 30 20 50 "
+        // The clock was set back an hour: a card from before is not "newer".
+        s.history.clips[0u64].at = 3600000u64
+        assert take(mut s, home, 60u64, "con otra hora")
+        assert order(s.history) == "10 30 20 50 60 "
         std.r#test.TempDir.close(move dir)?
     } }
 }
