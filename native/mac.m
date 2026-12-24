@@ -420,6 +420,8 @@ static void mac_run(uint64_t asked, NSString *text) {
     for (NSString *line in mac_catalog()) {
         // Its path, the last field, so that the index does not bring it twice.
         NSString *path = [[line substringToIndex:line.length - 1] componentsSeparatedByString:@"\t"].lastObject;
+        // The list is made again only now and then: an app taken away since is left out.
+        if ([path hasPrefix:@"/"] && ![NSFileManager.defaultManager fileExistsAtPath:path]) continue;
         mac_places[path] = @(mac_lines.count);
         [mac_lines addObject:line];
         mac_date(mac_lines.count - 1, mac_used[path].unsignedLongLongValue);

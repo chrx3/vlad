@@ -289,8 +289,35 @@ static void dates(void) {
     ask(@"");
 }
 
-int main(void) {
+// An app taken away is not offered any more. It runs in a home of its own, made
+// by "main": nothing is put among the apps of the person.
+static int gone(void) {
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSString *app = [NSHomeDirectory() stringByAppendingPathComponent:@"Applications/Zqxj Check.app"];
+    [files createDirectoryAtPath:app withIntermediateDirectories:YES attributes:nil error:nil];
+    double first, end;
+    BOOL listed = holds(results(answer(@"zqxj", &first, &end)), app);
+    [files removeItemAtPath:app error:nil];
+    BOOL still = holds(results(answer(@"zqxj", &first, &end)), app);
+    ask(@"");
+    return listed && !still ? 0 : 1;
+}
+
+static int apart(NSString *me, NSString *home) {
+    NSMutableDictionary *env = [NSProcessInfo.processInfo.environment mutableCopy];
+    env[@"CFFIXED_USER_HOME"] = home;
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:me];
+    task.arguments = @[@"gone"];
+    task.environment = env;
+    if (![task launchAndReturnError:nil]) return 1;
+    [task waitUntilExit];
+    return task.terminationStatus;
+}
+
+int main(int argc, char **argv) {
     @autoreleasepool {
+        if (argc > 1) return gone();
         NSString *work = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
         [NSFileManager.defaultManager createDirectoryAtPath:work withIntermediateDirectories:YES attributes:nil error:nil];
         double before = resident_mb();
@@ -299,6 +326,7 @@ int main(void) {
         launcher();
         tongues();
         dates();
+        check(!apart(@(argv[0]), work), "an app taken away is not offered");
         printf("     memory: %.1f MB before, %.1f MB after searching\n", before, resident_mb());
         pump(1.0);
         double cpu = cpu_ms();
