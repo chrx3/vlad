@@ -1,0 +1,181 @@
+// What the files of the image editor share. The marks and what is done to them
+// are in mark_model.m, how they are painted, on the screen and in the result, in
+// mark_draw.m, the hand that draws them in mark_canvas.m, and the window in
+// mark.m. A new tool is a line or two in each, and none needs to know the others.
+#import "sheet.h"
+
+// ---- mark_model.m ----
+
+// The tools, in their order in the row. All but the last leave a mark.
+typedef NS_ENUM(NSInteger, VladTool) { VLAD_ARROW, VLAD_BOX, VLAD_PEN, VLAD_GLOW, VLAD_WORDS, VLAD_STEP, VLAD_COVER, VLAD_CROP, VLAD_TOOLS };
+
+// What was used last, which is what is offered: a colour for lines and letters,
+// one to highlight and one to cover, by their place in the row, and a thickness.
+typedef struct { NSInteger line, glow, cover, thick; } VladLook;
+#define VLAD_LOOK_ORIGINAL ((VladLook){0, 1, 4, 1})
+enum { VLAD_INKS = 6, VLAD_THICKS = 3 };
+uint32_t vlad_ink(NSInteger at);
+NSString *vlad_ink_name(NSInteger at);
+/// The colour of a look that a tool uses. The one of the crop is of no use.
+NSInteger *vlad_look_ink(VladLook *look, VladTool tool);
+/// As one number, for Blood to remember: see "edit.blood". One that is broken
+/// gives the look it came with.
+uint64_t vlad_look_code(VladLook look);
+VladLook vlad_look_from(uint64_t code);
+
+/// One mark, in pixels of the image from its top left. Once in a VladWork it is
+/// never changed: "with" gives another one, that takes its place.
+@interface VladMark : NSObject <NSCopying>
+@property NSUInteger ident;
+@property VladTool kind;
+@property uint32_t colour;
+@property NSInteger thick;
+/// Pixels of the image per point of thickness.
+@property double unit;
+/// Both ends, two opposite corners, all that the pen went through, the top left
+/// of a text or the middle of a step.
+@property(copy) NSData *points;
+/// How tall its letters are, or the radius of a step.
+@property double size;
+@property(copy) NSString *text;
+/// Where the lines of a text break; 0 is never.
+@property double wide;
++ (instancetype)of:(VladTool)kind at:(NSPoint)p colour:(uint32_t)colour thick:(NSInteger)thick unit:(double)unit;
+- (VladMark *)with:(void (^)(VladMark *m))change;
+- (NSUInteger)count;
+- (NSPoint)at:(NSUInteger)i;
+/// The same with its last point there, or with one more.
+- (VladMark *)ending:(NSPoint)p;
+- (VladMark *)going:(NSPoint)p;
+- (VladMark *)moved:(NSSize)by;
+/// With another thickness: letters and steps take its size.
+- (VladMark *)thickened:(NSInteger)thick;
+/// How thick its line is.
+- (double)line;
+/// Where it is, without its thickness, and all that it paints.
+- (NSRect)box;
+- (NSRect)ink;
+- (BOOL)hit:(NSPoint)p within:(double)slack;
+/// The handles it is resized by; says how many. "even" keeps it straight, square
+/// or in proportion.
+- (NSUInteger)handles:(NSPoint *)out;
+- (VladMark *)pulled:(NSUInteger)handle to:(NSPoint)p even:(BOOL)even;
+@end
+
+/// The end of a line that goes on or across, or halfway.
+NSPoint vlad_straight(NSPoint from, NSPoint to);
+NSPoint vlad_square(NSPoint from, NSPoint to);
+/// A rectangle pulled by one of its eight handles, from the top left and around.
+NSRect vlad_rect_pulled(NSRect r, NSUInteger handle, NSPoint p, BOOL even);
+void vlad_rect_handles(NSRect r, NSPoint *out);
+/// The number of a step: they count by themselves, in the order they were put.
+NSUInteger vlad_step_number(NSArray<VladMark *> *marks, VladMark *mark);
+
+/// An image as something was done to all of it: without its background, say, or
+/// smaller.
+@interface VladPhoto : NSObject
+- (instancetype)initWithImage:(CGImageRef)image;
+@property(readonly) CGImageRef image;
+@end
+
+@class VladMoment;
+
+/// The marks over an image, from the lowest, how it is cropped, and all that can
+/// be undone.
+@interface VladWork : NSObject
+- (instancetype)initWithSize:(NSSize)size;
+@property(readonly) NSSize size;
+/// The image in place of the one it began with; nil while it is that one.
+@property(readonly) VladPhoto *photo;
+@property(readonly) double unit;
+@property(readonly) NSArray<VladMark *> *marks;
+@property(readonly) NSRect crop;
+/// What there is now, to know it from what there was.
+@property(readonly) VladMoment *now;
+@property(readonly) BOOL canUndo, canRedo;
+/// Nothing was done to the image, and there is something that is not saved.
+@property(readonly) BOOL bare, unsaved;
+- (VladMark *)mark:(NSUInteger)ident;
+/// Adds a mark or takes the place of the one it comes from. "joined" goes on with
+/// the last step instead of taking one of its own.
+- (void)put:(VladMark *)mark joined:(BOOL)joined;
+- (void)drop:(NSUInteger)ident;
+- (void)cropTo:(NSRect)r;
+/// What is done to the whole image goes through here: another image, with the
+/// marks and the crop where they are to be in it. It is one step, like any other.
+- (void)turnInto:(VladPhoto *)photo marks:(NSArray<VladMark *> *)marks crop:(NSRect)crop;
+- (BOOL)undo;
+- (BOOL)redo;
+/// What there was at that moment is safe somewhere.
+- (void)kept:(VladMoment *)then;
+@end
+
+// ---- mark_draw.m ----
+
+/// Paints some of the marks. The context counts pixels of the image, from its
+/// top left.
+void vlad_marks_draw(CGContextRef to, NSArray<VladMark *> *marks, NSRange which, NSRect dirty);
+NSSize vlad_text_size(VladMark *mark);
+NSDictionary *vlad_text_look(VladMark *mark);
+/// The size of an image as it is seen, without reading it whole.
+NSSize vlad_image_size(NSData *data);
+CGImageRef vlad_image_read(NSData *data) CF_RETURNS_RETAINED;
+/// A part of it, at so many pixels, for a screen.
+CGImageRef vlad_image_shown(CGImageRef image, NSRect part, NSSize size) CF_RETURNS_RETAINED;
+/// The result: the marks are part of its pixels, and nothing else of the image
+/// goes along but its colours and how large it is on paper ("scale").
+CGImageRef vlad_image_marked(CGImageRef image, NSArray<VladMark *> *marks, NSRect crop) CF_RETURNS_RETAINED;
+NSData *vlad_image_png(CGImageRef image, double scale);
+double vlad_image_scale(NSData *data);
+
+// ---- mark_canvas.m ----
+
+/// The image and its marks, and the hand that draws them.
+@interface VladCanvas : NSView
+- (instancetype)initWithWork:(VladWork *)work;
+@property(readonly) VladWork *work;
+@property(nonatomic) VladTool tool;
+@property VladLook look;
+/// The mark that is chosen, as it is now; nil if none is.
+@property(readonly) VladMark *chosen;
+@property(readonly) BOOL typing;
+/// Something changed: the work, what is chosen, or the tool.
+@property(copy) void (^changed)(void);
+/// A part of the image has to be made for this many pixels: see "show".
+@property(copy) void (^wanted)(NSRect part, NSSize pixels);
+/// Takes the middle of a place of its window, never larger than the image.
+- (void)fit:(NSRect)room;
+/// Where the image is, in the view that holds it.
+- (NSRect)place;
+- (void)show:(CGImageRef)image of:(NSRect)part;
+/// All that is seen, at so many pixels per point.
+- (CGImageRef)seen:(CGFloat)scale CF_RETURNS_RETAINED;
+/// Ends what is under way: a text is written, a gesture is dropped.
+- (void)settle;
+- (BOOL)letGo;
+- (void)leaveCrop:(BOOL)taking;
+- (void)recolour:(NSInteger)ink;
+- (void)thicken:(NSInteger)thick;
+- (void)erase;
+- (BOOL)nudge:(NSSize)by;
+- (void)undo;
+- (void)redo;
+/// The crop as it is in the hand.
+- (NSRect)cropNow;
+@end
+
+/// The names of the tools, their symbols and their keys.
+NSString *vlad_tool_name(VladTool tool);
+NSString *vlad_tool_symbol(VladTool tool);
+NSString *vlad_tool_key(VladTool tool);
+/// What a screen reader says of a mark.
+NSString *vlad_mark_name(NSArray<VladMark *> *marks, VladMark *mark);
+
+// ---- mark.m ----
+
+// For tools/check_mark.m and the pictures: built and never put on screen, in a
+// screen with this much room. What it has to read is there when it returns.
+NSWindow *vlad_edit_unseen(NSData *png, NSSize room);
+VladCanvas *vlad_edit_canvas(NSWindow *window);
+/// Waits for whatever it is making.
+void vlad_edit_wait(NSWindow *window);
