@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vlad: historial del portapapeles para Mac, en una isla de vidrio</title>
-<meta name="description" content="Vlad guarda cada texto, imagen y archivo que copias en una isla de Liquid Glass bajo el notch. Gratis y de código abierto, para macOS 26.">
-<meta name="theme-color" content="#25060e">
+<meta name="description" content="Vlad guarda cada texto, imagen y archivo que copias en una isla de Liquid Glass bajo el notch, abre lo que sea y recibe tus capturas. Gratis y de código abierto, para macOS 26.">
+<meta name="theme-color" content="#ece7e4">
 <link rel="canonical" href="https://vlad.chrsx3.com/es/">
 <link rel="alternate" hreflang="en" href="https://vlad.chrsx3.com/">
 <link rel="alternate" hreflang="es" href="https://vlad.chrsx3.com/es/">
@@ -13,79 +13,105 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://vlad.chrsx3.com/es/">
 <meta property="og:title" content="Vlad: historial del portapapeles para Mac, en una isla de vidrio">
-<meta property="og:description" content="Vlad guarda cada texto, imagen y archivo que copias en una isla de Liquid Glass bajo el notch. Gratis y de código abierto, para macOS 26.">
+<meta property="og:description" content="Vlad guarda cada texto, imagen y archivo que copias en una isla de Liquid Glass bajo el notch, abre lo que sea y recibe tus capturas. Gratis y de código abierto, para macOS 26.">
 <meta property="og:image" content="https://vlad.chrsx3.com/media/card-es.jpg">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="../style.css">
+<script>document.documentElement.classList.add('live')</script>
 <script type="module" src="../page.js"></script>
+<link rel="modulepreload" href="../stage.js">
+<link rel="modulepreload" href="../ink.js">
+<link rel="modulepreload" href="../island.js">
 </head>
 <body>
 <a class="skip" href="#main">Ir al contenido</a>
 <main id="main">
-<section class="scene">
-  <div class="tour">
-    <video muted loop playsinline preload="metadata" poster="../media/tour-es.webp" width="1600" height="1380" aria-label="Grabación de Vlad: la isla se abre desde el notch, recorre y busca en el historial, se despega como una gota, se abre flotando y vuelve."><source src="../media/tour-es.mp4" type="video/mp4"></video>
-    <button class="pause" type="button" aria-pressed="false" aria-label="Pausar la grabación" data-pause="Pausar la grabación" data-play="Reproducir la grabación"><svg class="stop" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1" width="4" height="14" rx="1.3"/><rect x="10" y="1" width="4" height="14" rx="1.3"/></svg><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.8v12.4a.8.8 0 0 0 1.2.7l10-6.2a.8.8 0 0 0 0-1.4l-10-6.2a.8.8 0 0 0-1.2.7z"/></svg></button>
-  </div>
-  <span class="probe" aria-hidden="true"></span>
-  <p class="hint">Esta funciona. Despégala del borde, busca, o copia cualquier texto de esta página.</p>
-  <script class="isle-words" type="application/json">{"lang":"es","root":"../","name":"Vlad, una demo que funciona","open":"Abrir Vlad","close":"Cerrar","float":"Flotar","dock":"Acoplar","search":"Buscar","none":"Sin resultados","today":"Hoy","yesterday":"Ayer","copied":"Copiado","failed":"Tu navegador no lo permitió","here":"Esta página","filters":[["all","Todo"],["texts","Textos"],["images","Imágenes"],["links","Enlaces"]],"clips":[{"image":"media/land-1.webp","w":480,"h":330,"text":"Cerros rojos al atardecer","app":"Vista Previa","ago":2},{"text":"La reunión del jueves pasa a las 11:00. Traigan los números del trimestre y las dudas sobre el contrato nuevo.","app":"Mail","ago":6},{"text":"https://developer.apple.com/design/human-interface-guidelines/materials","app":"Safari","ago":11},{"text":"fn main() -> u8 {\n    let total = 0u64\n    for i in 0u64..10u64 {\n        total += i\n    }\n    0u8\n}","code":true,"app":"Terminal","ago":24},{"image":"media/land-2.webp","w":480,"h":600,"text":"Cerros rosados de mañana","app":"Safari","ago":38},{"text":"#B3161F","app":"Figma","ago":52},{"text":"Comprar pan, leche y café ☕️","app":"Notas","ago":65},{"image":"media/land-3.webp","w":480,"h":300,"text":"Luna roja de noche","app":"Fotos","ago":80},{"text":"Av. Los Aromos 1234, oficina 56","app":"Mapas","ago":95},{"text":"SELECT client, SUM(amount) AS total\nFROM sales\nGROUP BY client\nORDER BY total DESC;","code":true,"app":"Terminal","ago":1560},{"image":"media/land-4.webp","w":480,"h":384,"text":"Desierto coral","app":"Fotos","ago":1620},{"text":"Gracias por la ayuda de hoy 🙌 mañana te mando el resumen.","app":"Mensajes","ago":1680},{"text":"https://github.com/anomalyco/blood","app":"Safari","ago":1740},{"text":"git switch -c mosaic && blood test","code":true,"app":"Terminal","ago":1800},{"text":"Fin de semana: subir el cerro temprano, almorzar en la feria y volver antes de las seis.","app":"Notas","ago":1860}]}</script>
-  <div class="words">
-    <nav><a class="mark" href="./"><img src="../media/icon.png" width="32" height="32" alt="">Vlad</a><a href="https://github.com/chrx3/vlad">GitHub</a><a href="../" lang="en" hreflang="en">English</a></nav>
-    <div class="lead">
-      <h1>Todo lo que copias, en una isla de vidrio.</h1>
-      <p>Vlad guarda tus textos, imágenes, enlaces y archivos justo bajo el notch. Presionas Control + Opción + V, escribes, y vuelve a tu portapapeles.</p>
-      <div class="get"><a class="btn" href="https://github.com/chrx3/vlad/releases/latest/download/Vlad.dmg">Descargar para Mac</a><a href="https://github.com/chrx3/vlad">Ver el código</a></div>
-      <p class="small">Gratis y de código abierto. Para macOS 26 o posterior, con Apple Silicon.</p>
-    </div>
-  </div>
+<div class="tour">
+<div class="stage"></div>
+<nav><a class="mark" href="./"><img src="../media/icon.png" width="32" height="32" alt="">Vlad</a><a href="https://github.com/chrx3/vlad">GitHub</a><a href="../" lang="en" hreflang="en">English</a></nav>
+<section class="step hello">
+  <div class="words on"><div>
+    <h1>Todo lo que copias, en una isla de vidrio.</h1>
+    <p>Vlad guarda tus textos, imágenes, enlaces y archivos justo bajo el notch. Presionas Control + Opción + V, escribes, y vuelve a tu portapapeles.</p>
+    <div class="get"><a class="btn" href="https://github.com/chrx3/vlad/releases/latest/download/Vlad.dmg">Descargar para Mac</a><a class="btn less" href="#abrir">Pruébalo aquí</a></div>
+    <p class="small">Gratis y de código abierto. Para macOS 26 o posterior, con Apple Silicon.</p>
+  </div></div>
 </section>
-<section class="pair">
-  <figure><img src="../media/float-es.webp" width="1920" height="1280" loading="lazy" alt="Vlad abierto como panel flotante"></figure>
-  <div><h2>Despégalo del borde</h2><p>Tira la isla hacia abajo: se estira, se suelta y queda flotando como una gota de vidrio. Déjala donde te acomode, o lánzala de vuelta al notch y se funde otra vez.</p></div>
+<section class="step" id="abrir">
+  <figure><img src="../media/open-es.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="Vlad colgando del notch, con tarjetas de textos, enlaces e imágenes copiados"></figure>
+  <div class="words"><div>
+    <h2>Ábrelo cuando quieras</h2>
+    <p>Tus copias cuelgan del notch, primero las más nuevas. Haz clic en una y pégala con ⌘V. Tira del panel por arriba y se suelta como una gota de vidrio.</p>
+    <button class="keys-of" type="button" data-do="past" aria-label="Abrir: Control Opción V"><span class="key" data-mod="control"><b>⌃</b><small>control</small></span><span class="key" data-mod="option"><b>⌥</b><small>opción</small></span><span class="key"><b>V</b></span></button>
+  </div></div>
 </section>
-<section class="pair back">
-  <figure><img src="../media/peek-es.webp" width="1920" height="1200" loading="lazy" alt="Una imagen copiada, en grande dentro de Vlad"></figure>
+<section class="step" id="lanzar">
+  <figure><img src="../media/launch-es.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="El lanzador de Vlad en medio de la pantalla, con las apps, los archivos y las copias que calzan con lo escrito"></figure>
+  <div class="words"><div>
+    <h2>Encuentra lo que sea</h2>
+    <p>Apps, archivos, cálculos y tus copias, en un solo campo en medio de la pantalla. Escribe una palabra, o 127*24.</p>
+    <button class="keys-of" type="button" data-do="find" aria-label="Buscar: Opción Espacio"><span class="key" data-mod="option"><b>⌥</b><small>opción</small></span><span class="key long"><small>espacio</small></span></button>
+  </div></div>
+</section>
+<section class="step" id="capturar">
+  <figure><img src="../media/shoot-es.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="Una captura de pantalla colgando del notch"></figure>
+  <div class="words"><div>
+    <h2>Captura la pantalla</h2>
+    <p>Arrastra sobre lo que quieras. Vuela al notch, cuelga ahí para que la lleves a cualquier parte y queda en tus copias.</p>
+    <button class="keys-of" type="button" data-do="shoot" aria-label="Capturar: Control Opción S"><span class="key" data-mod="control"><b>⌃</b><small>control</small></span><span class="key" data-mod="option"><b>⌥</b><small>opción</small></span><span class="key"><b>S</b></span></button>
+  </div></div>
+</section>
+<section class="step home">
+  <figure><img src="../media/float-es.webp" width="1920" height="1280" loading="lazy" decoding="async" alt="Vlad abierto como panel flotante"></figure>
+  <div class="words"><div>
+    <h2>Vive aquí arriba</h2>
+    <p>Deja el puntero encima y te dice lo último que copiaste. ¿Sin notch? Vlad dibuja uno. O conviértelo en una píldora que se esconde hasta que subes por ella.</p>
+    <div class="choices"><span role="group" aria-label="Forma de la isla"><button class="choice" type="button" data-shape="notch" aria-pressed="true">Notch</button><button class="choice" type="button" data-shape="pill" aria-pressed="false">Píldora</button></span><span role="group" aria-label="Color del vidrio"><button class="choice" type="button" data-tint="#d90d21" aria-pressed="true" aria-label="Rojo"><i style="background:#d90d21"></i></button><button class="choice" type="button" data-tint="#c91a70" aria-pressed="false" aria-label="Frambuesa"><i style="background:#c91a70"></i></button><button class="choice" type="button" data-tint="#b34d05" aria-pressed="false" aria-label="Naranja"><i style="background:#b34d05"></i></button><button class="choice" type="button" data-tint="#0d7547" aria-pressed="false" aria-label="Verde"><i style="background:#0d7547"></i></button><button class="choice" type="button" data-tint="#007080" aria-pressed="false" aria-label="Turquesa"><i style="background:#007080"></i></button><button class="choice" type="button" data-tint="#1261d9" aria-pressed="false" aria-label="Azul"><i style="background:#1261d9"></i></button><button class="choice" type="button" data-tint="#7338d9" aria-pressed="false" aria-label="Violeta"><i style="background:#7338d9"></i></button><button class="choice" type="button" data-tint="#5c616b" aria-pressed="false" aria-label="Grafito"><i style="background:#5c616b"></i></button></span></div>
+  </div></div>
+</section>
+<div class="corner"><a href="#more" aria-label="Saltar el recorrido">Saltar</a><button class="speaker" type="button" aria-pressed="false" data-on="Sonido" data-off="Silenciar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 6v4h2.300L8.200 13V3L4.800 6z"/><path class="loud" d="M10.500 5.800a3 3 0 0 1 0 4.400M12.300 4a5.600 5.600 0 0 1 0 8"/><path class="quiet" d="m10.800 6.300 3.400 3.400m0-3.400-3.400 3.400"/></svg><span>Sonido</span></button></div>
+<script class="isle-words" type="application/json">{"lang":"es","root":"../","name":"Vlad, una demo que funciona","start":"Abrir Vlad","close":"Cerrar","float":"Flotar","dock":"Acoplar","shoot":"Capturar la pantalla","search":"Buscar","field":"Busca apps, archivos y copias","filter":"Mostrar","none":"Sin resultados","today":"Hoy","yesterday":"Ayer","onyour":"En tu Mac","recent":"Apps recientes","commands":"Comandos","copies":"Copias","copied":"Copiado","failed":"Tu navegador no lo permitió","here":"Esta página","now":"ahora","min":"hace % min","open":"Abrir","copy":"Copiar","run":"Ejecutar","look":"Buscar","web":"Buscar “%” en la web","visit":"Abrir %","onmac":"En tu Mac, se abre","type":"cal","shot":"Captura de pantalla","drag":"Arrastra sobre lo que quieras. Esc para dejarlo.","kinds":{"app":"App","folder":"Carpeta","file":"Documento","setting":"Ajuste","command":"Comando","sum":"Cálculo","site":"Web","web":"Web","copy":"Copia"},"filters":[["all","Todo"],["texts","Textos"],["images","Imágenes"],["links","Enlaces"],["mac","Mac"]],"things":[{"name":"Calculadora","about":"Aplicaciones","kind":"app","icon":"grid"},{"name":"Calendario","about":"Aplicaciones","kind":"app","icon":"day"},{"name":"Notas","about":"Aplicaciones","kind":"app","icon":"note"},{"name":"Mail","about":"Aplicaciones","kind":"app","icon":"mail"},{"name":"Informe trimestral.pdf","about":"Documentos · Hoy 9:03","kind":"file","icon":"page"},{"name":"Portada del informe.png","about":"Escritorio · 21 dic","kind":"file","icon":"image"},{"name":"Informes","about":"Proyectos · Ayer 17:02","kind":"folder","icon":"folder"},{"name":"Calendario 2027.pdf","about":"Descargas · 18 dic","kind":"file","icon":"page"},{"name":"Informe de ventas.csv","about":"Descargas · 21 dic","kind":"file","icon":"page"},{"name":"Notas del informe.md","about":"Documentos · 18 dic","kind":"file","icon":"text"},{"name":"Accesibilidad","about":"Ajustes del Sistema","kind":"setting","icon":"gear"}],"deeds":[{"name":"Historial de copias","about":"Todo lo que has copiado","icon":"copies","run":"past"},{"name":"Capturar un área","about":"Arrastra sobre lo que quieras","icon":"camera","run":"area"},{"name":"Copiar texto de la pantalla","about":"Lee el texto de un área","icon":"text","run":""},{"name":"Capturar toda la pantalla","about":"La que tiene el puntero","icon":"screen","run":""},{"name":"Ajustes de Vlad","about":"Apariencia, idioma y atajos","icon":"gear","run":""},{"name":"Bloquear pantalla","about":"Pide tu contraseña para volver","icon":"lock","run":""},{"name":"Poner en reposo","about":"Tu Mac descansa hasta que lo despiertes","icon":"moon","run":""}],"clips":[{"image":"media/land-1.webp","text":"Cerros rojos al atardecer","app":"Vista Previa","icon":"image","ago":2},{"text":"La reunión del jueves pasa a las 11:00. Traigan los números del trimestre y las dudas sobre el contrato nuevo.","app":"Mail","icon":"mail","ago":6},{"text":"https://developer.apple.com/design/human-interface-guidelines/materials","app":"Safari","icon":"web","ago":11},{"text":"fn main() -> u8 {\n    let total = 0u64\n    for i in 0u64..10u64 {\n        total += i\n    }\n    0u8\n}","code":true,"app":"Terminal","icon":"code","ago":24},{"image":"media/land-2.webp","text":"Cerros rosados de mañana","app":"Safari","icon":"web","ago":38},{"text":"#B3161F","app":"Figma","icon":"colour","ago":52},{"text":"Comprar pan, leche y café ☕️","app":"Notas","icon":"note","ago":65},{"image":"media/land-3.webp","text":"Luna roja de noche","app":"Fotos","icon":"image","ago":80},{"text":"Av. Los Aromos 1234, oficina 56","app":"Mapas","icon":"place","ago":95},{"text":"SELECT client, SUM(amount) AS total\nFROM sales\nGROUP BY client\nORDER BY total DESC;","code":true,"app":"Terminal","icon":"code","ago":1560},{"image":"media/land-4.webp","text":"Desierto coral","app":"Fotos","icon":"image","ago":1620},{"text":"Llamar a la imprenta antes de las seis por los calendarios.","app":"Notas","icon":"note","ago":1650},{"text":"Gracias por la ayuda de hoy 🙌 mañana te mando el resumen.","app":"Mensajes","icon":"chat","ago":1680},{"text":"https://github.com/anomalyco/blood","app":"Safari","icon":"web","ago":1740},{"text":"git switch -c mosaic && blood test","code":true,"app":"Terminal","icon":"code","ago":1800}]}</script>
+</div>
+<div class="deep" id="more">
+<section class="wide">
+  <figure><img src="../media/peek-es.webp" width="1920" height="1200" loading="lazy" decoding="async" alt="Una imagen copiada, en grande dentro de Vlad"></figure>
   <div><h2>Míralo completo</h2><p>Con la barra espaciadora la tarjeta crece hasta mostrarse entera: textos largos, código, imágenes. Vlad también copia el texto que hay en una imagen, y puedes arrastrar cualquier tarjeta a otra app.</p></div>
 </section>
-<section class="pair">
-  <figure><img src="../media/find-es.webp" width="1920" height="1200" loading="lazy" alt="Vlad con los archivos del Mac que calzan con la palabra informe"></figure>
-  <div><h2>Encuentra el resto de tu Mac</h2><p>La misma búsqueda llega a tus apps, carpetas, archivos, ajustes del sistema y a lo escrito dentro de los documentos. Enter abre un resultado, la barra espaciadora lo muestra y puedes arrastrarlo. Le pregunta a Spotlight, así que Vlad sigue liviano.</p></div>
+<section class="two">
+  <div><figure><img src="../media/find-es.webp" width="1920" height="1200" loading="lazy" decoding="async" alt="Vlad con los archivos del Mac que calzan con la palabra informe"></figure><h2>Encuentra el resto de tu Mac</h2><p>La misma búsqueda llega a tus apps, carpetas, archivos, ajustes del sistema y a lo escrito dentro de los documentos. Le pregunta a Spotlight, así que Vlad sigue liviano.</p></div>
+  <div><figure><img src="../media/convert-es.webp" width="1920" height="1200" loading="lazy" decoding="async" alt="Los formatos a los que se puede convertir una imagen"></figure><h2>Conviértelo en otra cosa</h2><p>Suelta un archivo en la isla y elige un formato: imágenes, documentos, PDF, tablas, audio y video. El original queda como estaba, y lo que se pierda en el camino aparece escrito bajo el formato.</p></div>
 </section>
-<section class="pair back">
-  <figure><img src="../media/convert-es.webp" width="1920" height="1200" loading="lazy" alt="Los formatos a los que se puede convertir una imagen"></figure>
-  <div><h2>Conviértelo en otra cosa</h2><p>Suelta un archivo en la isla y elige un formato: imágenes, documentos, PDF, tablas, audio y video. Todo pasa en tu Mac, el original queda como estaba, y lo que se pierda en el camino aparece escrito bajo el formato.</p></div>
-</section>
-<section class="pair">
-  <figure><img src="../media/look-es.webp" width="1920" height="1320" loading="lazy" alt="La ventana de ajustes, en Apariencia"></figure>
-  <div><h2>Déjalo a tu gusto</h2><p>Cambia el color, su intensidad, el vidrio, el tamaño del texto y cuánto se mueve todo, y mira cómo la isla te sigue. En inglés o en español.</p></div>
+<section class="wide back">
+  <figure><img src="../media/look-es.webp" width="1920" height="1320" loading="lazy" decoding="async" alt="La ventana de ajustes de Vlad, en Apariencia, junto a la isla"></figure>
+  <div><h2>Déjalo a tu gusto</h2><p>Cambia el color, su intensidad, el vidrio, el tamaño del texto y cuánto se mueve todo, y mira cómo la isla te sigue. En inglés o en español. El agua, la tinta y la música de esta página son las de su recorrido de bienvenida, que puedes ver de nuevo cuando quieras.</p></div>
 </section>
 <section class="keys">
   <h2>Sin soltar el teclado</h2>
   <dl>
     <div><dt>Abrir o cerrar</dt><dd><kbd>⌃</kbd><kbd>⌥</kbd><kbd>V</kbd></dd></div>
+    <div><dt>Abrir lo que sea</dt><dd><kbd>⌥</kbd><kbd>Espacio</kbd></dd></div>
+    <div><dt>Capturar la pantalla</dt><dd><kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd></dd></div>
     <div><dt>Buscar</dt><dd>solo escribe</dd></div>
     <div><dt>Elegir</dt><dd><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></dd></div>
     <div><dt>Copiar y cerrar</dt><dd><kbd>Enter</kbd></dd></div>
     <div><dt>Copiar una reciente</dt><dd><kbd>⌘</kbd><kbd>1–9</kbd></dd></div>
     <div><dt>Vista previa</dt><dd><kbd>Espacio</kbd></dd></div>
     <div><dt>Fijar arriba</dt><dd><kbd>⌘</kbd><kbd>P</kbd></dd></div>
-    <div><dt>Capturar la pantalla</dt><dd><kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd></dd></div>
-    <div><dt>Abrir lo que sea</dt><dd><kbd>⌥</kbd><kbd>Espacio</kbd></dd></div>
     <div><dt>Deshacer un borrado</dt><dd><kbd>⌘</kbd><kbd>Z</kbd></dd></div>
   </dl>
 </section>
 <section class="plain">
   <h2>Se queda en tu Mac</h2>
   <ul>
-    <li><strong>Nada sale.</strong> Sin cuenta, sin nube y sin rastreo de lo que copias, buscas o conviertes. El historial es una carpeta que solo tu usuario puede leer. No está cifrada.</li>
+    <li><strong>Nada sale.</strong> Sin cuenta, sin nube y sin rastreo de lo que copias, buscas o conviertes. Solo sale una búsqueda en la web o una dirección, si tú eliges abrirla. El historial es una carpeta que solo tu usuario puede leer. No está cifrada.</li>
     <li><strong>Los secretos no se guardan.</strong> Lo que un gestor de contraseñas marca como secreto nunca queda. Una contraseña copiada desde otro lugar sí, así que bórrala o ignora esa app.</li>
     <li><strong>No estorba.</strong> La app pesa menos de 6 MB, y en reposo casi no usa procesador.</li>
     <li><strong>Todo lo demás se queda.</strong> No hay límite, y nada se borra si no lo pides.</li>
   </ul>
 </section>
+</div>
 <section class="install" id="install">
   <div>
     <header><h2>Instalar</h2><p>Vlad no está notarizada por Apple, así que macOS te pide autorizarla una vez.</p></header>

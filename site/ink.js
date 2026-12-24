@@ -610,7 +610,7 @@ export async function pour(canvas) {
         asked.push(query)
       }
     },
-    // All of it settled at once, without falling or flowing.
+    // All of it settled at once, as if it had been flowing for a while.
     soak(a) {
       a[88] = .1
       a[89] = W / s.way[0].w
@@ -618,6 +618,15 @@ export async function pour(canvas) {
       tell(a)
       run('drift', [], s.noise)
       for (let i = 0; i < 14; i++) stir(true)
+      const now = a[3]
+      a[88] = 1 / 40
+      for (let i = 1; i <= 72; i++) {
+        a[3] = now + i / 40
+        tell(a)
+        if (i % 3 === 1) run('drift', [], s.noise)
+        stir(false)
+      }
+      a[3] = now
       run('veils', [s.ink[0], s.way[0], s.bent], s.veils)
       run('dye', [s.veils, s.mist], s.scene)
     },

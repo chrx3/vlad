@@ -360,7 +360,7 @@ export async function open(root, heard) {
     a[60] = hand.x
     a[61] = hand.y
     // The pad is on the second piece, and goes with it.
-    const bar = P[1], seen = there[1] && !s.isV && s.bar ? smooth((bar.w.x * 2 / s.bar - .93) / .055) : 0, lift = clamp(G.LENS.x, 0, 1.2)
+    const bar = P[1], seen = there[1] && !s.isV && s.bar ? smooth((bar.w.x * 2 / s.bar - .93) / .055) * smooth(1.5 - Math.abs(bar.y.to - bar.y.x) / 14) : 0, lift = clamp(G.LENS.x, 0, 1.2)
     a.set([bar.x.x - bar.w.x + G.BAR_X.x, bar.y.x, seen * (G.BAR_W.x / 2 + 6 * lift), bar.h.x - 4 + 7 * lift, G.RED.x, G.GREEN.x, G.BLUE.x, clamp(lift, 0, 1)], 96)
     return a
   }
