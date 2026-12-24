@@ -80,6 +80,9 @@ void vlad_snap(VladSpring *s, CGFloat to);
 @interface VladTitle : NSTextField
 @end
 
+/// Makes a view the pane of glass of a window. "picture" is without the glass,
+/// which only a real window has.
+void vlad_glaze(NSView *view, BOOL picture);
 // Over the glass, so that the words read on anything behind.
 @interface VladShade : VladFlipped
 @property BOOL whole;

@@ -731,6 +731,26 @@ NSTextField *vlad_label(Class kind, NSString *text, CGFloat size, NSFontWeight w
 - (BOOL)isAccessibilityElement { return NO; }
 @end
 
+void vlad_glaze(NSView *view, BOOL picture) {
+    if (@available(macOS 26.0, *)) {
+        if (!picture) {
+            // The glass casts a shadow that the window would cut square.
+            view.wantsLayer = YES;
+            view.layer.cornerRadius = ROUND;
+            view.layer.cornerCurve = kCACornerCurveContinuous;
+            view.layer.masksToBounds = YES;
+            NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:view.bounds];
+            glass.cornerRadius = ROUND;
+            glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+            [view addSubview:glass];
+        }
+    }
+    VladShade *shade = [[VladShade alloc] initWithFrame:view.bounds];
+    shade.whole = picture;
+    shade.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [view addSubview:shade];
+}
+
 @interface VladContent : VladFlipped
 @property(strong) NSTextField *heading;
 @property(strong) VladChoices *tabs;
@@ -752,23 +772,7 @@ static NSInteger vlad_tab;
     _controls = [NSMutableDictionary dictionary];
     _tab = vlad_tab;
     _picture = picture;
-    if (@available(macOS 26.0, *)) {
-        if (!picture) {
-            // The glass casts a shadow that the window would cut square.
-            self.wantsLayer = YES;
-            self.layer.cornerRadius = ROUND;
-            self.layer.cornerCurve = kCACornerCurveContinuous;
-            self.layer.masksToBounds = YES;
-            NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:self.bounds];
-            glass.cornerRadius = ROUND;
-            glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-            [self addSubview:glass];
-        }
-    }
-    VladShade *shade = [[VladShade alloc] initWithFrame:self.bounds];
-    shade.whole = picture;
-    shade.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    [self addSubview:shade];
+    vlad_glaze(self, picture);
     NSTextField *title = vlad_label(VladTitle.class, @" ", 14, NSFontWeightSemibold, 1, 120);
     title.alignment = NSTextAlignmentCenter;
     title.frame = NSMakeRect((frame.size.width - 120) / 2, 15, 120, title.frame.size.height);
