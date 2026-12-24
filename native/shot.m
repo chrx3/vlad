@@ -95,7 +95,7 @@ uint64_t vlad_shoot(NSString *what) {
         take(frame, 0);
         return 1;
     }
-    vlad_pick(^(NSRect r, uint32_t window) {
+    vlad_pick([what isEqualToString:@"words"], ^(NSRect r, uint32_t window) {
         // Given up: it says nothing.
         if (!NSIsEmptyRect(r)) {
             take(r, window);

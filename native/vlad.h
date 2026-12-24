@@ -86,7 +86,7 @@ BOOL vlad_is_aside(NSWindow *window);
 - (instancetype)initWithScale:(CGFloat)scale;
 - (void)surround:(NSRect)r within:(NSRect)all dyed:(BOOL)dyed;
 @end
-void vlad_pick(void (^over)(NSRect r, uint32_t window));
+void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window));
 void vlad_pick_end(void);
 BOOL vlad_picking(void);
 

@@ -106,7 +106,7 @@ BOOL vlad_is_aside(NSWindow *window) { return [window isKindOfClass:VladAside.cl
 
 static NSMutableArray<VladAside *> *pick_panels;
 static void (^pick_over)(NSRect r, uint32_t window);
-static BOOL pick_windows, pick_dragging, pick_lent;
+static BOOL pick_windows, pick_dragging, pick_lent, pick_words;
 
 static void pick_done(NSRect r, uint32_t window) {
     void (^over)(NSRect, uint32_t) = pick_over;
@@ -171,6 +171,9 @@ static uint32_t pick_window(NSPoint p, NSRect *frame) {
 }
 
 - (NSString *)said {
+    // For its text, not for a picture: the hint says which of the two it is.
+    if (pick_words) return pick_windows ? vlad_say(@"Click a window to copy its text  ·  Space: an area  ·  Esc: cancel", @"Clic en una ventana para copiar su texto  ·  Espacio: un área  ·  Esc: cancelar")
+        : vlad_say(@"Drag over text to copy it  ·  Space: a window  ·  Esc: cancel", @"Arrastra sobre un texto para copiarlo  ·  Espacio: una ventana  ·  Esc: cancelar");
     return pick_windows ? vlad_say(@"Click a window  ·  Space: an area  ·  Esc: cancel", @"Clic en una ventana  ·  Espacio: un área  ·  Esc: cancelar")
         : vlad_say(@"Drag over an area  ·  Space: a window  ·  Esc: cancel", @"Arrastra sobre un área  ·  Espacio: una ventana  ·  Esc: cancelar");
 }
@@ -301,10 +304,12 @@ static uint32_t pick_window(NSPoint p, NSRect *frame) {
 
 // Shows the crosshair in every screen. "over" gets what was chosen, from the
 // bottom left, and the number of the window if it is one; nothing if given up.
-// What was chosen stays framed until "vlad_pick_end".
-void vlad_pick(void (^over)(NSRect r, uint32_t window)) {
+// What was chosen stays framed until "vlad_pick_end". "words" if it is for the
+// text in it.
+void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window)) {
     vlad_pick_end();
     pick_over = over;
+    pick_words = words;
     pick_windows = pick_dragging = NO;
     pick_panels = [NSMutableArray array];
     pick_lent = vlad_panel().isKeyWindow;
