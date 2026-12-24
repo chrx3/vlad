@@ -250,6 +250,7 @@ pub fn take_in(mut s: State, home: str, move c: Clip, whole: Vec<u8>) -> bool ne
     learn(mut s.history, c.app, c.bundle)
     if twin(s.history, c) is .Some(id) {
         // Nothing new: it goes back to the top.
+        raise_copied(mut s)
         raise(mut s.history, id, c.at)
         let _ = note(mut s, home, "^\t${id}\t${c.at}\n")
         if c.kind == Kind.Image { erase(home, c.id) }
@@ -270,6 +271,7 @@ pub fn take_in(mut s: State, home: str, move c: Clip, whole: Vec<u8>) -> bool ne
     line_of(c, mut line)
     extras_of(c, mut line)
     let _ = note(mut s, home, line)
+    raise_copied(mut s)
     s.history.clips.push(move c)
     true
 }
@@ -323,6 +325,7 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                 if !what.is_empty() && Native.put(kind_code(s.history.clips[i].kind), what) == 1u64 {
                     s.now = Native.now()
                     s.rising = id
+                    s.rose_at = s.now
                     let _ = note(mut s, home, "^\t${id}\t${s.now}\n")
                 } else {
                     s.said = SAID_UNREADABLE

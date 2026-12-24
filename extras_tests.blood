@@ -301,6 +301,26 @@ test "a log cut short loads, and what comes next is not glued to it" {
     } }
 }
 
+test "a card copied again stays under what is copied after it" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        assert take(mut s, home, 1u64, "uno")
+        assert take(mut s, home, 2u64, "dos")
+        // Clicked and closed: the log has it, the cards wait for the next opening.
+        s.rising = 1u64
+        let _ = try { std.sys.Fs.write("${home}/historial.log", std.bytes.of_str("${log_of(home)}^\t1\t3\n"))?; true } catch { _ => false }
+        assert take(mut s, home, 4u64, "tres")
+        set_open(mut s, true)
+        let back = load(home)
+        assert s.history.clips[2u64].text == "tres" && s.history.clips[1u64].text == "uno"
+        assert back.clips[2u64].text == "tres" && back.clips[1u64].text == "uno"
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
 test "a folder that cannot be written says so and goes on" {
     provide { std.sys.Host } { provide { Native } {
         let s = State {}

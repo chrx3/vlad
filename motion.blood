@@ -106,6 +106,8 @@ pub struct State {
     /// What that card says: see "said_words".
     said: u64 = 0u64
     rising: u64 = 0u64
+    /// When it was copied: the time it goes up with.
+    rose_at: u64 = 0u64
     /// The card under a held button, and whether it was pulled away.
     held: u64 = 0u64
     pulled: bool = false
@@ -570,6 +572,14 @@ pub fn around(mut s: State) {
     s.apart_y = 0.0
 }
 
+/// Takes the card copied again to the top, where the log already has it. Also
+/// before anything newer comes in: that one goes above.
+pub fn raise_copied(mut s: State) {
+    if s.rising == 0u64 { return }
+    raise(mut s.history, s.rising, s.rose_at)
+    s.rising = 0u64
+}
+
 pub fn set_open(mut s: State, open: bool) {
     if s.want_open == open { return }
     // Closing is the end of the chance to take back a deletion.
@@ -605,10 +615,7 @@ pub fn set_open(mut s: State, open: bool) {
         s.keys.picked = 0u64
         s.keys.show = Spring {}
         reset_peek(mut s)
-        if s.rising != 0u64 {
-            raise(mut s.history, s.rising, s.now)
-            s.rising = 0u64
-        }
+        raise_copied(mut s)
         s.query = ""
         s.filter = Filter.All
         mac_reset(mut s)
