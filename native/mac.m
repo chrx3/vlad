@@ -49,7 +49,7 @@ static atomic_uint_fast64_t mac_asked;
 static NSMutableArray *mac_queries;     // VladQuery, the running ones
 static NSMutableArray<NSString *> *mac_lines;
 static NSMutableDictionary<NSString *, NSNumber *> *mac_places;  // path to line
-static BOOL mac_telling;
+static uint64_t mac_telling;     // the question with a telling on its way, or 0
 
 // What the main thread takes, under its own lock.
 static NSLock *mac_lock(void) {
@@ -300,10 +300,11 @@ static BOOL mac_finished(void) {
 
 // Some are told at once, and the rest a few times a second while they come.
 static void mac_soon(uint64_t asked) {
-    if (mac_telling) return;
-    mac_telling = YES;
+    // That of an older question tells nothing: it must not take this one's place.
+    if (mac_telling == asked) return;
+    mac_telling = asked;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, TELL_EVERY), mac_queue(), ^{
-        mac_telling = NO;
+        if (mac_telling == asked) mac_telling = 0;
         if (asked == atomic_load(&mac_asked)) mac_publish(asked, mac_finished() ? MAC_DONE : MAC_SEARCHING);
     });
 }

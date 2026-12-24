@@ -230,6 +230,24 @@ static void searching(void) {
     ask(@"");
     pump(0.3);
     check(!vlad_mac_take(NULL, 0), "an empty question stops and hands over nothing");
+
+    // Asked while the one before still had something to tell, it ends all the same.
+    int stuck = 0;
+    for (int ms = 20; ms <= 1000; ms += 20) {
+        ask(ms % 40 ? @"informe" : @"doc");
+        pump(ms / 1000.0);
+        uint64_t number = ask(@"\x01");
+        double t = now_ms();
+        BOOL over = NO;
+        while (!over && now_ms() - t < 1500) {
+            pump(0.005);
+            NSArray<NSString *> *head = [take().firstObject componentsSeparatedByString:@"\t"];
+            over = head.count > 1 && (uint64_t)head[0].longLongValue == number && head[1].intValue == 2;
+        }
+        stuck += !over;
+    }
+    check(!stuck, "no question is left without its end");
+    ask(@"");
 }
 
 // Apps and panes are listed under the name of the language in use, and keep the
