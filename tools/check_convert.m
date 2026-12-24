@@ -677,6 +677,13 @@ static void check_bad(void) {
         expect(job.status == VLAD_DONE_NONE && !job.outputs.count && says(job.failures.firstObject, @"vacío"),
             [NSString stringWithFormat:@"empty %@: «%@»", name, job.failures.firstObject ?: @""]);
     }
+    // A film file that holds only sound.
+    NSString *voice = [home stringByAppendingPathComponent:@"voz.mp4"];
+    put_wav([home stringByAppendingPathComponent:@"voz.wav"], 1);
+    tool(@"/usr/bin/afconvert", @[@"-f", @"mp4f", @"-d", @"aac", [home stringByAppendingPathComponent:@"voz.wav"], voice]);
+    VladJob *blind = convert(@[voice], @"mov", nil);
+    expect(blind.status == VLAD_DONE_NONE && says(blind.failures.firstObject, @"No tiene video"),
+        [@"voz.mp4 → mov: " stringByAppendingString:blind.failures.firstObject ?: @"(converted!)"]);
     VladJob *gone = convert(@[[home stringByAppendingPathComponent:@"no-existe.txt"]], @"pdf", nil);
     expect(says(gone.failures.firstObject, @"ya no está"), @"a file that is gone says so");
     NSString *secret = [home stringByAppendingPathComponent:@"secreto.txt"];

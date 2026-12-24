@@ -112,7 +112,9 @@ static NSString *vlad_audio(VladJob *job, AVURLAsset *asset, NSString *format, N
 static NSString *vlad_video(VladJob *job, AVURLAsset *asset, NSString *format, NSString *out) {
     NSError *error = nil;
     NSArray *pictures = vlad_tracks(asset, AVMediaTypeVideo, &error);
-    if (!pictures.count) return vlad_why(error, vlad_both(@"The video is damaged or can't be read", @"El video está dañado o no se puede leer"));
+    // Read, and only sound in it: it is not damaged.
+    if (pictures && !pictures.count) return vlad_both(@"It has no video", @"No tiene video");
+    if (!pictures) return vlad_why(error, vlad_both(@"The video is damaged or can't be read", @"El video está dañado o no se puede leer"));
     AVFileType type = @{@"mp4": AVFileTypeMPEG4, @"mov": AVFileTypeQuickTimeMovie, @"m4v": AVFileTypeAppleM4V}[format];
     if (!type) return vlad_both(@"That format isn't available", @"Ese formato no está disponible");
     __block BOOL as_is = NO;
