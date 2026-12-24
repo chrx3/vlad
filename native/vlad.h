@@ -11,10 +11,11 @@ enum { VLAD_TEXT = 1, VLAD_IMAGE = 2, VLAD_FILES = 3, VLAD_LINK = 4 };
 // (see mac.m), the four after it about the converter, VLAD_SHOT about a picture
 // of the screen (see shot.m), VLAD_TOUR about the tour (see tour.m) and VLAD_NEAR
 // says the pointer came: 1 onto the island, 2 to where it would be elsewhere.
+// VLAD_POLISHED is about an image made better from its menu (see polish.m).
 enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE = 4, VLAD_UNSAVED = 5,
     VLAD_SHEET = 6, VLAD_MAC_NEWS = 7,
     VLAD_CONVERTING = 8, VLAD_CONVERTED = 9, VLAD_DROP_OVER = 10, VLAD_DROPPED = 11,
-    VLAD_LEAVE = 12, VLAD_SHOT = 13, VLAD_TOUR = 14, VLAD_NEAR = 15 };
+    VLAD_LEAVE = 12, VLAD_SHOT = 13, VLAD_TOUR = 14, VLAD_NEAR = 15, VLAD_POLISHED = 22 };
 // How a picture of the screen ended: see "shot_heard" in glance.blood. One that
 // was given up says nothing. HELD hangs from the notch, and OPEN is a click there.
 enum { VLAD_SHOT_DONE = 1, VLAD_SHOT_NO_TEXT = 2, VLAD_SHOT_NOT_ALLOWED = 3, VLAD_SHOT_FAILED = 4, VLAD_SHOT_HELD = 5, VLAD_SHOT_OPEN = 6 };
@@ -202,6 +203,10 @@ NSString *vlad_picture_kind(NSData *data);
 NSPasteboardType vlad_picture_type(NSString *kind);
 /// The name with the ending that goes with what it holds.
 NSString *vlad_picture_named(NSString *name, NSData *data);
+/// From the menu of a card: works on its image and tells VLAD_POLISHED. The second
+/// keeps the result, or drops it. For Blood and the checks.
+uint64_t vlad_polish(uint64_t id, const uint8_t *path, size_t n, uint64_t what, uint64_t percent);
+uint64_t vlad_polished(uint64_t id, uint64_t keep);
 
 // drop.m and convert_ui.m
 void vlad_land_on(NSView *view);

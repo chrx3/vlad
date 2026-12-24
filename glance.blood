@@ -27,6 +27,8 @@ pub enum Word {
     Failed
     /// What a card stood for was moved or deleted: nothing was copied.
     Gone
+    /// How an image that was worked on came out: see polish.blood.
+    Improved { said: u64 }
 }
 
 /// The pointer is on the closed island, and nothing else is going on.
@@ -78,6 +80,7 @@ fn word_of(s: State) -> str {
             .NotAllowed => return say(s.tongue, "Allow Screen Recording in System Settings", "Permite grabar la pantalla en Ajustes")
             .Failed => return say(s.tongue, "Couldn't take the screenshot", "No se pudo capturar")
             .Gone => return say(s.tongue, "It's not there any more", "Eso ya no está")
+            .Improved { said } => return improve_words(s.tongue, said)
             _ => {}
         }
     }

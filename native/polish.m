@@ -1,7 +1,7 @@
 // What can be done to a picture: taking its background away, changing its size,
 // making its file smaller and dressing it with a backdrop. The tools come first,
 // from one image to another and with nothing kept between calls: what each one
-// promises is in vlad.h.
+// promises is in vlad.h. At the end, how the menu of a card asks for them.
 #import <AppKit/AppKit.h>
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -1173,4 +1173,92 @@ NSString *vlad_picture_named(NSString *name, NSData *data) {
     NSString *kind = vlad_picture_kind(data), *now = name.pathExtension;
     if (!kind || !now.length || [now.lowercaseString isEqualToString:kind]) return name;
     return [name.stringByDeletingPathExtension stringByAppendingPathExtension:kind];
+}
+
+// ---- asked from the menu of a card ----
+
+// What is asked for, as in polish.blood.
+enum { POLISH_CUT = 1, POLISH_BACKDROP = 2, POLISH_RESIZE = 3, POLISH_COMPRESS = 4 };
+
+// By the copy they are made of: how many changes the clipboard had when it was
+// asked for, and what came of it, until Blood says whether it is still wanted.
+// Nothing is written before that: deleting the card or quitting leaves nothing.
+static NSMutableDictionary<NSNumber *, NSNumber *> *polish_asked;
+static NSMutableDictionary<NSNumber *, NSData *> *polish_made;
+
+// What came as a JPEG goes on as one: as a PNG it would be larger than it was.
+static NSData *polish_file(CGImageRef image, double dpi, BOOL lossy) {
+    if (lossy && !vlad_has_alpha(image)) return polish_lossy(image, UTTypeJPEG, 0.9, dpi);
+    return vlad_picture_png(image, dpi);
+}
+
+// "said" goes to Blood: how it ended or, of a smaller file, 100 and by how much.
+static NSData *polish_job(NSString *path, uint64_t what, uint64_t percent, uint32_t colour, uint64_t *said) {
+    *said = VLAD_POLISH_FAILED;
+    double dpi = 0;
+    CGImageRef image = vlad_picture_open(path, &dpi), out = NULL;
+    if (!image) return nil;
+    NSData *was = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil], *made = nil;
+    if (what == POLISH_COMPRESS) {
+        VladSqueezed got;
+        made = vlad_compress(image, (VladSqueeze){.before = was.length, .dpi = dpi}, &got);
+        *said = made ? 100 + (was.length - made.length) * 100 / was.length : got.how;
+    } else {
+        VladPolished how = VLAD_POLISH_DONE;
+        VladBackdrop look = VLAD_BACKDROP_USUAL;
+        look.colour = colour;
+        if (what == POLISH_CUT) out = vlad_cut_out(image, YES, &how);
+        else if (what == POLISH_BACKDROP) out = vlad_backdrop(image, look);
+        else if (what == POLISH_RESIZE) out = vlad_resize(image, percent / 100.0, NO);
+        made = out ? polish_file(out, dpi, ![vlad_picture_kind(was) ?: @"png" isEqualToString:@"png"]) : nil;
+        *said = made ? VLAD_POLISH_DONE : how == VLAD_NO_SUBJECT ? how : VLAD_POLISH_FAILED;
+    }
+    if (out) CGImageRelease(out);
+    CGImageRelease(image);
+    return made;
+}
+
+uint64_t vlad_polish(uint64_t id, const uint8_t *path, size_t n, uint64_t what, uint64_t percent) {
+    // One after another: two large ones at once would take the memory of both.
+    static dispatch_queue_t queue;
+    @autoreleasepool {
+        if (!queue) {
+            queue = dispatch_queue_create("vlad.polish", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+            polish_asked = [NSMutableDictionary dictionary];
+            polish_made = [NSMutableDictionary dictionary];
+        }
+        if (polish_asked[@(id)]) return 0;
+        polish_asked[@(id)] = @(vlad_changes());
+        NSString *file = vlad_string(path, n);
+        VladSkin skin = vlad_skin_now();
+        uint32_t colour = (uint32_t)lround(skin.red * 255) << 16 | (uint32_t)lround(skin.green * 255) << 8 | (uint32_t)lround(skin.blue * 255);
+        dispatch_async(queue, ^{
+            @autoreleasepool {
+                uint64_t said;
+                NSData *made = polish_job(file, what, percent, colour, &said);
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    polish_made[@(id)] = made;
+                    vlad_tell(VLAD_POLISHED, id, said);
+                });
+            }
+        });
+        return 1;
+    }
+}
+
+uint64_t vlad_polished(uint64_t id, uint64_t keep) {
+    @autoreleasepool {
+        NSData *made = polish_made[@(id)];
+        NSNumber *asked = polish_asked[@(id)];
+        [polish_made removeObjectForKey:@(id)];
+        [polish_asked removeObjectForKey:@(id)];
+        if (!keep || !made || !asked) return 0;
+        NSInteger before = vlad_changes();
+        vlad_keep_picture(made, asked.integerValue);
+        // What Vlad put there itself does not count as something copied since.
+        for (NSNumber *other in polish_asked.allKeys) {
+            if (polish_asked[other].integerValue == before) polish_asked[other] = @(vlad_changes());
+        }
+        return 1;
+    }
 }

@@ -240,6 +240,12 @@ fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.
     let said = sized(PANEL_W, PANEL_H, t)
     said.copied = said.history.clips[said.history.clips.len() - 3u64].id
     shot(move said, "${dir}/20-copiado.png")
+    // An image being worked on, and another that is done: see polish.blood.
+    let better = sized(PANEL_W, PANEL_H, t)
+    better.works.push(Work { id: better.history.clips[better.history.clips.len() - 2u64].id, code: ACT_CUT })
+    better.copied = better.history.clips[better.history.clips.len() - 3u64].id
+    better.said = 172u64
+    shot(move better, "${dir}/67-mejorando.png")
     let unsaved = sized(MIN_W, MIN_H, t)
     unsaved.unsaved = true
     shot(move unsaved, "${dir}/17-sin-guardar.png")

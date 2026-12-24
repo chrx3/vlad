@@ -41,6 +41,8 @@ extern service Native {
     fn reveal(what: [u8], named: [u8]) -> u64 = "vlad_reveal";
     fn save(from: [u8], name: [u8]) -> u64 = "vlad_save";
     fn read_text(id: u64, path: [u8]) -> u64 = "vlad_read_text";
+    fn polish(id: u64, path: [u8], what: u64, part: u64) -> u64 = "vlad_polish";
+    fn polished(id: u64, keep: u64) -> u64 = "vlad_polished";
     fn cursor(kind: u64) -> u64 = "vlad_cursor";
     fn mark(at: [f32]) -> u64 = "vlad_mark";
     fn pixels(path: [u8]) -> u64 = "vlad_pixels";

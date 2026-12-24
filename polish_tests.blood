@@ -1,0 +1,204 @@
+namespace vlad
+
+// Improving an image from its menu, without the native side: what is offered,
+// what the card says and what is asked for.
+
+/// An image being worked on, picked in its menu, with the panel open.
+fn cutting() -> State {
+    let s = four()
+    s.visited = true
+    told(mut s, HEARD_MENU_DONE, 1u64, ACT_CUT)
+    s
+}
+
+test "what improves an image hangs from one entry of its menu, above the line" {
+    let s = four()
+    let c = s.history.clips[0u64]
+    let menu = with_improvements(s, "1\tCopy\n0\t\n6\tDelete\n", c)
+    assert menu == "1\tCopy\n30\tImprove Image\n31\tRemove Background\t>\n32\tAdd Backdrop\t>\n33\tResize to 75% (600 × 450)\t>\n34\tResize to 50% (400 × 300)\t>\n35\tResize to 25% (200 × 150)\t>\n36\tCompress\t>\n0\t\n6\tDelete\n"
+    s.tongue = Tongue.Spanish
+    let spanish = with_improvements(s, "1\tCopiar\n0\t\n", c)
+    assert spanish == "1\tCopiar\n30\tMejorar imagen\n31\tQuitar el fondo\t>\n32\tAgregar un fondo\t>\n33\tReducir al 75 % (600 × 450)\t>\n34\tReducir al 50 % (400 × 300)\t>\n35\tReducir al 25 % (200 × 150)\t>\n36\tComprimir\t>\n0\t\n"
+    // Only an image has it, and the formats go under it.
+    for i in 1u64..4u64 { assert with_improvements(s, "1\tCopiar\n0\t\n", s.history.clips[i]) == "1\tCopiar\n0\t\n" }
+    let both = with_targets(Tongue.Spanish, spanish, "jpg\tJPG\t\n")
+    assert both.ends_with("36\tComprimir\t>\n99\tConvertir a\n100\tJPG\t>\n0\t\n")
+}
+
+/// The sizes offered for an image.
+fn sizes(w: u64, h: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for it in improvements(Tongue.English, Clip { id: 1u64, at: 1u64, kind: Kind.Image, bytes: 1u64, w, h }) {
+        let (what, _part) = polish_job(it.code)
+        if what == 3u64 { out.push(it.label.clone()) }
+    }
+    out
+}
+
+test "a size is offered only if it is a smaller one, and never less than a pixel" {
+    assert sizes(1u64, 1u64).is_empty()
+    assert sizes(0u64, 0u64).is_empty()
+    let thin = sizes(3u64, 1u64)
+    assert thin.len() == 3u64 && thin[0u64] == "Resize to 75% (2 × 1)" && thin[2u64] == "Resize to 25% (1 × 1)"
+}
+
+test "an improvement picked in the menu is asked for, and the card says so" {
+    let asked: [(u64, u64, u64, str); 6] = [
+        (ACT_CUT, 1u64, 0u64, "Removing background…"), (ACT_BACKDROP, 2u64, 0u64, "Adding backdrop…")
+        (ACT_RESIZE_75, 3u64, 75u64, "Resizing…"), (ACT_RESIZE_50, 3u64, 50u64, "Resizing…")
+        (ACT_RESIZE_25, 3u64, 25u64, "Resizing…"), (ACT_COMPRESS, 4u64, 0u64, "Compressing…")
+    ]
+    for (code, what, part, words) in asked {
+        let s = four()
+        s.visited = true
+        told(mut s, HEARD_MENU_DONE, 1u64, code)
+        assert s.orders.len() == 1u64 && s.orders[0u64] is .Improve { id: 1u64, .. }
+        let (a, b) = polish_job(code)
+        assert a == what && b == part
+        assert notice_of(s, 1u64) == .Some(code) && said_words(Tongue.English, code) == words
+        // The panel waits for a pointer that the submenu left far off.
+        assert s.want_open && !s.visited
+        assert notice_of(s, 4u64) is .None
+    }
+}
+
+test "one thing at a time is done to an image, and several images can wait" {
+    let s = cutting()
+    assert with_improvements(s, "1\tCopy\n", s.history.clips[0u64]) == "1\tCopy\n"
+    told(mut s, HEARD_MENU_DONE, 1u64, ACT_COMPRESS)
+    assert s.orders.len() == 1u64 && s.works.len() == 1u64
+
+    s.history.clips.push(Clip { id: 5u64, at: s.now, kind: Kind.Image, bytes: 9u64, w: 80u64, h: 60u64 })
+    told(mut s, HEARD_MENU_DONE, 5u64, ACT_COMPRESS)
+    assert s.orders.len() == 2u64 && s.works.len() == 2u64
+    assert notice_of(s, 1u64) == .Some(ACT_CUT) && notice_of(s, 5u64) == .Some(ACT_COMPRESS)
+    told(mut s, HEARD_POLISHED, 5u64, 172u64)
+    assert notice_of(s, 1u64) == .Some(ACT_CUT)
+    assert s.works.len() == 1u64
+}
+
+test "what it says while it works outlives another copy, a wait and the panel" {
+    let s = cutting()
+    let cmds = ui.Cmds<Msg>.new()
+    told(mut s, HEARD_MENU_DONE, 4u64, ACT_COPY)
+    update(mut s, Msg.Forget, mut cmds)
+    assert notice_of(s, 4u64) is .None && notice_of(s, 1u64) == .Some(ACT_CUT)
+    set_open(mut s, false)
+    set_open(mut s, true)
+    assert notice_of(s, 1u64) == .Some(ACT_CUT)
+    // And how it ended goes by itself.
+    told(mut s, HEARD_POLISHED, 1u64, 1u64)
+    assert said_words(Tongue.English, s.said) == "Background removed"
+    update(mut s, Msg.Forget, mut cmds)
+    assert notice_of(s, 1u64) is .None
+}
+
+test "the card says how it ended, and only what came out is kept" {
+    let ends: [(u64, u64, str, str, bool); 9] = [
+        (ACT_CUT, 1u64, "Background removed", "Fondo quitado", true)
+        (ACT_CUT, 2u64, "No subject found", "No se encontró un sujeto", false)
+        (ACT_CUT, 0u64, "Couldn't open the image", "No se pudo abrir la imagen", false)
+        (ACT_BACKDROP, 1u64, "Backdrop added", "Fondo agregado", true)
+        (ACT_RESIZE_50, 1u64, "Resized", "Tamaño cambiado", true)
+        (ACT_COMPRESS, 172u64, "72% smaller", "Pesa 72 % menos", true)
+        (ACT_COMPRESS, 105u64, "5% smaller", "Pesa 5 % menos", true)
+        (ACT_COMPRESS, 3u64, "Can't be made smaller", "Ya no puede pesar menos", false)
+        (ACT_COMPRESS, 0u64, "Couldn't open the image", "No se pudo abrir la imagen", false)
+    ]
+    for (code, how, english, spanish, kept) in ends {
+        let s = four()
+        told(mut s, HEARD_MENU_DONE, 1u64, code)
+        s.orders.clear()
+        told(mut s, HEARD_POLISHED, 1u64, how)
+        assert s.copied == 1u64 && s.works.is_empty()
+        assert said_words(Tongue.English, s.said) == english
+        assert said_words(Tongue.Spanish, s.said) == spanish
+        assert s.orders.len() == 1u64
+        match s.orders[0u64] {
+            .Improved { id, keep } => assert id == 1u64 && keep == kept
+            _ => assert false
+        }
+        // The original is where it was.
+        assert find(s.history, 1u64) is .Some(_)
+    }
+}
+
+test "deleted half way, nothing comes of an image" {
+    let s = cutting()
+    s.orders.clear()
+    told(mut s, HEARD_MENU_DONE, 1u64, ACT_DELETE)
+    told(mut s, HEARD_POLISHED, 1u64, 1u64)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Improved { id: 1u64, keep: false }
+    assert s.copied == 0u64 && s.works.is_empty()
+    // Back from the trash, it does not go on saying it.
+    undelete(mut s)
+    assert find(s.history, 1u64) is .Some(_) && notice_of(s, 1u64) is .None
+
+    // Taken back in time, it is as if nothing had happened.
+    let back = cutting()
+    told(mut back, HEARD_MENU_DONE, 1u64, ACT_DELETE)
+    undelete(mut back)
+    back.orders.clear()
+    told(mut back, HEARD_POLISHED, 1u64, 1u64)
+    assert back.orders.len() == 1u64 && back.orders[0u64] is .Improved { id: 1u64, keep: true }
+
+    // News of something nobody asked for is let go of.
+    let none = four()
+    told(mut none, HEARD_POLISHED, 1u64, 1u64)
+    assert none.orders[0u64] is .Improved { id: 1u64, keep: false }
+    assert none.copied == 0u64
+}
+
+test "with the panel closed, the island tells how it ended" {
+    let s = State { screen: Screen { notch_w: 208.0, notch_h: 37.5 }, tongue: Tongue.Spanish }
+    s.history.clips.push(Clip { id: 1u64, at: 1u64, kind: Kind.Image, bytes: 9u64, w: 800u64, h: 600u64 })
+    improve_card(mut s, 1u64, ACT_COMPRESS)
+    told(mut s, HEARD_POLISHED, 1u64, 172u64)
+    assert s.word is .Improved { .. }
+    assert word_of(s) == "Pesa 72 % menos"
+    run_for(mut s, 0.0, 0.0, false, 600u64)
+    assert s.word == Word.None && !animating(s)
+}
+
+test "the card and the foot of the preview say how it goes" {
+    let s = cutting()
+    let card: Vec<str> = []
+    written(mut card, s)
+    assert card.contains("Removing background…")
+    open_peek(mut s, 1u64)
+    s.peek.grow = Spring { x: 1.0 }
+    let foot: Vec<str> = []
+    written(mut foot, s)
+    assert foot.contains("Removing background…")
+}
+
+test "what an image says fits in its card in both languages" {
+    provide { std.sys.Host } { provide { Native } {
+        for t in [Tongue.English, Tongue.Spanish] {
+            for said in [ACT_CUT, ACT_BACKDROP, ACT_RESIZE_50, ACT_COMPRESS, 40u64, 41u64, 42u64, 43u64, 44u64, 45u64, 199u64] {
+                assert fits(said_words(t, said), 13.0, 180.0)
+            }
+        }
+    } }
+}
+
+test "deleting an image takes the copies of it that left, whatever they are" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        let at = 20810u64 * DAY + 62640000u64
+        let picture = Clip { id: at, at, kind: Kind.Image, bytes: 9u64, w: 4u64, h: 4u64, hash: 5u64, app: "Vlad" }
+        assert take_in(mut s, home, picture, [])
+        let out = "${home}/arrastre/${at}"
+        assert try { std.sys.Fs.make_dir_all(out)?; true } catch { _ => false }
+        let left = ["${out}/Image 2026-12-23 17.24.png", "${out}/Image 2026-12-23 17.24.jpg", "${out}/Imagen 2026-12-23 17.24.jpg", "${out}/Imagen 2026-12-23 17.24.heic"]
+        for path in left { assert try { std.sys.Fs.write(path, std.bytes.of_str("x"))?; true } catch { _ => false } }
+        send(mut s, Msg.Delete { id: at })
+        lose(mut s)
+        obey(mut s, home)
+        for path in left { assert !there(path) }
+        std.r#test.TempDir.close(move dir)?
+    } }
+}

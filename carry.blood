@@ -46,6 +46,7 @@ pub fn said_words(t: Tongue, said: u64) -> str {
     else if said == SAID_PREPARING { say(t, "Getting ready…", "Preparando la lectura…") }
     else if said == SAID_IGNORED { say(t, "No longer saved", "Desde ahora no se guarda") }
     else if said == SAID_GONE { say(t, "Not there any more", "Ya no está") }
+    else if said >= ACT_CUT { improve_words(t, said) }
     else { say(t, "Copied", "Copiado") }
 }
 
@@ -211,6 +212,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         s.woke = true
     } else if what == HEARD_TOUR {
         tour_heard(mut s, a, b, mut cmds)
+    } else if what == HEARD_POLISHED {
+        improve_heard(mut s, a, b, mut cmds)
     } else if what == HEARD_LEAVE {
         cmds.quit()
     } else if what == HEARD_SHEET {
@@ -236,6 +239,8 @@ fn choose(mut s: State, id: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
         ignore_card(mut s, id, mut cmds)
     } else if code == ACT_VIEW {
         open_peek(mut s, id)
+    } else if improves(code) {
+        improve_card(mut s, id, code)
     } else if code >= ACT_CONVERT {
         convert_card(mut s, id, code - ACT_CONVERT)
     } else {
