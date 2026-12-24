@@ -388,7 +388,7 @@ static void touring(void) {
             return;
         }
         vlad_tour_pass(w, 5);
-        BOOL walks = vlad_tour_step(w) == 0 && named(w, i % 2 ? @"Empezar" : @"Start") && named(w, i % 2 ? @"Saltar" : @"Skip"), fits = YES;
+        BOOL walks = vlad_tour_step(w) == 0 && named(w, i % 2 ? @"Empezar" : @"Start") && named(w, i % 2 ? @"Saltar" : @"Skip") && named(w, i % 2 ? @"Silenciar" : @"Mute"), fits = YES;
         for (int step = 1; step < 6; step++) {
             vlad_tour_do(w, 1);
             // Long enough for what was there before to be gone.
@@ -415,6 +415,10 @@ static void touring(void) {
         vlad_tour_pass(w, 1.2);
     }
     vlad_tongue(1);
+    BOOL sounds = YES;
+    double lasts;
+    for (NSString *name in vlad_sound_names()) sounds = sounds && vlad_sound_reads(name, @"sounds", &lasts) && (lasts > 60) == [name isEqualToString:@"music"];
+    expect(sounds, "it has all its sounds, and they can be played");
     // Macs from the fastest to a slow one, on screens from 60 to 144 Hz.
     BOOL quick = YES, fits = YES, calm = YES;
     int changes;

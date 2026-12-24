@@ -124,6 +124,17 @@ NSInteger vlad_tour_step(NSWindow *window);
 NSBitmapImageRep *vlad_tour_picture(NSWindow *window);
 double vlad_tour_ease(double seconds, double refresh, int pictures, int *changes);
 
+// sound.m: what the tour sounds like. The last two are for the checks.
+void vlad_sound_on(void);
+void vlad_sound(NSString *name, float loud);
+// The music from its first hit, or from after it.
+void vlad_sound_song(BOOL whole);
+void vlad_sound_mute(BOOL muted);
+BOOL vlad_sound_muted(void);
+void vlad_sound_off(double seconds, NSString *last);
+NSArray<NSString *> *vlad_sound_names(void);
+BOOL vlad_sound_reads(NSString *name, NSString *folder, double *seconds);
+
 // drag.m
 void vlad_tell(uint64_t what, uint64_t a, uint64_t b);
 void vlad_later(void (^what)(void));

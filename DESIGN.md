@@ -446,6 +446,15 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Skip, Esc and ⌘Q leave at once and open nothing. **[test]**
 - With Reduce Motion nothing falls, flows or flies: the ink only comes up, the
   glass is in its place and the words fade.
+- It is the only thing in Vlad with sound. When the drop breaks the water
+  something deep wakes up, and under it come strings and a piano, even and low,
+  that go on for as long as it is read. Every drop is heard, the last step beats
+  with the notch, and at the end the first drop is heard backwards as all goes
+  back in.
+- The speaker beside Skip mutes it, and so does M. It comes in under what is
+  usual, and with nowhere to play it the tour is the same in silence. **[test]**
+- To start a sound never holds the picture: it has a queue of its own, in
+  `native/sound.m`. The sounds are in `sounds`.
 - It never gets stuck. The keyboard and the buttons do not wait for the graphics
   card: if a picture is not ready, the last one stays and the water goes slower,
   but it never does more to catch up.

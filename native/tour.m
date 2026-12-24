@@ -62,6 +62,8 @@ static NSString *tour_phrase(void) { return vlad_say(@"Good ideas get copied.", 
 @property (copy) void (^fire)(void);
 // 0 the main one, 1 one more, 2 only words.
 @property NSInteger kind;
+// Shown instead of its title, if there is one.
+@property (copy) NSString *symbol;
 @property CGFloat size;
 @property BOOL on;
 @end
@@ -92,6 +94,10 @@ static NSString *tour_phrase(void) { return vlad_say(@"Good ideas get copied.", 
     if (self.kind == 0) tour_pad(self.bounds, round, tour_white(_down ? 0.8 : _over ? 1 : 0.92));
     if (self.kind == 1) tour_pad(self.bounds, round, tour_white(_down ? 0.3 : _over ? 0.24 : 0.16));
     CGFloat seen = self.kind == 2 ? (_over || self.on ? 1 : 0.72) : 1;
+    if (self.symbol) {
+        tour_symbol(self.symbol, self.size, tour_white(seen), NSMakePoint(NSMidX(self.bounds), NSMidY(self.bounds)));
+        return;
+    }
     NSDictionary *look = tour_look(self.size, self.kind == 2 && !self.on ? NSFontWeightRegular : NSFontWeightSemibold,
         self.kind == 0 ? tour_ink(1) : tour_white(seen));
     NSSize s = [self.title sizeWithAttributes:look];
@@ -439,7 +445,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     NSMutableArray<VladTourPane *> *_panes;
     NSMutableArray<VladTourButton *> *_always;
     VladTourKeys *_keys;
-    VladTourButton *_next;
+    VladTourButton *_next, *_speaker;
     VladFrame *_frame;
     CALayer *_sky;
     CAMetalLayer *_metal;
@@ -665,9 +671,13 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     [self after:0.16 do:^{
         [self quiet_notch];
         [self jet:0 x:self->_cx y:self->_notchH + 20 * g r:30 * g ink:9 vx:side vy:640 * g for:0.26];
+        [self sound:@"drip" loud:0.36];
     }];
-    [self after:0.52 do:^{ [self jet:1 x:self->_cx + side * 0.1 y:self->_notchH + 14 * g r:15 * g ink:7 vx:-side * 0.6 vy:420 * g for:0.20]; }];
+    [self after:0.52 do:^{ [self sound:@"bead" loud:0.2]; [self jet:1 x:self->_cx + side * 0.1 y:self->_notchH + 14 * g r:15 * g ink:7 vx:-side * 0.6 vy:420 * g for:0.20]; }];
 }
+
+// Off screen it is as quiet as unseen.
+- (void)sound:(NSString *)name loud:(float)loud { if (_metal) vlad_sound(name, loud); }
 
 // ---- moving ----
 
@@ -1082,8 +1092,12 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     [_always removeAllObjects];
     if (step != READY) {
         NSString *skip = vlad_say(@"Skip", @"Saltar");
-        [_always addObject:[self button:skip kind:2 middle:NSMakePoint(NSWidth(self.bounds) - 64 * _g, h * 0.945) fire:^{ [me end:NO]; }]];
+        [_always addObject:[self button:skip kind:2 middle:NSMakePoint(NSWidth(self.bounds) - 104 * _g, h * 0.945) fire:^{ [me end:NO]; }]];
     }
+    _speaker = [self button:@"" kind:2 middle:NSMakePoint(NSWidth(self.bounds) - 48 * _g, h * 0.945) fire:^{ [me hush]; }];
+    _speaker.frame = NSInsetRect(_speaker.frame, -5 * _g, 0);
+    [self name_speaker];
+    [_always addObject:_speaker];
     if (step == HELLO) {
         for (int i = 0; i < 2; i++) {
             // Each language is named in its own.
@@ -1147,6 +1161,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     for (int i = 0; i < 3; i++) if (_there[i] && _p[A + i * PIECE + 1].to == 0) [self tuck:i];
     _frame.hidden = YES;
     vlad_catch_off();
+    if (_pressed && (self.step == OPEN || self.step == FIND)) [self sound:@"close" loud:0.16];
     self.step = step;
     _pressed = NO;
     _entered = _clock;
@@ -1185,8 +1200,20 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     [self move:NOTCH_W to:_notchW + 22 * _g pull:150 drag:13];
     [self move:NOTCH_H to:_notchH + 16 * _g pull:150 drag:13];
     [self move:NOTCH_R to:18 * _g];
+    [self sound:@"heart" loud:0.7];
     [self after:0.42 do:^{ [self quiet_notch]; }];
     [self after:2.6 do:^{ [self beat]; }];
+}
+
+- (void)hush {
+    vlad_sound_mute(!vlad_sound_muted());
+    [self name_speaker];
+}
+- (void)name_speaker {
+    BOOL quiet = vlad_sound_muted();
+    _speaker.title = quiet ? vlad_say(@"Turn Sound On", @"Activar el sonido") : vlad_say(@"Mute", @"Silenciar");
+    _speaker.symbol = quiet ? @"speaker.slash.fill" : @"speaker.wave.2.fill";
+    _speaker.needsDisplay = YES;
 }
 
 // The keys of this step were pressed, or clicked.
@@ -1210,6 +1237,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     if (self.copies) vlad_keep_text(tour_phrase(), vlad_changes());
     VladTourPane *pane = _panes.firstObject;
     pane.lit = YES;
+    [self sound:@"bead" loud:0.45];
     // A drop of it leaves first, and what is left goes after it.
     [self tuck:2];
     _there[2] = YES;
@@ -1238,6 +1266,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 
 - (void)do_open {
     CGFloat g = _g, w = 332 * g, h = 172 * g, y = _mid + 4 * g, bar = 18 * g;
+    [self sound:@"open" loud:0.32];
     [self pour:0 w:w h:h y:y r:32 * g ink:0.66];
     [self pane:0 size:NSMakeSize(w * 2, h * 2) paint:^(VladTourPane *pane, NSRect r) { paint_history(pane, r); }];
     // The bar of filters comes off the body.
@@ -1253,6 +1282,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 
 - (void)do_find {
     CGFloat g = _g, w = 300 * g, low = 33 * g, top = _mid - 74 * g;
+    [self sound:@"open" loud:0.25];
     [self pour:0 w:w h:low y:top r:low ink:0.62];
     CGFloat tall = 106 * g;
     VladTourPane *pane = [self pane:0 size:NSMakeSize(w * 2, tall * 2) paint:^(VladTourPane *p, NSRect r) { paint_launcher(p, r); }];
@@ -1309,6 +1339,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     }
     [self after:0.12 + drag + 0.20 do:^{
         self->_frame.hidden = YES;
+        [self sound:@"glass" loud:0.4];
         // Not on screen, there is nowhere to fly.
         if (!self->_metal || !self.window.visible) return;
         CGImageRef image = [self cut:r];
@@ -1330,6 +1361,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds), g = _g;
     [self put:FAR at:hypot(w, h) * 2];
     if (self.calm) {
+        if (_metal) vlad_sound_song(NO);
         [self put:TOP at:-60];
         [self put:POOL at:h * 0.555];
         [self land];
@@ -1367,6 +1399,10 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     CGFloat g = _g, h = NSHeight(self.bounds);
     [self tuck:0];
     _hit = _clock;
+    // What was asleep wakes up.
+    [self sound:@"wake" loud:0.8];
+    [self sound:@"drop" loud:0.5];
+    if (_metal) vlad_sound_song(YES);
     [self move:NECK to:46 * g pull:60 drag:16];
     [self jet:0 x:_cx y:top + 24 * g r:36 * g ink:15 vx:14 vy:880 * g for:0.17];
     // What was left hanging goes after it.
@@ -1395,6 +1431,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     if (_shown || _leaving) return;
     [_timers removeAllObjects];
     [self quiet_notch];
+    if (_metal && _hit < 0) vlad_sound_song(NO);
     [self move:TOP to:-80 pull:26 drag:10];
     [self put:POOL at:NSHeight(self.bounds) * 0.62];
     [self land];
@@ -1405,6 +1442,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     _leaving = YES;
     _shown = YES;
     [_timers removeAllObjects];
+    if (_metal) vlad_sound_off(1.1, self.calm ? nil : @"home");
     _frame.hidden = YES;
     vlad_catch_off();
     for (NSView *view in _words) [self leave:view];
@@ -1454,6 +1492,8 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     NSEventModifierFlags held = e.modifierFlags & (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift | NSEventModifierFlagCommand);
     if (e.keyCode == 53) {
         [self end:NO];
+    } else if (!held && [e.charactersIgnoringModifiers.lowercaseString isEqualToString:@"m"]) {
+        [self hush];
     } else if (!_shown) {
         [self hurry];
     } else if (held) {
@@ -1537,6 +1577,8 @@ static void tour_close(BOOL open) {
     tour_moved = nil;
     [tour_window orderOut:nil];
     tour_window = nil;
+    // Already going, if it was closed as it should.
+    vlad_sound_off(0.3, nil);
     vlad_tell(VLAD_TOUR, SAY_OVER, open);
 }
 
@@ -1574,6 +1616,7 @@ uint64_t vlad_tour(uint64_t what, uint64_t with) {
         view.calm = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
         view.copies = YES;
         view.over = ^(BOOL open) { tour_close(open); };
+        vlad_sound_on();
         [tour_window orderFrontRegardless];
         [tour_window makeKeyWindow];
         [tour_window makeFirstResponder:view];
