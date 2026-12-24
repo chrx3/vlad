@@ -1,8 +1,8 @@
 #!/bin/sh
 # Checks the native side: the history (ignored apps, broken images, many copies
 # at once…) with a private pasteboard and a temporary folder, the window of the
-# settings without ever showing it, and the search of the Mac against the index
-# of the system.
+# settings without ever showing it, the editor of images the same way, and the
+# search of the Mac against the index of the system.
 set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
@@ -22,6 +22,8 @@ clang -fobjc-arc -Inative tools/check_clips.m native/*.m -o "$work/check" $frame
 VLAD_HOME="$work/history" VLAD_BOARD="vlad-check-$$" "$work/check"
 clang -fobjc-arc -Inative tools/check_sheet.m native/*.m -o "$work/sheet" $frameworks
 "$work/sheet"
+clang -fobjc-arc -Inative tools/check_mark.m native/*.m -o "$work/mark" $frameworks
+VLAD_HOME="$work/marks" VLAD_BOARD="vlad-mark-$$" "$work/mark"
 clang -fobjc-arc -Inative tools/check_search.m native/*.m -o "$work/search" $frameworks
 "$work/search"
 # The converter, on files of its own; a tiny disk image is filled and let go.
