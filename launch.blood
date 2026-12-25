@@ -28,8 +28,9 @@ pub const RUN_DARK: str = "dark"
 pub const RUN_AREA: str = "area"
 pub const RUN_WORDS: str = "words"
 pub const RUN_SCREEN: str = "screen"
-/// As in native/circle.m.
+/// As in native/circle.m and native/colour.m.
 pub const RUN_CIRCLE: str = "circle"
+pub const RUN_COLOUR: str = "colour"
 /// These two are the island's own.
 const RUN_COPIES: str = "copies"
 const RUN_SETTINGS: str = "settings"
@@ -152,6 +153,7 @@ fn deeds(t: Tongue) -> Vec<Deed> {
         Deed { code: RUN_CIRCLE, icon: "symbol:lasso", english: "Circle to Search", spanish: "Rodear para buscar", about: say(t, "Draw around anything to search, copy or translate it", "Rodea algo para buscarlo, copiarlo o traducirlo") }
         Deed { code: RUN_WORDS, icon: "symbol:text.viewfinder", english: "Copy Text from Screen", spanish: "Copiar texto de la pantalla", about: say(t, "Reads the text of an area", "Lee el texto de un área") }
         Deed { code: RUN_SCREEN, icon: "symbol:macbook", english: "Take a Full Screenshot", spanish: "Capturar toda la pantalla", about: say(t, "The one with the pointer", "La que tiene el puntero") }
+        Deed { code: RUN_COLOUR, icon: "symbol:eyedropper", english: "Pick a Color", spanish: "Tomar un color", about: say(t, "Copies the color of any point of the screen", "Copia el color de cualquier punto de la pantalla") }
         Deed { code: RUN_SETTINGS, icon: "symbol:gearshape", english: "Vlad Settings", spanish: "Ajustes de Vlad", about: say(t, "Appearance, language and shortcuts", "Apariencia, idioma y atajos") }
         Deed { code: RUN_LOCK, icon: "symbol:lock", english: "Lock Screen", spanish: "Bloquear pantalla", about: say(t, "Asks for your password to come back", "Pide tu contraseña para volver") }
         Deed { code: RUN_DARK, icon: "symbol:display", english: "Turn Off Display", spanish: "Apagar pantalla", about: say(t, "Your Mac keeps working", "Tu Mac sigue trabajando") }

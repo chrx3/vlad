@@ -136,6 +136,10 @@ NSWindow *vlad_circle_card(void);
 NSString *vlad_circle_opened(void);
 void vlad_circle_pretend(int calm, int solid, int strong);
 
+// colour.m: a colour of the screen, as "#RRGGBB" in sRGB. Nil if it is none.
+uint64_t vlad_dropper(void);
+NSString *vlad_hex_of(NSColor *colour);
+
 // Where the island rests on a screen: in its notch, as the black tab that passes
 // for one, nowhere to be seen (it floats) or as a pill that hides.
 typedef enum { VLAD_NOTCH, VLAD_TAB, VLAD_BARE, VLAD_PILL } VladRest;

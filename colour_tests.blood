@@ -1,0 +1,107 @@
+namespace vlad
+
+// A colour written as HEX, RGB, HSL and SwiftUI, and the menu that copies them.
+
+fn painted(text: str) -> Paint {
+    let .Some(p) = paint_of(text) else { assert false; return Paint { red: 0u64, green: 0u64, blue: 0u64 } }
+    p
+}
+
+fn mixed(red: u64, green: u64, blue: u64) -> Paint { Paint { red, green, blue } }
+
+/// One more copy, a text, at the top of the history.
+fn copied_text(mut s: State, text: str) -> u64 {
+    let id = newest(s.history) + 1u64
+    s.history.clips.push(Clip { id, at: id, kind: Kind.Text, bytes: text.len(), text: text.clone(), look: look_of(text) })
+    rearrange(mut s)
+    id
+}
+
+test "a colour is read from three, six or eight digits, and from nothing else" {
+    let p = painted(" #D9114B ")
+    assert p.red == 217u64 && p.green == 17u64 && p.blue == 75u64 && p.alpha == 255u64
+    let short = painted("#a0F")
+    assert short.red == 170u64 && short.green == 0u64 && short.blue == 255u64
+    let clear = painted("#d9114b80")
+    assert clear.red == 217u64 && clear.blue == 75u64 && clear.alpha == 128u64
+    for no in ["", "#", "D9114B", "#D9114", "#GGGGGG", "#D9114B8", "rgb(1, 2, 3)"] { assert paint_of(no) is .None }
+}
+
+test "it is written in every way" {
+    let p = painted("#d9114b")
+    assert as_hex(p) == "#D9114B"
+    assert as_rgb(p) == "rgb(217, 17, 75)"
+    assert as_hsl(p) == "hsl(343, 85%, 46%)"
+    assert as_swift(p) == "Color(red: 0.851, green: 0.067, blue: 0.294)"
+    assert as_hex(painted("#abc")) == "#AABBCC"
+}
+
+test "what lets something through says how much" {
+    let p = painted("#d9114b80")
+    assert as_hex(p) == "#D9114B80"
+    assert as_rgb(p) == "rgba(217, 17, 75, 0.502)"
+    assert as_hsl(p) == "hsla(343, 85%, 46%, 0.502)"
+    assert as_swift(p) == "Color(red: 0.851, green: 0.067, blue: 0.294, opacity: 0.502)"
+    assert as_rgb(painted("#00000000")) == "rgba(0, 0, 0, 0)"
+    assert as_swift(painted("#00000000")) == "Color(red: 0.0, green: 0.0, blue: 0.0, opacity: 0.0)"
+}
+
+test "the hue, the saturation and the lightness are the known ones" {
+    for (p, hue, full, light) in [
+        (mixed(255u64, 0u64, 0u64), 0u64, 100u64, 50u64), (mixed(255u64, 255u64, 0u64), 60u64, 100u64, 50u64)
+        (mixed(0u64, 255u64, 0u64), 120u64, 100u64, 50u64), (mixed(0u64, 255u64, 255u64), 180u64, 100u64, 50u64)
+        (mixed(0u64, 0u64, 255u64), 240u64, 100u64, 50u64), (mixed(255u64, 0u64, 255u64), 300u64, 100u64, 50u64)
+        (mixed(0u64, 0u64, 0u64), 0u64, 0u64, 0u64), (mixed(255u64, 255u64, 255u64), 0u64, 0u64, 100u64)
+        (mixed(128u64, 128u64, 128u64), 0u64, 0u64, 50u64), (mixed(191u64, 64u64, 64u64), 0u64, 50u64, 50u64)
+        (mixed(51u64, 102u64, 153u64), 210u64, 50u64, 40u64), (mixed(255u64, 192u64, 203u64), 350u64, 100u64, 88u64)
+        // So near red that it goes all the way around.
+        (mixed(255u64, 0u64, 1u64), 0u64, 100u64, 50u64)
+    ] {
+        let (h, s, l) = hsl_of(p)
+        assert h == hue && s == full && l == light
+    }
+}
+
+test "every part of a colour comes back from its decimals" {
+    for n in 0u64..=255u64 {
+        let said = part_of_one(n)
+        assert said.contains(".") && said.len() <= 5u64
+        let digits = said.split(".")[1u64].clone()
+        let thousandths = number(digits) * (if digits.len() == 1u64 { 100u64 } else if digits.len() == 2u64 { 10u64 } else { 1u64 })
+        if said.starts_with("1.") { thousandths += 1000u64 }
+        assert (thousandths * 255u64 + 500u64) / 1000u64 == n
+    }
+    assert part_of_one(255u64) == "1.0" && part_of_one(255u64, 0u64) == "1" && part_of_one(51u64) == "0.2"
+}
+
+test "the menu of a colour offers it in every way, and no other copy does" {
+    let s = at_rest(notched(), 3u64)
+    let id = copied_text(mut s, "#d9114b")
+    let .Some(i) = find(s.history, id) else { assert false; return }
+    let menu = menu_text(s, i)
+    assert menu.contains("\n50\tCopy As\n51\tHEX · #D9114B\t>\n52\tRGB · rgb(217, 17, 75)\t>\n53\tHSL · hsl(343, 85%, 46%)\t>\n54\tSwiftUI · Color(red: 0.851, green: 0.067, blue: 0.294)\t>\n")
+    assert menu_lines(Tongue.Spanish, s.history.clips[i]).contains("\n50\tCopiar como\n51\tHEX")
+    // What it converts to goes on its own, after it.
+    let all = with_targets(Tongue.English, menu, "png\tPNG\t")
+    assert all.contains("0.294)\t>\n") && all.contains("Convert To\n")
+    let other = copied_text(mut s, "D9114B")
+    let .Some(k) = find(s.history, other) else { assert false; return }
+    assert !menu_text(s, k).contains("Copy As") && colour_as(s.history.clips[k], ACT_AS_RGB) is .None
+}
+
+test "picking one asks for it and says so on the card" {
+    let s = at_rest(notched(), 3u64)
+    let id = copied_text(mut s, "#d9114b")
+    let cmds = ui.Cmds<Msg>.new()
+    for (code, said) in [(ACT_AS_HEX, "#D9114B"), (ACT_AS_RGB, "rgb(217, 17, 75)"), (ACT_AS_HSL, "hsl(343, 85%, 46%)"), (ACT_AS_SWIFT, "Color(red: 0.851, green: 0.067, blue: 0.294)")] {
+        s.orders.clear()
+        s.copied = 0u64
+        hear(mut s, HEARD_MENU_DONE, id, code, mut cmds)
+        assert s.copied == id && s.said == SAID_COPIED && s.orders.len() == 1u64
+        let Order.Act { id: of, code: which } = s.orders[0u64] else { assert false; return }
+        assert of == id && which == code
+        let .Some(i) = find(s.history, id) else { assert false; return }
+        let .Some(text) = colour_as(s.history.clips[i], code) else { assert false; return }
+        assert text == said
+    }
+}

@@ -25,6 +25,12 @@ pub const ACT_DELETE: u64 = 6u64
 pub const ACT_PIN: u64 = 7u64
 pub const ACT_IGNORE: u64 = 8u64
 pub const ACT_VIEW: u64 = 9u64
+/// Of a colour, and under it each way to write it: see colour.blood.
+pub const ACT_COPY_AS: u64 = 50u64
+pub const ACT_AS_HEX: u64 = 51u64
+pub const ACT_AS_RGB: u64 = 52u64
+pub const ACT_AS_HSL: u64 = 53u64
+pub const ACT_AS_SWIFT: u64 = 54u64
 
 /// What the card says on top after something was done with it.
 pub const SAID_COPIED: u64 = 0u64
@@ -79,11 +85,18 @@ pub fn link_of(c: Clip) -> Option<str> {
 pub struct Choice {
     code: u64
     label: str
+    /// It hangs from the one above.
+    under: bool = false
 }
+
+/// A line of the menu as the native side reads it: "code<tab>label", and a third
+/// part for one that hangs.
+fn choice_line(it: Choice) -> str { if it.under { "${it.code}\t${it.label}\t>\n" } else { "${it.code}\t${it.label}\n" } }
 
 /// What the menu of a copy offers.
 pub fn menu_of(t: Tongue, c: Clip) -> Vec<Choice> {
     let items: Vec<Choice> = [Choice { code: ACT_COPY, label: say(t, "Copy", "Copiar") }, Choice { code: ACT_VIEW, label: say(t, "View", "Ver") }]
+    for it in colour_choices(t, c) { items.push(it.clone()) }
     if link_of(c) is .Some(_) { items.push(Choice { code: ACT_OPEN, label: say(t, "Open Link", "Abrir enlace") }) }
     if c.kind != Kind.Text { items.push(Choice { code: ACT_REVEAL, label: say(t, "Show in Finder", "Mostrar en el Finder") }) }
     if c.kind == Kind.Image {
@@ -106,15 +119,15 @@ pub fn menu_text(s: State, i: u64) -> str {
     let out = ""
     for it in menu_of(s.tongue, s.history.clips[i]) {
         if it.code == ACT_IGNORE && ignores(s, s.history.clips[i].bundle) { continue }
-        out.push("${it.code}\t${it.label}\n")
+        out.push(choice_line(it))
     }
     out
 }
 
-/// The menu as the native side reads it: one "code<tab>label" per line.
+/// The menu as the native side reads it, one entry per line.
 pub fn menu_lines(t: Tongue, c: Clip) -> str {
     let out = ""
-    for it in menu_of(t, c) { out.push("${it.code}\t${it.label}\n") }
+    for it in menu_of(t, c) { out.push(choice_line(it)) }
     out
 }
 
@@ -249,6 +262,11 @@ fn choose(mut s: State, id: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
             s.copied = id
             s.said = SAID_READING
             cmds.after(std.time.millis(SLOW_MS), Msg.Slow { id })
+        }
+        if code >= ACT_AS_HEX && code <= ACT_AS_SWIFT {
+            s.copied = id
+            s.said = SAID_COPIED
+            cmds.after(std.time.millis(1100), Msg.Forget)
         }
     }
 }

@@ -25,12 +25,13 @@ test "the shortcut closes the panel and starts it" {
 }
 
 test "it is a command of the launcher and a shortcut of the settings, in both languages" {
-    for (t, name) in [(Tongue.English, "Circle to Search"), (Tongue.Spanish, "Rodear para buscar")] {
+    for (t, name, colour) in [(Tongue.English, "Circle to Search", "Pick a Color"), (Tongue.Spanish, "Rodear para buscar", "Tomar un color")] {
         let found = 0u64
         for d in deeds(t) {
             if d.code == RUN_CIRCLE { assert say(t, d.english, d.spanish) == name; found += 1u64 }
+            if d.code == RUN_COLOUR { assert say(t, d.english, d.spanish) == colour; found += 1u64 }
         }
-        assert found == 1u64
+        assert found == 2u64
         let listed = false
         for (key, _does) in shortcuts(t) { if key == "⌃⌥F" { listed = true } }
         assert listed

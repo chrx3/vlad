@@ -58,6 +58,9 @@ fn act(t: Tongue, c: Clip, home: str, code: u64) -> bool needs { Native, std.sys
         Native.save(std.bytes.of_str(image_path(home, c.id)), std.bytes.of_str(image_name(t, c.at))) == 1u64
     } else if code == ACT_READ {
         Native.read_text(c.id, std.bytes.of_str(image_path(home, c.id))) == 1u64
+    } else if colour_as(c, code) is .Some(said) {
+        // Only for the clipboard: the colour is in the history already.
+        Native.put(kind_code(Kind.Text), std.bytes.of_str(said)) == 1u64
     } else {
         false
     }
@@ -397,7 +400,7 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
             .Act { id, code } => {
                 let .Some(i) = find(s.history, id) else { continue }
                 if !act(s.tongue, s.history.clips[i], home, code) {
-                    if code == ACT_READ { s.copied = 0u64 }
+                    if code == ACT_READ || colour_as(s.history.clips[i], code) is .Some(_) { s.copied = 0u64 }
                     complain("could not do that")
                 }
             }

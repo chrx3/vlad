@@ -1,4 +1,4 @@
-// Checks circle to search over pictures made here, without
+// Checks circle to search and the colour picker over pictures made here, without
 // ever putting anything on screen, taking a picture of it or opening an address:
 // what a line takes, where the card goes, what its keys do and what it leaves
 // behind. See tools/check.sh. With VLAD_SHOTS it also draws PNGs into that folder.
@@ -238,6 +238,50 @@ static void languages(void) {
     expect(!vlad_reads_as(@"La chauve-souris dort le jour et sort la nuit", YES) && !vlad_reads_as(@"La chauve-souris dort le jour et sort la nuit", NO), "and one in neither");
     expect(vlad_reads_as(@"Ajustes", YES) && vlad_reads_as(@"Save As", NO) && !vlad_reads_as(@"Bonjour", NO) && !vlad_reads_as(@"Save As", YES), "one word is enough when it says it");
     expect(!vlad_reads_as(@"", YES) && !vlad_reads_as(@"12 345", NO), "numbers are in none");
+}
+
+// ---- colours ----
+
+// By the book: from Display P3 to sRGB, in light, with what does not fit cut.
+static NSString *by_hand(double r, double g, double b) {
+    double in[] = {r, g, b}, light[3], out[3];
+    for (int i = 0; i < 3; i++) light[i] = in[i] <= 0.04045 ? in[i] / 12.92 : pow((in[i] + 0.055) / 1.055, 2.4);
+    out[0] = 1.2249401763 * light[0] - 0.2249401763 * light[1];
+    out[1] = -0.0420569547 * light[0] + 1.0420569547 * light[1];
+    out[2] = -0.0196375546 * light[0] - 0.0786360456 * light[1] + 1.0982736001 * light[2];
+    int n[3];
+    for (int i = 0; i < 3; i++) {
+        double x = MAX(0, MIN(out[i], 1));
+        n[i] = (int)lround(255 * (x <= 0.0031308 ? x * 12.92 : 1.055 * pow(x, 1 / 2.4) - 0.055));
+    }
+    return [NSString stringWithFormat:@"#%02X%02X%02X", n[0], n[1], n[2]];
+}
+
+// No part of one is further than this from that of the other.
+static BOOL near(NSString *a, NSString *b, int most) {
+    unsigned x = 0, y = 0;
+    if (a.length != 7 || b.length != 7) return NO;
+    [[NSScanner scannerWithString:[a substringFromIndex:1]] scanHexInt:&x];
+    [[NSScanner scannerWithString:[b substringFromIndex:1]] scanHexInt:&y];
+    for (int k = 0; k < 24; k += 8) if (abs((int)(x >> k & 255) - (int)(y >> k & 255)) > most) return NO;
+    return YES;
+}
+
+static void colours(void) {
+    expect([vlad_hex_of([NSColor colorWithSRGBRed:217 / 255.0 green:17 / 255.0 blue:75 / 255.0 alpha:1]) isEqualToString:@"#D9114B"], "a colour is written in sRGB");
+    expect([vlad_hex_of([NSColor colorWithDisplayP3Red:1 green:0 blue:0 alpha:1]) isEqualToString:@"#FF0000"] && [vlad_hex_of([NSColor colorWithDisplayP3Red:0 green:1 blue:0 alpha:1]) isEqualToString:@"#00FF00"],
+        "one that sRGB does not reach is the nearest, and does not go around");
+    expect([vlad_hex_of([NSColor colorWithDisplayP3Red:0 green:0 blue:0 alpha:1]) isEqualToString:@"#000000"] && [vlad_hex_of([NSColor colorWithDisplayP3Red:1 green:1 blue:1 alpha:1]) isEqualToString:@"#FFFFFF"], "black and white stay so");
+    BOOL right = YES;
+    for (int i = 0; i < 125; i++) {
+        double r = (i % 5) / 4.0, g = (i / 5 % 5) / 4.0, b = (i / 25) / 4.0;
+        NSString *got = vlad_hex_of([NSColor colorWithDisplayP3Red:r green:g blue:b alpha:1]), *want = by_hand(r, g, b);
+        if (!near(got, want, 1)) printf("     P3 %.2f %.2f %.2f is %s, not %s\n", r, g, b, got.UTF8String, want.UTF8String), right = NO;
+    }
+    expect(right, "those of a wide screen are turned into sRGB as they should");
+    NSString *grey = vlad_hex_of([NSColor colorWithGenericGamma22White:0.5 alpha:1]);
+    expect(near(grey, @"#808080", 2) && vlad_hex_of(NSColor.controlAccentColor).length == 7, "a grey and one of the system have theirs");
+    expect(!vlad_hex_of([NSColor colorWithPatternImage:[[NSImage alloc] initWithSize:NSMakeSize(4, 4)]]) && !vlad_hex_of(nil), "a pattern is not a colour");
 }
 
 // ---- pages ----
@@ -814,6 +858,7 @@ int main(void) {
         places();
         addresses();
         languages();
+        colours();
         light = page(NO, @"https://vlad.example/qr", 2);
         reading();
         circling();

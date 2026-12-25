@@ -43,8 +43,8 @@ test "Option and Space open the launcher on the last used apps, and close it" {
     assert d.s.launch && d.s.want_open && d.s.typing && d.s.mosaic.cards.is_empty()
     assert row_name(d.s, 0u64) == "Safari" && row_name(d.s, 1u64) == "Mail" && row_name(d.s, 2u64) == "Notes"
     // One never used is not recent; the commands come after.
-    assert d.s.mac.heads.len() == 2u64 && d.s.mac.rows.len() == 3u64 + 9u64
-    for i in 3u64..12u64 { assert row_kind(d.s, i) == MacKind.Command }
+    assert d.s.mac.heads.len() == 2u64 && d.s.mac.rows.len() == 3u64 + 10u64
+    for i in 3u64..13u64 { assert row_kind(d.s, i) == MacKind.Command }
     assert chosen_name(d.s) == "Safari"
     launch_key(mut d)
     assert !d.s.want_open && !d.s.typing
@@ -62,7 +62,7 @@ test "of the used apps only the five latest show, so that commands are in sight"
     mac_reset(mut d.s)
     launch_answer(mut d.s, MAC_DONE, lines)
     still(mut d)
-    assert d.s.mac.rows.len() == 5u64 + 9u64 && row_name(d.s, 0u64) == "A9" && row_name(d.s, 4u64) == "A5"
+    assert d.s.mac.rows.len() == 5u64 + 10u64 && row_name(d.s, 0u64) == "A9" && row_name(d.s, 4u64) == "A5"
     assert row_kind(d.s, 5u64) == MacKind.Command
     // At its own size the first two commands are whole in view.
     assert mac_top(d.s) + d.s.mac.rows[6u64].y + MAC_ROW <= view_h(d.s)
@@ -136,7 +136,9 @@ test "apps and commands come before files, and the web is the last" {
     launch_answer(mut d.s, MAC_DONE, lines)
     assert row_name(d.s, 0u64) == "Logic" && row_name(d.s, 1u64) == "Lock Screen"
     assert row_kind(d.s, d.s.mac.rows.len() - 1u64) == MacKind.Web
-    assert d.s.mac.rows.len() == 1u64 + 1u64 + 12u64 + 1u64
+    // One that only has it inside a word is worth less than a file that starts so.
+    assert row_name(d.s, d.s.mac.rows.len() - 2u64) == "Pick a Color"
+    assert d.s.mac.rows.len() == 1u64 + 1u64 + 12u64 + 1u64 + 1u64
     assert d.s.mac.heads.len() == 1u64 && d.s.mac.heads[0u64].text == "More on Your Mac"
     // A batch that arrives again does not pile up the rows that are Vlad's.
     let n = d.s.mac.hits.len()
