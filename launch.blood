@@ -169,14 +169,14 @@ fn add_deeds(mut s: State) {
 /// The start of a copy, on one line.
 fn clip_hit(s: State, c: Clip) -> MacHit {
     let when = mac_date(s.tongue, c.at, s.now)
-    let icon = if c.look == Look.Link { "symbol:link" } else if c.look == Look.Color { "symbol:paintpalette" } else { "symbol:doc.on.doc" }
+    let icon = if c.kind == Kind.Image { "symbol:photo" } else if c.look == Look.Link { "symbol:link" } else if c.look == Look.Color { "symbol:paintpalette" } else { "symbol:doc.on.doc" }
     MacHit {
-        key: mac_key("vlad:clip:${c.id}"), kind: MacKind.Clip, name: gist(c.text, if c.look == Look.Link { 0u64 } else { body_from(c) })
+        key: mac_key("vlad:clip:${c.id}"), kind: MacKind.Clip, name: if c.kind == Kind.Image { found_line(c, fold(s.query.trim())) } else { gist(c.text, if c.look == Look.Link { 0u64 } else { body_from(c) }) }
         path: "${c.id}", icon, about: if c.app.is_empty() { when } else { "${c.app} · ${when}" }
     }
 }
 
-/// The latest copies of text that hold what was typed.
+/// The latest copies of text, or images with text, that hold what was typed.
 fn add_clips(mut s: State) -> Vec<u64> {
     let query = fold(s.query.trim())
     let found: Vec<MacHit> = []
@@ -184,7 +184,7 @@ fn add_clips(mut s: State) -> Vec<u64> {
     while i > 0u64 && found.len() < LAUNCH_CLIPS {
         i -= 1u64
         let c = s.history.clips[i]
-        if c.kind == Kind.Text && has_words(c.text, query) { found.push(clip_hit(s, c)) }
+        if (c.kind == Kind.Text && has_words(c.text, query)) || image_words(c, query) { found.push(clip_hit(s, c)) }
     }
     let out: Vec<u64> = []
     for h in found { out.push(add_own(mut s, h.clone())) }

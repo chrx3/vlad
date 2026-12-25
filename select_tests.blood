@@ -1,0 +1,226 @@
+namespace vlad
+
+// Choosing the text of an image in the preview, with real events of the pointer
+// and the keyboard through the view.
+
+/// Two lines on the left and one on the right, in the order they are read.
+fn two_columns() -> str {
+    "w\t0\t1000\t1000\t900\t500\tuno\nw\t0\t2000\t1000\t900\t500\tdos\nw\t0\t3000\t1000\t900\t500\ttres\nw\t1\t1000\t2000\t900\t500\tcuatro\nw\t1\t2000\t2000\t900\t500\tcinco\nw\t2\t6000\t1000\t900\t500\tseis\nw\t2\t7000\t1000\t900\t500\tsiete\n"
+}
+
+/// The preview of an image with that on it, opened from the menu: the keyboard
+/// is still in the app in front.
+fn reading_it() -> Desk {
+    let s = closed(3u64, 640.0)
+    s.history.clips.push(Clip { id: 9u64, at: s.now - 1000u64, kind: Kind.Image, bytes: 9u64, w: 1000u64, h: 600u64, app: "Fotos" })
+    set_open(mut s, true)
+    s.edge = Spring { x: 1.0 }
+    s.bar = Spring { x: 1.0 }
+    let d = desk(move s)
+    told(mut d.s, HEARD_MENU_DONE, 9u64, ACT_VIEW)
+    grows(mut d.s)
+    assert wants_words(d.s) is .Some(9u64)
+    d.s.peek.words = Words { id: 9u64, list: seen_of(two_columns()).list }
+    show_it(mut d)
+    d
+}
+
+/// A point of the window from one of the image, in fractions of it.
+fn on_image(s: State, x: f32, y: f32) -> (f32, f32) {
+    let b = body_of(s)
+    let p = peek_box(s, b)
+    let (ix, iy, w, h) = shown_picture(s)
+    (b.x + p.x + ix + x * w, b.y + head_of(s) + p.y + iy + y * h)
+}
+
+fn pull_over(mut d: Desk, x0: f32, y0: f32, x1: f32, y1: f32) {
+    let (ax, ay) = on_image(d.s, x0, y0)
+    let (bx, by) = on_image(d.s, x1, y1)
+    event(mut d, .Move { x: ax, y: ay })
+    event(mut d, .Down { x: ax, y: ay })
+    event(mut d, .Move { x: (ax + bx) / 2.0, y: (ay + by) / 2.0 })
+    event(mut d, .Move { x: bx, y: by })
+    event(mut d, .Up { x: bx, y: by })
+}
+
+test "dragging chooses words in reading order, either way" {
+    for back in [false, true] {
+        let d = reading_it()
+        if back { pull_over(mut d, 0.24, 0.22, 0.24, 0.12) } else { pull_over(mut d, 0.24, 0.12, 0.24, 0.22) }
+        assert chosen_text(d.s) == "dos tres\ncuatro cinco"
+        assert d.s.peek.on && d.s.orders.is_empty() && !d.s.press_requested && !d.s.carrying && d.s.mode == Mode.Docked
+    }
+    // To another column, past all that is read before it.
+    let d = reading_it()
+    pull_over(mut d, 0.14, 0.22, 0.64, 0.12)
+    assert chosen_text(d.s) == "cuatro cinco\nseis"
+    // Out of the image, the closest.
+    pull_over(mut d, 0.14, 0.22, 0.2, 0.9)
+    assert chosen_text(d.s) == "cuatro cinco"
+}
+
+test "a click chooses nothing and lets go, two take the word and three the line" {
+    let d = reading_it()
+    let (x, y) = on_image(d.s, 0.24, 0.12)
+    click_at(mut d, x, y)
+    assert !words_chosen(d.s) && d.s.peek.on
+    click_at(mut d, x, y)
+    assert chosen_text(d.s) == "dos"
+    click_at(mut d, x, y)
+    assert chosen_text(d.s) == "uno dos tres"
+    // Where there is no text.
+    let (ex, ey) = on_image(d.s, 0.5, 0.8)
+    click_at(mut d, ex, ey)
+    assert !words_chosen(d.s) && d.s.peek.on && d.s.want_open
+    // And with the button down, two clicks go on by words.
+    let _ = words_msg(mut d.s, WordsMsg.Down { x: 0.0, y: 0.0, clicks: 1u32, extend: false })
+    let (_x, _y, w, h) = shown_picture(d.s)
+    let _ = words_msg(mut d.s, WordsMsg.Down { x: 0.14 * w, y: 0.12 * h, clicks: 2u32, extend: false })
+    let _ = words_msg(mut d.s, WordsMsg.Move { x: 0.24 * w, y: 0.12 * h })
+    assert chosen_text(d.s) == "uno dos"
+    // Shift goes on from what was chosen.
+    let _ = words_msg(mut d.s, WordsMsg.Up)
+    let _ = words_msg(mut d.s, WordsMsg.Down { x: 0.24 * w, y: 0.22 * h, clicks: 1u32, extend: true })
+    assert chosen_text(d.s) == "uno dos tres\ncuatro cinco"
+}
+
+test "the keys go to the panel once something is chosen, and copy that" {
+    let d = reading_it()
+    assert !d.s.typing
+    pull_over(mut d, 0.14, 0.12, 0.24, 0.12)
+    assert d.s.typing && d.s.keys.picked == 9u64
+    show_it(mut d)
+    command(mut d, ui.KeyIn.Char { ch: 99u32 })
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Give && d.s.giving == "uno dos"
+    assert d.s.copied == 9u64 && d.s.said == SAID_TEXT_READ && d.s.peek.on && words_chosen(d.s)
+    // All of it.
+    d.s.orders.clear()
+    command(mut d, ui.KeyIn.Char { ch: 97u32 })
+    assert chosen_text(d.s) == "uno dos tres\ncuatro cinco\nseis siete"
+    command(mut d, ui.KeyIn.Char { ch: 99u32 })
+    assert d.s.orders[0u64] is .Give && d.s.giving == chosen_text(d.s)
+    // Esc lets go first and only then closes the preview.
+    d.s.orders.clear()
+    press(mut d, .Escape)
+    assert !words_chosen(d.s) && d.s.peek.on
+    // With nothing chosen ⌘C copies the image, as always.
+    command(mut d, ui.KeyIn.Char { ch: 99u32 })
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Copy { id: 9u64 }
+    press(mut d, .Escape)
+    assert !d.s.peek.on && d.s.want_open
+}
+
+test "the button and Enter take what is chosen" {
+    let d = reading_it()
+    pull_over(mut d, 0.14, 0.12, 0.24, 0.12)
+    let b = body_of(d.s)
+    let p = peek_box(d.s, b)
+    click_at(mut d, b.x + p.x + p.w - 22.0, b.y + head_of(d.s) + p.y + p.h - 22.0)
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Give && d.s.want_open
+    d.s.orders.clear()
+    press(mut d, .Enter)
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Give && d.s.giving == "uno dos" && !d.s.want_open
+}
+
+test "the space bar and the arrows do what they did, and what was chosen goes" {
+    let d = at_work(3u64, 640.0)
+    d.s.history.clips.push(Clip { id: 9u64, at: d.s.now - 1000u64, kind: Kind.Image, bytes: 9u64, w: 1000u64, h: 600u64, app: "Fotos" })
+    rearrange(mut d.s)
+    press(mut d, .Down)
+    press(mut d, .Space)
+    grows(mut d.s)
+    assert d.s.peek.id == 9u64
+    d.s.peek.words = Words { id: 9u64, list: seen_of(two_columns()).list }
+    show_it(mut d)
+    command(mut d, ui.KeyIn.Char { ch: 97u32 })
+    assert words_chosen(d.s)
+    press(mut d, .Right)
+    assert d.s.peek.on && d.s.peek.id != 9u64 && !words_chosen(d.s) && d.s.peek.words.list.is_empty()
+    press(mut d, .Left)
+    assert d.s.peek.id == 9u64
+    d.s.peek.words = Words { id: 9u64, list: seen_of(two_columns()).list, to: 3u64 }
+    press(mut d, .Space)
+    assert !d.s.peek.on && !words_chosen(d.s)
+    grows(mut d.s)
+}
+
+test "over the text the pointer is that of text, and nowhere else" {
+    let d = reading_it()
+    let points: Vec<(f32, f32, u64)> = [(0.14, 0.12, 5u64), (0.195, 0.12, 5u64), (0.5, 0.8, 0u64), (0.5, 0.12, 0u64), (0.75, 0.12, 5u64)]
+    for (x, y, shape) in points {
+        let (px, py) = on_image(d.s, x, y)
+        event(mut d, .Move { x: px, y: py })
+        assert cursor_of(d.s) == shape
+    }
+    // Off the image it goes, and with the preview too.
+    let b = body_of(d.s)
+    event(mut d, .Move { x: b.x + 200.0, y: b.y + b.h - 40.0 })
+    assert cursor_of(d.s) == 0u64
+    let (px, py) = on_image(d.s, 0.14, 0.12)
+    event(mut d, .Move { x: px, y: py })
+    close_peek(mut d.s)
+    assert cursor_of(d.s) == 0u64
+}
+
+test "the panel stays while text is being chosen, wherever the pointer goes" {
+    let d = reading_it()
+    let (ax, ay) = on_image(d.s, 0.14, 0.12)
+    event(mut d, .Down { x: ax, y: ay })
+    d.s.visited = true
+    d.s.keys.hands = false
+    for _i in 0u64..300u64 { step(mut d.s, Input { px: 0.0, py: 0.0, down: true, screen: d.s.screen }, 0.0083) }
+    assert d.s.want_open && d.s.peek.on
+}
+
+test "what is chosen shows as one bar a line, inside its image" {
+    let k = Words { list: seen_of(two_columns()).list, from: 1u64, to: 6u64 }
+    let bars = chosen_bars(k, 500.0, 300.0)
+    assert bars.len() == 3u64
+    assert bars[0u64] == (98.0, 29.0, 99.0, 17.0)
+    for (x, y, w, h) in chosen_bars(Words { list: seen_of("w\t0\t0\t0\t10000\t10000\ta\n").list, to: 1u64 }, 500.0, 300.0) {
+        assert x == 0.0 && y == 0.0 && w == 500.0 && h == 300.0
+    }
+    assert chosen_bars(Words {}, 500.0, 300.0).is_empty()
+    // A page with more lines than bars fit: each takes several, and all are dyed.
+    let page = ""
+    for i in 0u64..1000u64 { page.push("w\t${i}\t1000\t${i * 10u64}\t5000\t8\ta\nw\t${i}\t6000\t${i * 10u64}\t1000\t8\tb\n") }
+    let long = Words { list: seen_of(page).list, from: 1u64, to: 1999u64 }
+    let few = chosen_bars(long, 100.0, 5000.0)
+    assert few.len() <= 120u64 && few.len() > 100u64
+    let (_x, y, _w, _h) = few[0u64]
+    let (_a, low, _b, tall) = few[few.len() - 1u64]
+    assert y < 1.0 && low + tall > 4998.0
+}
+
+test "the words are asked for once the preview is still, and once each" {
+    let d = reading_it()
+    d.s.peek.words = Words {}
+    assert wants_words(d.s) is .Some(9u64)
+    // Another one is on its way: the next waits for it.
+    d.s.reading.waited = 3u64
+    assert wants_words(d.s) is .None
+    d.s.reading.waited = 0u64
+    d.s.peek.words = Words { id: 9u64 }
+    assert wants_words(d.s) is .None && !words_ready(d.s)
+    // One already read with nothing on it.
+    d.s.peek.words = Words {}
+    let at = find(d.s.history, 9u64) ?? 0u64
+    d.s.history.clips[at].read = true
+    assert wants_words(d.s) is .None
+    d.s.history.clips[at].words = "algo"
+    assert wants_words(d.s) is .Some(9u64)
+    d.s.peek.grow = Spring { x: 0.5 }
+    assert wants_words(d.s) is .None
+}
+
+test "what is chosen is announced once it is, and the text can be heard" {
+    let d = reading_it()
+    let told = Told {}
+    let _ = news_of(d.s, mut told)
+    let texts: Vec<str> = []
+    written(mut texts, d.s)
+    assert texts.contains("uno dos tres\ncuatro cinco\nseis siete")
+    pull_over(mut d, 0.14, 0.12, 0.24, 0.12)
+    assert news_of(d.s, mut told).contains("2 words · ⌘C copies them.")
+    assert news_of(d.s, mut told).is_empty()
+}

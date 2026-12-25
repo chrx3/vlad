@@ -104,6 +104,10 @@ pub struct State {
     marked: bool = false
     /// The preview of a card.
     peek: Peek = Peek {}
+    /// Reading what is written in the images: see read.blood.
+    reading: Reading = Reading {}
+    /// A text that came out of one, on its way to the clipboard: see "Give".
+    giving: str = ""
     /// The copy just put back on the clipboard, and the one to move up when the
     /// panel opens again: under the pointer it stays where it is.
     copied: u64 = 0u64
@@ -208,6 +212,12 @@ pub enum Order {
     Menu { id: u64 }
     /// An entry of the menu that needs the system.
     Act { id: u64, code: u64 }
+    /// Puts "giving" on the clipboard.
+    Give
+    /// An image was read, and how it went.
+    Seen { id: u64, how: u64 }
+    /// What was read in the images was forgotten: the log has to as well.
+    Unread
     Pause
     Sweep
     AskLogin
@@ -992,7 +1002,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     // Close by itself once the pointer has visited and then left, unless the
     // keyboard is in use (see "keys_hold"), a copy is on its way out, a menu is
     // open or the settings are, so that what they change is in sight.
-    if s.want_open && s.visited && !s.hover && !s.pressed && !s.lens.held && !keys_hold(s) && !s.carrying && !s.menu && !s.settings && s.size.held == Grip.None {
+    if s.want_open && s.visited && !s.hover && !s.pressed && !s.lens.held && !keys_hold(s) && !s.carrying && !s.menu && !s.settings && s.size.held == Grip.None && s.peek.words.clicks == 0u32 {
         s.away += most(real_dt, s.elapsed)
         if s.away > 1.2 { set_open(mut s, false) }
     } else {

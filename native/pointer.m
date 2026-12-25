@@ -132,13 +132,14 @@ NSSize vlad_notch_of(NSScreen *screen) {
     return NSMakeSize(184, floor(MIN(MAX(NSMaxY(screen.frame) - NSMaxY(screen.visibleFrame), 24), 32)));
 }
 
-// The pointer's shape over the edges of the panel: see "cursor_of". 0 leaves it
-// to whoever is under it.
+// The pointer's shape over the edges of the panel and over text: see "cursor_of".
+// 0 leaves it to whoever is under it.
 static uint64_t vlad_shape;
 
 static NSCursor *vlad_shape_cursor(uint64_t kind) {
     if (kind == 1) return NSCursor.resizeLeftRightCursor;
     if (kind == 2) return NSCursor.resizeUpDownCursor;
+    if (kind == 5) return NSCursor.IBeamCursor;
     if (@available(macOS 15.0, *)) {
         return [NSCursor frameResizeCursorFromPosition:
             kind == 3 ? NSCursorFrameResizePositionBottomLeft : NSCursorFrameResizePositionBottomRight

@@ -151,6 +151,26 @@ fn preview_screens(mut out: Vec<str>, t: Tongue) needs { Native } {
     }
 }
 
+/// An image that was read: its preview with some text chosen, and its menu.
+fn image_screens(mut out: Vec<str>, t: Tongue) {
+    for some in [1u64, 2u64] {
+        let s = open_at(t, plain_clips())
+        s.history.clips[0u64].read = true
+        s.history.clips[0u64].words = "lorem ipsum"
+        s.history.clips[0u64].codes = ["https://example.org", "lorem"]
+        open_peek(mut s, 1u64)
+        s.peek.grow = Spring { x: 1.0 }
+        s.peek.words = Words { id: 1u64, list: seen_of("w\t0\t1000\t1000\t900\t500\tlorem\nw\t0\t2000\t1000\t900\t500\tipsum\n").list, to: some }
+        written(mut out, s)
+        let told = Told {}
+        out.push(news_of(s, mut told))
+        out.push(menu_text(s, 0u64))
+        out.push(card_name(t, s.history.clips[0u64], false))
+        s.history.clips[0u64].words = ""
+        out.push(card_name(t, s.history.clips[0u64], false))
+    }
+}
+
 /// The search of the Mac, and its menu.
 fn mac_screens(mut out: Vec<str>, t: Tongue) {
     for (apps, docs, state, filter) in [
@@ -236,6 +256,7 @@ fn settings_and_words(mut out: Vec<str>, t: Tongue) {
         s.sweeping = login == 1u64
         s.history.paused = login >= 2u64
         s.unsaved = login == 3u64
+        s.reading.off = login == 3u64
         if login == 2u64 {
             s.skin.color = 0xFFE066u32
             s.ignored.push(Ignored { bundle: "com.example.Keys", name: "Safari" })
@@ -271,6 +292,7 @@ fn everything(t: Tongue) -> Vec<str> needs { Native } {
     let out: Vec<str> = []
     history_screens(mut out, t)
     preview_screens(mut out, t)
+    image_screens(mut out, t)
     mac_screens(mut out, t)
     launch_screens(mut out, t)
     converter_screens(mut out, t)
@@ -297,7 +319,7 @@ test "in English no screen says anything in Spanish" {
         assert wrong.is_empty()
         // The walk saw what it came for.
         for words in ["Settings", "Nothing Yet", "Nothing Here", "Got It", "Deleted", "Pinned", "On Your Mac", "Spotlight Is Off",
-            "Choose a format", "Converting to PDF", "Couldn't Convert", "Drop to Convert", "Appearance", "Language", "Only the beginning"] {
+            "Choose a format", "Converting to PDF", "Couldn't Convert", "Drop to Convert", "Appearance", "Language", "Only the beginning", "Copy Selected Text", "2 words"] {
             assert some_line_has(lines, words)
         }
     }
@@ -310,7 +332,7 @@ test "in Spanish no screen says anything in English" {
         for line in wrong { dbg(line.clone()) }
         assert wrong.is_empty()
         for words in ["Ajustes", "Nada", "Entendido", "Borrad", "Fijadas", "En tu Mac", "Elige un formato", "Convirtiendo a PDF",
-            "No se pudo convertir", "Suelta para convertir", "Apariencia", "Idioma", "Se muestra solo el comienzo"] {
+            "No se pudo convertir", "Suelta para convertir", "Apariencia", "Idioma", "Se muestra solo el comienzo", "Copiar el texto elegido", "2 palabras"] {
             assert some_line_has(lines, words)
         }
     }

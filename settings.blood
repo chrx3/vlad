@@ -17,6 +17,8 @@ pub const SHEET_TONGUE: u64 = 5u64
 pub const SHEET_HOTKEY: u64 = 6u64
 pub const SHEET_FORGET: u64 = 7u64
 pub const SHEET_TOUR: u64 = 8u64
+/// The text of the images: see read.blood.
+pub const SHEET_READ: u64 = 9u64
 pub const SHEET_COLOR: u64 = 10u64
 pub const SHEET_CUSTOM: u64 = 11u64
 pub const SHEET_TINT: u64 = 12u64
@@ -132,6 +134,7 @@ fn history_page(s: State, mut out: str) {
     row(mut out, ["page", say(t, "History", "Historial")])
     row(mut out, ["group", ""])
     switch_row(mut out, SHEET_KEEP, !s.history.paused, true, say(t, "Save What You Copy", "Guardar lo que copias"), keep_words(t, s.history.paused, s.unsaved))
+    switch_row(mut out, SHEET_READ, !s.reading.off, true, say(t, "Search Text in Images", "Buscar el texto de las imágenes"), read_words(t, s.reading.off))
     let older = say(t, "Images older than 30 days", "Imágenes de hace más de 30 días")
     if count > 0u64 {
         let words = if s.sweeping { say(t, "Yes, Delete", "Sí, borrar") } else { say(t, "Delete", "Borrar") }
@@ -205,6 +208,8 @@ pub fn sheet_said(mut s: State, id: u64, value: u64, mut cmds: ui.Cmds<Msg>) {
         update(mut s, Msg.Beat, mut cmds)
     } else if id == SHEET_SOUNDS {
         switch_sounds(mut s)
+    } else if id == SHEET_READ {
+        switch_reading(mut s)
     } else if id == SHEET_SWEEP {
         update(mut s, Msg.Sweep, mut cmds)
     } else if id == SHEET_TONGUE {

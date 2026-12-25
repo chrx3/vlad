@@ -228,6 +228,8 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let prefs = load_prefs(home)
     restore(mut s, prefs, floating)
     restore_choices(mut s, prefs)
+    // Turned off, and closed before the log could let go of it.
+    if s.reading.off { forget_words(mut s) }
     rest_as(mut s, s.skin.pill)
     s.linger = 2.0
     s.habits = load_habits(home)
@@ -261,6 +263,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     s.door_fd = Native.door(std.bytes.of_str(home))
     let _ = Native.drag_ready(std.bytes.of_str(if home.is_empty() { "" } else { "${home}/arrastre" }))
     let _ = Native.drop_ready()
+    let _ = Native.read_start()
     if !hotkey { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+V shortcut is taken") }
     if !shooting { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+S shortcut is taken") }
     if s.hotkey_state != HOTKEY_FINE { std.sys.Stdio.eprintln("vlad: the shortcut of the launcher is taken") }
@@ -348,6 +351,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
             r.invalidate(ui.app.MAIN)
         }
         if read_sheet(mut s, home) { r.invalidate(ui.app.MAIN) }
+        feed_reading(mut s, home)
         let fitted = fit_text(mut s)
         if glancing(s) { s.now = Native.now() }
         let more = false

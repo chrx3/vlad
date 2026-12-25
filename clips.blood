@@ -40,6 +40,11 @@ pub struct Clip {
     bundle: str = ""
     /// Kept on top, and never swept away.
     pinned: bool = false
+    /// Of an image: that it was read, the text in it, up to HELD like any other,
+    /// and what its codes (QR and bars) say. See read.blood.
+    read: bool = false
+    words: str = ""
+    codes: Vec<str> = []
 }
 
 /// The text width the lines of a card are broken for.
@@ -178,6 +183,18 @@ pub fn folded_contains(text: str, query: str) -> bool {
     false
 }
 
+/// A word is in the text of a copy, in what was read in its image or in the name
+/// of its app.
+fn has_word(c: Clip, word: str) -> bool { folded_contains(c.text, word) || folded_contains(c.app, word) || image_has(c, word) }
+
+/// The same, only of what was read in its image.
+fn image_has(c: Clip, word: str) -> bool {
+    if !c.read { return false }
+    if folded_contains(c.words, word) { return true }
+    for code in c.codes { if folded_contains(code, word) { return true } }
+    false
+}
+
 /// "query" is already folded.
 pub fn matches(c: Clip, filter: Filter, query: str) -> bool {
     let kept = match filter {
@@ -189,11 +206,9 @@ pub fn matches(c: Clip, filter: Filter, query: str) -> bool {
         .Mac => false
     }
     if !kept { return false }
-    if !query.contains(" ") { return query.is_empty() || folded_contains(c.text, query) || folded_contains(c.app, query) }
+    if !query.contains(" ") { return query.is_empty() || has_word(c, query) }
     // Every word, wherever it is.
-    for word in query.split(" ") {
-        if !word.is_empty() && !folded_contains(c.text, word) && !folded_contains(c.app, word) { return false }
-    }
+    for word in query.split(" ") { if !word.is_empty() && !has_word(c, word) { return false } }
     true
 }
 
@@ -203,6 +218,12 @@ pub fn has_words(text: str, query: str) -> bool {
         if !word.is_empty() && !folded_contains(text, word) { return false }
     }
     true
+}
+
+/// The same of what was read in an image.
+pub fn image_words(c: Clip, query: str) -> bool {
+    for word in query.split(" ") { if !word.is_empty() && !image_has(c, word) { return false } }
+    c.read
 }
 
 pub fn find(h: History, id: u64) -> Option<u64> {
@@ -339,6 +360,20 @@ pub fn extras_of(c: Clip, mut out: str) {
         out.push("\n")
     }
     if c.pinned { out.push("*\t${c.id}\t1\n") }
+    if c.read { read_lines(c, mut out) }
+}
+
+/// What was read in an image. The text goes last: without its line, cut short,
+/// it is read again. An image with none has it too, empty.
+pub fn read_lines(c: Clip, mut out: str) {
+    for code in c.codes {
+        out.push("%\t${c.id}\t")
+        escape(code, mut out)
+        out.push("\n")
+    }
+    out.push("#\t${c.id}\t")
+    escape(c.words, mut out)
+    out.push("\n")
 }
 
 /// Does what one line of the log says. A line cut short by a crash is ignored.
@@ -362,6 +397,16 @@ pub fn replay(mut h: History, line: str) {
         if !on { h.dead += 2u64 }
     } else if f[0u64] == "@" && f.len() == 3u64 {
         if find(h, id) is .Some(i) { h.clips[i].bundle = unescape(f[2u64]) }
+    } else if f[0u64] == "#" && f.len() == 3u64 {
+        if find(h, id) is .Some(i) && h.clips[i].kind == Kind.Image {
+            h.clips[i].read = true
+            h.clips[i].words = unescape(f[2u64])
+        }
+    } else if f[0u64] == "%" && f.len() == 3u64 {
+        if find(h, id) is .Some(i) && h.clips[i].kind == Kind.Image {
+            let code = unescape(f[2u64])
+            if !h.clips[i].codes.contains(code) { h.clips[i].codes.push(move code) }
+        }
     } else if f[0u64] == "+" && f.len() == 12u64 && id > 0u64 {
         let kind = kind_of(number(f[3u64]))
         let .Some(k) = kind else { return }

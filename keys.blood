@@ -353,6 +353,7 @@ pub fn key_bindings(s: State, mut v: ui.View<Msg>) {
     if s.query.is_empty() || !s.keys.finding {
         v.key(ui.KeyIn.Char { ch: 122u32 }, cmd, Msg.Undo)
         v.key(ui.KeyIn.Char { ch: 99u32 }, cmd, Msg.CopyChosen)
+        if words_ready(s) { v.key(ui.KeyIn.Char { ch: 97u32 }, cmd, Msg.Words(WordsMsg.All)) }
     }
     for n in 1u32..=9u32 {
         v.key(ui.KeyIn.Char { ch: 48u32 + n }, cmd, Msg.Nth { n: n.to_u64() })
