@@ -2,7 +2,6 @@
 // it in the Finder, save it elsewhere and read the text of an image.
 #import <AppKit/AppKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#import <Vision/Vision.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -122,29 +121,7 @@ uint64_t vlad_save(const uint8_t *from, size_t n, const uint8_t *name, size_t m)
     }
 }
 
-// The text in an image, line by line, read on this Mac. Empty if there is
-// none, nil if it could not be read.
-NSString *vlad_ocr(NSString *path) {
-    VNRecognizeTextRequest *read = [[VNRecognizeTextRequest alloc] init];
-    read.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
-    read.recognitionLanguages = @[@"es-ES", @"en-US"];
-    read.usesLanguageCorrection = YES;
-    // The first reading after a new build readies the model: it takes long, and
-    // has been seen to give nothing. A failure gets a second go.
-    BOOL done = NO;
-    for (int i = 0; i < 2 && !done; i++) {
-        VNImageRequestHandler *image = [[VNImageRequestHandler alloc] initWithURL:[NSURL fileURLWithPath:path] options:@{}];
-        done = [image performRequests:@[read] error:nil];
-    }
-    if (!done) return nil;
-    NSMutableArray<NSString *> *lines = [NSMutableArray array];
-    for (VNRecognizedTextObservation *seen in read.results) {
-        NSString *line = [seen topCandidates:1].firstObject.string;
-        if (line.length) [lines addObject:line];
-    }
-    return [lines componentsJoinedByString:@"\n"];
-}
-
+// The text in an image goes to the clipboard: see read.m.
 uint64_t vlad_read_text(uint64_t id, const uint8_t *path, size_t n) {
     @autoreleasepool {
         NSString *file = vlad_string(path, n);

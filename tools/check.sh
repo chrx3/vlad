@@ -1,8 +1,8 @@
 #!/bin/sh
 # Checks the native side: the history (ignored apps, broken images, many copies
 # at once…) with a private pasteboard and a temporary folder, the window of the
-# settings without ever showing it, and the search of the Mac against the index
-# of the system.
+# settings without ever showing it, the search of the Mac against the index of
+# the system, and what is read in the images.
 set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
@@ -24,6 +24,9 @@ clang -fobjc-arc -Inative tools/check_sheet.m native/*.m -o "$work/sheet" $frame
 "$work/sheet"
 clang -fobjc-arc -Inative tools/check_search.m native/*.m -o "$work/search" $frameworks
 "$work/search"
+# Slow to start: the system readies the model of every new build.
+clang -fobjc-arc -Inative tools/check_read.m native/*.m -o "$work/read" $frameworks
+"$work/read"
 # The converter, on files of its own; a tiny disk image is filled and let go.
 clang -fobjc-arc -Inative tools/check_convert.m native/*.m -o "$work/check-convert" $frameworks
 mkdir "$work/convert"

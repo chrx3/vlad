@@ -41,6 +41,12 @@ extern service Native {
     fn reveal(what: [u8], named: [u8]) -> u64 = "vlad_reveal";
     fn save(from: [u8], name: [u8]) -> u64 = "vlad_save";
     fn read_text(id: u64, path: [u8]) -> u64 = "vlad_read_text";
+    // What is written in the images: see read.blood.
+    fn reader() -> u64 = "vlad_reader";
+    fn read_start() -> u64 = "vlad_read_start";
+    fn read_ask(id: u64, path: [u8], hurry: u64) -> u64 = "vlad_read_ask";
+    fn read_take(id: u64, mut out: [u8]) -> u64 = "vlad_read_take";
+    fn give(text: [u8]) -> u64 = "vlad_give";
     fn cursor(kind: u64) -> u64 = "vlad_cursor";
     fn mark(at: [f32]) -> u64 = "vlad_mark";
     fn pixels(path: [u8]) -> u64 = "vlad_pixels";
@@ -422,7 +428,14 @@ fn remember(s: State, home: str, mut prefs: Prefs, mut kept: Kept) needs { std.s
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let shots = std.sys.Env.var("VLAD_SHOTS")
     let floating = std.sys.Env.var("VLAD_FLOAT") is .Some(_)
+    // Vlad reads images in a second one of its own, with no window: see
+    // native/read.m.
+    let reader = std.sys.Env.var("VLAD_READER") is .Some(_)
     provide { ui.WindowHost, Native } {
+        if reader {
+            let _ = Native.reader()
+            return 0u8
+        }
         // Opened from the Finder there is no terminal to complain to.
         let _ = Native.log()
         if shots is .Some(dir) {

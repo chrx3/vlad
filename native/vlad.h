@@ -11,16 +11,19 @@ enum { VLAD_TEXT = 1, VLAD_IMAGE = 2, VLAD_FILES = 3, VLAD_LINK = 4 };
 // (see mac.m), the four after it about the converter, VLAD_SHOT about a picture
 // of the screen (see shot.m), VLAD_TOUR about the tour (see tour.m) and VLAD_NEAR
 // says the pointer came: 1 onto the island, 2 to where it would be elsewhere.
+// VLAD_SEEN says how the reading of the image of a copy ended (see read.m).
 enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE = 4, VLAD_UNSAVED = 5,
     VLAD_SHEET = 6, VLAD_MAC_NEWS = 7,
     VLAD_CONVERTING = 8, VLAD_CONVERTED = 9, VLAD_DROP_OVER = 10, VLAD_DROPPED = 11,
-    VLAD_LEAVE = 12, VLAD_SHOT = 13, VLAD_TOUR = 14, VLAD_NEAR = 15 };
+    VLAD_LEAVE = 12, VLAD_SHOT = 13, VLAD_TOUR = 14, VLAD_NEAR = 15,
+    VLAD_SEEN = 16 };
 // How a picture of the screen ended: see "shot_heard" in glance.blood. One that
 // was given up says nothing. HELD hangs from the notch, and OPEN is a click there.
 enum { VLAD_SHOT_DONE = 1, VLAD_SHOT_NO_TEXT = 2, VLAD_SHOT_NOT_ALLOWED = 3, VLAD_SHOT_FAILED = 4, VLAD_SHOT_HELD = 5, VLAD_SHOT_OPEN = 6 };
 
-// How a reading of an image ended.
-enum { VLAD_NOTHING = 0, VLAD_FOUND = 1, VLAD_UNREADABLE = 2 };
+// How a reading of an image ended. ROUGHLY is with the simpler reader, and
+// NOT_NOW that the model failed, which says nothing about the image.
+enum { VLAD_NOTHING = 0, VLAD_FOUND = 1, VLAD_UNREADABLE = 2, VLAD_ROUGHLY = 3, VLAD_NOT_NOW = 4 };
 
 // tongue.m: the language of the interface, English or Spanish.
 uint64_t vlad_tongue(uint64_t spanish);
@@ -68,8 +71,35 @@ void vlad_keep_text(NSString *text, NSInteger asked);
 uint64_t vlad_keep_shot(NSData *png);
 /// A picture of the screen to be dragged, with a file of its own.
 NSPasteboardItem *vlad_shot_item(NSData *png, uint64_t stamp);
-// menu.m: the text in an image.
+// read.m: what is written in an image. These look and keep nothing, on any
+// thread; a box is in fractions of the image, from its top left.
+@interface VladWordBox : NSObject
+@property(copy) NSString *text;
+/// Words with the same one were written on one line.
+@property NSInteger line;
+@property CGRect box;
+@end
+@interface VladCodeBox : NSObject
+@property(copy) NSString *text;
+@property CGRect box;
+@end
+/// The words in reading order; "spanish" says which of the two languages comes
+/// first. Nil if the model fails; with "rough", then a simpler reader does it,
+/// which gets more letters wrong, and says so there.
+NSArray<VladWordBox *> *vlad_words_in(CGImageRef image, BOOL spanish, BOOL *rough);
+/// What its QR and bar codes say, each once. Whoever uses it decides what may be
+/// opened: see "vlad_address".
+NSArray<VladCodeBox *> *vlad_codes_in(CGImageRef image);
+/// The words as one text, line by line.
+NSString *vlad_text_of(NSArray<VladWordBox *> *words);
+/// The text in the image of a file, nil if it is not one. It waits for it: never
+/// on the main thread.
 NSString *vlad_ocr(NSString *path);
+/// Being the reader and not Vlad: see "vlad_reader" and tools/check_read.m.
+uint64_t vlad_reader(void);
+uint64_t vlad_read_start(void);
+uint64_t vlad_read_ask(uint64_t id, const uint8_t *path, size_t n, uint64_t hurry);
+uint64_t vlad_read_take(uint64_t id, uint8_t *out, size_t cap);
 // shot.m: "area", "words" or "screen".
 uint64_t vlad_shoot(NSString *what);
 /// What the system's tool is told, for a place of the screen or for a window.
