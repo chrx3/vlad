@@ -228,6 +228,8 @@ pub fn take_seen(mut s: State, home: str, id: u64, how: u64) needs { Native, std
     if id == 0u64 || how == SEEN_NOT_NOW { return }
     let none: Vec<u8> = []
     let n = Native.read_take(id, mut none.items.slice_mut(0u64, 0u64))
+    // Asked for twice, for the preview and for the history, and taken already.
+    if n == 0u64 && how == SEEN_FOUND { return }
     let buf = std.Vec.with_capacity<u8>(n)
     for _i in 0u64..n { buf.push(0u8) }
     if n > 0u64 { let _ = Native.read_take(id, mut buf.items.slice_mut(0u64, n)) }

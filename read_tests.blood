@@ -187,6 +187,29 @@ test "an image deleted while it was being read leaves nothing behind" {
     assert next_to_read(s) is .Some(1u64)
 }
 
+test "only an image with nothing to read is kept as having no text" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State { history: History { clips: [picture(1u64), picture(2u64), picture(3u64)] } }
+        s.reading.busy = true
+        s.reading.asked = 3u64
+        // Text was found and it is not there: it was taken before.
+        take_seen(mut s, home, 3u64, SEEN_FOUND)
+        assert !s.history.clips[2u64].read && !s.reading.busy && s.reading.ready
+        // The model failed: nothing is known of the image.
+        s.reading.ready = false
+        take_seen(mut s, home, 3u64, SEEN_NOT_NOW)
+        assert !s.history.clips[2u64].read && !s.reading.ready
+        take_seen(mut s, home, 3u64, SEEN_NOTHING)
+        take_seen(mut s, home, 2u64, SEEN_UNREADABLE)
+        assert s.history.clips[2u64].read && s.history.clips[1u64].read && next_to_read(s) is .Some(1u64)
+        assert log_of(home).contains("#\t3\t\n") && log_of(home).contains("#\t2\t\n")
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
 // ---- searching ----
 
 test "a search finds an image by what is written in it" {
