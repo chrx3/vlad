@@ -54,7 +54,7 @@ pub struct Seen {
     codes: Vec<str> = []
 }
 
-fn part_of(text: str) -> f32 { number(text).to_f32() / 10000.0 }
+fn share_of(text: str) -> f32 { number(text).to_f32() / 10000.0 }
 
 /// Understands what "vlad_read_take" writes.
 pub fn seen_of(text: str) -> Seen {
@@ -62,7 +62,7 @@ pub fn seen_of(text: str) -> Seen {
     for line in text.split("\n") {
         let f = line.split("\t")
         if f[0u64] == "w" && f.len() == 7u64 {
-            seen.list.push(Written { line: number(f[1u64]), x: part_of(f[2u64]), y: part_of(f[3u64]), w: part_of(f[4u64]), h: part_of(f[5u64]), text: f[6u64].clone() })
+            seen.list.push(Written { line: number(f[1u64]), x: share_of(f[2u64]), y: share_of(f[3u64]), w: share_of(f[4u64]), h: share_of(f[5u64]), text: f[6u64].clone() })
         } else if f[0u64] == "c" && f.len() == 2u64 {
             seen.codes.push(unescape(f[1u64]))
         }

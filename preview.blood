@@ -128,7 +128,7 @@ pub fn fit_image(c: Clip, w: f32, h: f32) -> (f32, f32) {
 
 /// Where an image goes in a preview this wide and this tall over its foot: x, y,
 /// width and height.
-fn picture_at(c: Clip, w: f32, h: f32) -> (f32, f32, f32, f32) {
+fn fitted_at(c: Clip, w: f32, h: f32) -> (f32, f32, f32, f32) {
     let (iw, ih) = fit_image(c, w - 2.0 * EDGE, h - EDGE)
     (whole((w - iw) / 2.0), whole((h + EDGE - ih) / 2.0), iw, ih)
 }
@@ -137,7 +137,7 @@ fn picture_at(c: Clip, w: f32, h: f32) -> (f32, f32, f32, f32) {
 pub fn shown_picture(s: State) -> (f32, f32, f32, f32) {
     let .Some(i) = shown_clip(s) else { return (0.0, 0.0, 0.0, 0.0) }
     let (w, h) = peek_room(s)
-    picture_at(s.history.clips[i], w, h)
+    fitted_at(s.history.clips[i], w, h)
 }
 
 // ---- opening and moving ----
@@ -358,7 +358,7 @@ pub fn about(t: Tongue, c: Clip) -> str {
 // ---- the view ----
 
 fn peek_image(s: State, c: Clip, mut v: ui.View<Msg>, w: f32, h: f32) {
-    let (x, y, iw, ih) = picture_at(c, w, h)
+    let (x, y, iw, ih) = fitted_at(c, w, h)
     if iw < 1.0 || ih < 1.0 { return }
     let at = place_at(x, y)
     let picture: Option<ui.ImageId> = match pic_of(s, 0u64) {

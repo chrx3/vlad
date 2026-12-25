@@ -268,7 +268,7 @@ fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.
     peek_shot(PANEL_W, PANEL_H, copy_of(code, Look.Code, Kind.Text, t), home, t, "${dir}/26-vista-codigo.png")
     peek_shot(PANEL_W, PANEL_H, Clip { id: 90u64, at: DAY + 89000000u64, kind: Kind.Image, bytes: 1200000u64, w: 1600u64, h: 1000u64, app: say(t, "Preview", "Vista Previa") }, home, t, "${dir}/27-vista-imagen.png")
     peek_shot(PANEL_W, PANEL_H, note_image(t), home, t, "${dir}/66-vista-imagen-elegida.png", note_words(t))
-    peek_shot(MIN_W, MIN_H, note_image(t), home, t, "${dir}/67-vista-imagen-elegida-minimo.png", note_words(t))
+    peek_shot(MIN_W, MIN_H, note_image(t), home, t, "${dir}/68-vista-imagen-elegida-minimo.png", note_words(t))
     peek_shot(MAX_W, 780.0, copy_of(files, Look.Plain, Kind.Files, t), home, t, "${dir}/28-vista-archivos.png")
     peek_shot(PANEL_W, PANEL_H, copy_of("https://developer.apple.com/design/human-interface-guidelines/materials?changes=latest_minor&language=objc#standard-materials", Look.Link, Kind.Text, t), home, t, "${dir}/29-vista-enlace.png")
     peek_shot(MIN_W, MIN_H, copy_of("#D9114B", Look.Color, Kind.Text, t), home, t, "${dir}/30-vista-color.png")
