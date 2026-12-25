@@ -288,7 +288,7 @@ static void undoing(void) {
     [work kept:work.now];
     expect(!work.unsaved, "what was saved is not asked about");
     CGImageRef small = image_of(400, 300, 8, kCGColorSpaceSRGB, PAGE);
-    [work turnInto:[[VladPhoto alloc] initWithImage:small] marks:@[] crop:NSMakeRect(0, 0, 400, 300)];
+    [work turnInto:[[VladPhoto alloc] initWithImage:small] marks:@[] crop:NSMakeRect(0, 0, 400, 300) part:100 joined:NO];
     CGImageRelease(small);
     expect(work.size.width == 400 && work.photo && work.unsaved && !work.bare, "something done to the whole image is one more step");
     [work undo];
@@ -760,6 +760,221 @@ static void covering(void) {
     expect(same, "come out as the same file, byte by byte");
 }
 
+// ---- what is done to the whole image ----
+
+// A part of a result, by its place in it.
+static NSData *part_of(NSData *png, NSRect r) {
+    CGImageRef image = vlad_image_read(png), part = CGImageCreateWithImageInRect(image, r);
+    NSData *out = part ? pixels(part) : nil;
+    CGImageRelease(image);
+    CGImageRelease(part);
+    return out;
+}
+static NSSize size_of(NSWindow *window) { return vlad_image_size(result_of(window)); }
+
+static void choose(NSWindow *window, NSString *control, NSInteger at) { [(VladChoices *)named(window, control) choose:at]; }
+
+// Where it was, but for what the hand falls short of on a smaller image.
+static BOOL beside(NSRect a, NSRect b) { return NSContainsRect(NSInsetRect(b, -1, -1), a) && NSContainsRect(NSInsetRect(a, -1, -1), b); }
+
+static void improving(void) {
+    NSData *png = page(640, 400);
+    NSWindow *window = vlad_edit_unseen(png, ROOM);
+    VladCanvas *canvas = vlad_edit_canvas(window);
+    VladWork *work = canvas.work;
+    draw_all(canvas);
+    press(window, 34, @"i");
+    vlad_edit_wait(window);
+    expect(named(window, @"Remove Background") && named(window, @"Backdrop") && !named(window, @"Undo") && !named(window, @"Thickness"), "I opens the bar to improve the image, in the place of the one below");
+    press(window, 53, @"\x1b");
+    expect(!named(window, @"Backdrop") && named(window, @"Undo") && !named(window, @"Discard"), "and Esc closes only that bar");
+    [(id)named(window, @"Improve Image") accessibilityPerformPress];
+    BOOL open = named(window, @"Backdrop") != nil;
+    canvas.tool = VLAD_ARROW;
+    [window sendEvent:pointer(NSEventTypeLeftMouseDown, canvas, NSMakePoint(600, 390), 0, 1)];
+    expect(open && !named(window, @"Backdrop"), "so does going back to drawing");
+    [canvas settle];
+    [canvas letGo];
+
+    // A backdrop, over and over: none is put on another.
+    NSData *before = result_of(window);
+    VladMoment *was = work.now;
+    press(window, 34, @"i");
+    choose(window, @"Backdrop", 3);
+    vlad_edit_wait(window);
+    NSSize dressed = work.size;
+    double margin = (dressed.width - 640) / 2;
+    NSRect inside = NSMakeRect(20, 20, 600, 360), there = NSOffsetRect(inside, margin, margin);
+    int most = 0;
+    expect(margin > 20 && dressed.height == 400 + 2 * margin && work.marks.count == 8, "a backdrop goes around the image");
+    NSUInteger far = apart(part_of(before, inside), part_of(result_of(window), there), 0, &most);
+    if (far) printf("     %lu places apart, by %d at most\n", (unsigned long)far, most);
+    expect(!far, "with the marks on what they were, and not a pixel changed");
+    NSData *dusk = part_of(result_of(window), NSMakeRect(0, 0, 640, 20));
+    for (NSInteger at = 1; at < VLAD_BACKS; at++) choose(window, @"Backdrop", at);
+    vlad_edit_wait(window);
+    expect(NSEqualSizes(work.size, dressed) && work.done.back == VLAD_BACK_SAND && ![part_of(result_of(window), NSMakeRect(0, 0, 640, 20)) isEqual:dusk], "another one takes its place, and only the last that was asked for comes");
+    // Nothing of what was seen blinks: the image is there with its marks, without waiting.
+    [canvas undo];
+    BOOL back = work.now == was && NSEqualRects([[canvas valueForKey:@"made"] rectValue], NSMakeRect(0, 0, 640, 400)) && ((VladPhoto *)[canvas valueForKey:@"first"]).seen;
+    expect(back, "all that was tried is undone at once, and the image is there without waiting");
+    [canvas redo];
+    expect(work.done.back == VLAD_BACK_SAND && NSEqualRects([[canvas valueForKey:@"made"] rectValue], (NSRect){NSZeroPoint, dressed}), "and done again");
+    vlad_edit_wait(window);
+
+    // Drawn on afterwards, and changed again.
+    [window sendEvent:pointer(NSEventTypeLeftMouseDown, canvas, NSMakePoint(5, 5), 0, 1)];
+    [canvas settle];
+    canvas.tool = VLAD_BOX;
+    drag(canvas, NSMakePoint(margin + 100, margin + 50), NSMakePoint(margin + 200, margin + 150), 0);
+    NSUInteger box = canvas.chosen.ident;
+    press(window, 34, @"i");
+    choose(window, @"Backdrop", 4);
+    // One more while it is made: it is not lost.
+    canvas.tool = VLAD_STEP;
+    click(canvas, NSMakePoint(margin + 300, margin + 200), 1);
+    vlad_edit_wait(window);
+    expect(NSEqualSizes(work.size, dressed) && work.done.back == VLAD_BACK_SEA && work.marks.count == 10 && beside([work mark:box].box, NSMakeRect(margin + 100, margin + 50, 100, 100)), "with something else drawn, what is behind still changes, and what is drawn meanwhile stays");
+    choose(window, @"Backdrop", 0);
+    vlad_edit_wait(window);
+    expect(!work.photo && work.size.width == 640 && beside([work mark:box].box, NSMakeRect(100, 50, 100, 100)), "without one the image is the one it was, and each mark is in its place");
+    while (work.canUndo) [canvas undo];
+    vlad_edit_wait(window);
+    expect(work.bare, "all the way back to the image alone");
+
+    // Tried and left as it was: nothing to undo and nothing to do again.
+    window = vlad_edit_unseen(png, ROOM);
+    canvas = vlad_edit_canvas(window);
+    work = canvas.work;
+    press(window, 34, @"i");
+    choose(window, @"Backdrop", 5);
+    vlad_edit_wait(window);
+    choose(window, @"Backdrop", 0);
+    expect(work.bare && !work.canUndo && !work.canRedo && !work.unsaved, "one that is tried and taken away leaves nothing behind");
+
+    // Its size.
+    choose(window, @"Size", 2);
+    expect(work.done.part == 50 && work.unsaved && canvas.place.size.width == 640, "smaller, it is seen as large as before");
+    expect(NSEqualSizes(size_of(window), NSMakeSize(320, 200)), "and comes out with half of its pixels");
+    choose(window, @"Backdrop", 2);
+    vlad_edit_wait(window);
+    NSSize half = size_of(window);
+    expect(half.width == floor(work.size.width / 2 + 0.5) && work.size.width > 640, "the backdrop too");
+    choose(window, @"Size", 0);
+    vlad_edit_wait(window);
+    [canvas undo];
+    expect(work.bare, "and it all is one step");
+
+    // Cropped before and after.
+    press(window, 53, @"\x1b");
+    canvas.tool = VLAD_CROP;
+    drag(canvas, NSMakePoint(100, 50), NSMakePoint(500, 350), 0);
+    NSRect crop = canvas.work.crop;
+    press(window, 34, @"i");
+    choose(window, @"Backdrop", 6);
+    vlad_edit_wait(window);
+    margin = (work.size.width - crop.size.width) / 2;
+    expect(margin > 10 && apart(part_of(png, NSInsetRect(crop, 20, 20)), part_of(result_of(window), NSMakeRect(margin + 20, margin + 20, crop.size.width - 40, crop.size.height - 40)), 0, &most) == 0, "of a cropped image, what is left has the backdrop");
+    choose(window, @"Backdrop", 3);
+    vlad_edit_wait(window);
+    press(window, 53, @"\x1b");
+    canvas.tool = VLAD_CROP;
+    drag(canvas, NSMakePoint(5, 5), NSMakePoint(work.size.width - 5, work.size.height - 5), 0);
+    press(window, 34, @"i");
+    choose(window, @"Backdrop", 4);
+    vlad_edit_wait(window);
+    expect(work.photo.from.back == VLAD_BACK_DUSK && work.done.back == VLAD_BACK_SEA, "one cropped with its backdrop is one more image");
+    [canvas undo];
+    [canvas undo];
+    choose(window, @"Backdrop", 0);
+    vlad_edit_wait(window);
+    expect(!work.photo && NSEqualRects(work.crop, crop), "and the crop it had is there again without it");
+
+    // Called off, and waited for.
+    window = vlad_edit_unseen(png, ROOM);
+    canvas = vlad_edit_canvas(window);
+    press(window, 34, @"i");
+    choose(window, @"Backdrop", 3);
+    press(window, 53, @"\x1b");
+    vlad_edit_wait(window);
+    expect(canvas.work.bare && named(window, @"Backdrop"), "Esc calls off what is on its way");
+    choose(window, @"Backdrop", 3);
+    [window finish];
+    vlad_edit_wait(window);
+    expect(!canvas.work.bare && !canvas.work.unsaved && canvas.work.done.back == VLAD_BACK_DUSK, "done before it is there, it waits for it");
+
+    // Without its background.
+    CGImageRef fox = image_of(700, 700, 8, kCGColorSpaceDisplayP3, ^(CGContextRef to, size_t w, size_t h) {
+        [NSGraphicsContext saveGraphicsState];
+        NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:to flipped:NO];
+        [[[NSGradient alloc] initWithStartingColor:[NSColor colorWithSRGBRed:0.35 green:0.55 blue:0.35 alpha:1] endingColor:[NSColor colorWithSRGBRed:0.65 green:0.8 blue:0.95 alpha:1]] drawInRect:NSMakeRect(0, 0, w, h) angle:90];
+        [@"🦊" drawAtPoint:NSMakePoint(w * 0.2, h * 0.15) withAttributes:@{NSFontAttributeName: [NSFont systemFontOfSize:w * 0.5]}];
+        [NSGraphicsContext restoreGraphicsState];
+    });
+    window = vlad_edit_unseen(png_of(fox, nil), ROOM);
+    CGImageRelease(fox);
+    canvas = vlad_edit_canvas(window);
+    canvas.tool = VLAD_BOX;
+    drag(canvas, NSMakePoint(200, 200), NSMakePoint(500, 500), 0);
+    box = canvas.chosen.ident;
+    press(window, 34, @"i");
+    [(id)named(window, @"Remove Background") accessibilityPerformPress];
+    vlad_edit_wait(window);
+    NSData *cut = pixels_of(result_of(window));
+    const uint8_t *p = cut.bytes;
+    expect(canvas.work.done.cut && canvas.work.size.width == 700 && cut.length == 700 * 700 * 4 && p[3] == 0 && p[(350 * 700 + 350) * 4 + 3] == 255, "without its background there is nothing around the subject");
+    CFTimeInterval began = CACurrentMediaTime();
+    choose(window, @"Backdrop", 3);
+    vlad_edit_wait(window);
+    printf("     a backdrop for it in %.0f ms\n", (CACurrentMediaTime() - began) * 1000);
+    p = pixels_of(result_of(window)).bytes;
+    expect(canvas.work.done.cut && canvas.work.done.back == VLAD_BACK_DUSK && canvas.work.marks.count == 1, "and another can go in its place");
+    [(id)named(window, @"Remove Background") accessibilityPerformPress];
+    vlad_edit_wait(window);
+    expect(!canvas.work.done.cut && canvas.work.done.back == VLAD_BACK_DUSK, "it comes back, with the backdrop still around");
+    [canvas undo];
+    vlad_edit_wait(window);
+    expect(!canvas.work.photo && NSEqualRects([canvas.work mark:box].box, NSMakeRect(200, 200, 300, 300)), "and all of it is one step to undo");
+    CGImageRef flat = image_of(400, 300, 8, kCGColorSpaceSRGB, ^(CGContextRef to, size_t w, size_t h) {
+        CGContextSetRGBFillColor(to, 0.5, 0.6, 0.7, 1);
+        CGContextFillRect(to, CGRectMake(0, 0, w, h));
+    });
+    window = vlad_edit_unseen(png_of(flat, nil), ROOM);
+    CGImageRelease(flat);
+    press(window, 34, @"i");
+    [(id)named(window, @"Remove Background") accessibilityPerformPress];
+    vlad_edit_wait(window);
+    BOOL told = named(window, @"OK") != nil;
+    press(window, 53, @"\x1b");
+    expect(told && vlad_edit_canvas(window).work.bare && named(window, @"Remove Background") && ![(VladButton *)named(window, @"Remove Background") marked], "with no subject it says so, and stays as it was");
+}
+
+// What is covered is not told by what is done to the whole image either.
+static void covering_whole(void) {
+    NSData *out[2];
+    for (int secret = 0; secret < 2; secret++) {
+        CGImageRef image = image_of(520, 300, 8, kCGColorSpaceDisplayP3, ^(CGContextRef to, size_t w, size_t h) {
+            CGContextSetRGBFillColor(to, 0.9, 0.9, 0.88, 1);
+            CGContextFillRect(to, CGRectMake(0, 0, w, h));
+            CGContextSetRGBFillColor(to, secret, 0.2, 1 - secret, 1);
+            CGContextFillRect(to, CGRectMake(100, h - 220, 300, 140));
+        });
+        NSWindow *window = vlad_edit_unseen(png_of(image, nil), ROOM);
+        CGImageRelease(image);
+        VladCanvas *canvas = vlad_edit_canvas(window);
+        canvas.tool = VLAD_COVER;
+        drag(canvas, NSMakePoint(100, 80), NSMakePoint(400, 220), 0);
+        press(window, 34, @"i");
+        // The backdrop takes its colours from the image, and smaller each pixel is of several.
+        choose(window, @"Backdrop", 1);
+        choose(window, @"Size", 2);
+        vlad_edit_wait(window);
+        out[secret] = result_of(window);
+        if (canvas.work.done.back != VLAD_BACK_OWN || canvas.work.done.part != 50) out[secret] = nil;
+    }
+    expect(out[0].length && [out[0] isEqual:out[1]], "nor by the colours of a backdrop, nor beside it when it is made smaller");
+}
+
 // ---- the window ----
 
 static void keys(void) {
@@ -1029,7 +1244,7 @@ static void naming(void) {
 
 static void layout(void) {
     BOOL whole = YES, inside = YES, apart_ = YES;
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < 20; i++) {
         vlad_tongue(i & 1);
         NSWindow *window = vlad_edit_unseen(i & 2 ? page(60, 40) : page(1100, 700), ROOM);
         VladCanvas *canvas = vlad_edit_canvas(window);
@@ -1037,6 +1252,7 @@ static void layout(void) {
         if (i >> 2 == 1) canvas.tool = VLAD_CROP;
         if (i >> 2 == 2) [window leave];
         if (i >> 2 == 3) [window filed:[window result] written:NO failed:YES];
+        if (i >> 2 == 4) press(window, 34, @"i");
         NSMutableArray<NSView *> *things = [NSMutableArray array];
         for (NSView *view in all_of(window)) {
             BOOL control = [view isKindOfClass:VladControl.class] || [view isKindOfClass:NSTextField.class];
@@ -1201,6 +1417,8 @@ int main(void) {
         same_as_seen();
         nearing();
         covering();
+        covering_whole();
+        improving();
         keys();
         escaping();
         finishing();

@@ -7,8 +7,9 @@
 
 // The bars over and under the image, what it has at its sides, and the least it
 // is given, so that a tiny one still has its tools.
-static const CGFloat HEAD = 54, FOOT = 54, SIDE = 16, PAD = 20, LEAST_W = 690, LEAST_H = 150;
+static const CGFloat HEAD = 54, FOOT = 54, SIDE = 16, PAD = 20, LEAST_W = 744, LEAST_H = 150;
 static const CGFloat TOOL_W = 38, TOOL_H = 34, ICON = 30, GAP = 8, INK_W = 31, DONE_W = 86, ZOOM_W = 54;
+static const NSInteger PARTS[4] = {100, 75, 50, 25};
 enum { KEY_ENTER = 36, KEY_ENTER_FAR = 76, KEY_ESC = 53, KEY_BACK = 51, KEY_DELETE = 117, KEY_LEFT = 123, KEY_RIGHT = 124, KEY_DOWN = 125, KEY_UP = 126 };
 
 // What was used last, for the next image.
@@ -47,10 +48,25 @@ static void edit_symbol(NSString *name, NSRect in, CGFloat size, NSFontWeight we
 @end
 @implementation VladIcon
 - (void)drawRect:(NSRect)dirty {
-    vlad_fill(self.bounds, vlad_white(held ? 0.3 : 0.12));
+    vlad_fill(self.bounds, vlad_white(held ? 0.3 : self.marked ? 0.28 : 0.12));
     edit_symbol(self.symbol, self.bounds, 13, NSFontWeightMedium, vlad_white(self.enabled ? 1 : 0.35));
     [self ring:NSInsetRect(self.bounds, 1, 1)];
 }
+@end
+
+// Something that is done or not. Done, it is filled and ticked.
+@interface VladTicked : VladIcon
+@end
+@implementation VladTicked
+- (void)drawRect:(NSRect)dirty {
+    NSRect all = self.bounds;
+    vlad_fill(all, vlad_white(held ? 0.3 : self.marked ? (vlad_contrasty() ? 0.45 : 0.28) : 0.1));
+    edit_symbol(self.marked ? @"checkmark" : self.symbol, NSMakeRect(10, 0, 18, all.size.height), 12, self.marked ? NSFontWeightBold : NSFontWeightMedium, vlad_white(1));
+    vlad_words(self.title, NSMakeRect(30, 0, all.size.width - 42, all.size.height), 12.5, NSFontWeightMedium, 1);
+    [self ring:NSInsetRect(all, 1, 1)];
+}
+- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityCheckBoxRole; }
+- (id)accessibilityValue { return @(self.marked); }
 @end
 
 // What ends it all, in the colour of Vlad: white is always read on it.
@@ -111,6 +127,7 @@ static void edit_symbol(NSString *name, NSRect in, CGFloat size, NSFontWeight we
 @property(readonly) VladCanvas *canvas;
 - (void)bringBack:(NSString *)why;
 - (void)dragOut:(NSEvent *)press;
+- (BOOL)improving;
 @end
 
 // A handle, not a button: it is dragged anywhere.
@@ -161,8 +178,6 @@ static NSMutableArray<VladEditor *> *edit_open;
     dispatch_queue_t _queue;
     double _scale;
     VladWork *_work;
-    // What the canvas asked for last.
-    VladPhoto *_photo;
     NSInteger _waiting;
     // What it is drawn with, to know when that changes.
     VladLook _look;
@@ -178,6 +193,24 @@ static NSMutableArray<VladEditor *> *edit_open;
     NSTextField *_hint, *_told;
     VladFlipped *_band;
     VladButton *_either, *_other;
+    // The bar to improve the whole image, that takes the place of the one below.
+    VladIcon *_better;
+    VladFlipped *_shelf;
+    VladTicked *_cut;
+    VladPictured *_backs;
+    VladChoices *_parts;
+    VladButton *_shelve;
+    NSTextField *_pixels;
+    NSArray *_dots;
+    // What was asked of it, while it is on its way. One more in "_turn" and what was
+    // before no longer counts.
+    VladMaker *_maker;
+    VladWhole _want, _before;
+    _Atomic(NSUInteger) _turn;
+    BOOL _turning, _slow;
+    void (^_then)(void);
+    // What the bar made last: all it does in a row is one step.
+    __weak VladMoment *_made;
     // Its question is up, its result is on its way, it is closed, it was ever on
     // screen, and the panel to save is open.
     BOOL _asking, _busy, _off, _shown, _saving;
@@ -237,7 +270,14 @@ static NSSize edit_size(NSSize image, NSSize room) {
 
 // What is done to the whole image goes here, after the tools: buttons, as they do
 // something and are not chosen. They end in "turnInto" (see mark_model.m).
-- (NSArray<VladButton *> *)whole { return @[]; }
+- (NSArray<VladButton *> *)whole {
+    __weak VladEditor *me = self;
+    _better = [[VladIcon alloc] initWithFrame:NSZeroRect];
+    _better.dot = -1;
+    _better.symbol = @"wand.and.stars";
+    _better.fire = ^{ [me improve:!me.improving]; };
+    return @[_better];
+}
 
 - (void)build:(VladBench *)bench {
     __weak VladEditor *me = self;
@@ -283,7 +323,7 @@ static NSSize edit_size(NSSize image, NSSize room) {
     _save.symbol = @"square.and.arrow.down";
     _redo = [self add:VladIcon.class at:NSMakeRect(NSMinX(_save.frame) - 2 * GAP - ICON, y, ICON, ICON) fire:^{ [me.canvas redo]; }];
     _redo.symbol = @"arrow.uturn.forward";
-    _undo = [self add:VladIcon.class at:NSMakeRect(NSMinX(_redo.frame) - 4 - ICON, y, ICON, ICON) fire:^{ [me.canvas undo]; }];
+    _undo = [self add:VladIcon.class at:NSMakeRect(NSMinX(_redo.frame) - 4 - ICON, y, ICON, ICON) fire:^{ [me back]; }];
     _undo.symbol = @"arrow.uturn.backward";
     _nearer = [self add:VladIcon.class at:NSMakeRect(NSMinX(_undo.frame) - 2 * GAP - ICON, y, ICON, ICON) fire:^{ [me.canvas step:1]; }];
     _nearer.symbol = @"plus";
@@ -305,9 +345,33 @@ static NSSize edit_size(NSSize image, NSSize room) {
     [_band addSubview:_other];
     [_band addSubview:_either];
 
-    NSArray<NSView *> *loop = [[@[_canvas, _tools] arrayByAddingObjectsFromArray:whole] arrayByAddingObjectsFromArray:@[_done, _inks, _thicks, _farther, _zoom, _nearer, _undo, _redo, _save, _other, _either, _close]];
+    [self buildShelf];
+    NSArray<NSView *> *loop = [[@[_canvas, _tools] arrayByAddingObjectsFromArray:whole] arrayByAddingObjectsFromArray:@[_cut, _backs, _parts, _shelve, _done, _inks, _thicks, _farther, _zoom, _nearer, _undo, _redo, _save, _other, _either, _close]];
     for (NSUInteger i = 0; i < loop.count; i++) loop[i].nextKeyView = loop[(i + 1) % loop.count];
     self.initialFirstResponder = _canvas;
+}
+
+- (void)buildShelf {
+    __weak VladEditor *me = self;
+    _maker = [VladMaker new];
+    _shelf = [[VladFlipped alloc] initWithFrame:_band.frame];
+    _shelf.hidden = YES;
+    [self.contentView addSubview:_shelf];
+    _cut = [[VladTicked alloc] initWithFrame:NSZeroRect];
+    _cut.symbol = @"person.and.background.dotted";
+    _cut.fire = ^{ [me ask:^(VladWhole *want) { want->cut = !want->cut; }]; };
+    _backs = [[VladPictured alloc] initWithFrame:NSZeroRect];
+    _backs.picked = ^(NSInteger at) { [me ask:^(VladWhole *want) { want->back = vlad_back(at); }]; };
+    _backs.paint = ^(NSInteger at, NSRect in, BOOL on) { [me paintBack:at in:in]; };
+    _parts = [[VladChoices alloc] initWithFrame:NSZeroRect];
+    _parts.picked = ^(NSInteger at) { [me ask:^(VladWhole *want) { want->part = PARTS[at]; }]; };
+    _shelve = [[VladButton alloc] initWithFrame:NSMakeRect(_shelf.bounds.size.width - SIDE - 24, (FOOT - 24) / 2, 24, 24)];
+    _shelve.title = @"✕";
+    _shelve.fire = ^{ [me improve:NO]; };
+    _cut.dot = _shelve.dot = -1;
+    for (NSView *each in @[_cut, _backs, _parts, _shelve]) [_shelf addSubview:each];
+    _pixels = vlad_label(VladTitle.class, @" ", 12, NSFontWeightRegular, 0.82, 80);
+    [_shelf addSubview:_pixels];
 }
 
 // A line of words in the middle of a bar, or two.
@@ -360,7 +424,9 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
     _redo.enabled = _work.canRedo;
     for (NSView *each in @[_undo, _redo, _done, _chip]) each.needsDisplay = YES;
 
-    BOOL band = !_band.hidden;
+    BOOL told = !_band.hidden, band = told || self.improving;
+    _shelf.hidden = told || !self.improving;
+    [self sayShelf];
     _hint.hidden = band || !cropping;
     _inks.hidden = band || cropping;
     _thicks.hidden = _inks.hidden || kind == VLAD_COVER;
@@ -376,8 +442,6 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
         _look = edit_look = look;
         vlad_tell(VLAD_EDIT, 1, vlad_look_code(look));
     }
-    // Another image in place of the one there was.
-    if (_work.photo != _photo) [_canvas again];
 }
 
 - (void)sayZoom {
@@ -461,14 +525,14 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
 }
 
 - (void)want:(NSRect)part pixels:(NSSize)pixels {
-    VladPhoto *photo = _photo = _work.photo;
+    VladPhoto *photo = _work.photo;
     __block CGImageRef image = NULL;
     [self aside:^{
         CGImageRef from = photo ? photo.image : [self read];
         if (from) image = vlad_image_shown(from, part, pixels);
     } then:^{
         // Not if the image is another by now.
-        if (image && photo == self->_photo) [self.canvas show:image of:part];
+        if (image && photo == self->_work.photo) [self.canvas show:image of:part];
         if (!image) [self tell:vlad_say(@"This image can't be read.", @"No se puede leer esta imagen.") either:vlad_say(@"Close", @"Cerrar") does:^{ [self shut]; } other:nil does:nil];
         CGImageRelease(image);
     }];
@@ -488,11 +552,16 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
     VladPhoto *photo = _work.photo;
     NSArray<VladMark *> *marks = _work.marks;
     NSRect crop = _work.crop;
+    NSInteger part = _work.done.part;
     double scale = _scale;
     dispatch_group_enter(r.under);
     dispatch_async(_queue, ^{
         @autoreleasepool {
             CGImageRef made = vlad_image_marked(photo ? photo.image : [self read], marks, crop);
+            // Smaller with its marks on: nothing of what they cover is left beside them.
+            CGImageRef small = part < 100 ? vlad_resize(made, part / 100.0, NO) : CGImageRetain(made);
+            CGImageRelease(made);
+            made = small;
             r.png = vlad_image_png(made, scale);
             CGImageRelease(made);
         }
@@ -501,9 +570,258 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
     return r;
 }
 
+// ---- what is done to all of it ----
+
+- (BOOL)improving { return _better.marked; }
+
+- (void)improve:(BOOL)on {
+    if (_busy || _off || on == self.improving) return;
+    [self hush];
+    if (on) {
+        [_canvas leaveCrop:YES];
+        [_canvas letGo];
+        [self takeColours];
+    } else {
+        VladMaker *maker = _maker;
+        dispatch_async(_queue, ^{ [maker forget]; });
+    }
+    BOOL inside = [self.firstResponder isKindOfClass:NSView.class] && [(NSView *)self.firstResponder isDescendantOf:_shelf];
+    _better.marked = on;
+    [self refresh];
+    if (!on && inside) [self makeFirstResponder:_canvas];
+}
+
+// The ones that are offered, with those of this image.
+- (void)takeColours {
+    VladPhoto *photo = _work.start.photo;
+    __block NSArray *dots;
+    [self aside:^{
+        CGImageRef from = photo ? photo.image : [self read];
+        if (from) dots = vlad_back_dots(from);
+    } then:^{
+        self->_dots = dots;
+        self->_backs.needsDisplay = YES;
+    }];
+}
+
+- (void)paintBack:(NSInteger)at in:(NSRect)in {
+    NSRect dot = NSMakeRect(NSMidX(in) - 8, NSMidY(in) - 8, 16, 16);
+    if (vlad_back(at) == VLAD_BACK_NONE) {
+        edit_symbol(@"circle.slash", dot, 14, NSFontWeightMedium, vlad_white(0.9));
+        return;
+    }
+    NSBezierPath *round = [NSBezierPath bezierPathWithOvalInRect:dot];
+    if ([_dots[at] isKindOfClass:NSNull.class] || !_dots) vlad_fill(dot, vlad_white(0.2));
+    else {
+        [NSGraphicsContext saveGraphicsState];
+        [round addClip];
+        NSImage *image = [[NSImage alloc] initWithCGImage:(__bridge CGImageRef)_dots[at] size:dot.size];
+        [image drawInRect:dot fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+        [NSGraphicsContext restoreGraphicsState];
+    }
+    [vlad_white(vlad_contrasty() ? 0.8 : 0.4) setStroke];
+    [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(dot, 0.5, 0.5)] stroke];
+}
+
+// Its words take what they take in each language, and the rest goes after them.
+- (void)sayShelf {
+    [self name:_better as:vlad_say(@"Improve Image", @"Mejorar imagen") key:@"I"];
+    _better.needsDisplay = YES;
+    if (_shelf.hidden) return;
+    VladWhole want = self.asked;
+    _cut.title = _cut.name = vlad_say(@"Remove Background", @"Quitar el fondo");
+    _cut.toolTip = vlad_say(@"Leaves only the subject", @"Deja solo el sujeto");
+    _cut.marked = want.cut;
+    CGFloat x = SIDE, wide = ceil([_cut.title sizeWithAttributes:@{NSFontAttributeName: [NSFont systemFontOfSize:12.5 weight:NSFontWeightMedium]}].width) + 42;
+    _cut.frame = NSMakeRect(x, (FOOT - ICON) / 2, wide, ICON);
+    _cut.needsDisplay = YES;
+
+    x += wide + 12;
+    _backs.frame = NSMakeRect(x, (FOOT - 28) / 2, VLAD_BACKS * 30, 28);
+    NSMutableArray *names = [NSMutableArray array];
+    NSInteger chosen = 0;
+    for (NSInteger i = 0; i < VLAD_BACKS; i++) {
+        [names addObject:vlad_back_name(i)];
+        if (vlad_back(i) == want.back) chosen = i;
+    }
+    _backs.name = vlad_say(@"Backdrop", @"Fondo agregado");
+    _backs.titles = names;
+    [_backs offer:names chosen:chosen];
+    for (NSInteger i = 0; i < VLAD_BACKS; i++) _backs.subviews[i].toolTip = names[i];
+
+    x += _backs.frame.size.width + 12;
+    _parts.frame = NSMakeRect(x, (FOOT - 28) / 2, 4 * 47, 28);
+    NSMutableArray *parts = [NSMutableArray array];
+    for (NSInteger i = 0; i < 4; i++) {
+        [parts addObject:[NSString stringWithFormat:vlad_say(@"%ld%%", @"%ld\u00a0%%"), (long)PARTS[i]]];
+        if (PARTS[i] == want.part) chosen = i;
+    }
+    _parts.name = vlad_say(@"Size", @"Tamaño");
+    _parts.titles = parts;
+    [_parts offer:parts chosen:chosen];
+    for (NSInteger i = 0; i < 4; i++) _parts.subviews[i].toolTip = [self sizeAt:PARTS[i]];
+
+    x += _parts.frame.size.width + 10;
+    edit_write(_pixels, _slow ? vlad_say(@"One moment…", @"Un momento…") : [self sizeAt:want.part], x, NSMinX(_shelve.frame) - 6 - x);
+    [self name:_shelve as:vlad_say(@"Close This Bar", @"Cerrar esta barra") key:@"Esc"];
+}
+
+// How large it comes out.
+- (NSString *)sizeAt:(NSInteger)part {
+    NSSize size = _work.crop.size;
+    return [NSString stringWithFormat:@"%.0f × %.0f", MAX(1, floor(size.width * part / 100 + 0.5)), MAX(1, floor(size.height * part / 100 + 0.5))];
+}
+
+- (VladWhole)asked { return _turning ? _want : _work.done; }
+
+- (void)ask:(void (^)(VladWhole *want))change {
+    VladWhole want = self.asked;
+    change(&want);
+    [self turn:want];
+}
+
+static NSArray<VladMark *> *edit_moved(NSArray<VladMark *> *marks, double x, double y) {
+    if (!x && !y) return marks;
+    NSMutableArray *out = [NSMutableArray array];
+    for (VladMark *m in marks) [out addObject:[m moved:NSMakeSize(x, y)]];
+    return out;
+}
+
+// Always from the image as it was before: one backdrop takes the place of another.
+- (void)turn:(VladWhole)want {
+    if (_busy || _off || vlad_whole_same(want, self.asked)) return;
+    [self hush];
+    [_canvas settle];
+    [self unturn];
+    VladWhole now = _work.done;
+    if (vlad_whole_same(want, now)) return;
+    if (_work.now == _made && vlad_whole_same(want, _before)) {
+        // Back to how it was before trying any.
+        [_work takeBack];
+        [_canvas follow];
+        return;
+    }
+    _want = want;
+    VladStart *start = _work.start;
+    if (want.cut == now.cut && want.back == now.back) {
+        [self turnInto:_work.photo marks:_work.marks crop:_work.crop];
+        return;
+    }
+    if (!want.cut && want.back == VLAD_BACK_NONE) {
+        [self turnInto:start.photo marks:edit_moved(_work.marks, start.off.width, start.off.height) crop:start.crop];
+        return;
+    }
+    _turning = YES;
+    NSUInteger turn = _turn;
+    NSArray *marks = edit_moved(_work.marks, start.off.width, start.off.height);
+    NSSize room = _canvas.room;
+    CGFloat fine = _canvas.fine;
+    __block VladPhoto *made;
+    __block VladPolished how = VLAD_POLISH_FAILED;
+    [self aside:^{
+        // Another one was asked for meanwhile.
+        if (self->_turn != turn) return;
+        CGImageRef from = start.photo ? start.photo.image : [self read];
+        made = [self->_maker make:want of:from from:start marks:marks how:&how];
+        if (!made) return;
+        // And how it is seen, to be there at once.
+        NSSize all = NSMakeSize(CGImageGetWidth(made.image), CGImageGetHeight(made.image)), size = vlad_home_size(all, room);
+        CGImageRef seen = vlad_image_shown(made.image, (NSRect){NSZeroPoint, all}, NSMakeSize(size.width * fine, size.height * fine));
+        made.seen = seen;
+        made.seenOf = (NSRect){NSZeroPoint, all};
+        CGImageRelease(seen);
+    } then:^{ [self land:made from:start how:how turn:turn]; }];
+    // Said only if it takes long enough to be read.
+    __weak VladEditor *me = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        VladEditor *it = me;
+        if (!it || it->_turn != turn || !it->_turning) return;
+        it->_slow = YES;
+        [it refresh];
+    });
+    [self refresh];
+}
+
+- (void)land:(VladPhoto *)made from:(VladStart *)start how:(VladPolished)how turn:(NSUInteger)turn {
+    if (turn != _turn || _off) return;
+    if (!made) {
+        [self callOff];
+        [self tell:how == VLAD_NO_SUBJECT ? vlad_say(@"No subject was found, so the background stays.", @"No se encontró un sujeto, así que el fondo se queda.")
+            : vlad_say(@"This couldn't be done to this image.", @"No se pudo hacer esto con esta imagen.")];
+        return;
+    }
+    if (!_canvas.resting) {
+        // Not from under the hand: once it lets go.
+        _waiting++;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 40 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            self->_waiting--;
+            [self land:made from:start how:how turn:turn];
+        });
+        return;
+    }
+    VladStart *now = _work.start;
+    if (now.photo != start.photo || !NSEqualRects(now.crop, start.crop)) {
+        // It was cropped meanwhile: from there again.
+        VladWhole want = _want;
+        _turning = NO;
+        [self turn:want];
+        return;
+    }
+    // With the marks as they are by now.
+    [self turnInto:made marks:edit_moved(_work.marks, now.off.width - start.crop.origin.x + made.put.x, now.off.height - start.crop.origin.y + made.put.y)
+        crop:(NSRect){NSZeroPoint, NSMakeSize(CGImageGetWidth(made.image), CGImageGetHeight(made.image))}];
+}
+
+- (void)turnInto:(VladPhoto *)photo marks:(NSArray<VladMark *> *)marks crop:(NSRect)crop {
+    BOOL joined = _work.now == _made;
+    if (!joined) _before = _work.done;
+    [_work turnInto:photo marks:marks crop:crop part:_want.part joined:joined];
+    _made = _work.now;
+    _turning = NO;
+    [_canvas follow];
+    [self unturn];
+}
+
+// Nothing is on its way any more: whoever was waiting for it goes on.
+- (void)unturn {
+    _turn++;
+    BOOL was = _turning || _slow || _then;
+    _turning = _slow = NO;
+    void (^then)(void) = _then;
+    _then = nil;
+    if (then) [self busy:NO];
+    else if (was) [self refresh];
+    if (then) then();
+}
+
+// What is on its way does not come.
+- (void)callOff {
+    BOOL held = _then != nil;
+    _then = nil;
+    [self unturn];
+    if (held) [self busy:NO];
+}
+
+- (void)back {
+    if (_turning) [self callOff];
+    else [_canvas undo];
+}
+
+// What comes out has what was asked of it, even if it is not there yet.
+- (BOOL)holds:(void (^)(void))then {
+    if (!_turning) return NO;
+    [self hush];
+    [_canvas leaveCrop:YES];
+    [_canvas settle];
+    _then = then;
+    [self busy:YES];
+    return YES;
+}
+
 // ---- finishing ----
 
 - (void)pick:(VladTool)tool {
+    [self improve:NO];
     [self hush];
     _canvas.tool = tool;
 }
@@ -526,11 +844,12 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
 }
 
 - (void)finish {
-    if (_busy || _off) return;
+    __weak VladEditor *me = self;
+    if (_busy || _off || [self holds:^{ [me finish]; }]) return;
     [self hush];
     [_canvas leaveCrop:YES];
     VladResult *r = self.result;
-    NSString *uncopied = vlad_say(@"It couldn't be copied. Your marks are still here: try again.", @"No se pudo copiar. Tus marcas siguen aquí: prueba otra vez.");
+    NSString *uncopied = vlad_say(@"It couldn't be copied. Your changes are still here: try again.", @"No se pudo copiar. Tus cambios siguen aquí: prueba otra vez.");
     if (_work.bare) {
         // The same image: it is in the history already.
         if (vlad_put_png(_png)) [self shut];
@@ -548,7 +867,7 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
             self->_waiting--;
             if (saved) return;
             [self->_work kept:nil];
-            [self bringBack:vlad_say(@"It was copied, but it couldn't be saved in the history. Your marks are still here.", @"Se copió, pero no se pudo guardar en el historial. Tus marcas siguen aquí.")];
+            [self bringBack:vlad_say(@"It was copied, but it couldn't be saved in the history. Your changes are still here.", @"Se copió, pero no se pudo guardar en el historial. Tus cambios siguen aquí.")];
         }) : 0;
         if (!stamp) {
             self->_waiting--;
@@ -573,7 +892,8 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
 - (NSRect)imagePlace { return [self convertRectToScreen:[self.contentView convertRect:_canvas.home toView:nil]]; }
 
 - (void)save {
-    if (_busy || _off || _saving) return;
+    __weak VladEditor *me = self;
+    if (_busy || _off || _saving || [self holds:^{ [me save]; }]) return;
     [self hush];
     _saving = YES;
     VladResult *r = self.result;
@@ -591,13 +911,13 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ if (!self->_off) [self makeKeyWindow]; });
     }
     __weak VladEditor *me = self;
-    if (failed) [self tell:vlad_say(@"The file couldn't be saved there. Your marks are still here.", @"No se pudo guardar el archivo ahí. Tus marcas siguen aquí.") either:vlad_say(@"Try Again…", @"Probar otra vez…") does:^{ [me save]; } other:vlad_say(@"OK", @"Aceptar") does:^{ [me hush]; }];
+    if (failed) [self tell:vlad_say(@"The file couldn't be saved there. Your changes are still here.", @"No se pudo guardar el archivo ahí. Tus cambios siguen aquí.") either:vlad_say(@"Try Again…", @"Probar otra vez…") does:^{ [me save]; } other:vlad_say(@"OK", @"Aceptar") does:^{ [me hush]; }];
 }
 
 // ---- dragging it out ----
 
 - (void)dragOut:(NSEvent *)press {
-    if (_busy || _off) return;
+    if (_busy || _off || _turning) return;
     [self hush];
     _carried = [VladCarried new];
     _carried.result = self.result;
@@ -724,12 +1044,14 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
     _asking = YES;
     _asked = CACurrentMediaTime();
     __weak VladEditor *me = self;
-    [self tell:vlad_say(@"Discard your marks? Esc again discards them.", @"¿Descartar tus marcas? Esc otra vez las descarta.") either:vlad_say(@"Keep Editing", @"Seguir editando") does:^{ [me hush]; } other:vlad_say(@"Discard", @"Descartar") does:^{ [me shut]; }];
+    [self tell:vlad_say(@"Discard your changes? Esc again discards them.", @"¿Descartar tus cambios? Esc otra vez los descarta.") either:vlad_say(@"Keep Editing", @"Seguir editando") does:^{ [me hush]; } other:vlad_say(@"Discard", @"Descartar") does:^{ [me shut]; }];
 }
 
 - (void)shut {
     if (_off) return;
     _off = YES;
+    _turn++;
+    _then = nil;
     [self land];
     [_canvas settle];
     // Nothing keeps drawing behind a closed window.
@@ -759,10 +1081,17 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
 - (void)sendEvent:(NSEvent *)e {
     BOOL press = e.type == NSEventTypeLeftMouseDown || e.type == NSEventTypeKeyDown;
     if (press && _air) [self land];
-    // It is on its way out: what is done now would be lost.
-    if (press && _busy) return;
+    // It is on its way out: what is done now would be lost. While it waits for the
+    // image it can still be called off.
+    if (press && _busy) {
+        if (_then && e.type == NSEventTypeKeyDown && e.keyCode == KEY_ESC) [self callOff];
+        return;
+    }
     // Drawing goes on: that is an answer too.
-    if (e.type == NSEventTypeLeftMouseDown && NSPointInRect([self.contentView convertPoint:e.locationInWindow fromView:nil], _canvas.frame)) [self hush];
+    if (e.type == NSEventTypeLeftMouseDown && NSPointInRect([self.contentView convertPoint:e.locationInWindow fromView:nil], _canvas.frame)) {
+        [self hush];
+        [self improve:NO];
+    }
     [super sendEvent:e];
 }
 
@@ -780,6 +1109,14 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
     if (_asking || !_band.hidden) {
         if (_asking) [self leave];
         else [self hush];
+        return;
+    }
+    if (_turning) {
+        [self callOff];
+        return;
+    }
+    if (self.improving) {
+        [self improve:NO];
         return;
     }
     if ([_canvas letGo]) return;
@@ -808,6 +1145,10 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
         case KEY_DOWN: [_canvas nudge:NSMakeSize(0, step)]; return;
     }
     NSString *key = e.charactersIgnoringModifiers.uppercaseString;
+    if ([key isEqualToString:@"I"]) {
+        if (!e.isARepeat) [self improve:!self.improving];
+        return;
+    }
     for (VladTool t = 0; t < VLAD_TOOLS && key.length; t++) {
         if (![key isEqualToString:vlad_tool_key(t)]) continue;
         [self pick:t];
@@ -830,7 +1171,7 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
         } else {
             [self hush];
             if (shift) [_canvas redo];
-            else [_canvas undo];
+            else [self back];
         }
         return YES;
     }

@@ -170,6 +170,9 @@ borrarla con Retroceso, y doble clic en un texto para volver a escribirlo.
 Pellizca, o desplázate con ⌘, para verla de más cerca; ⌘+ y ⌘− hacen lo mismo, y ⌘0 vuelve a
 mostrarla entera. Desplázate para recorrerla, o arrástrala con la barra espaciadora pulsada.
 
+La varita (I) mejora la imagen entera: quítale el fondo, ponle uno detrás o haz que salga
+más chica. Cada opción se ve al instante y reemplaza a la anterior.
+
 Enter deja el resultado en el portapapeles y en el historial como una copia nueva; la
 original queda como estaba. ⌘S lo guarda en un archivo, y también puedes arrastrarlo directo
 a otra app. Esc cierra, y pregunta antes si vas a perder algo.

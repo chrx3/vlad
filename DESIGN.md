@@ -591,6 +591,20 @@ checks the ones marked **[test]**; the rest are checked by looking.
   guessed from them. Two images that differ only under it come out as the same
   file, and the file says nothing but its size, its colours and its pixels.
   **[test]**
+- The wand after the tools (I) improves the whole image, with what there is in the
+  menu of a card: its background goes, one of six backdrops goes behind, and it
+  comes out at 75, 50 or 25 %. Its bar takes the place of the one below, and says
+  how many pixels come out. Drawing, a tool or Esc closes it. **[test]**
+- Each press shows on the image, with nothing to accept, and starts from the image
+  as it was: a backdrop takes the place of another, also with marks drawn since.
+  All that is tried in a row is one step of undoing, and what is tried and taken
+  away is none. The marks stay on what they were. **[test]**
+- It is made away from the main thread and never blinks: the image and its marks
+  change at once. After a quarter of a second it says "One moment…"; Esc calls it
+  off, and Return waits for it. If no subject is found it says so. **[test]**
+- What is covered stays untold there too: a backdrop takes its colours from the
+  image with its covers on, and it is made smaller with its marks already painted.
+  **[test]**
 - The result has the size, the colour profile and the depth of the original, and
   what has no mark over it stays as it was, bit by bit. **[test]**
 - Return, ⌘C and "Done" leave it on the clipboard and as a new copy, and it goes up
@@ -607,10 +621,11 @@ checks the ones marked **[test]**; the rest are checked by looking.
   mark, chooses it and takes it away. **[test]**
 - Once closed nothing of it stays in memory. **[test]**
 - The marks and undoing (`native/mark_model.m`), how they are painted
-  (`native/mark_draw.m`), the hand (`native/mark_canvas.m`) and the window
-  (`native/mark.m`) do not know more of each other than `native/mark.h` says. What
-  is done to a whole image is one more step of undoing (`turnInto`), with its
-  place after the tools (`whole`). It is all checked in `tools/check_mark.m`.
+  (`native/mark_draw.m`), the hand (`native/mark_canvas.m`), what is done to the
+  whole image (`native/mark_whole.m`) and the window (`native/mark.m`) do not know
+  more of each other than `native/mark.h` says. What is done to a whole image is
+  one more step of undoing (`turnInto`), with its place after the tools
+  (`whole`). It is all checked in `tools/check_mark.m`.
 
 ## 19. Circle to search, and colours
 

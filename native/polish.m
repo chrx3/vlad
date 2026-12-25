@@ -390,8 +390,10 @@ static float polish_colours(VladBackdrop look, Look seen, CGColorSpaceRef space,
     return back;
 }
 
-CGImageRef vlad_backdrop(CGImageRef image, VladBackdrop look) {
-    if (!image) return NULL;
+CGImageRef vlad_backdrop(CGImageRef image, VladBackdrop look) { return vlad_backdrop_as(image, image, look); }
+
+CGImageRef vlad_backdrop_as(CGImageRef image, CGImageRef as, VladBackdrop look) {
+    if (!image || !as) return NULL;
     size_t iw = CGImageGetWidth(image), ih = CGImageGetHeight(image);
     // What the measures are a part of. A very long picture has a side that counts more.
     double unit = MIN(sqrt((double)iw * ih), 1.6 * MIN(iw, ih));
@@ -448,7 +450,7 @@ CGImageRef vlad_backdrop(CGImageRef image, VladBackdrop look) {
 
     // The colours, on fewer points still, in the space of the picture.
     CGColorSpaceRef space = polish_space(image);
-    Look seen = polish_look(image);
+    Look seen = polish_look(as);
     float colours[FEWER * FEWER * 3];
     float back = bare ? 0 : polish_colours(look, seen, space, colours);
     float *behind = malloc(few * 4 * sizeof(float));

@@ -164,6 +164,8 @@ typedef enum { RESTING, DRAWING, MOVING, PULLING, FRAMING, SLIDING, STRETCHING }
     // that what is under the fingers does not drift away from them step by step.
     double _near;
     NSPoint _aim;
+    // The image that is seen, and what is kept of the one it all began with.
+    VladPhoto *_of, *_first;
     // One more each time it moves: what it lacks is asked for once it stops.
     NSUInteger _moves;
     // On its way to a stop: from, to, since when, and the pixel that stays put
@@ -206,6 +208,8 @@ typedef enum { RESTING, DRAWING, MOVING, PULLING, FRAMING, SLIDING, STRETCHING }
     if (!(self = [super initWithFrame:NSZeroRect])) return nil;
     _work = work;
     _all = work.marks;
+    _of = work.photo;
+    _first = [[VladPhoto alloc] initWithImage:NULL];
     _heldAt = NSNotFound;
     _look = VLAD_LOOK_ORIGINAL;
     _shown = _whole = work.crop;
@@ -263,11 +267,15 @@ typedef enum { RESTING, DRAWING, MOVING, PULLING, FRAMING, SLIDING, STRETCHING }
     if (self.zoomed) self.zoomed();
 }
 
-// Points per pixel when all of it is seen.
-- (double)far {
-    NSSize all = self.part.size;
-    return MIN(1, MIN(_room.size.width / all.width, _room.size.height / all.height));
+static double canvas_far(NSSize all, NSSize room) { return MIN(1, MIN(room.width / all.width, room.height / all.height)); }
+NSSize vlad_home_size(NSSize image, NSSize room) {
+    double k = canvas_far(image, room);
+    return NSMakeSize(MAX(1, round(image.width * k)), MAX(1, round(image.height * k)));
 }
+
+// Points per pixel when all of it is seen.
+- (double)far { return canvas_far(self.part.size, _room.size); }
+- (NSSize)room { return _room.size; }
 
 - (CGFloat)fine { return self.window.backingScaleFactor ?: 1; }
 
@@ -301,7 +309,7 @@ static double canvas_along(double from, double all, double room, double k, doubl
     [self redraw];
     [self layPhoto];
     if (_near) [self later];
-    else [self askWhole:NO];
+    else [self askWhole];
 }
 
 // ---- its pixels ----
@@ -311,10 +319,10 @@ static double canvas_along(double from, double all, double room, double k, doubl
     [_detail place:[self viewed:_detailed] fine:self.fine];
 }
 
-- (void)askWhole:(BOOL)anyway {
+- (void)askWhole {
     NSSize size = self.home.size;
     size = NSMakeSize(size.width * self.fine, size.height * self.fine);
-    if (!anyway && NSEqualRects(_askedOf, _whole) && NSEqualSizes(_asked, size)) return;
+    if (NSEqualRects(_askedOf, _whole) && NSEqualSizes(_asked, size)) return;
     _askedOf = _whole;
     _asked = size;
     if (self.wanted) self.wanted(_whole, size);
@@ -345,9 +353,17 @@ static double canvas_along(double from, double all, double room, double k, doubl
     if (self.wanted) self.wanted(r, NSMakeSize(ceil(r.size.width * dense), ceil(r.size.height * dense)));
 }
 
-- (void)again {
-    [self askWhole:YES];
-    if (_near) [self askDetail:YES];
+// The image is another. How it was seen the last time is there at once, so that it
+// does not blink, and its pixels are asked for if it takes others by now.
+- (void)turn {
+    _of = _work.photo;
+    VladPhoto *it = _of ?: _first;
+    _detail.image = NULL;
+    _askedDetail = _askedOf = NSZeroRect;
+    if (!it.seen) return;
+    _photo.image = it.seen;
+    _made = _askedOf = it.seenOf;
+    _asked = NSMakeSize(CGImageGetWidth(it.seen), CGImageGetHeight(it.seen));
 }
 
 // On a screen with other pixels they are made again.
@@ -359,9 +375,8 @@ static double canvas_along(double from, double all, double room, double k, doubl
 - (NSRect)place { return [self.superview convertRect:_sheet.bounds fromView:_sheet]; }
 
 - (NSRect)home {
-    NSSize all = self.part.size;
-    double k = self.far, w = MAX(1, round(all.width * k)), h = MAX(1, round(all.height * k));
-    return NSMakeRect(round(NSMidX(_room) - w / 2), round(NSMidY(_room) - h / 2), w, h);
+    NSSize size = vlad_home_size(self.part.size, _room.size);
+    return NSMakeRect(round(NSMidX(_room) - size.width / 2), round(NSMidY(_room) - size.height / 2), size.width, size.height);
 }
 
 - (NSRect)viewed:(NSRect)r { return NSMakeRect((r.origin.x - _shown.origin.x) * _k.width, (r.origin.y - _shown.origin.y) * _k.height, r.size.width * _k.width, r.size.height * _k.height); }
@@ -382,6 +397,9 @@ static double canvas_along(double from, double all, double room, double k, doubl
     } else {
         _photo.image = image;
         _made = part;
+        VladPhoto *it = _of ?: _first;
+        it.seen = image;
+        it.seenOf = part;
         // One with more than it takes is made again when all of it is seen.
         if (_near) _asked = NSMakeSize(CGImageGetWidth(image), CGImageGetHeight(image));
     }
@@ -703,8 +721,17 @@ static void canvas_frame(NSRect r, double wide) {
 - (void)follow {
     _all = _work.marks;
     if (_choice && ![_work mark:_choice]) _choice = 0;
+    BOOL other = _of != _work.photo;
+    if (other) [self turn];
     if (!NSEqualRects(_whole, self.part)) [self fit:_room];
-    else [self redraw];
+    else {
+        [self redraw];
+        if (other) {
+            [self layPhoto];
+            [self askWhole];
+            if (_near) [self askDetail:YES];
+        }
+    }
     [self tell];
 }
 
@@ -1101,6 +1128,7 @@ static NSCursor *canvas_resizing(NSInteger grip) {
 // ---- writing ----
 
 - (BOOL)typing { return _writer != nil; }
+- (BOOL)resting { return _hand == RESTING && !_writer && _tool != VLAD_CROP; }
 
 - (void)writeAt:(NSPoint)p {
     VladMark *m = [self fresh:p];

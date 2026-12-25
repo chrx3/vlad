@@ -254,8 +254,21 @@ NSUInteger vlad_step_number(NSArray<VladMark *> *marks, VladMark *mark) {
     if ((self = [super init])) _image = CGImageRetain(image);
     return self;
 }
-- (void)dealloc { CGImageRelease(_image); }
+- (void)setSeen:(CGImageRef)seen {
+    CGImageRetain(seen);
+    CGImageRelease(_seen);
+    _seen = seen;
+}
+- (void)dealloc {
+    CGImageRelease(_image);
+    CGImageRelease(_seen);
+}
 @end
+
+@implementation VladStart
+@end
+
+BOOL vlad_whole_same(VladWhole a, VladWhole b) { return a.cut == b.cut && a.back == b.back && a.part == b.part; }
 
 // How it all is at one moment. Undoing goes back to another one.
 @interface VladMoment : NSObject
@@ -263,6 +276,7 @@ NSUInteger vlad_step_number(NSArray<VladMark *> *marks, VladMark *mark) {
 @property NSRect crop;
 @property NSSize size;
 @property(strong) VladPhoto *photo;
+@property NSInteger part;
 @end
 @implementation VladMoment
 @end
@@ -279,11 +293,12 @@ NSUInteger vlad_step_number(NSArray<VladMark *> *marks, VladMark *mark) {
     first.marks = @[];
     first.crop = (NSRect){NSZeroPoint, size};
     first.size = size;
+    first.part = 100;
     _all = [NSMutableArray arrayWithObject:first];
     return self;
 }
 
-- (NSRect)whole { return (NSRect){NSZeroPoint, self.size}; }
+- (NSRect)all { return (NSRect){NSZeroPoint, self.size}; }
 - (VladMoment *)now { return _all[_at]; }
 - (NSSize)size { return self.now.size; }
 - (VladPhoto *)photo { return self.now.photo; }
@@ -294,21 +309,46 @@ NSUInteger vlad_step_number(NSArray<VladMark *> *marks, VladMark *mark) {
 - (NSRect)crop { return self.now.crop; }
 - (BOOL)canUndo { return _at > 0; }
 - (BOOL)canRedo { return _at + 1 < _all.count; }
-- (BOOL)bare { return !self.marks.count && !self.photo && NSEqualRects(self.crop, self.whole); }
+- (BOOL)bare { return !self.marks.count && !self.photo && self.now.part == 100 && NSEqualRects(self.crop, self.all); }
 - (BOOL)unsaved { return !self.bare && self.now != _kept; }
 - (void)kept:(VladMoment *)then { _kept = then; }
+
+// What was done to it can still be done another way: it is known what it was made of,
+// and what is behind it was not cropped in part.
+- (BOOL)remade {
+    VladPhoto *p = self.photo;
+    return p && !NSIsEmptyRect(p.taken) && (p.back == VLAD_BACK_NONE || NSEqualRects(self.crop, self.all));
+}
+
+- (VladWhole)done {
+    if (!self.remade) return (VladWhole){NO, VLAD_BACK_NONE, self.now.part};
+    return (VladWhole){self.photo.cut, self.photo.back, self.now.part};
+}
+
+- (VladStart *)start {
+    VladStart *s = [VladStart new];
+    s.photo = self.photo;
+    s.crop = self.crop;
+    if (!self.remade) return s;
+    VladPhoto *p = self.photo;
+    s.photo = p.from;
+    s.off = NSMakeSize(p.taken.origin.x - p.put.x, p.taken.origin.y - p.put.y);
+    s.crop = NSEqualRects(self.crop, self.all) ? p.taken : NSOffsetRect(self.crop, s.off.width, s.off.height);
+    return s;
+}
 
 - (VladMark *)mark:(NSUInteger)ident {
     for (VladMark *m in self.marks) if (m.ident == ident) return m;
     return nil;
 }
 
-- (void)go:(NSArray<VladMark *> *)marks crop:(NSRect)crop photo:(VladPhoto *)photo joined:(BOOL)joined {
+- (void)go:(NSArray<VladMark *> *)marks crop:(NSRect)crop photo:(VladPhoto *)photo part:(NSInteger)part joined:(BOOL)joined {
     VladMoment *next = [VladMoment new];
+    next.part = part;
     next.marks = marks;
     next.crop = crop;
     next.photo = photo;
-    next.size = photo && photo != self.photo ? NSMakeSize(CGImageGetWidth(photo.image), CGImageGetHeight(photo.image)) : self.size;
+    next.size = photo ? NSMakeSize(CGImageGetWidth(photo.image), CGImageGetHeight(photo.image)) : _all[0].size;
     // What was undone is no longer ahead.
     [_all removeObjectsInRange:NSMakeRange(_at + 1, _all.count - _at - 1)];
     if (joined && _at > 0) _all[_at] = next;
@@ -322,7 +362,7 @@ NSUInteger vlad_step_number(NSArray<VladMark *> *marks, VladMark *mark) {
     if ([was isEqual:mark]) return;
     if (was) marks[[marks indexOfObjectIdenticalTo:was]] = mark;
     else [marks addObject:mark];
-    [self go:marks crop:self.crop photo:self.photo joined:joined];
+    [self go:marks crop:self.crop photo:self.photo part:self.now.part joined:joined];
 }
 
 - (void)drop:(NSUInteger)ident {
@@ -330,16 +370,16 @@ NSUInteger vlad_step_number(NSArray<VladMark *> *marks, VladMark *mark) {
     if (!was) return;
     NSMutableArray *marks = [self.marks mutableCopy];
     [marks removeObjectIdenticalTo:was];
-    [self go:marks crop:self.crop photo:self.photo joined:NO];
+    [self go:marks crop:self.crop photo:self.photo part:self.now.part joined:NO];
 }
 
 - (void)cropTo:(NSRect)r {
-    r = NSIntersectionRect(NSIntegralRect(r), self.whole);
+    r = NSIntersectionRect(NSIntegralRect(r), self.all);
     if (r.size.width < 1 || r.size.height < 1 || NSEqualRects(r, self.crop)) return;
-    [self go:self.marks crop:r photo:self.photo joined:NO];
+    [self go:self.marks crop:r photo:self.photo part:self.now.part joined:NO];
 }
 
-- (void)turnInto:(VladPhoto *)photo marks:(NSArray<VladMark *> *)marks crop:(NSRect)crop { [self go:marks crop:crop photo:photo joined:NO]; }
+- (void)turnInto:(VladPhoto *)photo marks:(NSArray<VladMark *> *)marks crop:(NSRect)crop part:(NSInteger)part joined:(BOOL)joined { [self go:marks crop:crop photo:photo part:part joined:joined]; }
 
 - (BOOL)undo {
     if (!self.canUndo) return NO;
@@ -350,5 +390,10 @@ NSUInteger vlad_step_number(NSArray<VladMark *> *marks, VladMark *mark) {
     if (!self.canRedo) return NO;
     _at++;
     return YES;
+}
+- (void)takeBack {
+    if (!self.canUndo) return;
+    [_all removeObjectsInRange:NSMakeRange(_at, _all.count - _at)];
+    _at--;
 }
 @end

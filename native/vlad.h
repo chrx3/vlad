@@ -260,6 +260,9 @@ typedef struct { VladBack back; uint32_t colour; double margin, corner, shadow; 
 /// its corners. One cut out keeps its shape, and throws its own shadow. NULL if it
 /// would be too large.
 CGImageRef vlad_backdrop(CGImageRef image, VladBackdrop look) CF_RETURNS_RETAINED;
+/// The same, with the colours that go with another picture: the same one with
+/// something covered, that is not to be told by what is behind it.
+CGImageRef vlad_backdrop_as(CGImageRef image, CGImageRef as, VladBackdrop look) CF_RETURNS_RETAINED;
 // Every image of the history is called ".png", and one made smaller may hold a JPEG:
 // what leaves Vlad goes by what it is.
 /// "png", "jpg" or "heic", from its first bytes. Nil if it is something else.
