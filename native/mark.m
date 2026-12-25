@@ -91,7 +91,7 @@ static void edit_symbol(NSString *name, NSRect in, CGFloat size, NSFontWeight we
 - (void)pasteboard:(NSPasteboard *)board item:(NSPasteboardItem *)item provideDataForType:(NSPasteboardType)type {
     NSData *png = [self.result made];
     if (!png) return;
-    if ([type isEqualToString:NSPasteboardTypePNG]) {
+    if (![type isEqualToString:NSPasteboardTypeFileURL]) {
         [item setData:png forType:type];
         return;
     }
@@ -577,7 +577,8 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
     [self hush];
     _saving = YES;
     VladResult *r = self.result;
-    vlad_save_as(vlad_shot_name(vlad_now()), ^{ return [r made]; }, ^(BOOL written, BOOL failed) { [self filed:r written:written failed:failed]; });
+    // With nothing drawn it goes as the file it is.
+    vlad_save_as(vlad_picture_named(vlad_shot_name(vlad_now()), _work.bare ? _png : nil), ^{ return [r made]; }, ^(BOOL written, BOOL failed) { [self filed:r written:written failed:failed]; });
 }
 
 - (void)filed:(VladResult *)r written:(BOOL)written failed:(BOOL)failed {
@@ -601,7 +602,7 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
     _carried = [VladCarried new];
     _carried.result = self.result;
     NSPasteboardItem *item = [NSPasteboardItem new];
-    [item setDataProvider:_carried forTypes:@[NSPasteboardTypeFileURL, NSPasteboardTypePNG]];
+    [item setDataProvider:_carried forTypes:@[NSPasteboardTypeFileURL, vlad_picture_type(_work.bare ? vlad_picture_kind(_png) : nil)]];
     NSSize size = _canvas.home.size;
     double k = MIN(1, MIN(200 / size.width, 140 / size.height));
     size = NSMakeSize(MAX(24, size.width * k), MAX(24, size.height * k));

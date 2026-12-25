@@ -1,0 +1,166 @@
+namespace vlad
+
+// Making an image better from its menu: its background taken away, a backdrop
+// behind it, another size or a smaller file. The original stays as it is; what
+// comes of it is one more copy. All of this is pure: the work is in native/polish.m.
+
+/// What the native side tells, as in native/vlad.h.
+pub const HEARD_POLISHED: u64 = 22u64
+
+/// The entry of the menu the rest hang from, and the rest.
+const ACT_IMPROVE: u64 = 30u64
+pub const ACT_CUT: u64 = 31u64
+pub const ACT_BACKDROP: u64 = 32u64
+pub const ACT_RESIZE_75: u64 = 33u64
+pub const ACT_RESIZE_50: u64 = 34u64
+pub const ACT_RESIZE_25: u64 = 35u64
+pub const ACT_COMPRESS: u64 = 36u64
+
+/// How it ended, as in native/vlad.h. A smaller file says 100 and by how much.
+const POLISH_DONE: u64 = 1u64
+const POLISH_NO_SUBJECT: u64 = 2u64
+const POLISH_NO_GAIN: u64 = 3u64
+const POLISH_SMALLER: u64 = 100u64
+
+/// What the card says of it. While it is worked on, the entry that was picked.
+const SAID_CUT: u64 = 40u64
+const SAID_BACKDROP: u64 = 41u64
+const SAID_RESIZED: u64 = 42u64
+const SAID_NO_SUBJECT: u64 = 43u64
+const SAID_NO_GAIN: u64 = 44u64
+const SAID_NOT_IMPROVED: u64 = 45u64
+/// This and by how many hundredths.
+const SAID_SMALLER: u64 = 100u64
+
+/// An image being worked on, and the entry that was picked.
+@derive(Copy)
+pub struct Work {
+    id: u64
+    code: u64
+}
+
+/// Whether an entry of the menu is one of these.
+pub fn improves(code: u64) -> bool { code >= ACT_CUT && code <= ACT_COMPRESS }
+
+/// The hundredths an image is left at, zero for what does not change its size.
+fn size_part(code: u64) -> u64 {
+    match code {
+        ACT_RESIZE_75 => 75u64
+        ACT_RESIZE_50 => 50u64
+        ACT_RESIZE_25 => 25u64
+        _ => 0u64
+    }
+}
+
+/// What is asked of native/polish.m, and the hundredths.
+pub fn polish_job(code: u64) -> (u64, u64) {
+    let what: u64 = if code == ACT_CUT { 1u64 } else if code == ACT_BACKDROP { 2u64 } else if code == ACT_COMPRESS { 4u64 } else { 3u64 }
+    (what, size_part(code))
+}
+
+/// See "said_words".
+pub fn improve_words(t: Tongue, said: u64) -> str {
+    if said >= SAID_SMALLER {
+        let by = said - SAID_SMALLER
+        return say(t, "${by}% smaller", "Pesa ${by} % menos")
+    }
+    match said {
+        ACT_CUT => say(t, "Removing background…", "Quitando el fondo…")
+        ACT_BACKDROP => say(t, "Adding backdrop…", "Agregando un fondo…")
+        ACT_COMPRESS => say(t, "Compressing…", "Comprimiendo…")
+        SAID_CUT => say(t, "Background removed", "Fondo quitado")
+        SAID_BACKDROP => say(t, "Backdrop added", "Fondo agregado")
+        SAID_RESIZED => say(t, "Resized", "Tamaño cambiado")
+        SAID_NO_SUBJECT => say(t, "No subject found", "No se encontró un sujeto")
+        SAID_NO_GAIN => say(t, "Can't be made smaller", "Ya no puede pesar menos")
+        SAID_NOT_IMPROVED => say(t, "Couldn't open the image", "No se pudo abrir la imagen")
+        _ => say(t, "Resizing…", "Cambiando el tamaño…")
+    }
+}
+
+/// How large an image comes out, rounded as native/polish.m does.
+fn resized(side: u64, part: u64) -> u64 {
+    let now = (side * part + 50u64) / 100u64
+    if now == 0u64 { 1u64 } else { now }
+}
+
+/// What can be done to an image. A size is only offered if it is a smaller one.
+pub fn improvements(t: Tongue, c: Clip) -> Vec<Choice> {
+    let items: Vec<Choice> = [
+        Choice { code: ACT_CUT, label: say(t, "Remove Background", "Quitar el fondo") }
+        Choice { code: ACT_BACKDROP, label: say(t, "Add Backdrop", "Agregar un fondo") }
+    ]
+    for code in [ACT_RESIZE_75, ACT_RESIZE_50, ACT_RESIZE_25] {
+        let part = size_part(code)
+        let w = resized(c.w, part)
+        let h = resized(c.h, part)
+        if c.w == 0u64 || c.h == 0u64 || (w == c.w && h == c.h) { continue }
+        items.push(Choice { code, label: say(t, "Resize to ${part}% (${w} × ${h})", "Reducir al ${part} % (${w} × ${h})") })
+    }
+    items.push(Choice { code: ACT_COMPRESS, label: say(t, "Compress", "Comprimir") })
+    items
+}
+
+/// The menu of an image with all that hanging from "Improve Image". One already
+/// being worked on has to end first.
+pub fn with_improvements(s: State, menu: str, c: Clip) -> str {
+    if c.kind != Kind.Image || work_on(s, c.id) is .Some(_) { return menu.clone() }
+    let all = "${ACT_IMPROVE}	${say(s.tongue, "Improve Image", "Mejorar imagen")}
+"
+    for it in improvements(s.tongue, c) { all.push("${it.code}	${it.label}	>
+") }
+    above_line(menu, all)
+}
+
+fn work_on(s: State, id: u64) -> Option<u64> {
+    for i in 0u64..s.works.len() { if s.works[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// What a card says over itself, if anything: what was just done with it or how
+/// its image is going.
+pub fn notice_of(s: State, id: u64) -> Option<u64> {
+    if s.copied == id { return .Some(s.said) }
+    let .Some(i) = work_on(s, id) else { return .None }
+    .Some(s.works[i].code)
+}
+
+/// An entry was picked: the card says so until it ends.
+pub fn improve_card(mut s: State, id: u64, code: u64) {
+    if work_on(s, id) is .Some(_) { return }
+    s.works.push(Work { id, code })
+    s.copied = id
+    s.said = code
+    // The submenu can leave the pointer far off: the panel waits for it.
+    s.visited = false
+    s.orders.push(Order.Improve { id, code })
+}
+
+/// It is no longer being worked on. Says what was asked for, zero if nothing.
+pub fn work_done(mut s: State, id: u64) -> u64 {
+    let .Some(i) = work_on(s, id) else { return 0u64 }
+    try { s.works.remove(i)?.code } catch { _ => 0u64 }
+}
+
+/// News of an image being worked on. What came of it waits on the native side:
+/// it is only kept if its card is still there.
+pub fn improve_heard(mut s: State, id: u64, how: u64, mut cmds: ui.Cmds<Msg>) {
+    let code = work_done(mut s, id)
+    let there = code != 0u64 && find(s.history, id) is .Some(_)
+    s.orders.push(Order.Improved { id, keep: there && (how == POLISH_DONE || how >= POLISH_SMALLER) })
+    if !there {
+        if s.copied == id { s.copied = 0u64 }
+        return
+    }
+    s.copied = id
+    s.said = if how >= POLISH_SMALLER { SAID_SMALLER + (how - POLISH_SMALLER) }
+        else if how == POLISH_NO_SUBJECT { SAID_NO_SUBJECT }
+        else if how == POLISH_NO_GAIN { SAID_NO_GAIN }
+        else if how != POLISH_DONE { SAID_NOT_IMPROVED }
+        else if code == ACT_CUT { SAID_CUT }
+        else if code == ACT_BACKDROP { SAID_BACKDROP }
+        else { SAID_RESIZED }
+    cmds.after(std.time.millis(1400), Msg.Forget)
+    // With the panel closed, the island tells it.
+    if !s.want_open { tell(mut s, Word.Improved { said: s.said }) }
+}

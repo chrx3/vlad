@@ -39,6 +39,7 @@ void vlad_later(void (^what)(void)) {
 // leaves the history alone.
 NSString *vlad_named(NSString *from, NSString *to) {
     if (!from.length || !to.length) return nil;
+    to = vlad_picture_named(to, [NSData dataWithContentsOfFile:from options:NSDataReadingMappedIfSafe error:nil]);
     NSFileManager *files = NSFileManager.defaultManager;
     [files createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES
         attributes:@{NSFilePosixPermissions: @0700} error:nil];
@@ -69,7 +70,7 @@ NSArray<NSPasteboardItem *> *vlad_items(uint64_t kind, NSString *what, NSString 
         NSData *png = file ? [NSData dataWithContentsOfFile:file] : nil;
         if (!png) return items;
         [item setString:[NSURL fileURLWithPath:file].absoluteString forType:NSPasteboardTypeFileURL];
-        [item setData:png forType:NSPasteboardTypePNG];
+        [item setData:png forType:vlad_picture_type(vlad_picture_kind(png))];
     } else {
         if (kind == VLAD_LINK) [item setString:what forType:NSPasteboardTypeURL];
         [item setString:what forType:NSPasteboardTypeString];

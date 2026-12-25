@@ -11,12 +11,14 @@ enum { VLAD_TEXT = 1, VLAD_IMAGE = 2, VLAD_FILES = 3, VLAD_LINK = 4 };
 // (see mac.m), the four after it about the converter, VLAD_SHOT about a picture
 // of the screen (see shot.m), VLAD_TOUR about the tour (see tour.m) and VLAD_NEAR
 // says the pointer came: 1 onto the island, 2 to where it would be elsewhere.
+// VLAD_POLISHED is about an image made better from its menu (see polish.m).
 enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE = 4, VLAD_UNSAVED = 5,
     VLAD_SHEET = 6, VLAD_MAC_NEWS = 7,
     VLAD_CONVERTING = 8, VLAD_CONVERTED = 9, VLAD_DROP_OVER = 10, VLAD_DROPPED = 11,
     VLAD_LEAVE = 12, VLAD_SHOT = 13, VLAD_TOUR = 14, VLAD_NEAR = 15,
     // The image editor: 1 is that another colour or thickness is in use.
-    VLAD_EDIT = 18 };
+    VLAD_EDIT = 18,
+    VLAD_POLISHED = 22 };
 // How a picture of the screen ended: see "shot_heard" in glance.blood. One that
 // was given up says nothing. HELD hangs from the notch, and OPEN is a click there.
 enum { VLAD_SHOT_DONE = 1, VLAD_SHOT_NO_TEXT = 2, VLAD_SHOT_NOT_ALLOWED = 3, VLAD_SHOT_FAILED = 4, VLAD_SHOT_HELD = 5, VLAD_SHOT_OPEN = 6 };
@@ -70,6 +72,8 @@ void vlad_keep_text(NSString *text, NSInteger asked);
 uint64_t vlad_keep_shot(NSData *png);
 uint64_t vlad_keep_marked(NSData *png, void (^over)(BOOL saved));
 BOOL vlad_put_png(NSData *png);
+/// An image that Vlad itself made, kept as the file it is: see "vlad_keep_text".
+void vlad_keep_picture(NSData *data, NSInteger asked);
 /// A picture of the screen to be dragged, with a file of its own.
 NSPasteboardItem *vlad_shot_item(NSData *png, uint64_t stamp);
 NSString *vlad_shot_file(NSData *png, uint64_t stamp);
@@ -163,6 +167,61 @@ void vlad_tell(uint64_t what, uint64_t a, uint64_t b);
 void vlad_later(void (^what)(void));
 NSString *vlad_named(NSString *from, NSString *to);
 uint64_t vlad_drag(uint64_t kind, const uint8_t *what, size_t n, const uint8_t *named, size_t m, const uint8_t *preview, size_t k);
+
+// polish.m: what can be done to a picture. None of these has a window or keeps
+// anything, and they run on any thread: they can follow a control as it moves. What
+// they give is upright, in the colours of the picture (its profile), without where
+// or when it was taken, and to be let go of by who asked. The picture given is
+// never changed. To follow a control, give them "vlad_resize_to" of the picture
+// once, and the picture itself for the result.
+/// How it went. NO_GAIN: its file cannot be made smaller and look the same.
+typedef enum { VLAD_POLISH_FAILED = 0, VLAD_POLISH_DONE = 1, VLAD_NO_SUBJECT = 2, VLAD_NO_GAIN = 3 } VladPolished;
+/// The picture of a file, upright, and its pixels to 72 points (0 if it does not
+/// say). NULL if it is not one, is damaged or has over 100 million pixels.
+CGImageRef vlad_picture_open(NSString *path, double *dpi) CF_RETURNS_RETAINED;
+/// A picture as a PNG, with the "dpi" it had and nothing else about it.
+NSData *vlad_picture_png(CGImageRef image, double dpi);
+/// The subjects of a picture with soft clean edges, and nothing around them;
+/// "trim" leaves only the box they take. NULL, and why, if it finds none.
+CGImageRef vlad_cut_out(CGImageRef image, BOOL trim, VladPolished *how) CF_RETURNS_RETAINED;
+/// A picture at "part" of its size (0.5 is half), or with its longest side as told.
+/// It is only made larger if "larger": otherwise it stays as it is.
+CGImageRef vlad_resize(CGImageRef image, double part, BOOL larger) CF_RETURNS_RETAINED;
+CGImageRef vlad_resize_to(CGImageRef image, size_t longest, BOOL larger) CF_RETURNS_RETAINED;
+/// What is asked of a smaller file: the bytes it has now, to beat by 5 % at least
+/// (0, any will do); the most it may have (0, the least that looks the same); and
+/// whether it may be a HEIC, half as large but unknown to most web pages.
+typedef struct { size_t before, under; BOOL heic; double dpi; } VladSqueeze;
+/// What came of it. "same" is whether it still looks the same: under a size that is
+/// too little for it, it loses quality first, and then pixels.
+typedef struct { VladPolished how; size_t bytes, wide, high; BOOL same; } VladSqueezed;
+/// The smallest file of a picture: a PNG with fewer colours if it holds up, or a
+/// JPEG if nothing in it is see-through. Nil, and why, if there is nothing to gain.
+NSData *vlad_compress(CGImageRef image, VladSqueeze want, VladSqueezed *got);
+// What goes behind a picture: nothing, one colour, the colours it has itself, or
+// one of these. VLAD goes from a light to a dark one of "colour".
+typedef enum { VLAD_BACK_NONE = 0, VLAD_BACK_PLAIN = 1, VLAD_BACK_OWN = 2, VLAD_BACK_VLAD = 3, VLAD_BACK_DUSK = 4, VLAD_BACK_SEA = 5,
+    VLAD_BACK_NIGHT = 6, VLAD_BACK_SAND = 7 } VladBack;
+/// "colour" is 0xRRGGBB. The rest is a part of the size of the picture, and so the
+/// same at any size: how much margin there is around it (0.09) and how round its
+/// corners are (0.014). "shadow" goes from 0 to 1.
+typedef struct { VladBack back; uint32_t colour; double margin, corner, shadow; } VladBackdrop;
+#define VLAD_BACKDROP_USUAL ((VladBackdrop){VLAD_BACK_VLAD, VLAD_RED, 0.09, 0.014, 1})
+/// A picture in the middle of a backdrop, with not a pixel of it changed but at
+/// its corners. One cut out keeps its shape, and throws its own shadow. NULL if it
+/// would be too large.
+CGImageRef vlad_backdrop(CGImageRef image, VladBackdrop look) CF_RETURNS_RETAINED;
+// Every image of the history is called ".png", and one made smaller may hold a JPEG:
+// what leaves Vlad goes by what it is.
+/// "png", "jpg" or "heic", from its first bytes. Nil if it is something else.
+NSString *vlad_picture_kind(NSData *data);
+NSPasteboardType vlad_picture_type(NSString *kind);
+/// The name with the ending that goes with what it holds.
+NSString *vlad_picture_named(NSString *name, NSData *data);
+/// From the menu of a card: works on its image and tells VLAD_POLISHED. The second
+/// keeps the result, or drops it. For Blood and the checks.
+uint64_t vlad_polish(uint64_t id, const uint8_t *path, size_t n, uint64_t what, uint64_t percent);
+uint64_t vlad_polished(uint64_t id, uint64_t keep);
 
 // drop.m and convert_ui.m
 void vlad_land_on(NSView *view);

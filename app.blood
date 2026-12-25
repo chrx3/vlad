@@ -690,13 +690,13 @@ fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, 
                 }
                 foot(s, c, mut v, w, h - CARD_FOOT, number > 0u64)
 
-                if s.copied == id {
+                if notice_of(s, id) is .Some(said) {
                     let over = v.style(ui.Style { bg: .Some(shade(0.94)), radius: 14.0, fade_enter: true, fade_exit: true })
                     let done = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(13.0, ui.FACE_SEMIBOLD, .Center) })
                     v.col("done", ui.Box { style: over, w: .Fixed(w), h: .Fixed(h), justify: .Center }) { mut v =>
                         // Announced, not read off the card: see "news_of".
                         v.decorative()
-                        v.text_box("t", said_words(s.tongue, s.said), .Fill, .Hug, done)
+                        v.text_box("t", said_words(s.tongue, said), .Fill, .Hug, done)
                     }
                 } else if !look.gone {
                     let cross = ui.Style {

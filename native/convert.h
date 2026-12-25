@@ -69,6 +69,14 @@ NSString *vlad_run(VladJob *job, NSString *program, NSArray<NSString *> *argumen
 /// screen, and not two pages. "larger" is which of the two that is.
 BOOL vlad_retina(CGImageSourceRef from, size_t *larger);
 NSString *vlad_picture(VladJob *job, NSString *source, NSString *format, NSString *out);
+/// The image "at" of a file with its pixels read, or NULL if it is cut.
+CGImageRef vlad_decoded(CGImageSourceRef from, size_t at, NSString *source) CF_RETURNS_RETAINED;
+BOOL vlad_has_alpha(CGImageRef image);
+/// The image as its orientation says it is seen, over white if "opaque" and in
+/// sRGB if "standard".
+CGImageRef vlad_upright(CGImageRef image, int orientation, BOOL opaque, BOOL standard) CF_RETURNS_RETAINED;
+/// Images as a file of a type, with what "about" says of each.
+NSData *vlad_encoded(NSArray *images, NSString *type, NSDictionary *about);
 /// Writes what was made in memory: the only way a full disk is sure to be told,
 /// as ImageIO and CoreGraphics call a cut file a success.
 NSString *vlad_store(NSData *data, NSString *out);

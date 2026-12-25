@@ -1,8 +1,9 @@
 #!/bin/sh
 # Checks the native side: the history (ignored apps, broken images, many copies
 # at once…) with a private pasteboard and a temporary folder, the window of the
-# settings without ever showing it, the editor of images the same way, and the
-# search of the Mac against the index of the system.
+# settings without ever showing it, the editor of images the same way, the search
+# of the Mac against the index of the system, and what improves an image or
+# converts a file.
 set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
@@ -26,6 +27,10 @@ clang -fobjc-arc -Inative tools/check_mark.m native/*.m -o "$work/mark" $framewo
 VLAD_HOME="$work/marks" VLAD_BOARD="vlad-mark-$$" "$work/mark"
 clang -fobjc-arc -Inative tools/check_search.m native/*.m -o "$work/search" $frameworks
 "$work/search"
+# What improves an image, by itself and from the menu of a card.
+clang -fobjc-arc -Inative tools/check_polish.m native/*.m -o "$work/polish" $frameworks
+mkdir "$work/polished"
+VLAD_HOME="$work/polished/history" VLAD_WORK="$work/polished" VLAD_BOARD="vlad-check-polish-$$" "$work/polish"
 # The converter, on files of its own; a tiny disk image is filled and let go.
 clang -fobjc-arc -Inative tools/check_convert.m native/*.m -o "$work/check-convert" $frameworks
 mkdir "$work/convert"

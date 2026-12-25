@@ -109,6 +109,8 @@ pub struct State {
     copied: u64 = 0u64
     /// What that card says: see "said_words".
     said: u64 = 0u64
+    /// The images being worked on: see polish.blood.
+    works: Vec<Work> = []
     rising: u64 = 0u64
     /// When it was copied: the time it goes up with.
     rose_at: u64 = 0u64
@@ -227,6 +229,9 @@ pub enum Order {
     /// The tour, and a shortcut pressed while it is on show.
     Tour
     TourKey { step: u64 }
+    /// Works on an image, and what to do with what came of it.
+    Improve { id: u64, code: u64 }
+    Improved { id: u64, keep: bool }
 }
 
 /// An image ready to be drawn: a copied one, or the picture of a text with emoji.

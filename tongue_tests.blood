@@ -221,6 +221,8 @@ fn converter_screens(mut out: Vec<str>, t: Tongue) {
     over.convert.over = true
     written(mut out, over)
     out.push(with_targets(t, menu_lines(t, over.history.clips[4u64]), "jpg\tJPG\t\n"))
+    out.push(with_improvements(over, "", over.history.clips[0u64]))
+    for said in [ACT_CUT, ACT_BACKDROP, ACT_RESIZE_50, ACT_COMPRESS, 40u64, 41u64, 42u64, 43u64, 44u64, 45u64, 172u64] { out.push(said_words(t, said)) }
     out.push(text_name(t, over.now))
     out.push(image_name(t, over.now))
 }

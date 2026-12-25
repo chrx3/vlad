@@ -334,6 +334,38 @@ checks the ones marked **[test]**; the rest are checked by looking.
   not with a full disk, nor on cancelling or quitting. **[test]**
   (`tools/check_convert.m`)
 
+### Improving an image
+
+- "Improve Image", in the menu of an image and of its preview, holds it all:
+  Remove Background, Add Backdrop, Resize to 75, 50 and 25 %, and Compress. One
+  click each, with no window and nothing to choose. A size says the pixels it
+  leaves, and is not offered if it changes nothing. **[test]**
+- What comes out is a new copy, on the clipboard and in the history, unless
+  something else was copied meanwhile: then it is only in the history. The
+  original is not touched. **[test]** (`tools/check_polish.m`)
+- The card says what is going on and how it ended ("Removing background…",
+  "72% smaller"), and so does the foot of the preview. It goes on if the panel
+  closes; then the docked island tells it. **[test]**
+- One thing at a time is done to an image, and the others wait. Until the card
+  is seen to be still there nothing is written: deleting it or quitting leaves
+  nothing behind. **[test]**
+- What cannot be done is said, and makes nothing: no subject to keep, or a file
+  that would not get 5 % smaller. **[test]**
+- All of it keeps the colour profile, the pixels to the point and what is
+  see-through, and leaves out where and when it was taken. **[test]**
+  (`tools/check_polish.m`)
+- A backdrop has the same margin on the four sides, corners and a shadow in
+  proportion to the picture, and comes in the colour of Appearance. Not a pixel
+  of the picture changes but at its corners. A subject already cut out keeps its
+  shape and throws its own shadow. **[test]**
+- Compressing takes the smallest file that looks the same: a PNG with at most
+  256 colours or, if nothing is see-through and it is smaller, a JPEG. Not a
+  HEIC, which most web pages refuse. **[test]**
+- What is pasted, dragged and saved is that very file, with the ending that goes
+  with it. **[test]** On disk it is still called `images/<id>.png`: what it is, is
+  read from its first bytes. So the log does not change, and old histories and
+  older versions read the same.
+
 ## 13. Two languages
 
 - English as it comes; Spanish from Settings → General → Language. The island,

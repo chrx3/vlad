@@ -106,7 +106,7 @@ void vlad_save_as(NSString *suggested, NSData *(^read)(void), void (^over)(BOOL 
     panel.prompt = vlad_say(@"Save", @"Guardar");
     panel.nameFieldLabel = vlad_say(@"Save As:", @"Guardar como:");
     panel.nameFieldStringValue = suggested;
-    panel.allowedContentTypes = @[UTTypePNG];
+    panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:suggested.pathExtension] ?: UTTypePNG];
     panel.level = NSModalPanelWindowLevel;
     [NSApp activateIgnoringOtherApps:YES];
     [panel beginWithCompletionHandler:^(NSModalResponse said) {
@@ -121,7 +121,9 @@ void vlad_save_as(NSString *suggested, NSData *(^read)(void), void (^over)(BOOL 
 uint64_t vlad_save(const uint8_t *from, size_t n, const uint8_t *name, size_t m) {
     @autoreleasepool {
         NSString *source = vlad_string(from, n), *suggested = vlad_string(name, m).lastPathComponent;
-        if (![NSFileManager.defaultManager fileExistsAtPath:source]) return 0;
+        NSData *start = [NSData dataWithContentsOfFile:source options:NSDataReadingMappedIfSafe error:nil];
+        if (!start) return 0;
+        suggested = vlad_picture_named(suggested, start);
         vlad_later(^{ vlad_save_as(suggested, ^{ return [NSData dataWithContentsOfFile:source]; }, nil); });
         return 1;
     }

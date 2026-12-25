@@ -366,6 +366,11 @@ pub fn with_targets(t: Tongue, menu: str, targets: str) -> str {
     if under.is_empty() { return menu.clone() }
     let all = "${ACT_CONVERT_TO}\t${say(t, "Convert To", "Convertir a")}\n"
     all.push(under)
+    above_line(menu, all)
+}
+
+/// A menu with more entries above its first separator.
+pub fn above_line(menu: str, all: str) -> str {
     let out = ""
     let placed = false
     let lines = menu.split("\n")

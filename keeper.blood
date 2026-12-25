@@ -158,8 +158,13 @@ fn note(mut s: State, home: str, text: str) -> bool needs { std.sys.Fs, std.sys.
 
 fn erase(home: str, id: u64) needs { std.sys.Fs } {
     // A copy with a name may have been made in either language.
-    let named = [named_path(Tongue.English, home, id), named_path(Tongue.Spanish, home, id)]
-    for path in [image_path(home, id), small_path(home, id), text_path(home, id), named[0u64].clone(), named[1u64].clone()] {
+    let paths: Vec<str> = [image_path(home, id), small_path(home, id), text_path(home, id)]
+    for t in [Tongue.English, Tongue.Spanish] {
+        let named = named_path(t, home, id)
+        // And it ends in what the image really is: see "vlad_named".
+        for kind in ["png", "jpg", "heic"] { paths.push("${named[0u64..named.len() - 3u64]}${kind}") }
+    }
+    for path in paths {
         let _ = try { std.sys.Fs.remove(path)?; true } catch { _ => false }
     }
 }
@@ -389,7 +394,7 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                     continue
                 }
                 let targets = targets_of(s.history.clips[i], home)
-                if Native.menu(id, std.bytes.of_str(with_targets(s.tongue, menu_text(s, i), targets))) != 1u64 {
+                if Native.menu(id, std.bytes.of_str(with_targets(s.tongue, with_improvements(s, menu_text(s, i), s.history.clips[i]), targets))) != 1u64 {
                     s.menu = false
                     complain("could not show the menu")
                 }
@@ -408,6 +413,17 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                     if code == ACT_READ { s.copied = 0u64 }
                     complain("could not do that")
                 }
+            }
+            .Improve { id, code } => {
+                let (what, part) = polish_job(code)
+                if Native.polish(id, std.bytes.of_str(image_path(home, id)), what, part) != 1u64 {
+                    let _ = work_done(mut s, id)
+                    s.copied = 0u64
+                    complain("could not work on the image")
+                }
+            }
+            .Improved { id, keep } => {
+                let _ = Native.polished(id, if keep { 1u64 } else { 0u64 })
             }
             .Convert(what) => convert_obey(mut s, home, what)
             .Pause => {

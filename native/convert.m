@@ -61,8 +61,13 @@ VladKind vlad_kind(NSString *path) {
     return VladUnknown;
 }
 
-/// The format a file already is, as offers name them.
-NSString *vlad_format_of(NSString *path) { return vlad_extension(path); }
+/// The format a file already is, as offers name them. Every image of the history is
+/// called ".png", and one made smaller is not one.
+NSString *vlad_format_of(NSString *path) {
+    NSString *e = vlad_extension(path);
+    if (![e isEqualToString:@"png"]) return e;
+    return vlad_picture_kind([NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil]) ?: e;
+}
 
 // ---- what each kind can become ----
 

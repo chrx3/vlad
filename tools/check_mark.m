@@ -910,6 +910,18 @@ static void finishing(void) {
     [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1]];
     expect(closed == 1 && taken(NULL, NULL, NULL) == 0 && files_in(images) == 0, "done with nothing drawn, there is no second copy");
     expect([[board dataForType:NSPasteboardTypePNG] isEqual:png], "and the image is on the clipboard");
+    // One that was made smaller is not a PNG, and goes as what it is.
+    CGImageRef drawn = image_of(640, 400, 8, kCGColorSpaceSRGB, PAGE);
+    NSMutableData *jpeg = [NSMutableData data];
+    CGImageDestinationRef to = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)jpeg, CFSTR("public.jpeg"), 1, NULL);
+    CGImageDestinationAddImage(to, drawn, NULL);
+    CGImageDestinationFinalize(to);
+    CFRelease(to);
+    CGImageRelease(drawn);
+    window = vlad_edit_unseen(jpeg, ROOM);
+    press(window, 36, @"\r");
+    vlad_edit_wait(window);
+    expect([[board dataForType:@"public.jpeg"] isEqual:jpeg] && ![board dataForType:NSPasteboardTypePNG] && [[board stringForType:NSPasteboardTypeFileURL] hasSuffix:@".jpg"], "one made smaller goes as the file it is");
 
     for (int way = 0; way < 3; way++) {
         window = vlad_edit_unseen(png, ROOM);
