@@ -171,6 +171,9 @@ NSData *vlad_catch_pass(id it, double seconds, BOOL leave, NSSize screen);
 // NO if it cannot be read. "over" is called when it closes.
 BOOL vlad_is_edit(NSWindow *window);
 BOOL vlad_edit_image(uint64_t ident, NSData *png, CGImageRef first, NSRect from, void (^over)(void));
+/// Before Vlad quits: asks about each image with something that is not saved, and
+/// goes on once nothing is left to lose. If the answer is no, it never does.
+void vlad_edit_leave(void (^then)(void));
 
 // allow.m: the permissions that are given in System Settings.
 BOOL vlad_is_allow(NSWindow *window);

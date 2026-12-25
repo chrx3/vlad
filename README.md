@@ -172,7 +172,7 @@ make it come out smaller. Each choice shows at once and takes the place of the l
 
 Enter leaves the result on the clipboard and in the history as a new copy; the original
 stays as it was. ⌘S saves it as a file, and you can drag it straight into another app. Esc
-closes, and asks first if you would lose something.
+closes, and asks first if you would lose something; so does quitting Vlad.
 
 What you cover is replaced by a solid colour in the image itself, so it cannot be recovered
 from what you share. The original, uncovered, is still in your history: delete it there if

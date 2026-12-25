@@ -617,6 +617,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   yes. **[test]**
 - If it cannot be saved it says so and stays open with all that was drawn.
   **[test]**
+- Quitting Vlad, from its button or because the Mac shuts down, asks the same about
+  each image with something to lose. Esc and Return are a no, and Vlad stays.
+  What is being copied is given the time to be. **[test]**
 - Tab goes from mark to mark and then through the controls. VoiceOver reads each
   mark, chooses it and takes it away. **[test]**
 - Once closed nothing of it stays in memory. **[test]**

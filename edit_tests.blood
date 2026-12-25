@@ -33,6 +33,14 @@ test "an image is edited from its menu, and the panel gives way" {
     assert d.s.orders[0u64] is .Edit { id: 1u64, .. }
 }
 
+test "quitting goes by the editor first, and the panel gives way" {
+    let d = gallery()
+    d.s.orders.clear()
+    send(mut d.s, Msg.Quit)
+    assert d.s.quit_pressed && !d.s.want_open
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Leave
+}
+
 test "command E edits the chosen image, and does nothing on a text" {
     let d = gallery()
     d.s.orders.clear()

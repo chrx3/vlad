@@ -128,6 +128,7 @@ static void edit_symbol(NSString *name, NSRect in, CGFloat size, NSFontWeight we
 - (void)bringBack:(NSString *)why;
 - (void)dragOut:(NSEvent *)press;
 - (BOOL)improving;
+- (BOOL)busy;
 @end
 
 // A handle, not a button: it is dragged anywhere.
@@ -170,6 +171,8 @@ static void edit_symbol(NSString *name, NSRect in, CGFloat size, NSFontWeight we
 @end
 
 static NSMutableArray<VladEditor *> *edit_open;
+// Results on their way to the history, with their window closed already.
+static NSInteger edit_keeping;
 
 @implementation VladEditor {
     NSData *_png;
@@ -863,14 +866,17 @@ static NSArray<VladMark *> *edit_moved(NSArray<VladMark *> *marks, double x, dou
         [self busy:NO];
         // It stays, out of sight, until the history has it.
         self->_waiting++;
+        edit_keeping++;
         uint64_t stamp = r.png ? vlad_keep_marked(r.png, ^(BOOL saved) {
             self->_waiting--;
+            edit_keeping--;
             if (saved) return;
             [self->_work kept:nil];
             [self bringBack:vlad_say(@"It was copied, but it couldn't be saved in the history. Your changes are still here.", @"Se copió, pero no se pudo guardar en el historial. Tus cambios siguen aquí.")];
         }) : 0;
         if (!stamp) {
             self->_waiting--;
+            edit_keeping--;
             [self tell:uncopied];
             return;
         }
@@ -962,9 +968,14 @@ static NSArray<VladMark *> *edit_moved(NSArray<VladMark *> *marks, double x, dou
 
 // ---- opening and closing ----
 
-- (void)showAlone {
+// One of those that are open.
+- (void)enlist {
     if (!edit_open) edit_open = [NSMutableArray array];
     if (![edit_open containsObject:self]) [edit_open addObject:self];
+}
+
+- (void)showAlone {
+    [self enlist];
     _off = NO;
     _shown = YES;
     vlad_allow_cursor();
@@ -1045,6 +1056,24 @@ static NSArray<VladMark *> *edit_moved(NSArray<VladMark *> *marks, double x, dou
     _asked = CACurrentMediaTime();
     __weak VladEditor *me = self;
     [self tell:vlad_say(@"Discard your changes? Esc again discards them.", @"¿Descartar tus cambios? Esc otra vez los descarta.") either:vlad_say(@"Keep Editing", @"Seguir editando") does:^{ [me hush]; } other:vlad_say(@"Discard", @"Descartar") does:^{ [me shut]; }];
+}
+
+// There is something here that would be lost.
+- (BOOL)losing {
+    [_canvas settle];
+    return _work.unsaved;
+}
+
+// Vlad is quitting. Esc and anything else that goes on with the image is a no.
+- (void)askToQuit:(void (^)(void))then {
+    if (_shown) [self showAlone];
+    _asking = NO;
+    __weak VladEditor *me = self;
+    [self tell:vlad_say(@"Quit Vlad and discard your changes to this image?", @"¿Salir de Vlad y descartar tus cambios en esta imagen?") either:vlad_say(@"Keep Editing", @"Seguir editando") does:^{ [me hush]; }
+        other:vlad_say(@"Quit", @"Salir") does:^{
+            [me shut];
+            then();
+        }];
 }
 
 - (void)shut {
@@ -1204,6 +1233,7 @@ static NSArray<VladMark *> *edit_moved(NSArray<VladMark *> *marks, double x, dou
 // ---- for the checks ----
 
 - (BOOL)waiting { return _waiting > 0; }
+- (BOOL)busy { return _busy; }
 @end
 
 @implementation VladBench
@@ -1266,6 +1296,23 @@ uint64_t vlad_edit(uint64_t ident, const uint8_t *path, size_t n, const uint8_t 
         });
         return 1;
     }
+}
+
+// One after another, those with something to lose are asked about. What is being
+// copied or saved is given the time to be.
+void vlad_edit_leave(void (^then)(void)) {
+    BOOL busy = edit_keeping > 0;
+    for (VladEditor *one in edit_open) busy = busy || one.busy;
+    if (busy) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ vlad_edit_leave(then); });
+        return;
+    }
+    for (VladEditor *one in edit_open) {
+        if (!one.losing) continue;
+        [one askToQuit:^{ vlad_edit_leave(then); }];
+        return;
+    }
+    then();
 }
 
 // What was used last, as it was left the other day.

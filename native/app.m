@@ -94,6 +94,13 @@ static void vlad_ring(void) {
 // Each history folder has its own Vlad.
 static NSString *const VLAD_SHOW = @"com.chrsx3.vlad.show";
 
+// Vlad leaves, unless an image is being drawn on and the answer is to stay. Blood
+// hears it: see "HEARD_LEAVE" in carry.blood.
+uint64_t vlad_leave(void) {
+    vlad_edit_leave(^{ vlad_tell(VLAD_LEAVE, 0, 0); });
+    return 1;
+}
+
 @interface VladDoor : NSObject
 @end
 @implementation VladDoor
@@ -109,7 +116,7 @@ static NSString *const VLAD_SHOW = @"com.chrsx3.vlad.show";
 // Blood answers "no", which stops the shutdown, and to it closing a panel is only
 // hiding it. Vlad leaves as with its own button.
 - (void)quit:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
-    vlad_tell(VLAD_LEAVE, 0, 0);
+    vlad_leave();
 }
 @end
 

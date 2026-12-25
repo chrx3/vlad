@@ -410,6 +410,7 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                     complain("could not open the image to edit it")
                 }
             }
+            .Leave => { let _ = Native.leave() }
             .Act { id, code } => {
                 let .Some(i) = find(s.history, id) else { continue }
                 if !act(s.tongue, s.history.clips[i], home, code) {

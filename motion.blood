@@ -214,6 +214,8 @@ pub enum Order {
     Act { id: u64, code: u64 }
     /// Draws on an image: "at" is where it shows on the screen.
     Edit { id: u64, at: Pane }
+    /// Quits, once no image is left with something that is not saved.
+    Leave
     Pause
     Sweep
     AskLogin

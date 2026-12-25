@@ -175,7 +175,7 @@ más chica. Cada opción se ve al instante y reemplaza a la anterior.
 
 Enter deja el resultado en el portapapeles y en el historial como una copia nueva; la
 original queda como estaba. ⌘S lo guarda en un archivo, y también puedes arrastrarlo directo
-a otra app. Esc cierra, y pregunta antes si vas a perder algo.
+a otra app. Esc cierra, y pregunta antes si vas a perder algo; salir de Vlad, también.
 
 Lo que tapas se reemplaza por un color sólido en la imagen misma, así que nadie puede
 recuperarlo de lo que compartes. La original, sin tapar, sigue en tu historial: bórrala ahí

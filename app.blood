@@ -492,9 +492,11 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Convert(what) => convert_msg(mut s, what, mut cmds)
         .SwitchMode => if s.mode == Mode.Docked || s.lent { leave_edge(mut s) } else { go_to_edge(mut s) }
         .Quit => {
+            // The panel gives way: an image with something to lose is asked about first.
             s.quit_pressed = true
             lose(mut s)
-            cmds.quit()
+            s.orders.push(Order.Leave)
+            set_open(mut s, false)
         }
     }
     if s.arm {

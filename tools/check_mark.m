@@ -21,6 +21,7 @@ uint64_t vlad_edit_look(uint64_t code);
 - (void)finish;
 - (void)leave;
 - (void)shut;
+- (void)enlist;
 - (void)filed:(id)r written:(BOOL)written failed:(BOOL)failed;
 - (void)showOn:(NSScreen *)screen calm:(BOOL)calm stays:(double)stays;
 - (void)stay:(double)dt;
@@ -1090,6 +1091,44 @@ static void escaping(void) {
     command(window, @"w", 0);
 }
 
+// Vlad quits, with two images being drawn on and one that was only opened.
+static void quitting(void) {
+    __block int left = 0, closed = 0;
+    void (^then)(void) = ^{ left++; };
+    vlad_edit_leave(then);
+    expect(left == 1, "with no image open Vlad quits at once");
+    NSWindow *window[3];
+    for (int i = 0; i < 3; i++) {
+        window[i] = vlad_edit_unseen(page(640, 400), ROOM);
+        [window[i] setValue:^{ closed++; } forKey:@"over"];
+        [window[i] enlist];
+    }
+    vlad_edit_leave(then);
+    expect(left == 2, "nor does it ask about one with nothing drawn");
+    for (int i = 0; i < 2; i++) drag(vlad_edit_canvas(window[i]), NSMakePoint(100, 100), NSMakePoint(300, 200), 0);
+    vlad_edit_leave(then);
+    expect(left == 2 && named(window[0], @"Quit") && named(window[0], @"Keep Editing") && !named(window[1], @"Quit"), "with something to lose it asks, in the window of that image");
+    [NSThread sleepForTimeInterval:0.4];
+    press(window[0], 53, @"\x1b");
+    expect(left == 2 && !closed && !named(window[0], @"Quit") && vlad_edit_canvas(window[0]).work.marks.count == 1, "Esc is a no, and all stays as it was");
+    vlad_edit_leave(then);
+    press(window[0], 36, @"\r");
+    expect(left == 2 && !closed && !named(window[0], @"Quit"), "and so is Return");
+    vlad_edit_leave(then);
+    [(id)named(window[0], @"Quit") accessibilityPerformPress];
+    expect(left == 2 && closed == 1 && named(window[1], @"Quit"), "a yes goes on to the next one");
+    [(id)named(window[1], @"Quit") accessibilityPerformPress];
+    expect(left == 3 && closed == 2, "and after the last, Vlad quits");
+    // One that is being copied is given the time.
+    [window[2] setValue:@YES forKey:@"busy"];
+    vlad_edit_leave(then);
+    BOOL waits = left == 3;
+    [window[2] setValue:@NO forKey:@"busy"];
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+    expect(waits && left == 4, "what is being copied is waited for");
+    [window[2] shut];
+}
+
 static NSUInteger files_in(NSString *folder) { return [NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil].count; }
 
 static NSUInteger taken(uint64_t *w, uint64_t *h, NSString **who) {
@@ -1244,7 +1283,7 @@ static void naming(void) {
 
 static void layout(void) {
     BOOL whole = YES, inside = YES, apart_ = YES;
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 24; i++) {
         vlad_tongue(i & 1);
         NSWindow *window = vlad_edit_unseen(i & 2 ? page(60, 40) : page(1100, 700), ROOM);
         VladCanvas *canvas = vlad_edit_canvas(window);
@@ -1253,6 +1292,10 @@ static void layout(void) {
         if (i >> 2 == 2) [window leave];
         if (i >> 2 == 3) [window filed:[window result] written:NO failed:YES];
         if (i >> 2 == 4) press(window, 34, @"i");
+        if (i >> 2 == 5) {
+            [window enlist];
+            vlad_edit_leave(^{});
+        }
         NSMutableArray<NSView *> *things = [NSMutableArray array];
         for (NSView *view in all_of(window)) {
             BOOL control = [view isKindOfClass:VladControl.class] || [view isKindOfClass:NSTextField.class];
@@ -1274,6 +1317,7 @@ static void layout(void) {
                 printf("     %s is on %s\n", view.className.UTF8String, other.className.UTF8String);
             }
         }
+        [window shut];
     }
     vlad_tongue(0);
     expect(whole, "no words are cut off, in either language, however small the image");
@@ -1421,6 +1465,7 @@ int main(void) {
         improving();
         keys();
         escaping();
+        quitting();
         finishing();
         naming();
         layout();

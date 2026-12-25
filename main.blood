@@ -43,6 +43,7 @@ extern service Native {
     fn save(from: [u8], name: [u8]) -> u64 = "vlad_save";
     fn edit(id: u64, path: [u8], small: [u8], place: [f32]) -> u64 = "vlad_edit";
     fn edit_look(look: u64) -> u64 = "vlad_edit_look";
+    fn leave() -> u64 = "vlad_leave";
     fn read_text(id: u64, path: [u8]) -> u64 = "vlad_read_text";
     fn polish(id: u64, path: [u8], what: u64, part: u64) -> u64 = "vlad_polish";
     fn polished(id: u64, keep: u64) -> u64 = "vlad_polished";
