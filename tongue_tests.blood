@@ -319,7 +319,7 @@ test "in English no screen says anything in Spanish" {
         assert wrong.is_empty()
         // The walk saw what it came for.
         for words in ["Settings", "Nothing Yet", "Nothing Here", "Got It", "Deleted", "Pinned", "On Your Mac", "Spotlight Is Off",
-            "Choose a format", "Converting to PDF", "Couldn't Convert", "Drop to Convert", "Appearance", "Language", "Only the beginning", "Copy Selected Text", "2 words"] {
+            "Choose a format", "Converting to PDF", "Couldn't Convert", "Drop to Convert", "Appearance", "Language", "Only the beginning", "Copy Selected Text", "2 words", "Open Link: ", "Copy Code"] {
             assert some_line_has(lines, words)
         }
     }
@@ -332,7 +332,7 @@ test "in Spanish no screen says anything in English" {
         for line in wrong { dbg(line.clone()) }
         assert wrong.is_empty()
         for words in ["Ajustes", "Nada", "Entendido", "Borrad", "Fijadas", "En tu Mac", "Elige un formato", "Convirtiendo a PDF",
-            "No se pudo convertir", "Suelta para convertir", "Apariencia", "Idioma", "Se muestra solo el comienzo", "Copiar el texto elegido", "2 palabras"] {
+            "No se pudo convertir", "Suelta para convertir", "Apariencia", "Idioma", "Se muestra solo el comienzo", "Copiar el texto elegido", "2 palabras", "Abrir enlace: ", "Copiar el código"] {
             assert some_line_has(lines, words)
         }
     }

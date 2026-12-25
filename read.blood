@@ -131,6 +131,71 @@ pub fn read_words(t: Tongue, off: bool) -> str {
     else { say(t, "They are read on this Mac, little by little.", "Se leen en este Mac, de a poco.") }
 }
 
+// ---- its codes ----
+
+/// The most of its codes that the menu of an image offers, and of a name in it.
+pub const CODES: u64 = 5u64
+const PLACE: u64 = 44u64
+
+fn plain_byte(b: u8) -> bool { (b >= 48u8 && b <= 57u8) || (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || b == 45u8 || b == 46u8 }
+
+/// Where a code leads, if it is an address that can be opened: its host, or who
+/// a mail is for. Anyone can print a code, so what is not plain is only copied:
+/// "https://bank.com@other.com" goes to the second.
+pub fn code_place(code: str) -> Option<str> {
+    for i in 0u64..code.len() {
+        let b = code.byte(i)
+        if b <= 32u8 || b >= 127u8 || b == 92u8 { return .None }
+    }
+    let small = fold(code)
+    if small.starts_with("mailto:") {
+        let end = 7u64
+        let at = 0u64
+        while end < code.len() && code.byte(end) != 63u8 {
+            let b = code.byte(end)
+            if b == 64u8 { at += 1u64 } else if !plain_byte(b) && b != 95u8 && b != 43u8 { return .None }
+            end += 1u64
+        }
+        if at != 1u64 || code.byte(7u64) == 64u8 || code.byte(end - 1u64) == 64u8 { return .None }
+        return .Some(tail_of(code[7u64..end].clone()))
+    }
+    let from = if small.starts_with("https://") { 8u64 } else if small.starts_with("http://") { 7u64 } else { return .None }
+    let end = from
+    let port = false
+    while end < code.len() {
+        let b = code.byte(end)
+        if b == 47u8 || b == 63u8 || b == 35u8 { break }
+        if b == 58u8 && !port && end > from { port = true }
+        else if port && (b < 48u8 || b > 57u8) { return .None }
+        else if !plain_byte(b) { return .None }
+        end += 1u64
+    }
+    if end == from { return .None }
+    .Some(tail_of(small[from..end].clone()))
+}
+
+/// Of a long name its end, which is what says whose it is.
+fn tail_of(name: str) -> str {
+    if name.len() <= PLACE { return name.clone() }
+    "…${name[name.len() - PLACE..name.len()]}"
+}
+
+/// What the menu of an image offers for its codes: to open those that lead
+/// somewhere, saying where, and to copy the rest.
+pub fn code_choices(t: Tongue, c: Clip, mut items: Vec<Choice>) {
+    for i in 0u64..c.codes.len() {
+        if i == CODES { return }
+        if code_place(c.codes[i]) is .Some(place) {
+            items.push(Choice { code: ACT_CODE_OPEN + i, label: say(t, "Open Link: ${place}", "Abrir enlace: ${place}") })
+            continue
+        }
+        let label = say(t, "Copy Code", "Copiar el código")
+        // With one alone there is nothing to tell apart.
+        if c.codes.len() > 1u64 { label = "${label}: ${gist(c.codes[i], 0u64)}" }
+        items.push(Choice { code: ACT_CODE_COPY + i, label })
+    }
+}
+
 // ---- what needs the system ----
 
 /// Asks for the next reading, if there is one and it is a good moment. Before

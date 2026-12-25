@@ -299,6 +299,64 @@ test "turned off, the log lets go of what was read" {
     } }
 }
 
+// ---- codes ----
+
+test "a code says where it goes, and only a plain address can be opened" {
+    for (code, place) in [
+        ("https://ejemplo.cl/menu?mesa=4", "ejemplo.cl"), ("HTTP://EJEMPLO.CL", "ejemplo.cl"), ("http://192.168.0.1:8080/x", "192.168.0.1:8080")
+        ("mailto:ana@ejemplo.cl?subject=Hola", "ana@ejemplo.cl"), ("https://ejemplo.cl#a@b", "ejemplo.cl")
+    ] {
+        assert code_place(code) is .Some(said) && said == place
+    }
+    for code in [
+        "javascript:alert(1)", "file:///etc/passwd", "ftp://ejemplo.cl", "tel:+56912345678", "vlad://x", "ejemplo.cl", "", "https://", "https:///x"
+        "https://banco.cl@otro.com/x", "https://banco.cl:clave@otro.com", "https://banco.cl\\@otro.com", "https://bánco.cl", "https://banco%2ecl"
+        "https://ejemplo.cl/a b", "https://ejemplo.cl/\nfile:///x", " https://ejemplo.cl", "mailto:", "mailto:ana", "mailto:@x", "mailto:a@b,c@d", "mailto:ana@x%0abcc:y"
+        "data:text/html,x", "JavaScript:https://ejemplo.cl", "WIFI:S:Casa;T:WPA;P:x;;"
+    ] {
+        assert code_place(code) is .None
+    }
+    // Of a long name, the end: it is who it belongs to.
+    let long = "https://www.mibanco.cl.${"a".repeat(60u64)}.otro.com/x"
+    assert code_place(long) is .Some(said) && said.starts_with("…") && said.ends_with(".otro.com") && !said.contains("mibanco")
+}
+
+test "the menu of an image offers what its codes allow" {
+    let c = picture_with(1u64, "")
+    assert codes(c) == "1 9 3 4 5 7 0 6"
+    c.codes = ["https://ejemplo.cl/x"]
+    assert codes(c) == "1 9 3 4 5 10 7 0 6"
+    assert menu_lines(Tongue.English, c).contains("10\tOpen Link: ejemplo.cl\n")
+    assert menu_lines(Tongue.Spanish, c).contains("10\tAbrir enlace: ejemplo.cl\n")
+    c.codes = ["javascript:alert(1)"]
+    assert codes(c) == "1 9 3 4 5 15 7 0 6" && menu_lines(Tongue.Spanish, c).contains("15\tCopiar el código\n")
+    // With several they are told apart, and each has its own code.
+    c.codes = ["uno\tdos", "https://ejemplo.cl", "tres", "4", "5", "6"]
+    assert codes(c) == "1 9 3 4 5 15 11 17 18 19 7 0 6"
+    assert menu_lines(Tongue.English, c).contains("15\tCopy Code: uno dos\n")
+}
+
+test "choosing a code opens nothing but its address, and copies the rest" {
+    let s = album()
+    s.history.clips[2u64].codes = ["https://ejemplo.cl", "WIFI:S:Casa;;"]
+    told(mut s, HEARD_MENU_DONE, 3u64, ACT_CODE_OPEN)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Act { id: 3u64, code: ACT_CODE_OPEN }
+    s.orders.clear()
+    told(mut s, HEARD_MENU_DONE, 3u64, ACT_CODE_COPY + 1u64)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Give && s.giving == "WIFI:S:Casa;;"
+    assert s.copied == 3u64 && s.said == SAID_COPIED
+    // One that is not there any more.
+    s.orders.clear()
+    told(mut s, HEARD_MENU_DONE, 3u64, ACT_CODE_COPY + 4u64)
+    assert s.orders.is_empty()
+    provide { std.sys.Host } { provide { Native } {
+        // Asked to open what the menu would never offer, it does not.
+        let c = picture_with(9u64, "")
+        c.codes = ["javascript:alert(1)", "file:///etc/passwd"]
+        for at in 0u64..CODES { assert !act(Tongue.English, c, "", ACT_CODE_OPEN + at) }
+    } }
+}
+
 test "the text of an image already read is copied at once" {
     let s = album()
     told(mut s, HEARD_MENU_DONE, 3u64, ACT_READ)

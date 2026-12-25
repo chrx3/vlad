@@ -58,6 +58,10 @@ fn act(t: Tongue, c: Clip, home: str, code: u64) -> bool needs { Native, std.sys
         Native.save(std.bytes.of_str(image_path(home, c.id)), std.bytes.of_str(image_name(t, c.at))) == 1u64
     } else if code == ACT_READ {
         Native.read_text(c.id, std.bytes.of_str(image_path(home, c.id))) == 1u64
+    } else if code >= ACT_CODE_OPEN && code < ACT_CODE_OPEN + CODES {
+        // Looked at again here: only what the menu could offer is ever opened.
+        let at = code - ACT_CODE_OPEN
+        at < c.codes.len() && code_place(c.codes[at]) is .Some(_) && Native.open(std.bytes.of_str(c.codes[at])) == 1u64
     } else {
         false
     }
