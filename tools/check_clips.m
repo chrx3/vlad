@@ -1,6 +1,8 @@
 // Checks the native side of the history against a private pasteboard, without
 // opening anything: see tools/check.sh. It never touches the general one.
 #import <AppKit/AppKit.h>
+#import <ImageIO/ImageIO.h>
+#import <QuartzCore/QuartzCore.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -72,6 +74,61 @@ static NSData *a_png(void) {
     return [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
 }
 
+// The pixels of an image in the colours of another, from the top.
+static NSData *pixels(CGImageRef image, CGColorSpaceRef space) {
+    size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    NSMutableData *out = [NSMutableData dataWithLength:w * h * 4];
+    CGContextRef to = CGBitmapContextCreate(out.mutableBytes, w, h, 8, w * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextDrawImage(to, CGRectMake(0, 0, w, h), image);
+    CGContextRelease(to);
+    return out;
+}
+
+// A file as the system's tool leaves it, of a whole Retina screen. Nothing of the
+// real one is taken.
+static void reads_a_shot(void) {
+    size_t w = 3456, h = 2234;
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceDisplayP3);
+    CGContextRef to = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    for (size_t y = 0; y < h; y += 31) for (size_t x = 0; x < w; x += 47) {
+        CGContextSetRGBFillColor(to, (x * 7 % 255) / 255.0, (y * 5 % 255) / 255.0, ((x + y) % 255) / 255.0, 1);
+        CGContextFillRect(to, CGRectMake(x, y, 47, 31));
+    }
+    CGImageRef screen = CGBitmapContextCreateImage(to);
+    CGContextRelease(to);
+    NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingString:@".tiff"]];
+    CGImageDestinationRef out = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:file], CFSTR("public.tiff"), 1, NULL);
+    CGImageDestinationAddImage(out, screen, (__bridge CFDictionaryRef)@{(id)kCGImagePropertyDPIWidth: @144, (id)kCGImagePropertyDPIHeight: @144});
+    CGImageDestinationFinalize(out);
+    CFRelease(out);
+    __block NSData *kept;
+    __block BOOL first = NO, light = NO;
+    __block double flies = 0;
+    CFTimeInterval began = CACurrentMediaTime();
+    BOOL there = vlad_shot_read(file, ^(CGImageRef seen) {
+        flies = CACurrentMediaTime() - began;
+        first = !kept;
+        light = seen && CGImageGetWidth(seen) == VLAD_FLIES && CGImageGetHeight(seen) == 1939;
+    }, ^(NSData *png) { kept = png; });
+    printf("     a whole screen flies %.0f ms after it is taken, and its copy is there after %.0f ms\n", flies * 1000, (CACurrentMediaTime() - began) * 1000);
+    expect(there && first && light, "a picture of the screen flies before its copy is made, with no more pixels than it takes");
+    CGImageSourceRef from = CGImageSourceCreateWithData((__bridge CFDataRef)(kept ?: NSData.data), NULL);
+    CGImageRef back = CGImageSourceCreateImageAtIndex(from, 0, NULL);
+    NSDictionary *about = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(from, 0, NULL));
+    expect([(__bridge NSString *)CGImageSourceGetType(from) isEqualToString:@"public.png"] && back && [pixels(back, space) isEqual:pixels(screen, space)], "its copy is a PNG with every pixel as it was");
+    NSString *colours = back ? CFBridgingRelease(CGColorSpaceCopyName(CGImageGetColorSpace(back))) : nil;
+    expect([colours isEqualToString:(__bridge NSString *)kCGColorSpaceDisplayP3] && fabs([about[(id)kCGImagePropertyDPIWidth] doubleValue] - 144) < 1, "in the colours of its screen, and as large as it was seen on it");
+    CFRelease(from);
+    CGImageRelease(back);
+    CGImageRelease(screen);
+    CGColorSpaceRelease(space);
+    [@"nothing" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    __block int called = 0;
+    BOOL broken = vlad_shot_read(file, ^(CGImageRef seen) { called++; }, ^(NSData *png) { called++; });
+    [NSFileManager.defaultManager removeItemAtPath:file error:nil];
+    expect(!broken && !vlad_shot_read(file, ^(CGImageRef seen) { called++; }, ^(NSData *png) { called++; }) && !called, "with no picture in it, or no file, it says so");
+}
+
 int main(void) {
     @autoreleasepool {
         NSString *name = NSProcessInfo.processInfo.environment[@"VLAD_BOARD"];
@@ -134,10 +191,11 @@ int main(void) {
 
         // Pictures of the screen. None is taken here: only what comes of one.
         CGFloat tall = NSMaxY(NSScreen.screens.firstObject.frame);
-        NSArray *area = vlad_shot_args(NSMakeRect(10, tall - 220, 300, 200), 0, @"/x.png"), *one = vlad_shot_args(NSZeroRect, 77, @"/x.png");
-        expect([area isEqual:(@[@"-x", @"-R", @"10,20,300,200", @"/x.png"])], "an area is taken from the top left, without a sound");
-        expect([one isEqual:(@[@"-x", @"-o", @"-l77", @"/x.png"])], "a window goes alone, without its shadow");
+        NSArray *area = vlad_shot_args(NSMakeRect(10, tall - 220, 300, 200), 0, @"/x.tiff"), *one = vlad_shot_args(NSZeroRect, 77, @"/x.tiff");
+        expect([area isEqual:(@[@"-x", @"-t", @"tiff", @"-R", @"10,20,300,200", @"/x.tiff"])], "an area is taken from the top left, without a sound");
+        expect([one isEqual:(@[@"-x", @"-t", @"tiff", @"-o", @"-l77", @"/x.tiff"])], "a window goes alone, without its shadow");
         expect(!vlad_shoot(@"lock") && !vlad_shoot(@""), "nothing else is a picture");
+        reads_a_shot();
         NSPasteboardItem *held = vlad_shot_item(a_png(), 1766600000000);
         NSString *file = [NSURL URLWithString:[held stringForType:NSPasteboardTypeFileURL]].path;
         expect([[NSData dataWithContentsOfFile:file] isEqual:a_png()] && [file hasPrefix:[home stringByAppendingPathComponent:@"arrastre/1766600000000/"]],

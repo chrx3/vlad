@@ -1344,7 +1344,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
         // Not on screen, there is nowhere to fly.
         if (!self->_metal || !self.window.visible) return;
         CGImageRef image = [self cut:r];
-        vlad_catch(image, [self.window convertRectToScreen:[self convertRect:r toView:nil]], nil, 0);
+        vlad_catch(image, [self.window convertRectToScreen:[self convertRect:r toView:nil]], NO);
         CGImageRelease(image);
     }];
     [self after:0.12 + drag + (self.calm ? 3.2 : 3.9) do:^{ if (self.step == SHOOT) [self show:READY]; }];

@@ -10,34 +10,84 @@ static void shot_said(uint64_t how) {
 }
 
 // Without its sound, as the island answers; without the shadow of a window,
-// which would be a wide clear border.
+// which would be a wide clear border. As a TIFF: packing a whole screen as a PNG
+// and unpacking it takes ten times as long, and nothing would show meanwhile.
 NSArray<NSString *> *vlad_shot_args(NSRect r, uint32_t window, NSString *file) {
-    if (window) return @[@"-x", @"-o", [NSString stringWithFormat:@"-l%u", window], file];
+    if (window) return @[@"-x", @"-t", @"tiff", @"-o", [NSString stringWithFormat:@"-l%u", window], file];
     // Counted from the top left of the first screen.
     CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame);
-    return @[@"-x", @"-R", [NSString stringWithFormat:@"%g,%g,%g,%g", r.origin.x, top - NSMaxY(r), r.size.width, r.size.height], file];
+    return @[@"-x", @"-t", @"tiff", @"-R", [NSString stringWithFormat:@"%g,%g,%g,%g", r.origin.x, top - NSMaxY(r), r.size.width, r.size.height], file];
 }
 
 // Its copy, and then its flight from where it was, from the bottom left.
 void vlad_shot_keep(NSData *png, NSRect from) {
     uint64_t stamp = vlad_keep_shot(png);
     CGImageRef image = CGImageRetain([[NSBitmapImageRep alloc] initWithData:png].CGImage);
-    shot_said(vlad_catch(image, from, png, stamp) ? VLAD_SHOT_HELD : VLAD_SHOT_DONE);
+    uint64_t one = vlad_catch(image, from, YES);
+    vlad_catch_file(one, png, stamp);
+    shot_said(one ? VLAD_SHOT_HELD : VLAD_SHOT_DONE);
     CGImageRelease(image);
 }
 
-static void shot_taken(NSString *what, NSString *file, NSInteger asked, NSRect r) {
-    NSData *png = [NSData dataWithContentsOfFile:file];
-    if (!png.length) {
-        [NSFileManager.defaultManager removeItemAtPath:file error:nil];
-        shot_said(VLAD_SHOT_FAILED);
-        return;
-    }
+BOOL vlad_shot_read(NSString *file, void (^seen)(CGImageRef light), void (^kept)(NSData *png)) {
+    CGImageSourceRef from = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:file], NULL);
+    CGImageRef image = from ? CGImageSourceCreateImageAtIndex(from, 0, (__bridge CFDictionaryRef)@{(id)kCGImageSourceShouldCacheImmediately: @YES}) : NULL;
+    NSDictionary *about = image ? CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(from, 0, NULL)) : nil;
+    if (from) CFRelease(from);
+    if (!image) return NO;
+    size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    double k = MIN(1, (double)VLAD_FLIES / MAX(w, h));
+    w = MAX(1, round(w * k)), h = MAX(1, round(h * k));
+    CGColorSpaceRef colours = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef on = CGBitmapContextCreate(NULL, w, h, 8, 0, colours, kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaPremultipliedFirst);
+    CGColorSpaceRelease(colours);
+    if (on) CGContextDrawImage(on, CGRectMake(0, 0, w, h), image);
+    CGImageRef light = on ? CGBitmapContextCreateImage(on) : NULL;
+    CGContextRelease(on);
+    seen(light);
+    CGImageRelease(light);
+    kept(vlad_picture_png(image, [about[(id)kCGImagePropertyDPIWidth] doubleValue]));
+    CGImageRelease(image);
+    return YES;
+}
+
+// It flies first, which is what is looked at, and its copy comes a moment later:
+// until then there is nothing to drag. "over" is once it is seen, or never will be.
+static void shot_fly(NSString *file, NSRect r, void (^over)(void)) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+        @autoreleasepool {
+            // Only touched in the main thread.
+            __block uint64_t one = 0;
+            BOOL there = vlad_shot_read(file, ^(CGImageRef light) {
+                CGImageRetain(light);
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    one = vlad_catch(light, r, YES);
+                    CGImageRelease(light);
+                    shot_said(one ? VLAD_SHOT_HELD : VLAD_SHOT_DONE);
+                    over();
+                });
+            }, ^(NSData *png) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (png) vlad_catch_file(one, png, vlad_keep_shot(png));
+                    else shot_said(VLAD_SHOT_FAILED);
+                });
+            });
+            [NSFileManager.defaultManager removeItemAtPath:file error:nil];
+            if (there) return;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                shot_said(VLAD_SHOT_FAILED);
+                over();
+            });
+        }
+    });
+}
+
+static void shot_taken(NSString *what, NSString *file, NSInteger asked, NSRect r, void (^over)(void)) {
     if (![what isEqualToString:@"words"]) {
-        [NSFileManager.defaultManager removeItemAtPath:file error:nil];
-        vlad_shot_keep(png, r);
+        shot_fly(file, r, over);
         return;
     }
+    over();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         @autoreleasepool {
             NSString *text = vlad_ocr(file);
@@ -58,7 +108,7 @@ static const double SHOT_MOST = 8;
 // Takes a picture. "over" gets its file, which is its to delete; if it could not
 // be taken there is nothing there.
 void vlad_shot_into(NSRect r, uint32_t window, void (^over)(NSString *file)) {
-    NSString *name = [NSString stringWithFormat:@"vlad-%@.png", NSUUID.UUID.UUIDString];
+    NSString *name = [NSString stringWithFormat:@"vlad-%@.tiff", NSUUID.UUID.UUIDString];
     NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:name];
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:@"/usr/sbin/screencapture"];
@@ -73,10 +123,11 @@ void vlad_shot_into(NSRect r, uint32_t window, void (^over)(NSString *file)) {
 
 static void shot_take(NSString *what, NSRect r, uint32_t window, NSInteger asked) {
     vlad_shot_into(r, window, ^(NSString *file) {
-        shot_busy = NO;
-        shot_taken(what, file, asked, r);
-        // Its frame stays until the picture is over it, or it would blink.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ if (!shot_busy) vlad_pick_end(); });
+        shot_taken(what, file, asked, r, ^{
+            shot_busy = NO;
+            // Its frame stays until the picture is over it, or it would blink.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ if (!shot_busy) vlad_pick_end(); });
+        });
     });
 }
 

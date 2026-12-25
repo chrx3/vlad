@@ -93,6 +93,9 @@ uint64_t vlad_shoot(NSString *what);
 NSArray<NSString *> *vlad_shot_args(NSRect r, uint32_t window, NSString *file);
 /// Takes it into a file, which is of whoever asked; there is none if it failed.
 void vlad_shot_into(NSRect r, uint32_t window, void (^over)(NSString *file));
+/// Reads that file, away from the main thread: first the picture as it flies, that
+/// is NULL if it cannot be made, and then the PNG that is kept. NO if it is none.
+BOOL vlad_shot_read(NSString *file, void (^seen)(CGImageRef light), void (^kept)(NSData *png));
 /// A picture of the screen, kept and flown to the notch from where it was.
 void vlad_shot_keep(NSData *png, NSRect from);
 
@@ -160,7 +163,14 @@ NSSize vlad_notch_of(NSScreen *screen);
 
 // catch.m: how it flies to the notch and hangs there. The last two are for the
 // checks and the pictures.
-BOOL vlad_catch(CGImageRef image, NSRect from, NSData *png, uint64_t stamp);
+/// "from" is where it was, from the bottom left. "held" is one that is to be taken
+/// from there; if not, as in the tour, it is only seen. Its number, to give it its
+/// file once there is one, or 0 if it cannot be shown.
+uint64_t vlad_catch(CGImageRef image, NSRect from, BOOL held);
+/// What is dragged and drawn on, for the one with that number if it still hangs.
+void vlad_catch_file(uint64_t one, NSData *png, uint64_t stamp);
+/// The most pixels it takes to fly, on its longest side.
+enum { VLAD_FLIES = 3000 };
 void vlad_catch_off(void);
 void vlad_catch_ready(void);
 id vlad_catch_unseen(CGImageRef image, NSRect from, NSSize screen, NSSize notch, VladRest rest);

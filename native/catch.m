@@ -21,7 +21,7 @@ static const double STAYS = 6;
 enum { PILL_W = 70, PILL_H = 30, PILL_GAP = 6 };
 
 static NSData *catch_png;
-static uint64_t catch_stamp;
+static uint64_t catch_stamp, catch_last;
 
 // Made once, ahead of time: it takes a moment that would be seen.
 static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
@@ -96,7 +96,7 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
 - (BOOL)load:(CGImageRef)image on:(id<MTLDevice>)card {
     size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
     if (!w || !h) return NO;
-    double k = MIN(1, 3000.0 / MAX(w, h));
+    double k = MIN(1, (double)VLAD_FLIES / MAX(w, h));
     w = MAX(1, round(w * k)), h = MAX(1, round(h * k));
     CGColorSpaceRef colours = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef on = CGBitmapContextCreate(NULL, w, h, 8, w * 4, colours, kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaPremultipliedFirst);
@@ -503,6 +503,8 @@ static VladCatch *catch_now;
     _editing |= open;
     return open;
 }
+// Its file is there: it can be taken from now on.
+- (void)filed { _close.hidden = _pencil.hidden = !_over || _leaving; }
 - (void)edited {
     _editing = NO;
     _stays = STAYS;
@@ -582,24 +584,28 @@ static VladCatch *catch_now;
 
 // ---- from outside ----
 
-// "from" is where it was, from the bottom left. "png" is what is dragged; with
-// none, as in the tour, it is only seen. NO if it cannot be shown.
-BOOL vlad_catch(CGImageRef image, NSRect from, NSData *png, uint64_t stamp) {
+uint64_t vlad_catch(CGImageRef image, NSRect from, BOOL held) {
     [catch_now gone];
     NSScreen *screen = NSScreen.mainScreen;
     for (NSScreen *s in NSScreen.screens) if (NSPointInRect(NSMakePoint(NSMidX(from), NSMidY(from)), s.frame)) screen = s;
-    if (!image || !screen) return NO;
+    if (!image || !screen) return 0;
     NSRect all = screen.frame, r = NSMakeRect(from.origin.x - NSMinX(all), NSMaxY(all) - NSMaxY(from), from.size.width, from.size.height);
     VladRest rest = vlad_rest_on(screen);
     // A pill hides behind the notch, or past the top where there is none.
     NSSize notch = rest == VLAD_PILL && screen.safeAreaInsets.top <= 0 ? NSZeroSize : vlad_notch_of(screen);
     VladCatch *one = [[VladCatch alloc] initWithImage:image from:r screen:all.size notch:notch rest:rest scale:screen.backingScaleFactor];
-    if (!one) return NO;
+    if (!one) return 0;
     catch_now = one;
+    catch_png = nil;
+    [one showOn:screen calm:NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion stays:held ? STAYS : 1.5];
+    return ++catch_last;
+}
+
+void vlad_catch_file(uint64_t one, NSData *png, uint64_t stamp) {
+    if (!one || one != catch_last || !catch_now) return;
     catch_png = png;
     catch_stamp = stamp;
-    [one showOn:screen calm:NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion stays:png ? STAYS : 1.5];
-    return YES;
+    [catch_now filed];
 }
 
 // Out of sight at once, as when another picture is about to be taken.

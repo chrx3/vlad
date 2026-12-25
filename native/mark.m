@@ -891,7 +891,7 @@ static NSArray<VladMark *> *edit_moved(NSArray<VladMark *> *marks, double x, dou
     NSRect at = seen ? self.imagePlace : NSZeroRect;
     CGImageRef image = seen ? [_canvas seen:self.backingScaleFactor] : NULL;
     [self shut];
-    if (image) vlad_catch(image, at, png, stamp);
+    if (image) vlad_catch_file(vlad_catch(image, at, YES), png, stamp);
     CGImageRelease(image);
 }
 

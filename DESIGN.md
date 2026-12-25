@@ -446,6 +446,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Taken, it flies to the notch of its screen, or to the middle of the top edge.
   The black comes out to meet it, runs into it and holds it, with only its lower
   edge in the colour of Vlad.
+- What is looked at goes first: it flies as soon as it is read, and the PNG that is
+  copied and kept is made meanwhile, away from the main thread. **[test]**
 - There it hangs for 6 s, and longer under the pointer. It is dragged anywhere
   as a copy, a click opens the panel and its ✕ sends it in. Dropped somewhere,
   it is gone; let go of where nobody takes it, it hangs again. It gives way to

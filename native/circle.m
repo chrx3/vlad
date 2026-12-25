@@ -1315,9 +1315,9 @@ static VladCircle *circle_on(NSRect frame, CGFloat scale, CGFloat top) {
 static void circle_take(VladCircle *view, NSRect frame) {
     vlad_shot_into(frame, 0, ^(NSString *file) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
-            NSData *png = [NSData dataWithContentsOfFile:file];
+            NSData *raw = [NSData dataWithContentsOfFile:file];
             [NSFileManager.defaultManager removeItemAtPath:file error:nil];
-            CGImageSourceRef from = png ? CGImageSourceCreateWithData((__bridge CFDataRef)png, NULL) : NULL;
+            CGImageSourceRef from = raw ? CGImageSourceCreateWithData((__bridge CFDataRef)raw, NULL) : NULL;
             CGImageRef still = from ? CGImageSourceCreateImageAtIndex(from, 0, (__bridge CFDictionaryRef)@{(id)kCGImageSourceShouldCacheImmediately: @YES}) : NULL;
             if (from) CFRelease(from);
             dispatch_async(dispatch_get_main_queue(), ^{
