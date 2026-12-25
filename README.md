@@ -32,6 +32,9 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
   in a single field.
 - **Take screenshots** with Control + Option + S, or just the text in them: they fly to the
   notch, hang there for you to drag, and stay in the history.
+- **Circle to search** with Control + Option + F: draw around anything on the screen to
+  copy, search or translate its text, copy that piece of image or open its link or QR code.
+- **Pick a colour** from any point of the screen, and copy it as HEX, RGB, HSL or SwiftUI.
 - **Notch or pill:** without a notch it draws one, and as a pill it hides until the pointer
   goes up to it.
 - **Convert files** by dropping them on the island: images, documents, PDF, tables, audio
@@ -87,6 +90,8 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Hear a soft drop when you copy, open or close | Settings → General → Sounds (off until you turn it on) |
 | See the welcome tour again | Settings → General → Welcome Tour; it has sound, and M mutes it |
 | Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); drag, or Space for a window. It hangs from the notch for a few seconds: drag it anywhere |
+| Circle to search | Control + Option + F (⌃⌥F), and draw around what you want; a click takes a line of text. Then Enter copies, S searches, T translates, I copies the image and O opens the link |
+| Copy a colour as RGB, HSL or SwiftUI | Right click its card → Copy As |
 | Open or close the launcher | Option + Space (⌥Space) |
 | Copy again | Click a card |
 | Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |
@@ -129,7 +134,8 @@ Type and press Enter:
 | A sum: `200+19%`, `(3+4)*2`, `2^10` | Copies the answer |
 | Something you copied | Copies it again |
 | A web address: `github.com` | Opens it in your browser |
-| Take a Screenshot, Take a Full Screenshot, Copy Text from Screen | Leaves it on the clipboard and in the history |
+| Take a Screenshot, Take a Full Screenshot, Copy Text from Screen, Pick a Color | Leaves it on the clipboard and in the history |
+| Circle to Search | Lets you draw around anything on the screen |
 | Lock Screen, Turn Off Display, Sleep, Clipboard History, Vlad Settings | Runs it |
 | Anything else | Searches it on Google, always the last row |
 
@@ -192,7 +198,7 @@ A TIFF of several pages gives one image per page, in a folder, as a PDF does.
 
 - **Your data** is in `~/Library/Application Support/Vlad/`, readable only by your user and
   **not encrypted**. The error log is `~/Library/Logs/Vlad.log` (64 KB at most). Nothing
-  leaves your Mac but what you choose to search or open on the web.
+  leaves your Mac but what you choose to search, translate or open on the web.
 - **Passwords** are skipped only when their app marks them as secret.
 - **Ignored apps:** what counts is the app in front when something is copied. Copies made by
   an app in the background cannot be told apart.

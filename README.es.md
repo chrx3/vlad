@@ -32,6 +32,10 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
   la web, en un solo campo.
 - **Captura la pantalla** con Control + Opción + S, o solo el texto que se ve: vuela al
   notch, queda ahí un momento para arrastrarla y se guarda en el historial.
+- **Rodea para buscar** con Control + Opción + F: dibuja alrededor de lo que sea en la
+  pantalla para copiar, buscar o traducir su texto, copiar ese trozo de imagen o abrir su
+  enlace o código QR.
+- **Toma un color** de cualquier punto de la pantalla y cópialo como HEX, RGB, HSL o SwiftUI.
 - **Notch o píldora:** donde no hay notch dibuja uno, y como píldora se esconde hasta que
   subes el puntero.
 - **Convierte archivos** soltándolos en la isla: imágenes, documentos, PDF, tablas, audio
@@ -90,6 +94,8 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Oír una gota suave al copiar, abrir o cerrar | Ajustes → General → Sonidos (apagados hasta que los enciendas) |
 | Ver de nuevo la bienvenida | Ajustes → General → Bienvenida; tiene sonido, y M lo silencia |
 | Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); arrastra, o Espacio para una ventana. Queda unos segundos colgando del notch: arrástrala adonde quieras |
+| Rodear para buscar | Control + Opción + F (⌃⌥F), y dibuja alrededor de lo que quieras; un clic toma una línea de texto. Después Enter copia, S busca, T traduce, I copia la imagen y O abre el enlace |
+| Copiar un color como RGB, HSL o SwiftUI | Clic derecho en su tarjeta → Copiar como |
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
 | Copiar de nuevo | Clic en una tarjeta |
 | Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |
@@ -132,7 +138,8 @@ comandos. Escribe y aprieta Enter:
 | Un cálculo: `12*1,19`, `200+19%`, `2^10` | Copia el resultado |
 | Algo que copiaste | Lo copia de nuevo |
 | Una dirección web: `github.com` | La abre en tu navegador |
-| Capturar un área, Capturar toda la pantalla, Copiar texto de la pantalla | Lo deja en el portapapeles y en el historial |
+| Capturar un área, Capturar toda la pantalla, Copiar texto de la pantalla, Tomar un color | Lo deja en el portapapeles y en el historial |
+| Rodear para buscar | Te deja dibujar alrededor de lo que sea en la pantalla |
 | Bloquear pantalla, Apagar pantalla, Poner en reposo, Historial de copias, Ajustes de Vlad | Lo ejecuta |
 | Cualquier otra cosa | La busca en Google, siempre en la última fila |
 
@@ -194,8 +201,8 @@ Un TIFF de varias páginas da una imagen por página, en una carpeta, como un PD
 
 - **Tus datos** están en `~/Library/Application Support/Vlad/`, legibles solo por tu
   usuario y **sin cifrar**. El registro de errores está en `~/Library/Logs/Vlad.log`
-  (no pasa de 64 KB). Nada sale del Mac, salvo lo que elijas buscar o
-  abrir en la web.
+  (no pasa de 64 KB). Nada sale del Mac, salvo lo que elijas buscar,
+  traducir o abrir en la web.
 - **Contraseñas:** solo se saltan las que su app marca como secretas. Una contraseña
   copiada desde otro lugar sí queda guardada.
 - **Apps ignoradas:** cuenta la app que está al frente al copiar. Lo que copie una app
