@@ -1,6 +1,6 @@
 Package {
     name: "vlad"
-    version: "0.3.3"
+    version: "0.4.0"
     entry: "vlad.main"
     deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "ui.app", source: .Blood, allow_ffi: true }, Dep { name: "ui.tokens", source: .Blood }]
     ffi: Ffi {
