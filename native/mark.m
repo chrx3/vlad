@@ -764,10 +764,14 @@ static NSArray<VladMark *> *edit_moved(NSArray<VladMark *> *marks, double x, dou
     }
     VladStart *now = _work.start;
     if (now.photo != start.photo || !NSEqualRects(now.crop, start.crop)) {
-        // It was cropped meanwhile: from there again.
+        // It was cropped meanwhile: from there again, with whoever waits for it.
         VladWhole want = _want;
+        void (^then)(void) = _then;
+        _then = nil;
         _turning = NO;
+        if (then) [self busy:NO];
         [self turn:want];
+        if (then && ![self holds:then]) then();
         return;
     }
     // With the marks as they are by now.

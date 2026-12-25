@@ -357,6 +357,8 @@ static double canvas_along(double from, double all, double room, double k, doubl
 // does not blink, and its pixels are asked for if it takes others by now.
 - (void)turn {
     _of = _work.photo;
+    // Giving up a crop goes back to the one of this image, not of the other.
+    if (_tool == VLAD_CROP) _cropWas = _work.crop;
     VladPhoto *it = _of ?: _first;
     _detail.image = NULL;
     _askedDetail = _askedOf = NSZeroRect;

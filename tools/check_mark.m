@@ -904,6 +904,32 @@ static void improving(void) {
     vlad_edit_wait(window);
     expect(!canvas.work.bare && !canvas.work.unsaved && canvas.work.done.back == VLAD_BACK_DUSK, "done before it is there, it waits for it");
 
+    // Cropped while it is on its way, and done before it is there.
+    window = vlad_edit_unseen(png, ROOM);
+    canvas = vlad_edit_canvas(window);
+    press(window, 34, @"i");
+    choose(window, @"Backdrop", 3);
+    canvas.tool = VLAD_CROP;
+    drag(canvas, NSMakePoint(100, 50), NSMakePoint(500, 350), 0);
+    crop = canvas.work.crop;
+    [window finish];
+    vlad_edit_wait(window);
+    expect(canvas.work.done.back == VLAD_BACK_DUSK && NSEqualRects(canvas.work.photo.taken, crop) && !canvas.work.unsaved, "cropped meanwhile, the backdrop goes around what is left");
+    // Undone from the crop, and the crop given up.
+    window = vlad_edit_unseen(png, ROOM);
+    canvas = vlad_edit_canvas(window);
+    canvas.tool = VLAD_CROP;
+    drag(canvas, NSMakePoint(100, 50), NSMakePoint(500, 350), 0);
+    crop = canvas.work.crop;
+    press(window, 34, @"i");
+    choose(window, @"Backdrop", 3);
+    vlad_edit_wait(window);
+    press(window, 53, @"\x1b");
+    canvas.tool = VLAD_CROP;
+    [canvas undo];
+    press(window, 53, @"\x1b");
+    expect(!canvas.work.photo && NSEqualRects(canvas.work.crop, crop) && canvas.work.canRedo, "undone while it is cropped, giving that up leaves the crop it had");
+
     // Without its background.
     CGImageRef fox = image_of(700, 700, 8, kCGColorSpaceDisplayP3, ^(CGContextRef to, size_t w, size_t h) {
         [NSGraphicsContext saveGraphicsState];
