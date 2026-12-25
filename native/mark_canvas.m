@@ -10,6 +10,9 @@ enum { HOLD = 14 };
 // In points: how wide a handle is, how near a press takes it, how near one takes
 // a mark, and how far the hand has to go to be drawing.
 static const double GRIP = 9, REACH = 11, SLACK = 5, SLIP = 3;
+// Points for each pixel of the image, at the nearest; the stops of the keys, in
+// parts of the size it had on the screen; and how long a stop takes to reach.
+static const double NEAREST = 8, STOPS[] = {0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16}, GLIDE = 0.18;
 
 // ---- what the tools are called ----
 
@@ -49,6 +52,35 @@ NSString *vlad_mark_name(NSArray<VladMark *> *marks, VladMark *m) {
 }
 
 // ---- its parts ----
+
+// An image in the place of the view. It is the screen that makes it larger or
+// smaller: painted at each step of a zoom it would not keep up with the fingers.
+@interface VladPlate : VladFlipped
+@property(nonatomic) CGImageRef image;
+@end
+@implementation VladPlate
+- (void)dealloc { CGImageRelease(_image); }
+- (BOOL)wantsUpdateLayer { return YES; }
+- (NSView *)hitTest:(NSPoint)p { return nil; }
+- (void)setImage:(CGImageRef)image {
+    CGImageRetain(image);
+    CGImageRelease(_image);
+    _image = image;
+    self.hidden = !image;
+    self.needsDisplay = YES;
+}
+- (void)updateLayer {
+    self.layer.contentsGravity = kCAGravityResize;
+    self.layer.contents = (__bridge id)_image;
+}
+// From very near its pixels are seen as they are, to be cut or covered well.
+- (void)place:(NSRect)r fine:(double)fine {
+    self.frame = r;
+    if (!_image) return;
+    double wide = r.size.width * fine / CGImageGetWidth(_image);
+    self.layer.magnificationFilter = wide >= 4 || (wide >= 2 && fabs(wide - round(wide)) < 0.01) ? kCAFilterNearest : kCAFilterLinear;
+}
+@end
 
 // A sheet to paint on that the pointer goes through.
 @interface VladPaper : NSView
@@ -90,6 +122,7 @@ typedef enum { RESTING, DRAWING, MOVING, PULLING, FRAMING, SLIDING, STRETCHING }
 
 @interface VladCanvas () <NSTextViewDelegate>
 - (void)choose:(NSUInteger)ident;
+- (void)reveal:(NSRect)r;
 - (NSRect)onScreen:(VladMark *)mark;
 @end
 
@@ -105,6 +138,7 @@ typedef enum { RESTING, DRAWING, MOVING, PULLING, FRAMING, SLIDING, STRETCHING }
 - (BOOL)accessibilityPerformPress {
     if (!self.mark) return NO;
     [self.canvas choose:self.ident];
+    [self.canvas reveal:self.mark.box];
     return YES;
 }
 - (BOOL)accessibilityPerformDelete {
@@ -116,12 +150,31 @@ typedef enum { RESTING, DRAWING, MOVING, PULLING, FRAMING, SLIDING, STRETCHING }
 
 @implementation VladCanvas {
     VladFlipped *_sheet, *_desk;
-    VladPaper *_photo, *_under, *_live, *_over, *_grips;
-    CGImageRef _image;
-    // The part of the image that is made, the one that is shown, and points of
-    // the screen per pixel of it.
-    NSRect _made, _shown, _room;
+    // All of the image, as large as when it is seen whole, and over it the part in
+    // view with more detail, once it is seen from near.
+    VladPlate *_photo, *_detail;
+    VladPaper *_under, *_live, *_over, *_grips;
+    // What there is to see of the image, the part of it that is seen, and points
+    // of the screen per pixel of it.
+    NSRect _made, _detailed, _whole, _shown, _room;
     NSSize _asked, _k;
+    NSRect _askedOf, _askedDetail;
+    // Those points when it is seen from near; 0 while all of it is seen. And where
+    // the part in view begins before it goes to whole pixels of the screen, so
+    // that what is under the fingers does not drift away from them step by step.
+    double _near;
+    NSPoint _aim;
+    // One more each time it moves: what it lacks is asked for once it stops.
+    NSUInteger _moves;
+    // On its way to a stop: from, to, since when, and the pixel that stays put
+    // and where.
+    CADisplayLink *_link;
+    double _glideFrom, _glideTo;
+    CFTimeInterval _glideSince;
+    NSPoint _anchor, _pinned;
+    // The space bar is down, and the image is in the hand.
+    BOOL _spaced, _carrying;
+    NSTimer *_pull;
     NSUInteger _choice;
     // The mark in the hand, among the rest as they are painted, and where.
     VladMark *_held;
@@ -143,9 +196,11 @@ typedef enum { RESTING, DRAWING, MOVING, PULLING, FRAMING, SLIDING, STRETCHING }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)canBecomeKeyView { return YES; }
 - (BOOL)becomeFirstResponder { return _grips.needsDisplay = YES; }
-- (BOOL)resignFirstResponder { return _grips.needsDisplay = YES; }
+- (BOOL)resignFirstResponder {
+    [self unhand];
+    return _grips.needsDisplay = YES;
+}
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
-- (void)dealloc { CGImageRelease(_image); }
 
 - (instancetype)initWithWork:(VladWork *)work {
     if (!(self = [super initWithFrame:NSZeroRect])) return nil;
@@ -153,14 +208,16 @@ typedef enum { RESTING, DRAWING, MOVING, PULLING, FRAMING, SLIDING, STRETCHING }
     _all = work.marks;
     _heldAt = NSNotFound;
     _look = VLAD_LOOK_ORIGINAL;
-    _shown = work.crop;
+    _shown = _whole = work.crop;
+    _scale = 1;
     self.wantsLayer = YES;
     _sheet = [[VladFlipped alloc] initWithFrame:NSZeroRect];
     _sheet.wantsLayer = YES;
     _sheet.clipsToBounds = YES;
     [self addSubview:_sheet];
     __weak VladCanvas *me = self;
-    _photo = [self paper:^(CGContextRef to, NSRect dirty) { [me paintPhoto:to]; } on:_sheet];
+    _photo = [self plate];
+    _detail = [self plate];
     _under = [self paper:^(CGContextRef to, NSRect dirty) { [me paint:to which:-1 dirty:dirty]; } on:_sheet];
     // Pixels of the image are its points.
     _desk = [[VladFlipped alloc] initWithFrame:NSZeroRect];
@@ -172,6 +229,14 @@ typedef enum { RESTING, DRAWING, MOVING, PULLING, FRAMING, SLIDING, STRETCHING }
     [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
         options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingCursorUpdate | NSTrackingActiveAlways | NSTrackingInVisibleRect owner:self userInfo:nil]];
     return self;
+}
+
+- (VladPlate *)plate {
+    VladPlate *p = [[VladPlate alloc] initWithFrame:NSZeroRect];
+    p.wantsLayer = YES;
+    p.layerContentsRedrawPolicy = NSViewLayerContentsRedrawOnSetNeedsDisplay;
+    [_sheet addSubview:p];
+    return p;
 }
 
 - (VladPaper *)paper:(void (^)(CGContextRef to, NSRect dirty))paint on:(NSView *)view {
@@ -190,31 +255,114 @@ typedef enum { RESTING, DRAWING, MOVING, PULLING, FRAMING, SLIDING, STRETCHING }
 - (NSRect)part { return _tool == VLAD_CROP ? (NSRect){NSZeroPoint, _work.size} : _work.crop; }
 
 - (void)fit:(NSRect)room {
+    [self halt];
     _room = room;
-    _shown = self.part;
-    double k = MIN(1, MIN(room.size.width / _shown.size.width, room.size.height / _shown.size.height));
-    double w = MAX(1, round(_shown.size.width * k)), h = MAX(1, round(_shown.size.height * k));
-    _k = NSMakeSize(w / _shown.size.width, h / _shown.size.height);
-    self.frame = NSInsetRect(NSMakeRect(round(NSMidX(room) - w / 2), round(NSMidY(room) - h / 2), w, h), -HOLD, -HOLD);
+    _near = 0;
+    _detail.image = NULL;
+    [self lay];
+    if (self.zoomed) self.zoomed();
+}
+
+// Points per pixel when all of it is seen.
+- (double)far {
+    NSSize all = self.part.size;
+    return MIN(1, MIN(_room.size.width / all.width, _room.size.height / all.height));
+}
+
+- (CGFloat)fine { return self.window.backingScaleFactor ?: 1; }
+
+// Along one way: all of it if there is room, or as much as fits from where it was
+// asked to begin, on whole pixels of the screen.
+static double canvas_along(double from, double all, double room, double k, double fine, double *aim, double *begin, double *seen, double *scale) {
+    double size = MAX(1, round(all * k));
+    if (size <= room) {
+        *aim = *begin = from, *seen = all, *scale = size / all;
+        return size;
+    }
+    *seen = room / k, *scale = k;
+    *aim = MIN(MAX(*aim, from), from + all - *seen);
+    *begin = MIN(MAX(round(*aim * k * fine) / (k * fine), from), from + all - *seen);
+    return room;
+}
+
+- (void)lay {
+    _whole = self.part;
+    double k = _near ?: self.far, x, y;
+    NSSize seen;
+    double w = canvas_along(_whole.origin.x, _whole.size.width, floor(_room.size.width), k, self.fine, &_aim.x, &x, &seen.width, &_k.width);
+    double h = canvas_along(_whole.origin.y, _whole.size.height, floor(_room.size.height), k, self.fine, &_aim.y, &y, &seen.height, &_k.height);
+    _shown = NSMakeRect(x, y, seen.width, seen.height);
+    self.frame = NSInsetRect(NSMakeRect(round(NSMidX(_room) - w / 2), round(NSMidY(_room) - h / 2), w, h), -HOLD, -HOLD);
     _sheet.frame = NSMakeRect(HOLD, HOLD, w, h);
     _under.frame = _live.frame = _over.frame = _desk.frame = _sheet.bounds;
     _desk.bounds = _shown;
     _grips.frame = self.bounds;
     [self frameWriter];
-    [self layPhoto];
     [self redraw];
-    CGFloat scale = self.window.backingScaleFactor ?: 1;
-    _asked = NSMakeSize(w * scale, h * scale);
-    if (self.wanted) self.wanted(_shown, _asked);
+    [self layPhoto];
+    if (_near) [self later];
+    else [self askWhole:NO];
+}
+
+// ---- its pixels ----
+
+- (void)layPhoto {
+    [_photo place:[self viewed:_made] fine:self.fine];
+    [_detail place:[self viewed:_detailed] fine:self.fine];
+}
+
+- (void)askWhole:(BOOL)anyway {
+    NSSize size = self.home.size;
+    size = NSMakeSize(size.width * self.fine, size.height * self.fine);
+    if (!anyway && NSEqualRects(_askedOf, _whole) && NSEqualSizes(_asked, size)) return;
+    _askedOf = _whole;
+    _asked = size;
+    if (self.wanted) self.wanted(_whole, size);
+}
+
+// Once it stops: while it moves, what there is does.
+- (void)later {
+    NSUInteger move = ++_moves;
+    __weak VladCanvas *me = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 70 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [me stopped:move]; });
+}
+
+- (void)stopped:(NSUInteger)move {
+    if (move == _moves && _near) [self askDetail:NO];
+}
+
+// The part in view and some around it, on whole pixels of the image. Never more
+// pixels than it has: making them larger is left to painting.
+- (void)askDetail:(BOOL)anyway {
+    double dense = MIN(1, _near * self.fine);
+    BOOL enough = _photo.image && NSEqualRects(_made, _whole) && CGImageGetWidth(_photo.image) >= floor(_made.size.width * dense);
+    // Not one with more than it takes either: made smaller by the screen, its
+    // letters would be uneven.
+    BOOL there = _detail.image && NSContainsRect(_detailed, _shown) && fabs(CGImageGetWidth(_detail.image) - _detailed.size.width * dense) <= 1;
+    if (!anyway && (enough || there)) return;
+    NSRect r = NSIntersectionRect(NSIntegralRect(NSInsetRect(_shown, -_shown.size.width / 4, -_shown.size.height / 4)), _whole);
+    _askedDetail = r;
+    if (self.wanted) self.wanted(r, NSMakeSize(ceil(r.size.width * dense), ceil(r.size.height * dense)));
+}
+
+- (void)again {
+    [self askWhole:YES];
+    if (_near) [self askDetail:YES];
 }
 
 // On a screen with other pixels they are made again.
 - (void)viewDidChangeBackingProperties {
     [super viewDidChangeBackingProperties];
-    if (!NSIsEmptyRect(_room)) [self fit:_room];
+    if (!NSIsEmptyRect(_room)) [self lay];
 }
 
 - (NSRect)place { return [self.superview convertRect:_sheet.bounds fromView:_sheet]; }
+
+- (NSRect)home {
+    NSSize all = self.part.size;
+    double k = self.far, w = MAX(1, round(all.width * k)), h = MAX(1, round(all.height * k));
+    return NSMakeRect(round(NSMidX(_room) - w / 2), round(NSMidY(_room) - h / 2), w, h);
+}
 
 - (NSRect)viewed:(NSRect)r { return NSMakeRect((r.origin.x - _shown.origin.x) * _k.width, (r.origin.y - _shown.origin.y) * _k.height, r.size.width * _k.width, r.size.height * _k.height); }
 - (NSPoint)viewedPoint:(NSPoint)p { return NSMakePoint((p.x - _shown.origin.x) * _k.width + HOLD, (p.y - _shown.origin.y) * _k.height + HOLD); }
@@ -224,31 +372,191 @@ typedef enum { RESTING, DRAWING, MOVING, PULLING, FRAMING, SLIDING, STRETCHING }
     return [self.window convertRectToScreen:[_sheet convertRect:NSIntersectionRect([self viewed:mark.box], _sheet.bounds) toView:nil]];
 }
 
-- (void)layPhoto {
-    if (!_image) return;
-    _photo.frame = [self viewed:_made];
-    _photo.needsDisplay = YES;
-}
-
 - (void)show:(CGImageRef)image of:(NSRect)part {
-    CGImageRetain(image);
-    CGImageRelease(_image);
-    _image = image;
-    _made = part;
+    BOOL detail = !NSEqualRects(part, _whole);
+    // What is no longer looked at comes late.
+    if (detail && (!_near || !NSEqualRects(part, _askedDetail))) return;
+    if (detail) {
+        _detail.image = image;
+        _detailed = part;
+    } else {
+        _photo.image = image;
+        _made = part;
+        // One with more than it takes is made again when all of it is seen.
+        if (_near) _asked = NSMakeSize(CGImageGetWidth(image), CGImageGetHeight(image));
+    }
     [self layPhoto];
 }
 
-// ---- painting ----
+// ---- from near ----
 
-- (void)paintPhoto:(CGContextRef)to {
-    NSSize size = _photo.bounds.size;
-    CGContextTranslateCTM(to, 0, size.height);
-    CGContextScaleCTM(to, 1, -1);
-    CGRect at = CGContextConvertRectToDeviceSpace(to, (NSRect){NSZeroPoint, size});
-    BOOL exact = fabs(at.size.width - CGImageGetWidth(_image)) < 1 && fabs(at.size.height - CGImageGetHeight(_image)) < 1;
-    CGContextSetInterpolationQuality(to, exact ? kCGInterpolationNone : kCGInterpolationMedium);
-    CGContextDrawImage(to, (NSRect){NSZeroPoint, size}, _image);
+- (double)nearness { return (_near ?: self.far) * self.scale; }
+- (BOOL)canNear { return (_near ?: self.far) < MAX(NEAREST, self.far) * 0.999; }
+- (BOOL)canFar { return _near > 0; }
+
+// So many points per pixel, with a pixel of the image where it is wanted, in the
+// view that holds this one.
+- (void)near:(double)k pixel:(NSPoint)p at:(NSPoint)q {
+    double far = self.far;
+    k = MIN(MAX(k, far), MAX(NEAREST, far));
+    _near = k <= far * 1.001 ? 0 : k;
+    if (!_near) _detail.image = NULL;
+    NSSize all = self.part.size;
+    double w = MIN(floor(_room.size.width), round(all.width * k)), h = MIN(floor(_room.size.height), round(all.height * k));
+    _aim = NSMakePoint(p.x - (q.x - round(NSMidX(_room) - w / 2)) / k, p.y - (q.y - round(NSMidY(_room) - h / 2)) / k);
+    [self lay];
+    [self point];
+    if (self.zoomed) self.zoomed();
 }
+
+- (NSPoint)aimed:(NSPoint)v { return NSMakePoint((v.x - HOLD) / _k.width + _aim.x, (v.y - HOLD) / _k.height + _aim.y); }
+
+// What is under the hand stays under it.
+- (void)near:(double)k around:(NSPoint)v {
+    [self halt];
+    NSRect r = _sheet.frame;
+    v = NSMakePoint(MIN(MAX(v.x, NSMinX(r)), NSMaxX(r)), MIN(MAX(v.y, NSMinY(r)), NSMaxY(r)));
+    [self near:k pixel:[self aimed:v] at:[self.superview convertPoint:v fromView:self]];
+}
+
+- (void)pan:(NSSize)by {
+    if (!_near) return;
+    _aim = NSMakePoint(_aim.x - by.width / _near, _aim.y - by.height / _near);
+    [self lay];
+}
+
+// Where the keys and the buttons look: at the mark that is chosen, or the middle.
+- (NSPoint)focus {
+    NSRect box = self.chosen ? NSIntersectionRect([self viewed:self.chosen.box], _sheet.bounds) : NSZeroRect;
+    if (NSIsEmptyRect(box)) box = _sheet.bounds;
+    return NSMakePoint(NSMidX(box) + HOLD, NSMidY(box) + HOLD);
+}
+
+- (void)glide:(double)k around:(NSPoint)v {
+    [self halt];
+    double from = _near ?: self.far;
+    k = MIN(MAX(k, self.far), MAX(NEAREST, self.far));
+    if (fabs(k - from) < 1e-6) return;
+    if (vlad_calm() || !self.window.visible) {
+        [self near:k around:v];
+        return;
+    }
+    _pinned = [self aimed:v];
+    _anchor = [self.superview convertPoint:v fromView:self];
+    _glideFrom = from, _glideTo = k;
+    _glideSince = 0;
+    _link = [self displayLinkWithTarget:self selector:@selector(glided:)];
+    [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+
+- (void)glided:(CADisplayLink *)link {
+    if (!_glideSince) _glideSince = link.timestamp;
+    double t = MIN(1, (link.targetTimestamp - _glideSince) / GLIDE), out = 1 - pow(1 - t, 3);
+    if (t >= 1) {
+        [self halt];
+        return;
+    }
+    // By times and not by points: it seems as fast from far as from near.
+    [self near:_glideFrom * pow(_glideTo / _glideFrom, out) pixel:_pinned at:_anchor];
+}
+
+// Where it was going, at once.
+- (void)halt {
+    if (!_link) return;
+    [_link invalidate];
+    _link = nil;
+    [self near:_glideTo pixel:_pinned at:_anchor];
+}
+
+- (void)step:(int)way {
+    double now = (_link ? _glideTo : _near ?: self.far) * self.scale, to = way > 0 ? NEAREST * self.scale : 0;
+    int n = sizeof STOPS / sizeof *STOPS;
+    if (way > 0) { for (int i = n - 1; i >= 0; i--) if (STOPS[i] > now * 1.01) to = MIN(to, STOPS[i]); }
+    else for (int i = 0; i < n; i++) if (STOPS[i] < now * 0.99) to = MAX(to, STOPS[i]);
+    [self glide:to / self.scale around:self.focus];
+}
+
+- (void)seeWhole { [self glide:0 around:self.focus]; }
+
+// As large as it was on the screen, or twice that if it already is.
+- (void)seeReal:(NSPoint)v {
+    double real = 1 / self.scale;
+    [self glide:real > self.far * 1.05 ? real : self.far * 2 around:v];
+}
+- (void)seeReal { [self seeReal:self.focus]; }
+
+// Brings a place of the image into view, moving as little as it takes.
+- (void)reveal:(NSRect)r {
+    if (!_near || NSEqualRects(r, NSZeroRect)) return;
+    double air = 16 / _near;
+    r = NSIntersectionRect(NSInsetRect(r, -air, -air), _whole);
+    if (NSIsEmptyRect(r)) return;
+    NSPoint was = _aim;
+    if (NSMaxX(r) > NSMaxX(_shown)) _aim.x = NSMaxX(r) - _shown.size.width;
+    if (NSMinX(r) < _aim.x) _aim.x = NSMinX(r);
+    if (NSMaxY(r) > NSMaxY(_shown)) _aim.y = NSMaxY(r) - _shown.size.height;
+    if (NSMinY(r) < _aim.y) _aim.y = NSMinY(r);
+    if (!NSEqualPoints(was, _aim)) [self lay];
+}
+
+- (NSPoint)spotOf:(NSEvent *)e { return [self convertPoint:e.locationInWindow fromView:nil]; }
+
+- (void)magnifyWithEvent:(NSEvent *)e {
+    if (_hand != RESTING || _carrying) return;
+    [self near:(_near ?: self.far) * MAX(0.2, 1 + e.magnification) around:[self spotOf:e]];
+}
+
+// Two taps of two fingers: near, there, and back.
+- (void)smartMagnifyWithEvent:(NSEvent *)e {
+    if (_hand != RESTING || _carrying) return;
+    if (_near) [self glide:0 around:[self spotOf:e]];
+    else [self seeReal:[self spotOf:e]];
+}
+
+- (void)scrollWheel:(NSEvent *)e {
+    // A wheel counts lines, and a finger, points.
+    double unit = e.hasPreciseScrollingDeltas ? 1 : 12;
+    if (e.modifierFlags & NSEventModifierFlagCommand) {
+        // The push that is left from a scroll is not a zoom.
+        if (_hand != RESTING || _carrying || e.momentumPhase != NSEventPhaseNone) return;
+        [self near:(_near ?: self.far) * exp(e.scrollingDeltaY * unit * 0.008) around:[self spotOf:e]];
+        return;
+    }
+    if (!_near) return;
+    [self halt];
+    [self pan:NSMakeSize(e.scrollingDeltaX * unit, e.scrollingDeltaY * unit)];
+    // What is in the hand goes on being drawn where the hand is.
+    if (_hand != RESTING && _moved) [self go:[self spotOf:e] even:(e.modifierFlags & NSEventModifierFlagShift) != 0];
+    [self point];
+}
+
+// Pulled past the edge of what is seen, the rest comes, sooner the farther it is.
+- (BOOL)pull:(NSPoint)v even:(BOOL)even {
+    if (_hand == RESTING || !_moved || !_near) return NO;
+    NSRect r = _sheet.frame;
+    NSSize past = NSMakeSize(MIN(v.x - NSMinX(r), 0) + MAX(v.x - NSMaxX(r), 0), MIN(v.y - NSMinY(r), 0) + MAX(v.y - NSMaxY(r), 0));
+    NSPoint was = _aim;
+    if (!past.width && !past.height) return NO;
+    [self pan:NSMakeSize(-MIN(MAX(past.width * 0.3, -24), 24), -MIN(MAX(past.height * 0.3, -24), 24))];
+    if (NSEqualPoints(was, _aim)) return NO;
+    [self go:v even:even];
+    return YES;
+}
+
+- (void)startPulling {
+    if (_pull || !_near || !self.window.visible) return;
+    __weak VladCanvas *me = self;
+    _pull = [NSTimer timerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *t) {
+        VladCanvas *it = me;
+        NSPoint v = it ? [it convertPoint:[it.window convertPointFromScreen:NSEvent.mouseLocation] fromView:nil] : NSZeroPoint;
+        if ([it pull:v even:(NSEvent.modifierFlags & NSEventModifierFlagShift) != 0]) return;
+        [t invalidate];
+        if (it) it->_pull = nil;
+    }];
+    [NSRunLoop.mainRunLoop addTimer:_pull forMode:NSRunLoopCommonModes];
+}
+
+// ---- painting ----
 
 // Those under the one in the hand (-1), itself (0) or those over it (1).
 - (void)paint:(CGContextRef)to which:(int)which dirty:(NSRect)dirty {
@@ -307,16 +615,24 @@ static void canvas_frame(NSRect r, double wide) {
     NSPoint at[8];
     NSUInteger n = [m handles:at];
     if (m.kind != VLAD_ARROW && m.kind != VLAD_BOX && m.kind != VLAD_COVER) {
+        CGContextSaveGState(to);
+        if (_near) CGContextClipToRect(to, NSInsetRect(_sheet.frame, -1, -1));
         canvas_frame(NSOffsetRect([self viewed:m.box], HOLD, HOLD), vlad_contrasty() ? 2 : 1);
+        CGContextRestoreGState(to);
     }
-    for (NSUInteger i = 0; i < n; i++) [self paintGrip:[self viewedPoint:at[i]]];
+    for (NSUInteger i = 0; i < n; i++) if ([self inView:at[i]]) [self paintGrip:[self viewedPoint:at[i]]];
 }
+
+// From near, a handle of something that goes on out of sight is out of sight too.
+- (BOOL)inView:(NSPoint)p { return !_near || NSPointInRect([self viewedPoint:p], NSInsetRect(_sheet.frame, -1, -1)); }
 
 - (void)paintCrop:(CGContextRef)to {
     NSRect r = NSOffsetRect([self viewed:self.cropNow], HOLD, HOLD);
     CGContextSaveGState(to);
+    if (_near) CGContextClipToRect(to, NSInsetRect(_sheet.frame, -1, -1));
+    CGContextSaveGState(to);
     CGContextAddRect(to, _sheet.frame);
-    CGContextAddRect(to, r);
+    CGContextAddRect(to, NSIntersectionRect(r, _sheet.frame));
     CGContextSetRGBFillColor(to, 0, 0, 0, 0.58);
     CGContextEOFillPath(to);
     CGContextRestoreGState(to);
@@ -330,9 +646,10 @@ static void canvas_frame(NSRect r, double wide) {
             NSRectFillUsingOperation(NSMakeRect(NSMinX(r), y, r.size.width, 1), NSCompositingOperationSourceOver);
         }
     }
+    CGContextRestoreGState(to);
     NSPoint at[8];
     vlad_rect_handles(self.cropNow, at);
-    for (int i = 0; i < 8; i++) [self paintGrip:[self viewedPoint:at[i]]];
+    for (int i = 0; i < 8; i++) if ([self inView:at[i]]) [self paintGrip:[self viewedPoint:at[i]]];
 }
 
 - (void)redraw {
@@ -386,7 +703,7 @@ static void canvas_frame(NSRect r, double wide) {
 - (void)follow {
     _all = _work.marks;
     if (_choice && ![_work mark:_choice]) _choice = 0;
-    if (!NSEqualRects(_shown, self.part)) [self fit:_room];
+    if (!NSEqualRects(_whole, self.part)) [self fit:_room];
     else [self redraw];
     [self tell];
 }
@@ -397,21 +714,21 @@ static void canvas_frame(NSRect r, double wide) {
 }
 
 - (CGImageRef)seen:(CGFloat)scale {
-    NSSize size = _sheet.bounds.size;
+    // As when all of it is seen, however near it is now.
+    NSRect part = self.part;
+    NSSize size = self.home.size, k = NSMakeSize(size.width / part.size.width, size.height / part.size.height);
     CGColorSpaceRef colours = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef to = CGBitmapContextCreate(NULL, MAX(1, round(size.width * scale)), MAX(1, round(size.height * scale)), 8, 0, colours, kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaPremultipliedFirst);
     CGColorSpaceRelease(colours);
     if (!to) return NULL;
     CGContextSetInterpolationQuality(to, kCGInterpolationHigh);
     CGContextScaleCTM(to, scale, scale);
-    if (_image) {
-        NSRect at = [self viewed:_made];
-        CGContextDrawImage(to, CGRectMake(at.origin.x, size.height - NSMaxY(at), at.size.width, at.size.height), _image);
-    }
+    if (_photo.image) CGContextDrawImage(to, CGRectMake((_made.origin.x - part.origin.x) * k.width, size.height - (NSMaxY(_made) - part.origin.y) * k.height, _made.size.width * k.width, _made.size.height * k.height), _photo.image);
     CGContextTranslateCTM(to, 0, size.height);
     CGContextScaleCTM(to, 1, -1);
-    [self scale:to];
-    vlad_marks_draw(to, _all, NSMakeRange(0, _all.count), _shown);
+    CGContextScaleCTM(to, k.width, k.height);
+    CGContextTranslateCTM(to, -part.origin.x, -part.origin.y);
+    vlad_marks_draw(to, _all, NSMakeRange(0, _all.count), part);
     CGImageRef out = CGBitmapContextCreateImage(to);
     CGContextRelease(to);
     return out;
@@ -446,7 +763,7 @@ static void canvas_frame(NSRect r, double wide) {
     if (cropping) _before = _tool, _cropWas = _work.crop;
     _tool = tool;
     _choice = 0;
-    if (!NSEqualRects(_shown, self.part)) [self fit:_room];
+    if (!NSEqualRects(_whole, self.part)) [self fit:_room];
     [self redraw];
     [self tell];
     [self point];
@@ -512,6 +829,7 @@ static void canvas_frame(NSRect r, double wide) {
     _nudged = CACurrentMediaTime();
     [_work put:[m moved:by] joined:joined];
     [self follow];
+    [self reveal:self.chosen.box];
     return YES;
 }
 
@@ -526,6 +844,7 @@ static void canvas_frame(NSRect r, double wide) {
     NSInteger found = -1;
     double near = REACH;
     for (NSUInteger i = 0; i < n; i++) {
+        if (![self inView:at[i]]) continue;
         NSPoint p = [self viewedPoint:at[i]];
         double far = hypot(p.x - v.x, p.y - v.y);
         if (far < near) near = far, found = i;
@@ -555,6 +874,8 @@ static NSCursor *canvas_resizing(NSInteger grip) {
 }
 
 - (NSCursor *)cursorAt:(NSPoint)v {
+    if (_carrying) return NSCursor.closedHandCursor;
+    if (_spaced && _near && _hand == RESTING) return NSCursor.openHandCursor;
     if (_hand == MOVING || _hand == SLIDING) return NSCursor.closedHandCursor;
     NSInteger grip = _hand == PULLING || _hand == STRETCHING ? (NSInteger)_handle : [self gripAt:v];
     if (_tool == VLAD_CROP) {
@@ -581,7 +902,14 @@ static NSCursor *canvas_resizing(NSInteger grip) {
 
 - (void)mouseDown:(NSEvent *)e {
     vlad_by_keys = NO;
+    [self halt];
     NSPoint v = [self convertPoint:e.locationInWindow fromView:nil], p = [self pixel:v];
+    if (_spaced && _near) {
+        _carrying = YES;
+        _press = v;
+        [self point];
+        return;
+    }
     // A press away from a text ends it, and does nothing else.
     if (_writer) {
         [self settle];
@@ -625,7 +953,16 @@ static NSCursor *canvas_resizing(NSInteger grip) {
 
 - (VladMark *)fresh:(NSPoint)p { return [VladMark of:_tool at:p colour:vlad_ink(*vlad_look_ink(&_look, _tool)) thick:_look.thick unit:_work.unit]; }
 
-- (void)mouseDragged:(NSEvent *)e { [self go:[self convertPoint:e.locationInWindow fromView:nil] even:(e.modifierFlags & NSEventModifierFlagShift) != 0]; }
+- (void)mouseDragged:(NSEvent *)e {
+    NSPoint v = [self spotOf:e];
+    if (_carrying) {
+        [self pan:NSMakeSize(v.x - _press.x, v.y - _press.y)];
+        _press = v;
+        return;
+    }
+    [self go:v even:(e.modifierFlags & NSEventModifierFlagShift) != 0];
+    if (!NSPointInRect(v, _sheet.frame)) [self startPulling];
+}
 
 // Shift counts at once, without waiting for the hand to move.
 - (void)flagsChanged:(NSEvent *)e {
@@ -633,7 +970,7 @@ static NSCursor *canvas_resizing(NSInteger grip) {
     [super flagsChanged:e];
 }
 
-- (NSPoint)inside:(NSPoint)p { return NSMakePoint(MIN(MAX(p.x, NSMinX(_shown)), NSMaxX(_shown)), MIN(MAX(p.y, NSMinY(_shown)), NSMaxY(_shown))); }
+- (NSPoint)inside:(NSPoint)p { return NSMakePoint(MIN(MAX(p.x, NSMinX(_whole)), NSMaxX(_whole)), MIN(MAX(p.y, NSMinY(_whole)), NSMaxY(_whole))); }
 
 - (void)go:(NSPoint)v even:(BOOL)even {
     if (_hand == RESTING) return;
@@ -699,6 +1036,11 @@ static NSCursor *canvas_resizing(NSInteger grip) {
 }
 
 - (void)mouseUp:(NSEvent *)e {
+    if (_carrying) {
+        _carrying = NO;
+        [self point];
+        return;
+    }
     VladHand hand = _hand;
     if (hand == RESTING) return;
     NSPoint v = [self convertPoint:e.locationInWindow fromView:nil];
@@ -745,6 +1087,8 @@ static NSCursor *canvas_resizing(NSInteger grip) {
 }
 
 - (void)settle {
+    [self halt];
+    _carrying = NO;
     if (_writer) [self wrote];
     if (_hand == RESTING) return;
     _hand = RESTING;
@@ -764,7 +1108,7 @@ static NSCursor *canvas_resizing(NSInteger grip) {
     // image ends.
     double tall = m.box.size.height;
     m = [m ending:NSMakePoint(p.x, p.y - tall / 2)];
-    m.wide = MAX(NSMaxX(_shown) - p.x - 4 * m.unit, m.size * 5);
+    m.wide = MAX(NSMaxX(_whole) - p.x - 4 * m.unit, m.size * 5);
     [self write:m];
 }
 
@@ -822,6 +1166,12 @@ static NSCursor *canvas_resizing(NSInteger grip) {
     NSString *text = _writer.string.copy;
     [self hold:[_held with:^(VladMark *m) { m.text = text; }]];
     [self frameWriter];
+    if (!_near) return;
+    // From near, what is written goes on in view.
+    NSLayoutManager *lines = _writer.layoutManager;
+    NSUInteger at = NSMaxRange(_writer.selectedRange);
+    NSRect last = at ? [lines boundingRectForGlyphRange:[lines glyphRangeForCharacterRange:NSMakeRange(at - 1, 1) actualCharacterRange:NULL] inTextContainer:_writer.textContainer] : NSMakeRect(0, 0, 1, _held.size);
+    if (last.size.height > 0) [self reveal:[_desk convertRect:last fromView:_writer]];
 }
 
 // The text is written: it stays as a mark, or goes if there is none.
@@ -868,7 +1218,24 @@ static NSCursor *canvas_resizing(NSInteger grip) {
 
 // ---- the keyboard and the screen reader ----
 
+- (void)keyUp:(NSEvent *)e {
+    if (e.keyCode == 49) [self unhand];
+    else [super keyUp:e];
+}
+
+- (void)unhand {
+    if (!_spaced) return;
+    _spaced = NO;
+    [self point];
+}
+
 - (void)keyDown:(NSEvent *)e {
+    // With the space bar down the image is taken by the hand.
+    if (e.keyCode == 49) {
+        _spaced = YES;
+        if (!e.isARepeat) [self point];
+        return;
+    }
     if (e.keyCode != 48) {
         [super keyDown:e];
         return;
@@ -880,6 +1247,7 @@ static NSCursor *canvas_resizing(NSInteger grip) {
     NSInteger at = self.chosen ? (NSInteger)[marks indexOfObjectIdenticalTo:self.chosen] : back ? (NSInteger)marks.count : -1, next = at + (back ? -1 : 1);
     if (next >= 0 && next < (NSInteger)marks.count) {
         [self choose:marks[next].ident];
+        [self reveal:self.chosen.box];
         return;
     }
     [self letGo];

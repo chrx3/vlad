@@ -527,6 +527,20 @@ checks the ones marked **[test]**; the rest are checked by looking.
   pen (P), highlighter (H), text (T), numbered steps (N), cover (C) and crop (X).
   It opens with the arrow. The letters do nothing while a text is written, nor
   with ⌘, ⌃ or ⌥. **[test]**
+- It is seen from nearer with a pinch, ⌘ and a scroll, ⌘+ and ⌘−, or the buttons at
+  the bottom, that say how large it is: up to eight points for each pixel. What is
+  under the fingers stays under them, and the window stays as large as it was. A
+  scroll goes over it, or the hand with the space bar held; two taps of two
+  fingers go near and back, and ⌘0 shows all of it. **[test]**
+- Only the keys, the buttons and the two taps move on their own, for 0.18 s and
+  without a bounce; not with Reduce Motion. The next gesture lands it at once.
+  **[test]**
+- The screen makes the image larger, and its detail comes once it stops: a step
+  of the zoom paints nothing but the marks. From four times on its pixels are
+  seen as squares, to cover and to cut well. Handles are as large from near.
+- What is drawn, moved or written past the edge brings the rest into view. What
+  comes out, flies to the notch or is dragged is always all of the image,
+  however near it was seen. **[test]**
 - What is seen while it is drawn is what comes out: the screen and the result are
   painted by the same code, at another scale. **[test]**
 - Red first, and five more; three thicknesses. The highlighter and the cover have

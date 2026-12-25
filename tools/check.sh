@@ -22,7 +22,7 @@ clang -fobjc-arc -Inative tools/check_clips.m native/*.m -o "$work/check" $frame
 VLAD_HOME="$work/history" VLAD_BOARD="vlad-check-$$" "$work/check"
 clang -fobjc-arc -Inative tools/check_sheet.m native/*.m -o "$work/sheet" $frameworks
 "$work/sheet"
-clang -fobjc-arc -Inative tools/check_mark.m native/*.m -o "$work/mark" $frameworks
+clang -fobjc-arc -Inative tools/check_mark.m native/*.m -o "$work/mark" $frameworks -framework Metal
 VLAD_HOME="$work/marks" VLAD_BOARD="vlad-mark-$$" "$work/mark"
 clang -fobjc-arc -Inative tools/check_search.m native/*.m -o "$work/search" $frameworks
 "$work/search"

@@ -155,6 +155,9 @@ numbered steps (N), cover (C) and crop (X). Shift keeps a line straight and a re
 square. Click a mark to move it, resize it, change its colour or delete it with Backspace,
 and double click a text to write on it again.
 
+Pinch, or hold ⌘ and scroll, to see it from nearer; ⌘+ and ⌘− do the same, and ⌘0 shows all
+of it again. Scroll to go over it, or hold the space bar and drag.
+
 Enter leaves the result on the clipboard and in the history as a new copy; the original
 stays as it was. ⌘S saves it as a file, and you can drag it straight into another app. Esc
 closes, and asks first if you would lose something.

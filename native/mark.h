@@ -143,12 +143,32 @@ double vlad_image_scale(NSData *data);
 @property(copy) void (^changed)(void);
 /// A part of the image has to be made for this many pixels: see "show".
 @property(copy) void (^wanted)(NSRect part, NSSize pixels);
-/// Takes the middle of a place of its window, never larger than the image.
+/// It is seen from nearer or farther.
+@property(copy) void (^zoomed)(void);
+/// Pixels of the image for each point it had on the screen: 1 is as large as then.
+@property(nonatomic) double scale;
+/// Takes the middle of a place of its window, all of it in view and never larger
+/// than the image.
 - (void)fit:(NSRect)room;
-/// Where the image is, in the view that holds it.
+/// Where the image is, in the view that holds it, and where it is when all of it
+/// is seen.
 - (NSRect)place;
+- (NSRect)home;
+/// How large it is seen, in parts of the size it had on the screen, and whether it
+/// can be more or less.
+- (double)nearness;
+- (BOOL)canNear;
+- (BOOL)canFar;
+/// To the next stop, nearer (1) or farther (-1); all of it; or as it was on the screen.
+- (void)step:(int)way;
+- (void)seeWhole;
+- (void)seeReal;
+/// The space bar is not held any more, or nobody will say when it is let go.
+- (void)unhand;
+/// Asks again for its pixels: the image is another.
+- (void)again;
 - (void)show:(CGImageRef)image of:(NSRect)part;
-/// All that is seen, at so many pixels per point.
+/// All of it with its marks, at so many pixels for each point of "home".
 - (CGImageRef)seen:(CGFloat)scale CF_RETURNS_RETAINED;
 /// Ends what is under way: a text is written, a gesture is dropped.
 - (void)settle;

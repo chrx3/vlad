@@ -7,8 +7,8 @@
 
 // The bars over and under the image, what it has at its sides, and the least it
 // is given, so that a tiny one still has its tools.
-static const CGFloat HEAD = 54, FOOT = 54, SIDE = 16, PAD = 20, LEAST_W = 600, LEAST_H = 150;
-static const CGFloat TOOL_W = 38, TOOL_H = 34, ICON = 30, GAP = 8, INK_W = 31, DONE_W = 86;
+static const CGFloat HEAD = 54, FOOT = 54, SIDE = 16, PAD = 20, LEAST_W = 690, LEAST_H = 150;
+static const CGFloat TOOL_W = 38, TOOL_H = 34, ICON = 30, GAP = 8, INK_W = 31, DONE_W = 86, ZOOM_W = 54;
 enum { KEY_ENTER = 36, KEY_ENTER_FAR = 76, KEY_ESC = 53, KEY_BACK = 51, KEY_DELETE = 117, KEY_LEFT = 123, KEY_RIGHT = 124, KEY_DOWN = 125, KEY_UP = 126 };
 
 // What was used last, for the next image.
@@ -163,8 +163,6 @@ static NSMutableArray<VladEditor *> *edit_open;
     VladWork *_work;
     // What the canvas asked for last.
     VladPhoto *_photo;
-    NSRect _part;
-    NSSize _pixels;
     NSInteger _waiting;
     // What it is drawn with, to know when that changes.
     VladLook _look;
@@ -174,7 +172,8 @@ static NSMutableArray<VladEditor *> *edit_open;
     VladChoices *_inks;
     VladButton *_close;
     VladDone *_done;
-    VladIcon *_undo, *_redo, *_save;
+    VladIcon *_undo, *_redo, *_save, *_farther, *_nearer;
+    VladButton *_zoom;
     VladChip *_chip;
     NSTextField *_hint, *_told;
     VladFlipped *_band;
@@ -247,6 +246,8 @@ static NSSize edit_size(NSSize image, NSSize room) {
     _canvas.look = _look = edit_look;
     _canvas.changed = ^{ [me refresh]; };
     _canvas.wanted = ^(NSRect part, NSSize pixels) { [me want:part pixels:pixels]; };
+    _canvas.zoomed = ^{ [me sayZoom]; };
+    _canvas.scale = _scale;
     [bench addSubview:_canvas];
 
     NSRect head = NSMakeRect(SIDE, (HEAD - 24) / 2, 24, 24);
@@ -284,7 +285,12 @@ static NSSize edit_size(NSSize image, NSSize room) {
     _redo.symbol = @"arrow.uturn.forward";
     _undo = [self add:VladIcon.class at:NSMakeRect(NSMinX(_redo.frame) - 4 - ICON, y, ICON, ICON) fire:^{ [me.canvas undo]; }];
     _undo.symbol = @"arrow.uturn.backward";
-    _hint = vlad_label(VladTitle.class, @" ", 12, NSFontWeightRegular, 0.82, NSMinX(_undo.frame) - SIDE - 12);
+    _nearer = [self add:VladIcon.class at:NSMakeRect(NSMinX(_undo.frame) - 2 * GAP - ICON, y, ICON, ICON) fire:^{ [me.canvas step:1]; }];
+    _nearer.symbol = @"plus";
+    _zoom = [self add:VladButton.class at:NSMakeRect(NSMinX(_nearer.frame) - ZOOM_W, y, ZOOM_W, ICON) fire:^{ [me toggleZoom]; }];
+    _farther = [self add:VladIcon.class at:NSMakeRect(NSMinX(_zoom.frame) - ICON, y, ICON, ICON) fire:^{ [me.canvas step:-1]; }];
+    _farther.symbol = @"minus";
+    _hint = vlad_label(VladTitle.class, @" ", 12, NSFontWeightRegular, 0.82, NSMinX(_farther.frame) - SIDE - 12);
     [bench addSubview:_hint];
 
     // What it asks or tells takes the place of the bar below.
@@ -299,7 +305,7 @@ static NSSize edit_size(NSSize image, NSSize room) {
     [_band addSubview:_other];
     [_band addSubview:_either];
 
-    NSArray<NSView *> *loop = [[@[_canvas, _tools] arrayByAddingObjectsFromArray:whole] arrayByAddingObjectsFromArray:@[_done, _inks, _thicks, _undo, _redo, _save, _other, _either, _close]];
+    NSArray<NSView *> *loop = [[@[_canvas, _tools] arrayByAddingObjectsFromArray:whole] arrayByAddingObjectsFromArray:@[_done, _inks, _thicks, _farther, _zoom, _nearer, _undo, _redo, _save, _other, _either, _close]];
     for (NSUInteger i = 0; i < loop.count; i++) loop[i].nextKeyView = loop[(i + 1) % loop.count];
     self.initialFirstResponder = _canvas;
 }
@@ -358,10 +364,11 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
     _hint.hidden = band || !cropping;
     _inks.hidden = band || cropping;
     _thicks.hidden = _inks.hidden || kind == VLAD_COVER;
-    for (NSView *each in @[_undo, _redo, _save, _chip]) each.hidden = band;
+    for (NSView *each in @[_farther, _zoom, _nearer, _undo, _redo, _save, _chip]) each.hidden = band;
+    [self sayZoom];
     if (cropping) {
         NSSize size = _canvas.cropNow.size;
-        edit_write(_hint, [NSString stringWithFormat:vlad_say(@"%.0f × %.0f. Drag to frame what stays. Return keeps it, Esc leaves it as it was.", @"%.0f × %.0f. Arrastra para encuadrar lo que queda. Enter lo aplica, Esc lo deja como estaba."), size.width, size.height], SIDE, NSMinX(_undo.frame) - SIDE - 12);
+        edit_write(_hint, [NSString stringWithFormat:vlad_say(@"%.0f × %.0f. Drag to frame what stays. Return keeps it, Esc leaves it as it was.", @"%.0f × %.0f. Arrastra para encuadrar lo que queda. Enter lo aplica, Esc lo deja como estaba."), size.width, size.height], SIDE, NSMinX(_farther.frame) - SIDE - 12);
         _hint.frame = NSOffsetRect(_hint.frame, 0, NSMinY(_band.frame) - round(self.contentView.bounds.size.height / 2) + FOOT / 2);
     }
 
@@ -370,7 +377,27 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
         vlad_tell(VLAD_EDIT, 1, vlad_look_code(look));
     }
     // Another image in place of the one there was.
-    if (_work.photo != _photo) [self want:_part pixels:_pixels];
+    if (_work.photo != _photo) [_canvas again];
+}
+
+- (void)sayZoom {
+    if (!_nearer) return;
+    // In Spanish the sign goes apart from the figure, and never on another line.
+    NSString *now = [NSString stringWithFormat:vlad_say(@"%.0f%%", @"%.0f\u00a0%%"), _canvas.nearness * 100];
+    if (![now isEqualToString:_zoom.title]) _zoom.title = now;
+    [self name:_nearer as:vlad_say(@"Zoom In", @"Acercar") key:@"⌘+"];
+    [self name:_farther as:vlad_say(@"Zoom Out", @"Alejar") key:@"⌘−"];
+    BOOL near = _canvas.canFar;
+    _zoom.name = [NSString stringWithFormat:vlad_say(@"Zoom, %@", @"Zoom, %@"), now];
+    _zoom.toolTip = near ? vlad_say(@"Zoom to Fit (⌘0)", @"Ver toda la imagen (⌘0)") : _canvas.nearness < 0.95 ? vlad_say(@"Actual Size", @"Tamaño real") : vlad_say(@"Zoom In", @"Acercar");
+    _nearer.enabled = _canvas.canNear;
+    _farther.enabled = near;
+    for (NSView *each in @[_nearer, _farther, _zoom]) each.needsDisplay = YES;
+}
+
+- (void)toggleZoom {
+    if (_canvas.canFar) [_canvas seeWhole];
+    else [_canvas seeReal];
 }
 
 - (void)name:(VladControl *)one as:(NSString *)name key:(NSString *)key {
@@ -435,16 +462,13 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
 
 - (void)want:(NSRect)part pixels:(NSSize)pixels {
     VladPhoto *photo = _photo = _work.photo;
-    _part = part;
-    _pixels = pixels;
     __block CGImageRef image = NULL;
     [self aside:^{
         CGImageRef from = photo ? photo.image : [self read];
         if (from) image = vlad_image_shown(from, part, pixels);
     } then:^{
-        // Not if something else was asked for meanwhile.
-        BOOL still = photo == self->_photo && NSEqualRects(part, self->_part) && NSEqualSizes(pixels, self->_pixels);
-        if (image && still) [self.canvas show:image of:part];
+        // Not if the image is another by now.
+        if (image && photo == self->_photo) [self.canvas show:image of:part];
         if (!image) [self tell:vlad_say(@"This image can't be read.", @"No se puede leer esta imagen.") either:vlad_say(@"Close", @"Cerrar") does:^{ [self shut]; } other:nil does:nil];
         CGImageRelease(image);
     }];
@@ -546,7 +570,7 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
     CGImageRelease(image);
 }
 
-- (NSRect)imagePlace { return [self convertRectToScreen:[self.contentView convertRect:_canvas.place toView:nil]]; }
+- (NSRect)imagePlace { return [self convertRectToScreen:[self.contentView convertRect:_canvas.home toView:nil]]; }
 
 - (void)save {
     if (_busy || _off || _saving) return;
@@ -578,7 +602,7 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
     _carried.result = self.result;
     NSPasteboardItem *item = [NSPasteboardItem new];
     [item setDataProvider:_carried forTypes:@[NSPasteboardTypeFileURL, NSPasteboardTypePNG]];
-    NSSize size = _canvas.place.size;
+    NSSize size = _canvas.home.size;
     double k = MIN(1, MIN(200 / size.width, 140 / size.height));
     size = NSMakeSize(MAX(24, size.width * k), MAX(24, size.height * k));
     CGImageRef seen = [_canvas seen:k * self.backingScaleFactor];
@@ -746,6 +770,11 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
     [self refresh];
 }
 
+- (void)resignKeyWindow {
+    [super resignKeyWindow];
+    [_canvas unhand];
+}
+
 - (void)cancelOperation:(id)sender {
     if (_asking || !_band.hidden) {
         if (_asking) [self leave];
@@ -804,7 +833,17 @@ static void edit_write(NSTextField *label, NSString *text, CGFloat x, CGFloat wi
         }
         return YES;
     }
+    // On some keyboards the plus is over the equals.
+    int way = [key isEqualToString:@"+"] || [key isEqualToString:@"="] ? 1 : [key isEqualToString:@"-"] || [key isEqualToString:@"_"] ? -1 : 0;
+    if (way) {
+        [_canvas step:way];
+        return YES;
+    }
     if (shift) return [super performKeyEquivalent:e];
+    if ([key isEqualToString:@"0"]) {
+        [_canvas seeWhole];
+        return YES;
+    }
     if (_canvas.typing && [self.firstResponder isKindOfClass:NSTextView.class]) {
         NSTextView *writer = (NSTextView *)self.firstResponder;
         NSDictionary *does = @{@"a": @"selectAll:", @"v": @"paste:", @"x": @"cut:"};

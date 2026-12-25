@@ -3,6 +3,8 @@
 // covered is not in it. With a private pasteboard and folder: see tools/check.sh.
 #import "mark.h"
 #import <ImageIO/ImageIO.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/CARenderer.h>
 #include <sys/stat.h>
 
 uint64_t vlad_home(uint8_t *out, size_t cap);
@@ -24,6 +26,40 @@ uint64_t vlad_edit_look(uint64_t code);
 - (void)stay:(double)dt;
 - (void)edited;
 - (void)gone;
+@end
+
+// What the hand does on the image that no event made here can say.
+@interface VladCanvas (Checks)
+- (NSPoint)viewedPoint:(NSPoint)p;
+- (NSPoint)pixel:(NSPoint)v;
+- (BOOL)pull:(NSPoint)v even:(BOOL)even;
+- (void)glided:(id)link;
+- (void)stopped:(NSUInteger)move;
+@end
+
+// Two fingers, or a wheel, over a place of the window.
+@interface Push : NSEvent
+@property NSPoint at;
+@property NSEventModifierFlags held;
+@property double dx, dy, pinch;
+@end
+@implementation Push
+- (NSPoint)locationInWindow { return self.at; }
+- (NSEventModifierFlags)modifierFlags { return self.held; }
+- (CGFloat)scrollingDeltaX { return self.dx; }
+- (CGFloat)scrollingDeltaY { return self.dy; }
+- (CGFloat)magnification { return self.pinch; }
+- (BOOL)hasPreciseScrollingDeltas { return YES; }
+- (NSEventPhase)momentumPhase { return NSEventPhaseNone; }
+@end
+
+// A beat of the screen, when it is said.
+@interface Beat : NSObject
+@property CFTimeInterval timestamp, targetTimestamp;
+@property BOOL over;
+@end
+@implementation Beat
+- (void)invalidate { self.over = YES; }
 @end
 
 static int failures;
@@ -129,6 +165,8 @@ static const NSSize ROOM = {1440, 900};
 static NSEvent *pointer(NSEventType type, VladCanvas *canvas, NSPoint p, NSEventModifierFlags held, NSInteger clicks) {
     NSRect at = canvas.place, part = canvas.tool == VLAD_CROP ? (NSRect){NSZeroPoint, canvas.work.size} : canvas.work.crop;
     NSPoint q = NSMakePoint(at.origin.x + (p.x - part.origin.x) * at.size.width / part.size.width, at.origin.y + (p.y - part.origin.y) * at.size.height / part.size.height);
+    // From near, that it is where the image is painted is seen in "nearing".
+    if (canvas.canFar) q = [canvas.superview convertPoint:[canvas viewedPoint:p] fromView:canvas];
     return [NSEvent mouseEventWithType:type location:[canvas.superview convertPoint:q toView:nil] modifierFlags:held timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:clicks pressure:1];
 }
 
@@ -403,6 +441,262 @@ static void same_as_seen(void) {
     expect(whole, "what has no mark over it stays as it was, bit by bit");
     expect(coloured, "with the colour profile of the original");
     expect(deep, "and its depth");
+}
+
+// ---- from near ----
+
+static Push *push(VladCanvas *canvas, NSPoint p, double dx, double dy, double pinch, NSEventModifierFlags held) {
+    Push *e = [Push new];
+    e.at = [canvas convertPoint:[canvas viewedPoint:p] toView:nil];
+    e.dx = dx, e.dy = dy, e.pinch = pinch, e.held = held;
+    return e;
+}
+
+// What the screen would make of its layers, with no screen: a copy of the window
+// is painted by other code, that makes images larger in its own way.
+static NSData *screened(NSView *view) {
+    id<MTLDevice> card = MTLCreateSystemDefaultDevice();
+    if (!card) return nil;
+    size_t w = view.bounds.size.width, h = view.bounds.size.height;
+    MTLTextureDescriptor *as = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:w height:h mipmapped:NO];
+    as.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    as.storageMode = MTLStorageModeShared;
+    id<MTLTexture> on = [card newTextureWithDescriptor:as];
+    id<MTLCommandQueue> queue = [card newCommandQueue];
+    CGColorSpaceRef colours = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CARenderer *by = [CARenderer rendererWithMTLTexture:on options:@{kCARendererColorSpace: (__bridge id)colours, kCARendererMetalCommandQueue: queue}];
+    CGColorSpaceRelease(colours);
+    for (NSView *each in view.subviews) if (each.wantsUpdateLayer) [each updateLayer];
+    CALayer *layer = view.layer, *was = layer.superlayer, *root = [CALayer layer];
+    CGRect at = layer.frame;
+    root.frame = CGRectMake(0, 0, w, h);
+    root.geometryFlipped = YES;
+    [root addSublayer:layer];
+    layer.frame = root.bounds;
+    by.layer = root;
+    by.bounds = root.bounds;
+    [CATransaction flush];
+    [by beginFrameAtTime:CACurrentMediaTime() timeStamp:NULL];
+    [by addUpdateRect:by.bounds];
+    [by render];
+    [by endFrame];
+    id<MTLCommandBuffer> last = [queue commandBuffer];
+    [last commit];
+    [last waitUntilCompleted];
+    [was insertSublayer:layer atIndex:0];
+    layer.frame = at;
+    NSMutableData *out = [NSMutableData dataWithLength:w * h * 4];
+    // From the bottom.
+    for (size_t y = 0; y < h; y++) [on getBytes:(uint8_t *)out.mutableBytes + (h - 1 - y) * w * 4 bytesPerRow:w * 4 fromRegion:MTLRegionMake2D(0, y, w, 1) mipmapLevel:0];
+    return out;
+}
+
+// How many points of the image, as the screen shows it, are not of the colour of
+// the pixel that the hand would find there.
+static NSUInteger strays(NSWindow *window, NSData *png, NSUInteger *looked) {
+    VladCanvas *canvas = vlad_edit_canvas(window);
+    NSView *sheet = [canvas valueForKey:@"sheet"];
+    NSData *seen = screened(sheet), *has = pixels_of(png);
+    const uint8_t *p = seen.bytes, *q = has.bytes;
+    size_t w = sheet.bounds.size.width, h = sheet.bounds.size.height, wide = canvas.work.size.width;
+    NSUInteger far = 0, n = 0;
+    for (size_t y = 1; seen && y < h; y += 5) for (size_t x = 1; x < w; x += 5) {
+        NSPoint of = [canvas pixel:[canvas convertPoint:NSMakePoint(x + 0.5, y + 0.5) fromView:sheet]];
+        // Not on the line between two of them.
+        if (fabs(of.x - round(of.x)) < 0.08 || fabs(of.y - round(of.y)) < 0.08) continue;
+        const uint8_t *a = p + (y * w + x) * 4, *b = q + ((size_t)of.y * wide + (size_t)of.x) * 4;
+        n++;
+        far += abs(a[2] - b[0]) > 6 || abs(a[1] - b[1]) > 6 || abs(a[0] - b[2]) > 6;
+    }
+    if (looked) *looked = n;
+    if (!seen) printf("     no graphics card: not looked at\n");
+    return far;
+}
+
+// It stops, and what it asked for arrives.
+static void still(NSWindow *window) {
+    VladCanvas *canvas = vlad_edit_canvas(window);
+    [canvas stopped:[[canvas valueForKey:@"moves"] unsignedIntegerValue]];
+    vlad_edit_wait(window);
+}
+
+static void nearing(void) {
+    NSData *png = page(640, 400);
+    NSWindow *window = vlad_edit_unseen(png, ROOM);
+    VladCanvas *canvas = vlad_edit_canvas(window);
+    vlad_edit_wait(window);
+    NSRect frame = window.frame, home = canvas.place;
+    expect(canvas.nearness == 1 && canvas.canNear && !canvas.canFar && [((VladButton *)named(window, @"Zoom, 100%")).title isEqual:@"100%"], "it opens with all of it in view, and says how large");
+    CGImageRef first = [canvas seen:1];
+
+    // The pixel under the fingers.
+    NSPoint spot = NSMakePoint(200, 130);
+    [canvas magnifyWithEvent:push(canvas, spot, 0, 0, 0.2, 0)];
+    NSPoint was = [canvas convertPoint:[canvas viewedPoint:spot] toView:nil];
+    double most = 0;
+    for (int i = 0; i < 90; i++) {
+        Push *e = push(canvas, spot, 0, 0, i < 60 ? 0.017 : -0.013, 0);
+        e.at = was;
+        [canvas magnifyWithEvent:e];
+        NSPoint now = [canvas convertPoint:[canvas viewedPoint:spot] toView:nil];
+        most = MAX(most, hypot(now.x - was.x, now.y - was.y));
+    }
+    printf("     what is under the fingers moves %.2f points at most\n", most);
+    expect(most <= 0.75 && canvas.nearness > 1.5, "a pinch leaves what is under the fingers under them");
+    double before = canvas.nearness;
+    [canvas scrollWheel:push(canvas, spot, 0, 20, 0, NSEventModifierFlagCommand)];
+    expect(canvas.nearness > before, "and so does ⌘ with a scroll");
+    expect(NSEqualRects(window.frame, frame), "the window stays as it was");
+    [canvas smartMagnifyWithEvent:push(canvas, spot, 0, 0, 0, 0)];
+    BOOL back = canvas.nearness == 1 && !canvas.canFar && NSEqualRects(canvas.place, home);
+    [canvas smartMagnifyWithEvent:push(canvas, spot, 0, 0, 0, 0)];
+    expect(back && canvas.nearness == 2, "two taps of two fingers go back to all of it, and near again");
+    [canvas seeWhole];
+
+    // The keys, by stops, and no farther than the ends.
+    command(window, @"=", 0);
+    BOOL one = canvas.nearness == 1.5;
+    command(window, @"+", NSEventModifierFlagShift);
+    BOOL two = canvas.nearness == 2;
+    command(window, @"-", 0);
+    expect(one && two && canvas.nearness == 1.5, "⌘+ and ⌘− go from stop to stop");
+    for (int i = 0; i < 20; i++) command(window, @"+", 0);
+    expect(canvas.nearness == 8 && !canvas.canNear && !((VladButton *)named(window, @"Zoom In")).enabled, "up to eight times");
+    command(window, @"0", 0);
+    expect(canvas.nearness == 1 && !canvas.canFar && !((VladButton *)named(window, @"Zoom Out")).enabled, "⌘0 sees all of it, and there is nothing farther");
+
+    // Where the image is painted is where the hand finds it.
+    NSUInteger looked = 0, far = strays(window, png, &looked);
+    // Without a graphics card there is nothing to look at.
+    BOOL card = looked > 0, right = !far;
+    for (int i = 0; i < 3; i++) {
+        [canvas step:1], [canvas step:1];
+        [canvas scrollWheel:push(canvas, spot, -91.3, -57.7, 0, 0)];
+        still(window);
+        far = strays(window, png, &looked);
+        printf("     at %.0f%%, %lu of %lu places apart\n", canvas.nearness * 100, far, looked);
+        if (far || (card && looked < 1000)) right = NO;
+    }
+    expect(right, "each pixel is painted where the hand finds it");
+
+    // Up to the edges, and no more.
+    [canvas scrollWheel:push(canvas, spot, 9000, 9000, 0, 0)];
+    NSRect at = canvas.place;
+    NSPoint corner = [canvas pixel:[canvas convertPoint:at.origin fromView:canvas.superview]];
+    [canvas scrollWheel:push(canvas, spot, -9000, -9000, 0, 0)];
+    NSPoint end = [canvas pixel:[canvas convertPoint:NSMakePoint(NSMaxX(at), NSMaxY(at)) fromView:canvas.superview]];
+    expect(hypot(corner.x, corner.y) < 0.01 && hypot(end.x - 640, end.y - 400) < 0.01, "a scroll goes over it up to its edges, and no farther");
+
+    // With the space bar the hand takes the image, and draws nothing.
+    press(window, 49, @" ");
+    NSPoint middle_ = [canvas pixel:NSMakePoint(NSMidX(canvas.bounds), NSMidY(canvas.bounds))];
+    drag(canvas, middle_, NSMakePoint(middle_.x + 10, middle_.y + 10), 0);
+    NSPoint after = [canvas pixel:NSMakePoint(NSMidX(canvas.bounds), NSMidY(canvas.bounds))];
+    expect(!canvas.work.marks.count && after.x < middle_.x && after.y < middle_.y, "with the space bar held the image is moved by the hand");
+    [canvas keyUp:[NSEvent keyEventWithType:NSEventTypeKeyUp location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@" " charactersIgnoringModifiers:@" " isARepeat:NO keyCode:49]];
+
+    // What is drawn from near is where it was put, and the same when all is seen.
+    [canvas seeWhole];
+    canvas.tool = VLAD_BOX;
+    [canvas step:1], [canvas step:1], [canvas step:1];
+    NSPoint a = [canvas pixel:NSMakePoint(NSMidX(canvas.bounds) - 90, NSMidY(canvas.bounds) - 60)], b = [canvas pixel:NSMakePoint(NSMidX(canvas.bounds) + 90, NSMidY(canvas.bounds) + 60)];
+    drag(canvas, a, b, 0);
+    NSRect box = canvas.work.marks[0].box;
+    expect(canvas.work.marks.count == 1 && fabs(NSMinX(box) - a.x) < 0.4 && fabs(NSMaxY(box) - b.y) < 0.4 && fabs(box.size.width - 60) < 0.8, "a mark drawn from near is where it was put");
+    NSData *near = result_of(window);
+    CGImageRef close = [canvas seen:1];
+    [canvas seeWhole];
+    still(window);
+    CGImageRef whole = [canvas seen:1];
+    expect([near isEqual:result_of(window)], "what comes out does not depend on how near it is");
+    expect(CGImageGetWidth(close) == 640 && apart(pixels(close), pixels(whole), 0, NULL) == 0 && apart(pixels(first), pixels(whole), 0, NULL) > 0, "what flies up, and what is dragged out, is all of it");
+    CGImageRelease(first);
+    CGImageRelease(close);
+    CGImageRelease(whole);
+
+    // What is moved out of sight is followed.
+    [canvas step:1], [canvas step:1], [canvas step:1], [canvas step:1];
+    for (int i = 0; i < 25; i++) [window.firstResponder keyDown:key(124, NSEventModifierFlagShift, @"")];
+    NSRect seen = [canvas convertRect:canvas.bounds toView:canvas.superview];
+    NSPoint edge = [canvas.superview convertPoint:[canvas viewedPoint:NSMakePoint(NSMinX(canvas.chosen.box), NSMidY(canvas.chosen.box))] fromView:canvas];
+    expect(canvas.chosen.box.origin.x > 500 && NSPointInRect(edge, seen), "moved with the arrows, it stays in view");
+    [canvas letGo];
+    canvas.tool = VLAD_ARROW;
+    [canvas scrollWheel:push(canvas, spot, 9000, 9000, 0, 0)];
+    [canvas mouseDown:pointer(NSEventTypeLeftMouseDown, canvas, NSMakePoint(20, 20), 0, 1)];
+    NSPoint out = NSMakePoint(NSMaxX(canvas.bounds) + 30, NSMidY(canvas.bounds));
+    [canvas mouseDragged:pointer(NSEventTypeLeftMouseDragged, canvas, NSMakePoint(60, 60), 0, 1)];
+    [canvas mouseDragged:pointer(NSEventTypeLeftMouseDragged, canvas, [canvas pixel:out], 0, 1)];
+    int turns = 0;
+    while (turns < 1000 && [canvas pull:out even:NO]) turns++;
+    [canvas mouseUp:pointer(NSEventTypeLeftMouseUp, canvas, [canvas pixel:out], 0, 1)];
+    expect(turns > 3 && turns < 1000 && [canvas.chosen at:1].x > 600, "pulled past the edge, the rest of it comes");
+    canvas.tool = VLAD_WORDS;
+    [canvas scrollWheel:push(canvas, spot, 9000, 9000, 0, 0)];
+    NSPoint line = [canvas pixel:NSMakePoint(NSMaxX(canvas.bounds) - 60, NSMidY(canvas.bounds))];
+    click(canvas, line, 1);
+    type(window, @"What is written is seen");
+    NSPoint start = [canvas viewedPoint:line];
+    [canvas settle];
+    expect(start.x < NSMaxX(canvas.bounds) - 90, "what is written goes on in view");
+
+    // The crop, from near, and back.
+    [canvas seeWhole];
+    canvas.tool = VLAD_CROP;
+    [canvas step:1], [canvas step:1];
+    a = [canvas pixel:NSMakePoint(NSMidX(canvas.bounds) - 100, NSMidY(canvas.bounds) - 80)], b = [canvas pixel:NSMakePoint(NSMidX(canvas.bounds) + 100, NSMidY(canvas.bounds) + 80)];
+    drag(canvas, a, b, 0);
+    press(window, 36, @"\r");
+    BOOL cut = canvas.work.crop.size.width >= 100 && canvas.work.crop.size.width <= 102 && !canvas.canFar && canvas.place.size.width == canvas.work.crop.size.width;
+    [canvas undo];
+    expect(cut && canvas.place.size.width == 640 && !canvas.canFar, "cropped from near, all of what is left is seen");
+
+    // A large one is sharp once it stops, and a long one is read.
+    png = page(3000, 1800);
+    window = vlad_edit_unseen(png, ROOM);
+    canvas = vlad_edit_canvas(window);
+    vlad_edit_wait(window);
+    [canvas seeReal];
+    still(window);
+    far = strays(window, png, &looked);
+    printf("     a large one, %lu of %lu places apart\n", far, looked);
+    expect(canvas.nearness == 1 && !far && (!card || looked > 1000), "one that does not fit is seen pixel by pixel from near");
+    [canvas scrollWheel:push(canvas, NSMakePoint(1500, 900), -700, -500, 0, 0)];
+    still(window);
+    expect(!strays(window, png, &looked), "and so is where it is taken next");
+    window = vlad_edit_unseen(page(500, 6000), ROOM);
+    canvas = vlad_edit_canvas(window);
+    double thin = canvas.place.size.width;
+    [canvas seeReal];
+    expect(thin < 80 && canvas.place.size.width == 500 && canvas.place.size.height > 600, "one long and narrow takes the room of the window");
+
+    // On its way: it begins and ends slowly enough to be followed, and a press lands it.
+    window = vlad_edit_unseen(page(640, 400), ROOM);
+    canvas = vlad_edit_canvas(window);
+    Beat *beat = [Beat new];
+    for (int again = 0; again < 2; again++) {
+        beat.over = NO;
+        [canvas seeWhole];
+        [canvas setValue:beat forKey:@"link"];
+        [canvas setValue:@1 forKey:@"glideFrom"];
+        [canvas setValue:@4 forKey:@"glideTo"];
+        [canvas setValue:@0 forKey:@"glideSince"];
+        [canvas setValue:[NSValue valueWithPoint:NSMakePoint(320, 200)] forKey:@"pinned"];
+        [canvas setValue:[NSValue valueWithPoint:NSMakePoint(NSMidX(home), NSMidY(home))] forKey:@"anchor"];
+        double last = 1;
+        BOOL up = YES;
+        for (int i = 0; i < (again ? 3 : 40) && !beat.over; i++) {
+            beat.timestamp = 100 + i / 120.0, beat.targetTimestamp = 100 + (i + 1) / 120.0;
+            [canvas glided:beat];
+            if (canvas.nearness < last) up = NO;
+            last = canvas.nearness;
+        }
+        if (again) {
+            BOOL midway = !beat.over && last > 1 && last < 4;
+            click(canvas, NSMakePoint(320, 200), 1);
+            expect(midway && beat.over && canvas.nearness == 4, "a press lands it at once");
+        } else expect(up && beat.over && canvas.nearness == 4, "it goes to a stop without turning back");
+    }
 }
 
 // Two images that differ only where they are covered.
@@ -770,7 +1064,11 @@ static void letting_go(void) {
         work[i] = canvas[i].work;
         if (i) draw_all(canvas[i]);
         if (i == 1) [window leave];
-        if (i == 2) (void)result_of(window);
+        if (i == 2) {
+            [canvas[i] step:1];
+            still(window);
+            (void)result_of(window);
+        }
         if (i == 3) {
             // Closed while something is being written.
             canvas[i].tool = VLAD_WORDS;
@@ -856,9 +1154,22 @@ static void timing(void) {
     VladMark *trail = [VladMark of:VLAD_PEN at:NSMakePoint(100, 100) colour:VLAD_RED thick:1 unit:canvas.work.unit];
     for (int i = 0; i < 1500; i++) trail = [trail going:NSMakePoint(100 + i * 3.5, 1600 + 1200 * sin(i * 0.03))];
     for (int i = 0; i < 20; i++) [strokes addObject:@(timed(^{ vlad_marks_draw(to, @[trail], NSMakeRange(0, 1), NSMakeRect(0, 0, 6016, 3384)); }))];
+    // Nearer, and over it: each step with what is painted for it. The image is not:
+    // the screen does it.
+    NSMutableArray *steps = [NSMutableArray array];
+    vlad_edit_wait(window);
+    for (int i = 0; i < 40; i++) [steps addObject:@(timed(^{
+        if (i < 20) [canvas magnifyWithEvent:push(canvas, NSMakePoint(3000, 1700), 0, 0, 0.08, 0)];
+        else [canvas scrollWheel:push(canvas, NSMakePoint(3000, 1700), -30, -20, 0, 0)];
+        for (NSString *each in @[@"under", @"grips"]) [[canvas valueForKey:each] cacheDisplayInRect:canvas.bounds toBitmapImageRep:rep];
+    }))];
+    double sharp = timed(^{ still(window); });
+    printf("     nearer and over it, a step %.2f ms, and sharp %.0f ms after it stops\n", middle(steps), sharp);
+    [canvas seeWhole];
     double out = timed(^{ (void)result_of(window); });
     printf("     6016 × 3384: open in %.0f ms, all of it there in %.0f ms, a frame of an arrow %.2f ms, of a stroke of 1500 points %.2f ms, it comes out in %.0f ms\n", open, whole, middle(frames), middle(strokes), out);
     expect(open < 250 && middle(frames) < 8 && middle(strokes) < 16, "a large image is drawn on without waiting for it");
+    expect(middle(steps) < 16, "nor seen from nearer");
 }
 
 int main(void) {
@@ -876,6 +1187,7 @@ int main(void) {
         remembering();
         sizes();
         same_as_seen();
+        nearing();
         covering();
         keys();
         escaping();
