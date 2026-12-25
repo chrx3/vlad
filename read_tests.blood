@@ -1,0 +1,407 @@
+namespace vlad
+
+// What is written in the images: how it is kept in the log, found and
+// forgotten, and what a code may do.
+
+fn picture(id: u64) -> Clip { Clip { id, at: id, kind: Kind.Image, bytes: 9u64, w: 800u64, h: 600u64, hash: id, app: "Fotos" } }
+
+fn picture_with(id: u64, text: str) -> Clip {
+    let c = picture(id)
+    c.read = true
+    c.words = text.clone()
+    c
+}
+
+/// As native/read.m writes it: one line for each of these, a word after another.
+fn native_words(lines: Vec<str>) -> str {
+    let out = ""
+    for i in 0u64..lines.len() {
+        let x = 1000u64
+        for word in lines[i].split(" ") {
+            out.push("w\t${i}\t${x}\t${1000u64 + i * 1000u64}\t900\t500\t${word}\n")
+            x += 1000u64
+        }
+    }
+    out
+}
+
+/// An open panel with an image read and another one that is not, and two texts.
+fn album() -> State {
+    let s = State { now: 20810u64 * DAY + 60000000u64 }
+    s.history.clips.push(picture(1u64))
+    s.history.clips.push(text_in(2u64))
+    s.history.clips.push(picture_with(3u64, "Factura Nº 1204\nReunión del jueves"))
+    s.history.clips.push(text_in(4u64))
+    s.history.clips[1u64].text = "factura"
+    set_open(mut s, true)
+    s.edge = Spring { x: 1.0 }
+    s.bar = Spring { x: 1.0 }
+    s
+}
+
+// ---- the log ----
+
+test "what was read in an image comes back from the log" {
+    let c = picture_with(5u64, "uno\tdos\nbarra \\n y ñandú")
+    c.codes = ["https://ejemplo.cl/a", "WIFI:S:Casa;\nP:x;;"]
+    let log = rewrite(History { clips: [c, picture_with(6u64, ""), picture(7u64)] })
+    let back = replay_all(log)
+    assert back.clips[0u64].read && back.clips[0u64].words == "uno\tdos\nbarra \\n y ñandú"
+    assert back.clips[0u64].codes == ["https://ejemplo.cl/a", "WIFI:S:Casa;\nP:x;;"]
+    // One with no text was read all the same, and is not read again.
+    assert back.clips[1u64].read && back.clips[1u64].words.is_empty()
+    assert !back.clips[2u64].read
+    assert rewrite(back) == log
+    // Told twice, a code is still one.
+    assert replay_all("${log}%\t5\thttps://ejemplo.cl/a\n").clips[0u64].codes.len() == 2u64
+}
+
+test "older versions skip the lines of what was read" {
+    let c = picture_with(5u64, "a\tb")
+    c.codes = ["x\ty"]
+    // They know "+" with 12 fields and those of "extras_tests": nothing else.
+    for line in rewrite(History { clips: [c] }).split("\n") {
+        let f = line.split("\t")
+        if f[0u64] == "+" { assert f.len() == 12u64 } else { assert f[0u64].is_empty() || (f.len() == 3u64 && (f[0u64] == "#" || f[0u64] == "%")) }
+    }
+    // And a log of theirs reads as always, with its images still to read.
+    let h = replay_all("+\t9\t9\t2\t1200\t800\t600\t77\t0\t\tFotos\t\n@\t9\tcom.apple.Photos\n")
+    assert h.clips.len() == 1u64 && !h.clips[0u64].read && h.clips[0u64].bundle == "com.apple.Photos"
+}
+
+test "a line of what was read cut in half means nothing" {
+    let base = rewrite(History { clips: [picture(5u64)] })
+    for half in ["#", "#\t5", "#\t5\tFactu", "%\t5\thttps://ejem"] {
+        let h = replay_all("${base}${half}${SEAL}")
+        assert h.clips.len() == 1u64 && !h.clips[0u64].read && h.clips[0u64].codes.is_empty()
+    }
+    // Of a copy that is not there, or is not an image, neither.
+    assert replay_all("#\t5\tx\n%\t5\tx\n").clips.is_empty()
+    let text = rewrite(History { clips: [text_in(5u64)] })
+    assert !replay_all("${text}#\t5\tx\n").clips[0u64].read
+}
+
+test "a log cut in the middle of what was read loads, and it is read again" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let base = rewrite(History { clips: [picture(5u64)] })
+        let _ = try { std.sys.Fs.write("${home}/historial.log", std.bytes.of_str("${base}#\t5\tFactura de"))?; true } catch { _ => false }
+        let s = State { history: load(home) }
+        assert s.history.clips.len() == 1u64 && !s.history.clips[0u64].read && !s.history.torn
+        assert next_to_read(s) is .Some(5u64)
+        let line = ""
+        assert keep_seen(mut s, 5u64, seen_of(native_words(["Factura de agua"])), mut line)
+        assert note(mut s, home, line)
+        assert load(home).clips[0u64].words == "Factura de agua"
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+test "deleting an image takes what was read in it out of the log" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        assert take_in(mut s, home, picture(5u64), [])
+        assert take_in(mut s, home, picture(6u64), [])
+        let line = ""
+        assert keep_seen(mut s, 5u64, seen_of("${native_words(["clave secreta"])}c\thttps://secreto.cl\n"), mut line)
+        assert keep_seen(mut s, 6u64, seen_of(native_words(["otra cosa"])), mut line)
+        assert note(mut s, home, line)
+        assert log_of(home).contains("secreta") && log_of(home).contains("secreto.cl")
+        send(mut s, Msg.Delete { id: 5u64 })
+        obey(mut s, home)
+        // While it can be taken back, it is all there.
+        assert log_of(home).contains("secreta")
+        send(mut s, Msg.Expire { seq: s.trash_seq })
+        obey(mut s, home)
+        assert !log_of(home).contains("secret") && log_of(home).contains("otra cosa")
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+// ---- reading ----
+
+test "images are read one at a time, the newest first, and none twice" {
+    let s = State {}
+    for id in 1u64..=4u64 { s.history.clips.push(picture(id)) }
+    s.history.clips.push(text_in(5u64))
+    s.history.clips[2u64].read = true
+    let order = ""
+    loop {
+        let .Some(id) = next_to_read(s) else { break }
+        order.push("${id} ")
+        let line = ""
+        assert keep_seen(mut s, id, seen_of(""), mut line) && line == "#\t${id}\t\n"
+        // The second answer about the same one adds nothing.
+        assert !keep_seen(mut s, id, seen_of(native_words(["x"])), mut line)
+    }
+    assert order == "4 2 1 "
+}
+
+test "nothing is read while something moves, is held or is being read" {
+    let s = album()
+    for _i in 0u64..600u64 {
+        if !animating(s) { break }
+        step(mut s, at(s, 0.0, 0.0, false), 0.0083)
+    }
+    assert reads_now(s)
+    s.scroll_goal = 50.0
+    assert !reads_now(s)
+    s.scroll_goal = s.scroll.x
+    s.held = 3u64
+    assert !reads_now(s)
+    s.held = 0u64
+    s.reading.busy = true
+    assert !reads_now(s)
+}
+
+test "what comes from the reader is understood, and a long text is cut" {
+    let seen = seen_of("w\t0\t1000\t2000\t500\t250\tHola\nw\t0\t1600\t2000\t500\t250\tñandú\nw\t1\t1000\t3000\t500\t250\tfin\nc\ta\\tb\\\\c\\nd\nw\tbad\n")
+    assert seen.list.len() == 3u64 && words_text(seen.list, 0u64, 3u64) == "Hola ñandú\nfin"
+    assert seen.list[1u64].x == 0.16 && seen.list[2u64].line == 1u64
+    assert seen.codes == ["a\tb\\c\nd"]
+
+    let s = State {}
+    s.history.clips.push(picture(1u64))
+    let line = ""
+    let long = "ñandú".repeat(1000u64)
+    assert keep_seen(mut s, 1u64, seen_of("w\t0\t0\t0\t9\t9\t${long}\n"), mut line)
+    let c = s.history.clips[0u64]
+    assert c.words.len() <= HELD && c.words.len() + 4u64 > HELD && long.starts_with(c.words)
+    assert replay_all("${rewrite(s.history)}").clips[0u64].words == c.words
+    // Only the start of it is known: copying it reads the image again.
+    assert !knows_words(c) && knows_words(picture_with(2u64, "corto")) && !knows_words(picture(3u64))
+}
+
+test "an image deleted while it was being read leaves nothing behind" {
+    let s = album()
+    send(mut s, Msg.Delete { id: 1u64 })
+    let line = ""
+    assert !keep_seen(mut s, 1u64, seen_of(native_words(["secreto"])), mut line) && line.is_empty()
+    send(mut s, Msg.Undo)
+    // Back again, it is still to be read.
+    assert next_to_read(s) is .Some(1u64)
+}
+
+test "only an image with nothing to read is kept as having no text" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State { history: History { clips: [picture(1u64), picture(2u64), picture(3u64)] } }
+        s.reading.busy = true
+        s.reading.asked = 3u64
+        // Text was found and it is not there: it was taken before.
+        take_seen(mut s, home, 3u64, SEEN_FOUND)
+        assert !s.history.clips[2u64].read && !s.reading.busy && s.reading.ready
+        // The model failed: nothing is known of the image.
+        s.reading.ready = false
+        take_seen(mut s, home, 3u64, SEEN_NOT_NOW)
+        assert !s.history.clips[2u64].read && !s.reading.ready
+        take_seen(mut s, home, 3u64, SEEN_NOTHING)
+        take_seen(mut s, home, 2u64, SEEN_UNREADABLE)
+        assert s.history.clips[2u64].read && s.history.clips[1u64].read && next_to_read(s) is .Some(1u64)
+        assert log_of(home).contains("#\t3\t\n") && log_of(home).contains("#\t2\t\n")
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+// ---- searching ----
+
+test "a search finds an image by what is written in it" {
+    let c = picture_with(1u64, "Reunión del Ñandú\nCAFÉ con Mr. Wright")
+    c.codes = ["https://ejemplo.cl/Menú"]
+    for query in ["reunion", "ÑANDU", "café", "wright reunión", "fotos cafe", "ejemplo.cl", "menu reunion"] {
+        assert matches(c, Filter.All, fold(query)) && matches(c, Filter.Images, fold(query))
+    }
+    assert !matches(c, Filter.All, "gato") && !matches(c, Filter.All, fold("reunion gato"))
+    assert !matches(c, Filter.Texts, "reunion")
+    // As it is still to be read, only its app is known.
+    assert matches(picture(2u64), Filter.All, "fotos") && !matches(picture(2u64), Filter.All, "reunion")
+}
+
+test "what is read while it is being looked for shows up at once" {
+    let s = album()
+    s.query = "jueves"
+    rearrange(mut s)
+    assert shown(s) == "3"
+    let line = ""
+    assert keep_seen(mut s, 1u64, seen_of(native_words(["Nos vemos el Jueves"])), mut line)
+    assert shown(s) == "31"
+}
+
+test "the launcher finds the images by their text, and says the line" {
+    let d = launched(0u64)
+    d.s.history.clips.push(picture_with(3u64, "Factura 1204\nReunión del jueves\ntotal"))
+    d.s.history.clips.push(picture(4u64))
+    types(mut d, "reunion")
+    let found = 0u64
+    for i in 0u64..d.s.mac.rows.len() {
+        if row_kind(d.s, i) == MacKind.Clip {
+            found += 1u64
+            assert row_name(d.s, i) == "Reunión del jueves"
+        }
+    }
+    assert found == 1u64
+    // Chosen, the image is copied.
+    d.s.orders.clear()
+    let row = 0u64
+    while row_kind(d.s, row) != MacKind.Clip { row += 1u64 }
+    let key = d.s.mac.hits[d.s.mac.rows[row].hit].key
+    mac_open(mut d.s, key)
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Copy { id: 3u64 }
+}
+
+// ---- the switch ----
+
+test "the switch comes on, forgets what was read when it goes off and is remembered" {
+    let s = album()
+    s.settings = true
+    s.history.clips[2u64].codes = ["x"]
+    assert sheet_text(s).contains("switch\t9\t1\t1\tSearch Text in Images\t")
+    send(mut s, Msg.Delete { id: 1u64 })
+    let cmds = ui.Cmds<Msg>.new()
+    let before = s.choices
+    s.query = "jueves"
+    rearrange(mut s)
+    assert shown(s) == "3"
+    sheet_said(mut s, SHEET_READ, 0u64, mut cmds)
+    assert s.reading.off && s.choices == before + 1u64 && sheet_text(s).contains("switch\t9\t0\t1\t")
+    assert shown(s).is_empty() && next_to_read(s) is .None
+    for c in s.history.clips { assert !c.read && c.words.is_empty() && c.codes.is_empty() }
+    assert !rewrite(s.history).contains("jueves") && s.orders.len() == 1u64 && s.orders[0u64] is .Unread
+    // An answer on its way when it was turned off is not kept.
+    let line = ""
+    assert !keep_seen(mut s, 3u64, seen_of(native_words(["tarde"])), mut line)
+
+    let p = parse_prefs("ancho=700\n")
+    keep_choices(mut p, s)
+    assert prefs_text(p) == "ancho=700\nleer=no\n"
+    let back = State {}
+    restore_choices(mut back, parse_prefs(prefs_text(p)))
+    assert back.reading.off
+    sheet_said(mut s, SHEET_READ, 0u64, mut cmds)
+    assert !s.reading.off && next_to_read(s) is .Some(3u64)
+    keep_choices(mut p, s)
+    assert prefs_text(p) == "ancho=700\nleer=si\n"
+    // It came on, and who never touched it has nothing written.
+    let new = State {}
+    restore_choices(mut new, parse_prefs(""))
+    assert !new.reading.off
+    let none = parse_prefs("")
+    keep_choices(mut none, new)
+    assert prefs_text(none).is_empty()
+}
+
+test "turned off, the log lets go of what was read" {
+    provide { std.sys.Host } { provide { Native } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        prepare(home)
+        let s = State {}
+        assert take_in(mut s, home, picture(5u64), [])
+        let line = ""
+        assert keep_seen(mut s, 5u64, seen_of("${native_words(["clave secreta"])}c\tsecreto\n"), mut line)
+        assert note(mut s, home, line)
+        switch_reading(mut s)
+        obey(mut s, home)
+        assert !log_of(home).contains("secret") && load(home).clips.len() == 1u64
+        assert next_to_read(State { history: load(home) }) is .Some(5u64)
+
+        // Closed before it could: the next time sees to it.
+        let _ = try { std.sys.Fs.write("${home}/historial.log", std.bytes.of_str("${log_of(home)}#\t5\tclave secreta\n"))?; true } catch { _ => false }
+        let back = State { history: load(home) }
+        forget_words(mut back)
+        obey(mut back, home)
+        assert !log_of(home).contains("secret")
+        std.r#test.TempDir.close(move dir)?
+    } }
+}
+
+// ---- codes ----
+
+test "a code says where it goes, and only a plain address can be opened" {
+    for (code, place) in [
+        ("https://ejemplo.cl/menu?mesa=4", "ejemplo.cl"), ("HTTP://EJEMPLO.CL", "ejemplo.cl"), ("http://192.168.0.1:8080/x", "192.168.0.1:8080")
+        ("mailto:ana@ejemplo.cl?subject=Hola", "ana@ejemplo.cl"), ("https://ejemplo.cl#a@b", "ejemplo.cl")
+    ] {
+        assert code_place(code) is .Some(said) && said == place
+    }
+    for code in [
+        "javascript:alert(1)", "file:///etc/passwd", "ftp://ejemplo.cl", "tel:+56912345678", "vlad://x", "ejemplo.cl", "", "https://", "https:///x"
+        "https://banco.cl@otro.com/x", "https://banco.cl:clave@otro.com", "https://banco.cl\\@otro.com", "https://bánco.cl", "https://banco%2ecl"
+        "https://ejemplo.cl/a b", "https://ejemplo.cl/\nfile:///x", " https://ejemplo.cl", "mailto:", "mailto:ana", "mailto:@x", "mailto:a@b,c@d", "mailto:ana@x%0abcc:y"
+        "data:text/html,x", "JavaScript:https://ejemplo.cl", "WIFI:S:Casa;T:WPA;P:x;;"
+    ] {
+        assert code_place(code) is .None
+    }
+    // Of a long name, the end: it is who it belongs to.
+    let long = "https://www.mibanco.cl.${"a".repeat(60u64)}.otro.com/x"
+    assert code_place(long) is .Some(said) && said.starts_with("…") && said.ends_with(".otro.com") && !said.contains("mibanco")
+}
+
+test "the menu of an image offers what its codes allow" {
+    let c = picture_with(1u64, "")
+    assert codes(c) == "1 9 24 3 4 5 7 0 6"
+    c.codes = ["https://ejemplo.cl/x"]
+    assert codes(c) == "1 9 24 3 4 5 10 7 0 6"
+    assert menu_lines(Tongue.English, c).contains("10\tOpen Link: ejemplo.cl\n")
+    assert menu_lines(Tongue.Spanish, c).contains("10\tAbrir enlace: ejemplo.cl\n")
+    c.codes = ["javascript:alert(1)"]
+    assert codes(c) == "1 9 24 3 4 5 15 7 0 6" && menu_lines(Tongue.Spanish, c).contains("15\tCopiar el código\n")
+    // With several they are told apart, and each has its own code.
+    c.codes = ["uno\tdos", "https://ejemplo.cl", "tres", "4", "5", "6"]
+    assert codes(c) == "1 9 24 3 4 5 15 11 17 18 19 7 0 6"
+    assert menu_lines(Tongue.English, c).contains("15\tCopy Code: uno dos\n")
+}
+
+test "choosing a code opens nothing but its address, and copies the rest" {
+    let s = album()
+    s.history.clips[2u64].codes = ["https://ejemplo.cl", "WIFI:S:Casa;;"]
+    told(mut s, HEARD_MENU_DONE, 3u64, ACT_CODE_OPEN)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Act { id: 3u64, code: ACT_CODE_OPEN }
+    s.orders.clear()
+    told(mut s, HEARD_MENU_DONE, 3u64, ACT_CODE_COPY + 1u64)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Give && s.giving == "WIFI:S:Casa;;"
+    assert s.copied == 3u64 && s.said == SAID_COPIED
+    // One that is not there any more.
+    s.orders.clear()
+    told(mut s, HEARD_MENU_DONE, 3u64, ACT_CODE_COPY + 4u64)
+    assert s.orders.is_empty()
+    provide { std.sys.Host } { provide { Native } {
+        // Asked to open what the menu would never offer, it does not.
+        let c = picture_with(9u64, "")
+        c.codes = ["javascript:alert(1)", "file:///etc/passwd"]
+        for at in 0u64..CODES { assert !act(Tongue.English, c, "", ACT_CODE_OPEN + at) }
+    } }
+}
+
+test "the text of an image already read is copied at once" {
+    let s = album()
+    told(mut s, HEARD_MENU_DONE, 3u64, ACT_READ)
+    assert s.said == SAID_TEXT_READ && s.copied == 3u64
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Give && s.giving == "Factura Nº 1204\nReunión del jueves"
+    // With none, it says so and leaves the clipboard alone.
+    s.orders.clear()
+    s.history.clips[2u64].words = ""
+    told(mut s, HEARD_MENU_DONE, 3u64, ACT_READ)
+    assert s.said == SAID_NO_TEXT && s.orders.is_empty()
+    // One not read yet is read, as always.
+    told(mut s, HEARD_MENU_DONE, 1u64, ACT_READ)
+    assert s.said == SAID_READING && s.orders[0u64] is .Act { id: 1u64, code: ACT_READ }
+}
+
+test "a card says how the text of its image begins, and no more" {
+    let c = picture_with(1u64, "Factura Nº 1204\n${"palabra ".repeat(100u64)}")
+    let name = card_name(Tongue.English, c, false)
+    assert name.starts_with("Image, 800 by 600 pixels, that says: Factura Nº 1204 palabra") && name.len() < 130u64
+    assert card_name(Tongue.Spanish, picture_with(1u64, "hola"), false) == "Imagen de 800 por 600 píxeles, que dice: hola, 00:00, Fotos"
+    let code = picture_with(1u64, "")
+    assert card_name(Tongue.English, code, false) == "Image, 800 by 600 pixels, 00:00, Fotos"
+    code.codes = ["x"]
+    assert card_name(Tongue.English, code, false) == "Image, 800 by 600 pixels, with a code, 00:00, Fotos"
+}

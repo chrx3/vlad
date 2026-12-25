@@ -12,10 +12,12 @@ enum { VLAD_TEXT = 1, VLAD_IMAGE = 2, VLAD_FILES = 3, VLAD_LINK = 4 };
 // of the screen (see shot.m), VLAD_TOUR about the tour (see tour.m) and VLAD_NEAR
 // says the pointer came: 1 onto the island, 2 to where it would be elsewhere.
 // VLAD_POLISHED is about an image made better from its menu (see polish.m).
+// VLAD_SEEN says how the reading of the image of a copy ended (see read.m).
 enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE = 4, VLAD_UNSAVED = 5,
     VLAD_SHEET = 6, VLAD_MAC_NEWS = 7,
     VLAD_CONVERTING = 8, VLAD_CONVERTED = 9, VLAD_DROP_OVER = 10, VLAD_DROPPED = 11,
     VLAD_LEAVE = 12, VLAD_SHOT = 13, VLAD_TOUR = 14, VLAD_NEAR = 15,
+    VLAD_SEEN = 16,
     // The image editor: 1 is that another colour or thickness is in use.
     VLAD_EDIT = 18,
     VLAD_CIRCLE = 20, VLAD_POLISHED = 22 };
@@ -26,8 +28,9 @@ enum { VLAD_CIRCLE_SEARCH = 1, VLAD_CIRCLE_TRANSLATE = 2, VLAD_CIRCLE_BACK = 3 }
 // was given up says nothing. HELD hangs from the notch, and OPEN is a click there.
 enum { VLAD_SHOT_DONE = 1, VLAD_SHOT_NO_TEXT = 2, VLAD_SHOT_NOT_ALLOWED = 3, VLAD_SHOT_FAILED = 4, VLAD_SHOT_HELD = 5, VLAD_SHOT_OPEN = 6 };
 
-// How a reading of an image ended.
-enum { VLAD_NOTHING = 0, VLAD_FOUND = 1, VLAD_UNREADABLE = 2 };
+// How a reading of an image ended. ROUGHLY is with the simpler reader, and
+// NOT_NOW that the model failed, which says nothing about the image.
+enum { VLAD_NOTHING = 0, VLAD_FOUND = 1, VLAD_UNREADABLE = 2, VLAD_ROUGHLY = 3, VLAD_NOT_NOW = 4 };
 
 // tongue.m: the language of the interface, English or Spanish.
 uint64_t vlad_tongue(uint64_t spanish);
@@ -82,11 +85,42 @@ NSPasteboardItem *vlad_shot_item(NSData *png, uint64_t stamp);
 NSString *vlad_shot_file(NSData *png, uint64_t stamp);
 NSString *vlad_shot_name(uint64_t stamp);
 uint64_t vlad_now(void);
-// menu.m: where to save an image, and the text in one.
+// menu.m: where to save an image.
 void vlad_save_as(NSString *suggested, NSData *(^read)(void), void (^over)(BOOL written, BOOL failed));
-NSString *vlad_ocr(NSString *path);
 /// Only what a browser or the mail app takes: nil for any other address.
 NSURL *vlad_address(NSString *text);
+// read.m: what is written in an image. These look and keep nothing, on any
+// thread; a box is in fractions of the image, from its top left.
+@interface VladWordBox : NSObject
+@property(copy) NSString *text;
+/// Words with the same one were written on one line.
+@property NSInteger line;
+@property CGRect box;
+@end
+@interface VladCodeBox : NSObject
+@property(copy) NSString *text;
+@property CGRect box;
+@end
+/// The words in reading order; "spanish" says which of the two languages comes
+/// first. Nil if the model fails; with "rough", then a simpler reader does it,
+/// which gets more letters wrong, and says so there.
+NSArray<VladWordBox *> *vlad_words_in(CGImageRef image, BOOL spanish, BOOL *rough);
+/// What its QR and bar codes say, each once. Whoever uses it decides what may be
+/// opened: see "vlad_address".
+NSArray<VladCodeBox *> *vlad_codes_in(CGImageRef image);
+/// The words as one text, line by line.
+NSString *vlad_text_of(NSArray<VladWordBox *> *words);
+/// The text in the image of a file, nil if it is not one. It waits for it: never
+/// on the main thread.
+NSString *vlad_ocr(NSString *path);
+/// The words of a picture that is in no file, for who is looking at it. It waits
+/// as well, and nil is that it could not be read.
+NSArray<VladWordBox *> *vlad_words_soon(CGImageRef image);
+/// Being the reader and not Vlad: see "vlad_reader" and tools/check_read.m.
+uint64_t vlad_reader(void);
+uint64_t vlad_read_start(void);
+uint64_t vlad_read_ask(uint64_t id, const uint8_t *path, size_t n, uint64_t hurry);
+uint64_t vlad_read_take(uint64_t id, uint8_t *out, size_t cap);
 // shot.m: "area", "words" or "screen".
 uint64_t vlad_shoot(NSString *what);
 /// What the system's tool is told, for a place of the screen or for a window.
@@ -127,9 +161,10 @@ void vlad_circle_end(void);
 @property NSInteger line;
 @property BOOL code;
 @end
-/// Read on this Mac, in pixels. Nil if the picture could not be read.
-NSArray<VladSpot *> *vlad_words_in(CGImageRef image);
-NSArray<VladSpot *> *vlad_codes_in(CGImageRef image);
+/// Read on this Mac, in pixels of a picture with "scale" of them in a point. Nil
+/// if it could not be read.
+NSArray<VladSpot *> *vlad_circle_words(CGImageRef image, CGFloat scale);
+NSArray<VladSpot *> *vlad_circle_codes(CGImageRef image, CGFloat scale);
 // The rest is for tools/check_circle.m and the pictures. What was drawn: a
 // click, a drag along something or a loop around it, and what it takes.
 typedef enum { VLAD_CLICKED, VLAD_ALONG, VLAD_AROUND } VladTrace;

@@ -1,0 +1,249 @@
+namespace vlad
+
+// Choosing the text of an image in the preview, as on a page: dragging over it,
+// with two or three clicks, or all of it with the keyboard. Pure.
+
+/// A word of an image: the line it is on and its place, in fractions of the
+/// image from its top left.
+pub struct Written {
+    line: u64
+    x: f32
+    y: f32
+    w: f32
+    h: f32
+    text: str
+}
+
+/// The words of the image on show, in reading order.
+pub struct Words {
+    /// The copy they were asked for.
+    id: u64 = 0u64
+    list: Vec<Written> = []
+    /// The chosen ones: from the first to the one before "to".
+    from: u64 = 0u64
+    to: u64 = 0u64
+    /// The button is down: how many clicks, on which word, where, and whether it
+    /// has moved since. Zero clicks while it is up.
+    clicks: u32 = 0u32
+    anchor: u64 = 0u64
+    down_x: f32 = 0.0
+    down_y: f32 = 0.0
+    /// The pointer is over the text.
+    over: bool = false
+}
+
+/// What is done on the image, in points from its top left.
+@derive(Copy)
+pub enum WordsMsg {
+    Down { x: f32, y: f32, clicks: u32, extend: bool }
+    Move { x: f32, y: f32 }
+    Up
+    Leave
+    /// ⌘A.
+    All
+}
+
+/// Air around the text that still counts as text: between two lines, and before
+/// the first letter.
+const AROUND: f32 = 5.0
+/// The most bars drawn at once. With more lines than these, each bar takes
+/// several: on a page that long they are thinner than a point.
+const BARS: u64 = 120u64
+/// Less than this with the button down is a click, not a choice.
+const NUDGE: f32 = 3.0
+
+/// Words from the i-th to the one before "to", as text.
+pub fn words_text(list: Vec<Written>, from: u64, to: u64) -> str {
+    let out = ""
+    for i in from..to {
+        if i > from { out.push(if list[i].line == list[i - 1u64].line { " " } else { "\n" }) }
+        out.push(list[i].text)
+    }
+    out
+}
+
+/// Something is chosen on the image that shows.
+pub fn words_chosen(s: State) -> bool { s.peek.on && s.peek.words.id == s.peek.id && s.peek.words.to > s.peek.words.from }
+
+/// Copies what is chosen on the image, if anything is.
+pub fn copy_words(mut s: State, mut cmds: ui.Cmds<Msg>) -> bool {
+    if !words_chosen(s) { return false }
+    give_text(mut s, s.peek.id, chosen_text(s), SAID_TEXT_READ, mut cmds)
+    true
+}
+
+pub fn chosen_text(s: State) -> str {
+    if words_chosen(s) { words_text(s.peek.words.list, s.peek.words.from, s.peek.words.to) } else { "" }
+}
+
+/// The text can be chosen: it was read and the preview is in its place.
+pub fn words_ready(s: State) -> bool { s.peek.on && s.peek.grow.x > 0.98 && s.peek.words.id == s.peek.id && !s.peek.words.list.is_empty() }
+
+/// The image whose words are to be asked for: the one on show, once it has
+/// stopped growing. One at a time: turning the pages does not pile them up.
+pub fn wants_words(s: State) -> Option<u64> {
+    if !s.peek.on || s.peek.words.id == s.peek.id || s.reading.waited != 0u64 || peek_moving(s) { return .None }
+    let .Some(i) = find(s.history, s.peek.id) else { return .None }
+    let c = s.history.clips[i]
+    if c.kind != Kind.Image || (c.read && c.words.is_empty()) { return .None }
+    .Some(c.id)
+}
+
+/// How far a point is from a word, in points: up and down counts more, or a line
+/// far to the side would win over the one just below.
+fn off_word(a: Written, w: f32, h: f32, x: f32, y: f32) -> f32 {
+    let dx = most(most(a.x * w - x, x - (a.x + a.w) * w), 0.0)
+    let dy = most(most(a.y * h - y, y - (a.y + a.h) * h), 0.0)
+    dx + dy * 3.0
+}
+
+/// The word closest to a point, on an image of this size.
+pub fn nearest_word(list: Vec<Written>, w: f32, h: f32, x: f32, y: f32) -> u64 {
+    let best = 0u64
+    let near = 1000000000.0
+    for i in 0u64..list.len() {
+        let d = off_word(list[i], w, h, x, y)
+        if d < near {
+            near = d
+            best = i
+        }
+    }
+    best
+}
+
+/// The word at a point, or the one before it if it is in the gap to the next.
+pub fn word_under(list: Vec<Written>, w: f32, h: f32, x: f32, y: f32) -> Option<u64> {
+    for i in 0u64..list.len() {
+        let a = list[i]
+        let next = i + 1u64 < list.len() && list[i + 1u64].line == a.line
+        let right = if next { most(list[i + 1u64].x, a.x + a.w) } else { a.x + a.w }
+        if x >= a.x * w - AROUND && x < right * w + AROUND && y >= a.y * h - AROUND && y < (a.y + a.h) * h + AROUND {
+            // On the air between two lines, the closest.
+            return .Some(nearest_word(list, w, h, x, y))
+        }
+    }
+    .None
+}
+
+/// What a word stands for: itself, or with three clicks all of its line.
+fn unit_of(list: Vec<Written>, i: u64, clicks: u32) -> (u64, u64) {
+    if clicks < 3u32 { return (i, i + 1u64) }
+    let from = i
+    while from > 0u64 && list[from - 1u64].line == list[i].line { from -= 1u64 }
+    let to = i + 1u64
+    while to < list.len() && list[to].line == list[i].line { to += 1u64 }
+    (from, to)
+}
+
+/// From the word where it began to this one, whichever comes first.
+fn reach_word(mut k: Words, i: u64) {
+    let (a, b) = unit_of(k.list, k.anchor, k.clicks)
+    let (c, d) = unit_of(k.list, i, k.clicks)
+    k.from = if a < c { a } else { c }
+    k.to = if b > d { b } else { d }
+}
+
+pub fn let_words_go(mut s: State) {
+    s.peek.words.from = 0u64
+    s.peek.words.to = 0u64
+    s.peek.words.clicks = 0u32
+}
+
+/// What was done on the image. Says whether the keyboard is needed: ⌘C has to
+/// come here, and not to the app in front.
+pub fn words_msg(mut s: State, m: WordsMsg) -> bool {
+    if !words_ready(s) { return false }
+    let (_x, _y, w, h) = shown_picture(s)
+    // Its shape under the pointer changes with the next frame.
+    s.woke = true
+    match m {
+        .Down { x, y, clicks, extend } => {
+            if extend && words_chosen(s) {
+                // From the end that stays: the one furthest from here.
+                let i = nearest_word(s.peek.words.list, w, h, x, y)
+                s.peek.words.anchor = if i < s.peek.words.from { s.peek.words.to - 1u64 } else { s.peek.words.from }
+                s.peek.words.clicks = 2u32
+                reach_word(mut s.peek.words, i)
+                return true
+            }
+            let_words_go(mut s)
+            let .Some(i) = word_under(s.peek.words.list, w, h, x, y) else { return false }
+            s.peek.words.clicks = clicks
+            s.peek.words.anchor = i
+            s.peek.words.down_x = x
+            s.peek.words.down_y = y
+            if clicks >= 2u32 { reach_word(mut s.peek.words, i) }
+            true
+        }
+        .Move { x, y } => {
+            s.peek.words.over = s.peek.words.clicks > 0u32 || word_under(s.peek.words.list, w, h, x, y) is .Some(_)
+            if s.peek.words.clicks == 0u32 { return false }
+            // Once something is chosen, it follows the pointer back as well.
+            if words_chosen(s) || distance(x - s.peek.words.down_x, y - s.peek.words.down_y) > NUDGE {
+                reach_word(mut s.peek.words, nearest_word(s.peek.words.list, w, h, x, y))
+            }
+            false
+        }
+        .Up => {
+            s.peek.words.clicks = 0u32
+            false
+        }
+        .Leave => {
+            s.peek.words.over = false
+            false
+        }
+        .All => {
+            s.peek.words.from = 0u64
+            s.peek.words.to = s.peek.words.list.len()
+            true
+        }
+    }
+}
+
+/// What is chosen, as one bar for each line, in points of an image of this size:
+/// x, y, width and height.
+pub fn chosen_bars(k: Words, w: f32, h: f32) -> Vec<(f32, f32, f32, f32)> {
+    let out: Vec<(f32, f32, f32, f32)> = []
+    let lines = if k.to > k.from { k.list[k.to - 1u64].line - k.list[k.from].line + 1u64 } else { 0u64 }
+    let each = (lines + BARS - 1u64) / BARS
+    let i = k.from
+    while i < k.to {
+        let left = k.list[i].x
+        let right = left
+        let top = k.list[i].y
+        let low = top
+        let line = k.list[i].line
+        while i < k.to && k.list[i].line < line + each {
+            let a = k.list[i]
+            if a.x < left { left = a.x }
+            if a.x + a.w > right { right = a.x + a.w }
+            if a.y < top { top = a.y }
+            if a.y + a.h > low { low = a.y + a.h }
+            i += 1u64
+        }
+        // On whole points, a little wider than the letters and inside the image.
+        let x = clamp(whole(left * w) - 2.0, 0.0, w)
+        let y = clamp(whole(top * h) - 1.0, 0.0, h)
+        out.push((x, y, clamp(whole(right * w) + 2.0, x, w) - x, clamp(whole(low * h) + 1.0, y, h) - y))
+    }
+    out
+}
+
+/// What the foot of the preview says of what is chosen.
+pub fn chosen_words(t: Tongue, k: Words) -> str {
+    let n = k.to - k.from
+    if n == 1u64 { say(t, "1 word · ⌘C copies it", "1 palabra · ⌘C la copia") } else { say(t, "${n} words · ⌘C copies them", "${n} palabras · ⌘C las copia") }
+}
+
+/// What the pointer does on the image, as a message.
+pub fn words_input(e: ui.InputEvent) -> ui.Reply<Msg> {
+    match e.kind {
+        // The other button is for the menu of the card.
+        .Down { button, clicks } => if button is .Left { .Send(Msg.Words(WordsMsg.Down { x: e.x, y: e.y, clicks, extend: e.mods.shift })) } else { .Pass }
+        .Move => .Send(Msg.Words(WordsMsg.Move { x: e.x, y: e.y }))
+        .Up { .. } => .Send(Msg.Words(WordsMsg.Up))
+        .Cancel => .Send(Msg.Words(WordsMsg.Up))
+        .Leave => .Send(Msg.Words(WordsMsg.Leave))
+        _ => .Pass
+    }
+}

@@ -3,7 +3,7 @@
 # at once…) with a private pasteboard and a temporary folder, the window of the
 # settings without ever showing it, the editor of images the same way, the search
 # of the Mac against the index of the system, circle to search over pictures made
-# there, and what improves an image or converts a file.
+# there, what is read in the images, and what improves an image or converts a file.
 set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
@@ -35,6 +35,9 @@ VLAD_HOME="$work/polished/history" VLAD_WORK="$work/polished" VLAD_BOARD="vlad-c
 # With VLAD_SHOTS set, circle to search also draws PNGs into that folder.
 clang -fobjc-arc -Inative tools/check_circle.m native/*.m -o "$work/check_circle" $frameworks
 VLAD_HOME="$work/circle" VLAD_BOARD="vlad-circle-$$" "$work/check_circle"
+# Slow to start: the system readies the model of every new build.
+clang -fobjc-arc -Inative tools/check_read.m native/*.m -o "$work/read" $frameworks
+"$work/read"
 # The converter, on files of its own; a tiny disk image is filled and let go.
 clang -fobjc-arc -Inative tools/check_convert.m native/*.m -o "$work/check-convert" $frameworks
 mkdir "$work/convert"

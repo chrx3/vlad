@@ -161,11 +161,11 @@ pub fn mark_of(s: State, l: Layout) -> [f32; 5] {
 }
 
 /// The pointer's shape: 0 the usual one, 1 sideways, 2 up and down, then the two
-/// diagonals of the left and right corners.
+/// diagonals of the left and right corners, and 5 over text that can be chosen.
 pub fn cursor_of(s: State) -> u64 {
     let g = if s.size.held != Grip.None { s.size.held } else { s.size.over }
     match g {
-        .None => 0u64
+        .None => if s.peek.words.over && words_ready(s) { 5u64 } else { 0u64 }
         .Left | .Right => 1u64
         .Bottom => 2u64
         .LeftCorner => 3u64

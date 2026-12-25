@@ -5,7 +5,6 @@
 // Mac but the text, and only on Search or Translate: see circle.blood.
 #import "vlad.h"
 #import <NaturalLanguage/NaturalLanguage.h>
-#import <Vision/Vision.h>
 
 // Between what was taken and the card, and between the card and the edges.
 enum { GAP = 14, EDGE = 10 };
@@ -47,23 +46,24 @@ static void circle_after(double seconds, void (^what)(void)) {
 @implementation VladSpot
 @end
 
-// Vision counts from the bottom, in parts of the whole.
-static VladSpot *circle_word(NSString *text, CGRect part, NSInteger line, CGImageRef image) {
+// What read.m finds is in parts of the picture; here it goes in its pixels.
+static VladSpot *circle_spot(NSString *text, CGRect part, NSInteger line, CGImageRef image) {
     CGFloat w = CGImageGetWidth(image), h = CGImageGetHeight(image);
     VladSpot *one = [VladSpot new];
     one.text = text;
     one.line = line;
-    one.at = NSMakeRect(part.origin.x * w, (1 - CGRectGetMaxY(part)) * h, part.size.width * w, part.size.height * h);
+    one.at = NSMakeRect(part.origin.x * w, part.origin.y * h, part.size.width * w, part.size.height * h);
     return one;
 }
 
-// Of a picture much larger than this the small letters are lost: a big screen
-// is read at a point per pixel, which is enough.
-enum { SIDE = 3000 };
-static CGImageRef circle_smaller(CGImageRef image) CF_RETURNS_RETAINED {
-    CGFloat w = CGImageGetWidth(image), h = CGImageGetHeight(image), k = SIDE / MAX(w, h);
+// Someone waits for this one. Up to this size read.m reads a picture in one go,
+// and a larger one in pieces, three times slower: it is made to fit, but never
+// under a pixel per point, where letters begin to be lost.
+enum { WIDE = 1400, TALL = 1200 };
+static CGImageRef circle_smaller(CGImageRef image, CGFloat scale) CF_RETURNS_RETAINED {
+    CGFloat w = CGImageGetWidth(image), h = CGImageGetHeight(image), k = MAX(MIN(WIDE / w, TALL / h), 1 / MAX(scale, 1));
     if (k >= 1) return CGImageRetain(image);
-    CGContextRef to = CGBitmapContextCreate(NULL, w * k, h * k, 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextRef to = CGBitmapContextCreate(NULL, (size_t)(w * k), (size_t)(h * k), 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
     if (!to) return CGImageRetain(image);
     CGContextSetInterpolationQuality(to, kCGInterpolationHigh);
     CGContextDrawImage(to, CGRectMake(0, 0, CGBitmapContextGetWidth(to), CGBitmapContextGetHeight(to)), image);
@@ -72,50 +72,24 @@ static CGImageRef circle_smaller(CGImageRef image) CF_RETURNS_RETAINED {
     return small ?: CGImageRetain(image);
 }
 
-// Read like "vlad_ocr" in menu.m, which only gives whole lines.
-NSArray<VladSpot *> *vlad_words_in(CGImageRef image) {
+NSArray<VladSpot *> *vlad_circle_words(CGImageRef image, CGFloat scale) {
     if (!image) return nil;
-    VNRecognizeTextRequest *read = [[VNRecognizeTextRequest alloc] init];
-    read.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
-    read.recognitionLanguages = @[@"es-ES", @"en-US"];
-    read.usesLanguageCorrection = YES;
-    BOOL done = NO;
-    CGImageRef small = circle_smaller(image);
-    for (int i = 0; i < 2 && !done; i++) done = [[[VNImageRequestHandler alloc] initWithCGImage:small options:@{}] performRequests:@[read] error:nil];
+    CGImageRef small = circle_smaller(image, scale);
+    NSArray<VladWordBox *> *read = vlad_words_soon(small);
     CGImageRelease(small);
-    if (!done) return nil;
+    if (!read) return nil;
     NSMutableArray<VladSpot *> *words = [NSMutableArray array];
-    NSCharacterSet *blank = NSCharacterSet.whitespaceCharacterSet;
-    NSInteger line = 0;
-    for (VNRecognizedTextObservation *seen in read.results) {
-        VNRecognizedText *said = [seen topCandidates:1].firstObject;
-        NSString *all = said.string;
-        NSUInteger at = 0;
-        while (at < all.length) {
-            NSUInteger end = at;
-            while (end < all.length && ![blank characterIsMember:[all characterAtIndex:end]]) end++;
-            if (end > at) {
-                NSRange where = NSMakeRange(at, end - at);
-                VNRectangleObservation *box = [said boundingBoxForRange:where error:nil];
-                [words addObject:circle_word([all substringWithRange:where], box ? box.boundingBox : seen.boundingBox, line, image)];
-            }
-            at = end + 1;
-        }
-        line++;
-    }
+    for (VladWordBox *one in read) [words addObject:circle_spot(one.text, one.box, one.line, image)];
     return words;
 }
 
-NSArray<VladSpot *> *vlad_codes_in(CGImageRef image) {
+NSArray<VladSpot *> *vlad_circle_codes(CGImageRef image, CGFloat scale) {
+    (void)scale;
     if (!image) return nil;
-    VNDetectBarcodesRequest *look = [[VNDetectBarcodesRequest alloc] init];
-    look.symbologies = @[VNBarcodeSymbologyQR];
-    if (![[[VNImageRequestHandler alloc] initWithCGImage:image options:@{}] performRequests:@[look] error:nil]) return nil;
     NSMutableArray<VladSpot *> *codes = [NSMutableArray array];
-    for (VNBarcodeObservation *seen in look.results) {
-        if (!seen.payloadStringValue.length) continue;
+    for (VladCodeBox *seen in vlad_codes_in(image)) {
         // Each is a line of its own, apart from those of the text.
-        VladSpot *one = circle_word(seen.payloadStringValue, seen.boundingBox, -1 - (NSInteger)codes.count, image);
+        VladSpot *one = circle_spot(seen.text, seen.box, -1 - (NSInteger)codes.count, image);
         one.code = YES;
         [codes addObject:one];
     }
@@ -970,14 +944,14 @@ static int circle_missing;
 
 // Reads a part of the picture away from here and says where each thing is on the
 // screen.
-- (void)look:(NSRect)r with:(NSArray<VladSpot *> *(*)(CGImageRef))how then:(void (^)(NSArray<VladSpot *> *))then {
+- (void)look:(NSRect)r with:(NSArray<VladSpot *> *(*)(CGImageRef, CGFloat))how then:(void (^)(NSArray<VladSpot *> *))then {
     NSRect in = r;
     CGImageRef part = [self part:&in];
     NSInteger turn = circle_turn;
     CGFloat k = part ? CGImageGetWidth(part) / in.size.width : 1;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         @autoreleasepool {
-            NSArray<VladSpot *> *found = how(part);
+            NSArray<VladSpot *> *found = how(part, k);
             CGImageRelease(part);
             for (VladSpot *one in found) one.at = NSMakeRect(in.origin.x + one.at.origin.x / k, in.origin.y + one.at.origin.y / k, one.at.size.width / k, one.at.size.height / k);
             dispatch_async(dispatch_get_main_queue(), ^{ if (turn == circle_turn) then(found); });
@@ -1004,7 +978,7 @@ static int circle_missing;
 // Then it is read once more, wider. "before" is what came of the first time.
 - (void)words:(NSRect)r before:(NSArray<VladSpot *> *)before {
     __weak VladCircle *me = self;
-    [self look:r with:vlad_words_in then:^(NSArray<VladSpot *> *found) {
+    [self look:r with:vlad_circle_words then:^(NSArray<VladSpot *> *found) {
         VladCircle *it = me;
         if (!it) return;
         if (!before && found && [it misses:found in:r]) {
@@ -1035,7 +1009,7 @@ static int circle_missing;
     NSInteger turn = circle_turn;
     _left = 2;
     [self words:text before:nil];
-    [self look:codes with:vlad_codes_in then:^(NSArray *found) {
+    [self look:codes with:vlad_circle_codes then:^(NSArray *found) {
         VladCircle *it = me;
         if (!it) return;
         it->_codes = found;
@@ -1403,8 +1377,8 @@ uint64_t vlad_circle(void) {
         @autoreleasepool {
             CGContextRef blank = CGBitmapContextCreate(NULL, 64, 64, 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
             CGImageRef none = CGBitmapContextCreateImage(blank);
-            vlad_words_in(none);
-            vlad_codes_in(none);
+            vlad_circle_words(none, 1);
+            vlad_circle_codes(none, 1);
             CGImageRelease(none);
             CGContextRelease(blank);
         }

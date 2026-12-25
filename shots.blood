@@ -265,11 +265,16 @@ fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.
         std.sys.Fs.make_dir_all("${home}/small")?
         true
     } catch { _ => false }
-    if made { sample_picture("${home}/images/90.png") }
+    if made {
+        sample_picture("${home}/images/90.png", [])
+        sample_picture("${home}/images/91.png", note_words(t))
+    }
     peek_shot(PANEL_W, PANEL_H, copy_of(text, Look.Plain, Kind.Text, t), home, t, "${dir}/24-vista-texto.png")
     peek_shot(MIN_W, MIN_H, copy_of(text, Look.Plain, Kind.Text, t), home, t, "${dir}/25-vista-texto-minimo.png")
     peek_shot(PANEL_W, PANEL_H, copy_of(code, Look.Code, Kind.Text, t), home, t, "${dir}/26-vista-codigo.png")
     peek_shot(PANEL_W, PANEL_H, Clip { id: 90u64, at: DAY + 89000000u64, kind: Kind.Image, bytes: 1200000u64, w: 1600u64, h: 1000u64, app: say(t, "Preview", "Vista Previa") }, home, t, "${dir}/27-vista-imagen.png")
+    peek_shot(PANEL_W, PANEL_H, note_image(t), home, t, "${dir}/66-vista-imagen-elegida.png", note_words(t))
+    peek_shot(MIN_W, MIN_H, note_image(t), home, t, "${dir}/68-vista-imagen-elegida-minimo.png", note_words(t))
     peek_shot(MAX_W, 780.0, copy_of(files, Look.Plain, Kind.Files, t), home, t, "${dir}/28-vista-archivos.png")
     peek_shot(PANEL_W, PANEL_H, copy_of("https://developer.apple.com/design/human-interface-guidelines/materials?changes=latest_minor&language=objc#standard-materials", Look.Link, Kind.Text, t), home, t, "${dir}/29-vista-enlace.png")
     peek_shot(MIN_W, MIN_H, copy_of("#D9114B", Look.Color, Kind.Text, t), home, t, "${dir}/30-vista-color.png")
@@ -525,7 +530,8 @@ fn copy_of(text: str, look: Look, kind: Kind, t: Tongue = Tongue.English) -> Cli
 }
 
 /// The preview of one copy, fully grown.
-fn peek_shot(w: f32, h: f32, move c: Clip, home: str, t: Tongue, path: str) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
+/// With words of an image, the first ones of them are chosen.
+fn peek_shot(w: f32, h: f32, move c: Clip, home: str, t: Tongue, path: str, move words: Vec<Written> = []) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
     let s = sized(w, h, t)
     let id = c.id
     s.history.clips.push(move c)
@@ -535,14 +541,52 @@ fn peek_shot(w: f32, h: f32, move c: Clip, home: str, t: Tongue, path: str) need
     open_peek(mut s, id)
     let _ = read_sheet(mut s, home)
     settle_all(mut s)
+    s.peek.words = Words { id, list: move words }
+    if words_ready(s) {
+        s.peek.words.from = 2u64
+        s.peek.words.to = 9u64
+    }
     shot(move s, path, .None, home)
 }
 
-/// Something to preview: a picture of 1600 by 1000 pixels.
-fn sample_picture(path: str) needs { ui.WindowHost, std.sys.Stdio } {
+/// The image of a note, on white paper.
+fn note_image(t: Tongue) -> Clip {
+    Clip { id: 91u64, at: DAY + 89000000u64, kind: Kind.Image, bytes: 240000u64, w: 1600u64, h: 1000u64, app: "Safari", read: true, words: words_text(note_words(t), 0u64, note_words(t).len()) }
+}
+
+/// What it says, each word in the place where "picture_view" writes it: the
+/// letters of code are all as wide.
+fn note_words(t: Tongue) -> Vec<Written> {
+    let lines = [
+        say(t, "Workshop on Thursday", "Taller del jueves")
+        say(t, "Second floor, at 18:30", "Segundo piso, a las 18:30")
+        say(t, "Bring ink, paper and a cloth", "Traer tinta, papel y un paño")
+        say(t, "Questions: ext. 204", "Consultas: anexo 204")
+    ]
+    let list: Vec<Written> = []
+    for i in 0u64..lines.len() {
+        let x = NOTE_X
+        for word in lines[i].split(" ") {
+            let wide: f32 = 0.0
+            for _c in word.chars() { wide += NOTE_LETTER }
+            list.push(Written { line: i, x: x / 800.0, y: (NOTE_Y + i.to_f32() * 80.0) / 500.0, w: wide / 800.0, h: 40.0 / 500.0, text: word.clone() })
+            x += wide + NOTE_LETTER
+        }
+    }
+    list
+}
+
+const NOTE_X: f32 = 90.0
+const NOTE_Y: f32 = 100.0
+const NOTE_LETTER: f32 = 19.8
+
+/// Something to preview: a picture of 1600 by 1000 pixels, with these words on
+/// paper or, without any, the sky.
+fn sample_picture(path: str, move words: Vec<Written>) needs { ui.WindowHost, std.sys.Stdio } {
     let r = ui.app.Runner.open_headless<ui.app.Main, Msg>()
     defer r.close()
     let state = State {}
+    state.peek.words.list = move words
     let _ = r.next(mut state, picture_frame, picture_view, update)
     let ok = false
     let _ = r.with_window(ui.app.MAIN) { mut w => ok = w.screenshot(path) }
@@ -553,7 +597,18 @@ fn picture_frame(_s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
     sh.window_with(ui.app.MAIN, "picture", ui.app.WindowSpec { kind: .OverlayHud { size: ui.app.Size { w: 800.0, h: 500.0 } } })
 }
 
-fn picture_view(_id: ui.app.Main, _s: State, mut v: ui.View<Msg>) {
+fn picture_view(_id: ui.app.Main, s: State, mut v: ui.View<Msg>) {
+    if !s.peek.words.list.is_empty() {
+        let paper = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xF7F4EEu32, 1.0)) })
+        let ink = v.style(ui.Style { color: .Some(ui.Color.from_rgb(0x1C1B1Au32, 1.0)), font: ui.Font.sized(32.0, ui.FACE_MONO), skip_text_measure: true })
+        v.stack("note", ui.Box { style: paper, w: .Fixed(800.0), h: .Fixed(500.0) }) { mut v =>
+            for i in 0u64..s.peek.words.list.len() {
+                let a = s.peek.words.list[i]
+                v.col("w${i}", place_at(a.x * 800.0, a.y * 500.0)) { mut v => v.text_box("t", a.text, .Fixed(600.0), .Fixed(40.0), ink) }
+            }
+        }
+        return
+    }
     let sky = v.style(ui.Style { gradient: .Some(ui.Gradient { from: ui.Color.from_rgb(0x2B5C8Au32, 1.0), to: ui.Color.from_rgb(0xE8A05Au32, 1.0), vertical: true }) })
     v.col("sky", ui.Box { style: sky, w: .Fixed(800.0), h: .Fixed(500.0) }) { mut v => v.decorative() }
 }

@@ -47,6 +47,12 @@ extern service Native {
     fn read_text(id: u64, path: [u8]) -> u64 = "vlad_read_text";
     fn polish(id: u64, path: [u8], what: u64, part: u64) -> u64 = "vlad_polish";
     fn polished(id: u64, keep: u64) -> u64 = "vlad_polished";
+    // What is written in the images: see read.blood.
+    fn reader() -> u64 = "vlad_reader";
+    fn read_start() -> u64 = "vlad_read_start";
+    fn read_ask(id: u64, path: [u8], hurry: u64) -> u64 = "vlad_read_ask";
+    fn read_take(id: u64, mut out: [u8]) -> u64 = "vlad_read_take";
+    fn give(text: [u8]) -> u64 = "vlad_give";
     fn cursor(kind: u64) -> u64 = "vlad_cursor";
     fn mark(at: [f32]) -> u64 = "vlad_mark";
     fn pixels(path: [u8]) -> u64 = "vlad_pixels";
@@ -229,6 +235,8 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let prefs = load_prefs(home)
     restore(mut s, prefs, floating)
     restore_choices(mut s, prefs)
+    // Turned off, and closed before the log could let go of it.
+    if s.reading.off { forget_words(mut s) }
     rest_as(mut s, s.skin.pill)
     s.linger = 2.0
     s.habits = load_habits(home)
@@ -265,6 +273,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     s.door_fd = Native.door(std.bytes.of_str(home))
     let _ = Native.drag_ready(std.bytes.of_str(if home.is_empty() { "" } else { "${home}/arrastre" }))
     let _ = Native.drop_ready()
+    let _ = Native.read_start()
     if !hotkey { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+V shortcut is taken") }
     if !shooting { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+S shortcut is taken") }
     if !circling { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+F shortcut is taken") }
@@ -353,6 +362,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
             r.invalidate(ui.app.MAIN)
         }
         if read_sheet(mut s, home) { r.invalidate(ui.app.MAIN) }
+        feed_reading(mut s, home)
         let fitted = fit_text(mut s)
         if glancing(s) { s.now = Native.now() }
         let more = false
@@ -433,7 +443,14 @@ fn remember(s: State, home: str, mut prefs: Prefs, mut kept: Kept) needs { std.s
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let shots = std.sys.Env.var("VLAD_SHOTS")
     let floating = std.sys.Env.var("VLAD_FLOAT") is .Some(_)
+    // Vlad reads images in a second one of its own, with no window: see
+    // native/read.m.
+    let reader = std.sys.Env.var("VLAD_READER") is .Some(_)
     provide { ui.WindowHost, Native } {
+        if reader {
+            let _ = Native.reader()
+            return 0u8
+        }
         // Opened from the Finder there is no terminal to complain to.
         let _ = Native.log()
         if shots is .Some(dir) {

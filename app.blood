@@ -96,6 +96,8 @@ pub enum Msg {
     MacPath
     /// The view of the converter: see "convert.blood".
     Convert(ConvertMsg)
+    /// The text of the image in the preview: see "select.blood".
+    Words(WordsMsg)
 }
 
 fn search_id() -> ui.Id { ui.key("surface").child("search-at").child("search") }
@@ -137,6 +139,8 @@ fn step_back(mut s: State) {
         s.welcome = false
     } else if s.convert.on {
         s.convert.on = false
+    } else if words_chosen(s) {
+        let_words_go(mut s)
     } else if s.peek.on {
         close_peek(mut s)
     } else if !s.query.is_empty() {
@@ -317,7 +321,10 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             edit_card(mut s, if s.peek.on { s.peek.id } else { s.keys.picked })
         }
         // In the launcher there are only rows, and the panel stays as it is.
-        .CopyChosen => if s.launch {
+        .CopyChosen => if copy_words(mut s, mut cmds) {
+            by_hand(mut s)
+            refocus(s, mut cmds)
+        } else if s.launch {
             by_hand(mut s)
             let row = mac_taken(s)
             if row != 0u64 {
@@ -407,6 +414,8 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.welcome = false
         } else if mac_taken(s) != 0u64 {
             mac_open(mut s, mac_taken(s))
+        } else if copy_words(mut s, mut cmds) {
+            set_open(mut s, false)
         } else {
             take_and_close(mut s, if s.peek.on { s.peek.id } else { taken(s) }, mut cmds)
         }
@@ -436,7 +445,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             close_peek(mut s)
             refocus(s, mut cmds)
         }
-        .CopyShown => if s.peek.on { take_back(mut s, s.peek.id, mut cmds) }
+        .CopyShown => if s.peek.on && !copy_words(mut s, mut cmds) { take_back(mut s, s.peek.id, mut cmds) }
         // To the settings it is no reason to go: they change what it shows.
         .LostKeys => if s.typing { if s.settings { drop_keys(mut s) } else { set_open(mut s, false) } }
         .MacOpen { key } => mac_open(mut s, key)
@@ -490,6 +499,16 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             refocus(s, mut cmds)
         }
         .Convert(what) => convert_msg(mut s, what, mut cmds)
+        .Words(what) => {
+            if words_msg(mut s, what) {
+                take_keys(mut s)
+                // In the preview, the chosen card is the one on show.
+                s.keys.finding = false
+                s.keys.picked = s.peek.id
+                keep_pick(mut s)
+            }
+            if what is .Down { .. } { refocus(s, mut cmds) }
+        }
         .SwitchMode => if s.mode == Mode.Docked || s.lent { leave_edge(mut s) } else { go_to_edge(mut s) }
         .Quit => {
             // The panel gives way: an image with something to lose is asked about first.

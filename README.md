@@ -24,7 +24,9 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
   the icon of the app each one came from.
 - **All from the keyboard:** Control + Option + V, type to search, Enter to copy.
 - **Drag a card** into another app, the Finder or a terminal.
-- **Preview** with the space bar, and copy the text inside an image.
+- **Preview** with the space bar.
+- **The text in images** can be searched, and selected right on the picture. Codes (QR and
+  bars) can be copied, or opened once you see where they lead.
 - **Pin** what you use all the time and **undo** a deletion.
 - **Find anything on your Mac** from the same search: apps, folders, files, what is
   written inside documents, and system settings.
@@ -121,6 +123,7 @@ click the search field. Closing gives it back, so ⌘V pastes where you were.
 | Previous or next, in the preview | ← and → |
 | Delete the chosen one | Backspace (with an empty search) or ⌘⌫ |
 | Copy the chosen one without closing | ⌘C |
+| Select text of an image, in the preview | Drag over it, or ⌘A; ⌘C copies it |
 | Pin or unpin the chosen one | ⌘P |
 | Draw on the chosen image | ⌘E |
 | Undo a deletion | ⌘Z |
@@ -227,6 +230,8 @@ A TIFF of several pages gives one image per page, in a folder, as a PDF does.
 - **Your data** is in `~/Library/Application Support/Vlad/`, readable only by your user and
   **not encrypted**. The error log is `~/Library/Logs/Vlad.log` (64 KB at most). Nothing
   leaves your Mac but what you choose to search, translate or open on the web.
+- **The text of your images** is read on your Mac and kept with the rest. In
+  **Settings → History** you can turn it off, which also forgets what had been read.
 - **Passwords** are skipped only when their app marks them as secret.
 - **Ignored apps:** what counts is the app in front when something is copied. Copies made by
   an app in the background cannot be told apart.

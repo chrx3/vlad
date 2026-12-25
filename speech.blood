@@ -29,8 +29,11 @@ fn gist(text: str, from: u64) -> str {
 fn holds(t: Tongue, c: Clip, broken: bool) -> str {
     if c.kind == Kind.Image {
         if broken { return say(t, "Image that can't be shown", "Imagen que no se puede mostrar") }
-        if c.w == 0u64 || c.h == 0u64 { return say(t, "Image", "Imagen") }
-        return say(t, "Image, ${c.w} by ${c.h} pixels", "Imagen de ${c.w} por ${c.h} píxeles")
+        let what = if c.w == 0u64 || c.h == 0u64 { say(t, "Image", "Imagen") } else { say(t, "Image, ${c.w} by ${c.h} pixels", "Imagen de ${c.w} por ${c.h} píxeles") }
+        // Only how its text begins: the preview says it all.
+        if !c.words.is_empty() { what.push(say(t, ", that says: ${gist(c.words, 0u64)}", ", que dice: ${gist(c.words, 0u64)}")) }
+        else if !c.codes.is_empty() { what.push(say(t, ", with a code", ", con un código")) }
+        return what
     }
     if c.kind == Kind.Files {
         let count = c.text.split("\n").len()
@@ -69,6 +72,7 @@ pub struct Told {
     unsaved: bool = false
     picked: u64 = 0u64
     row: u64 = 0u64
+    words: u64 = 0u64
     converted: str = ""
     tongue: Tongue = Tongue.English
 }
@@ -98,6 +102,12 @@ pub fn news_of(s: State, mut t: Told) -> str {
         add(mut out, card_name(s.tongue, s.history.clips[i], false))
     }
     t.picked = chosen
+    // Once the button is up: choosing goes through many.
+    if s.peek.words.clicks == 0u32 {
+        let words = if words_chosen(s) { s.peek.words.to - s.peek.words.from } else { 0u64 }
+        if words != 0u64 && words != t.words { add(mut out, "${chosen_words(s.tongue, s.peek.words)}.") }
+        t.words = words
+    }
     let row = if s.typing && s.want_open && !converting(s) { s.mac.picked } else { 0u64 }
     if row != 0u64 && row != t.row && mac_hit(s, row) is .Some(i) {
         add(mut out, mac_spoken(s.tongue, s.mac.hits[i], s.mac.home, s.now))

@@ -25,6 +25,10 @@ pub const ACT_DELETE: u64 = 6u64
 pub const ACT_PIN: u64 = 7u64
 pub const ACT_IGNORE: u64 = 8u64
 pub const ACT_VIEW: u64 = 9u64
+/// Opening and copying the i-th code of an image: these and the next ones, up to
+/// CODES. See read.blood.
+pub const ACT_CODE_OPEN: u64 = 10u64
+pub const ACT_CODE_COPY: u64 = 15u64
 /// Of a colour, and under it each way to write it: see colour.blood.
 pub const ACT_COPY_AS: u64 = 50u64
 pub const ACT_AS_HEX: u64 = 51u64
@@ -104,6 +108,7 @@ pub fn menu_of(t: Tongue, c: Clip) -> Vec<Choice> {
     if c.kind == Kind.Image {
         items.push(Choice { code: ACT_SAVE, label: say(t, "Save Image As…", "Guardar imagen como…") })
         items.push(Choice { code: ACT_READ, label: say(t, "Copy Text from Image", "Copiar el texto de la imagen") })
+        code_choices(t, c, mut items)
     }
     items.push(Choice { code: ACT_PIN, label: if c.pinned { say(t, "Unpin", "Soltar") } else { say(t, "Pin", "Fijar") } })
     items.push(Choice { code: 0u64, label: "" })
@@ -215,6 +220,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         s.copied = a
         s.said = if b == 1u64 { SAID_TEXT_READ } else if b == 0u64 { SAID_NO_TEXT } else { SAID_UNREADABLE }
         cmds.after(std.time.millis(1400), Msg.Forget)
+    } else if what == HEARD_SEEN {
+        s.orders.push(Order.Seen { id: a, how: b })
     } else if what == HEARD_UNSAVED {
         s.unsaved = true
     } else if what == HEARD_SHOT {
@@ -245,9 +252,21 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
     }
 }
 
+/// Puts on the clipboard a text that came out of an image, and says so on it.
+pub fn give_text(mut s: State, id: u64, text: str, said: u64, mut cmds: ui.Cmds<Msg>) {
+    if !text.is_empty() {
+        s.giving = text.clone()
+        s.orders.push(Order.Give)
+    }
+    s.copied = id
+    s.said = said
+    cmds.after(std.time.millis(1400), Msg.Forget)
+}
+
 /// The entry picked in the menu of a card; zero is none.
 fn choose(mut s: State, id: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
-    if code == 0u64 || find(s.history, id) is .None { return }
+    let .Some(i) = find(s.history, id) else { return }
+    if code == 0u64 { return }
     if code == ACT_COPY {
         take_back(mut s, id, mut cmds)
     } else if code == ACT_DELETE {
@@ -264,6 +283,13 @@ fn choose(mut s: State, id: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
         improve_card(mut s, id, code)
     } else if code >= ACT_CONVERT {
         convert_card(mut s, id, code - ACT_CONVERT)
+    } else if code >= ACT_CODE_COPY && code < ACT_CODE_COPY + CODES {
+        let at = code - ACT_CODE_COPY
+        if at < s.history.clips[i].codes.len() { give_text(mut s, id, s.history.clips[i].codes[at].clone(), SAID_COPIED, mut cmds) }
+    } else if code == ACT_READ && knows_words(s.history.clips[i]) {
+        // Read already: there is nothing to wait for.
+        let text = s.history.clips[i].words.clone()
+        give_text(mut s, id, text, if text.is_empty() { SAID_NO_TEXT } else { SAID_TEXT_READ }, mut cmds)
     } else {
         s.orders.push(Order.Act { id, code })
         // The panel would cover the one that asks where to save.

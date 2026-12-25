@@ -30,6 +30,8 @@ pub struct Peek {
     goal: f32 = 0.0
     sheet: Sheet = Sheet {}
     pics: Vec<Pic> = []
+    /// The words of an image: see select.blood.
+    words: Words = Words {}
 }
 
 /// What a copy says in the preview, top to bottom.
@@ -124,6 +126,20 @@ pub fn fit_image(c: Clip, w: f32, h: f32) -> (f32, f32) {
     (whole(iw * k2), whole(ih * k2))
 }
 
+/// Where an image goes in a preview this wide and this tall over its foot: x, y,
+/// width and height.
+fn fitted_at(c: Clip, w: f32, h: f32) -> (f32, f32, f32, f32) {
+    let (iw, ih) = fit_image(c, w - 2.0 * EDGE, h - EDGE)
+    (whole((w - iw) / 2.0), whole((h + EDGE - ih) / 2.0), iw, ih)
+}
+
+/// The same of the image on show, once grown.
+pub fn shown_picture(s: State) -> (f32, f32, f32, f32) {
+    let .Some(i) = shown_clip(s) else { return (0.0, 0.0, 0.0, 0.0) }
+    let (w, h) = peek_room(s)
+    fitted_at(s.history.clips[i], w, h)
+}
+
 // ---- opening and moving ----
 
 pub fn open_peek(mut s: State, id: u64) {
@@ -138,6 +154,7 @@ fn show_in_peek(mut s: State, id: u64) {
         s.peek.scroll = Spring {}
         s.peek.goal = 0.0
         s.peek.sheet = Sheet {}
+        s.peek.words = Words {}
         s.peek.id = id
     }
     // With the keyboard, the preview and the chosen card are the same one.
@@ -148,7 +165,10 @@ fn show_in_peek(mut s: State, id: u64) {
     follow_card(mut s, id)
 }
 
-pub fn close_peek(mut s: State) { s.peek.on = false }
+pub fn close_peek(mut s: State) {
+    s.peek.on = false
+    let_words_go(mut s)
+}
 
 /// The copy before or after the one shown, in the order of the history.
 pub fn turn_peek(mut s: State, forward: bool) {
@@ -183,6 +203,7 @@ pub fn reset_peek(mut s: State) {
     s.peek.scroll = Spring {}
     s.peek.goal = 0.0
     s.peek.sheet = Sheet {}
+    s.peek.words = Words {}
 }
 
 fn peek_last(s: State) -> f32 {
@@ -337,9 +358,9 @@ pub fn about(t: Tongue, c: Clip) -> str {
 // ---- the view ----
 
 fn peek_image(s: State, c: Clip, mut v: ui.View<Msg>, w: f32, h: f32) {
-    let (iw, ih) = fit_image(c, w - 2.0 * EDGE, h - EDGE)
+    let (x, y, iw, ih) = fitted_at(c, w, h)
     if iw < 1.0 || ih < 1.0 { return }
-    let at = place_at(whole((w - iw) / 2.0), whole((h + EDGE - ih) / 2.0))
+    let at = place_at(x, y)
     let picture: Option<ui.ImageId> = match pic_of(s, 0u64) {
         .Some(p) => .Some(p.image)
         // Until the large one is made, the one of the card, if it is not cut.
@@ -353,7 +374,27 @@ fn peek_image(s: State, c: Clip, mut v: ui.View<Msg>, w: f32, h: f32) {
         v.col("picture-at", at) { mut v => v.image_styled("picture", ui.Size { w: iw, h: ih }, image, round) }
         say_over(mut v, "picture-name", at, iw, ih, card_name(s.tongue, c, false))
     }
+    if !words_ready(s) { return }
+    // All of it, for who cannot see the image.
+    say_over(mut v, "picture-text", at, iw, ih, words_text(s.peek.words.list, 0u64, s.peek.words.list.len()))
+    if words_chosen(s) {
+        let ink = v.style(ui.Style { bg: .Some(tinted(s, 0.35)), radius: 3.0, border_w: 1.0, border: .Some(tinted(s, 0.95)) })
+        let bars = chosen_bars(s.peek.words, iw, ih)
+        for i in 0u64..bars.len() {
+            let (bx, by, bw, bh) = bars[i]
+            v.col("chosen${i}-at", place_at(x + bx, y + by)) { mut v =>
+                v.col("chosen${i}", ui.Box { style: ink, w: .Fixed(bw), h: .Fixed(bh) }) { mut v => v.decorative() }
+            }
+        }
+    }
+    v.col("written-at", at) { mut v =>
+        v.col("written", ui.Box { w: .Fixed(iw), h: .Fixed(ih) }) { mut v => v.decorative() }
+        v.on_input { move e => words_input(e) }
+    }
 }
+
+/// The colour of Appearance, see through.
+fn tinted(s: State, alpha: f32) -> ui.Color { ui.Color.from_rgb(accent(s.skin.color), alpha) }
 
 /// A picture says nothing to a screen reader: this lays over it, with no ink,
 /// what it shows.
@@ -432,11 +473,12 @@ pub fn peek_view(s: State, mut v: ui.View<Msg>, b: Pane) {
                 let words = v.style(ui.Style { color: .Some(white(0.72)), font: ui.Font.aligned(11.5, ui.FACE_REGULAR, .Center) })
                 v.col("about-at", place_at(44.0, box.h - 31.0)) { mut v =>
                     v.col("about", ui.Box { w: .Fixed(box.w - 88.0), h: .Fixed(LINE), style: window }) { mut v =>
-                        v.text_box("t", if notice_of(s, c.id) is .Some(said) { said_words(s.tongue, said) } else { about(s.tongue, c) }, .Fill, .Hug, words)
+                        let said = if notice_of(s, c.id) is .Some(notice) { said_words(s.tongue, notice) } else if words_chosen(s) { chosen_words(s.tongue, s.peek.words) } else { about(s.tongue, c) }
+                        v.text_box("t", said, .Fill, .Hug, words)
                     }
                 }
                 hit(mut v, "back", say(s.tongue, "Back to History", "Volver al historial"), 8.0, box.h - 36.0, ACTION, ACTION, buttons, false, Msg.Back)
-                hit(mut v, "copy", say(s.tongue, "Copy", "Copiar"), box.w - 8.0 - ACTION, box.h - 36.0, ACTION, ACTION, buttons, false, Msg.CopyShown)
+                hit(mut v, "copy", if words_chosen(s) { say(s.tongue, "Copy Selected Text", "Copiar el texto elegido") } else { say(s.tongue, "Copy", "Copiar") }, box.w - 8.0 - ACTION, box.h - 36.0, ACTION, ACTION, buttons, false, Msg.CopyShown)
             }
         }
         // What is under it takes no press through it, nor tears the island off.

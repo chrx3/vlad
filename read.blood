@@ -1,0 +1,240 @@
+namespace vlad
+
+// What is written in the images: which one is read next, what is kept of it and
+// what its codes (QR and bars) offer. native/read.m does the reading. Pure, but
+// for the end.
+
+/// The news of a reading, after those of "carry.blood": VLAD_SEEN.
+pub const HEARD_SEEN: u64 = 16u64
+
+/// How it ended, as in native/vlad.h.
+pub const SEEN_NOTHING: u64 = 0u64
+pub const SEEN_FOUND: u64 = 1u64
+pub const SEEN_UNREADABLE: u64 = 2u64
+/// By a simpler reader: good to choose from, not to be kept.
+pub const SEEN_ROUGHLY: u64 = 3u64
+/// The model failed: it says nothing about the image.
+pub const SEEN_NOT_NOW: u64 = 4u64
+
+pub struct Reading {
+    /// Turned off in Settings.
+    off: bool = false
+    /// One is being read for the history, by the id of its copy; with 0, only the
+    /// model is being readied.
+    busy: bool = false
+    asked: u64 = 0u64
+    /// The model has read something.
+    ready: bool = false
+    /// The one being read for the preview, 0 none.
+    waited: u64 = 0u64
+}
+
+// ---- for the history ----
+
+/// The next image to read: of those not read yet, the newest. One in the bin is
+/// left alone.
+pub fn next_to_read(s: State) -> Option<u64> {
+    if s.reading.off { return .None }
+    let i = s.history.clips.len()
+    while i > 0u64 {
+        i -= 1u64
+        if s.history.clips[i].kind == Kind.Image && !s.history.clips[i].read { return .Some(s.history.clips[i].id) }
+    }
+    .None
+}
+
+/// Nothing moves and nothing is held: a reading takes no frame from anyone.
+pub fn reads_now(s: State) -> bool {
+    !s.reading.busy && !animating(s) && s.held == 0u64 && !s.carrying && !s.menu && !s.touring
+}
+
+/// What came out of an image: its words, each with its place, and its codes.
+pub struct Seen {
+    list: Vec<Written> = []
+    codes: Vec<str> = []
+}
+
+fn share_of(text: str) -> f32 { number(text).to_f32() / 10000.0 }
+
+/// Understands what "vlad_read_take" writes.
+pub fn seen_of(text: str) -> Seen {
+    let seen = Seen {}
+    for line in text.split("\n") {
+        let f = line.split("\t")
+        if f[0u64] == "w" && f.len() == 7u64 {
+            seen.list.push(Written { line: number(f[1u64]), x: share_of(f[2u64]), y: share_of(f[3u64]), w: share_of(f[4u64]), h: share_of(f[5u64]), text: f[6u64].clone() })
+        } else if f[0u64] == "c" && f.len() == 2u64 {
+            seen.codes.push(unescape(f[1u64]))
+        }
+    }
+    seen
+}
+
+/// Keeps what was read in an image, and writes it in "line" for the log. False
+/// if there is no such copy any more, it had been read or nobody wants it.
+pub fn keep_seen(mut s: State, id: u64, seen: Seen, mut line: str) -> bool {
+    if s.reading.off { return false }
+    let .Some(i) = find(s.history, id) else { return false }
+    if s.history.clips[i].kind != Kind.Image || s.history.clips[i].read { return false }
+    let words = words_text(seen.list, 0u64, seen.list.len())
+    if words.len() > HELD { words = words[0u64..words.floor_char_boundary(HELD)].clone() }
+    s.history.clips[i].read = true
+    s.history.clips[i].words = move words
+    s.history.clips[i].codes.clear()
+    for code in seen.codes { if code.len() <= HELD { s.history.clips[i].codes.push(code.clone()) } }
+    read_lines(s.history.clips[i], mut line)
+    // It may be what is being looked for.
+    if s.want_open && !s.query.is_empty() { rearrange(mut s) }
+    true
+}
+
+/// The line of an image where a search found it, for a row that does not show it.
+/// "query" is already folded.
+pub fn found_line(c: Clip, query: str) -> str {
+    let first = query.split(" ")[0u64].clone()
+    for line in c.words.split("\n") { if folded_contains(line, first) { return gist(line, 0u64) } }
+    for code in c.codes { if folded_contains(code, first) { return gist(code, 0u64) } }
+    gist(c.words, 0u64)
+}
+
+/// All the text of an image is known, and not only the start of a long one.
+pub fn knows_words(c: Clip) -> bool { c.read && c.words.len() + 4u64 <= HELD }
+
+/// Forgets all that was read. The log lets go of it as of what is deleted.
+pub fn forget_words(mut s: State) {
+    let any = false
+    for i in 0u64..s.history.clips.len() { if unread(mut s.history.clips[i]) { any = true } }
+    for i in 0u64..s.trash.len() { if unread(mut s.trash[i]) { any = true } }
+    if any { s.orders.push(Order.Unread) }
+}
+
+fn unread(mut c: Clip) -> bool {
+    if !c.read && c.codes.is_empty() { return false }
+    c.read = false
+    c.words = ""
+    c.codes.clear()
+    true
+}
+
+/// The switch of the settings.
+pub fn switch_reading(mut s: State) {
+    s.reading.off = !s.reading.off
+    s.choices += 1u64
+    if !s.reading.off { return }
+    forget_words(mut s)
+    // What was found by its text is no longer there.
+    if s.want_open && !s.query.is_empty() { rearrange(mut s) }
+}
+
+pub fn read_words(t: Tongue, off: bool) -> str {
+    if off { say(t, "Off: what had been read is forgotten.", "Apagado: lo que se había leído se olvida.") }
+    else { say(t, "They are read on this Mac, little by little.", "Se leen en este Mac, de a poco.") }
+}
+
+// ---- its codes ----
+
+/// The most of its codes that the menu of an image offers, and of a name in it.
+pub const CODES: u64 = 5u64
+const PLACE: u64 = 44u64
+
+fn plain_byte(b: u8) -> bool { (b >= 48u8 && b <= 57u8) || (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || b == 45u8 || b == 46u8 }
+
+/// Where a code leads, if it is an address that can be opened: its host, or who
+/// a mail is for. Anyone can print a code, so what is not plain is only copied:
+/// "https://bank.com@other.com" goes to the second.
+pub fn code_place(code: str) -> Option<str> {
+    for i in 0u64..code.len() {
+        let b = code.byte(i)
+        if b <= 32u8 || b >= 127u8 || b == 92u8 { return .None }
+    }
+    let small = fold(code)
+    if small.starts_with("mailto:") {
+        let end = 7u64
+        let at = 0u64
+        while end < code.len() && code.byte(end) != 63u8 {
+            let b = code.byte(end)
+            if b == 64u8 { at += 1u64 } else if !plain_byte(b) && b != 95u8 && b != 43u8 { return .None }
+            end += 1u64
+        }
+        if at != 1u64 || code.byte(7u64) == 64u8 || code.byte(end - 1u64) == 64u8 { return .None }
+        return .Some(tail_of(code[7u64..end].clone()))
+    }
+    let from = if small.starts_with("https://") { 8u64 } else if small.starts_with("http://") { 7u64 } else { return .None }
+    let end = from
+    let port = false
+    while end < code.len() {
+        let b = code.byte(end)
+        if b == 47u8 || b == 63u8 || b == 35u8 { break }
+        if b == 58u8 && !port && end > from { port = true }
+        else if port && (b < 48u8 || b > 57u8) { return .None }
+        else if !plain_byte(b) { return .None }
+        end += 1u64
+    }
+    if end == from { return .None }
+    .Some(tail_of(small[from..end].clone()))
+}
+
+/// Of a long name its end, which is what says whose it is.
+fn tail_of(name: str) -> str {
+    if name.len() <= PLACE { return name.clone() }
+    "…${name[name.len() - PLACE..name.len()]}"
+}
+
+/// What the menu of an image offers for its codes: to open those that lead
+/// somewhere, saying where, and to copy the rest.
+pub fn code_choices(t: Tongue, c: Clip, mut items: Vec<Choice>) {
+    for i in 0u64..c.codes.len() {
+        if i == CODES { return }
+        if code_place(c.codes[i]) is .Some(place) {
+            items.push(Choice { code: ACT_CODE_OPEN + i, label: say(t, "Open Link: ${place}", "Abrir enlace: ${place}") })
+            continue
+        }
+        let label = say(t, "Copy Code", "Copiar el código")
+        // With one alone there is nothing to tell apart.
+        if c.codes.len() > 1u64 { label = "${label}: ${gist(c.codes[i], 0u64)}" }
+        items.push(Choice { code: ACT_CODE_COPY + i, label })
+    }
+}
+
+// ---- what needs the system ----
+
+/// Asks for the next reading, if there is one and it is a good moment. Before
+/// any other, the image on show.
+pub fn feed_reading(mut s: State, home: str) needs { Native } {
+    if home.is_empty() { return }
+    if wants_words(s) is .Some(id) {
+        if Native.read_ask(id, std.bytes.of_str(image_path(home, id)), 1u64) == 1u64 { s.reading.waited = id }
+        s.peek.words = Words { id }
+    }
+    if !reads_now(s) { return }
+    let next = next_to_read(s)
+    // With nothing to read the model is readied all the same, once: the first
+    // one to ask for a text would have to wait for it.
+    if next is .None && s.reading.ready { return }
+    let id = next ?? 0u64
+    let path = if id == 0u64 { "" } else { image_path(home, id) }
+    if Native.read_ask(id, std.bytes.of_str(path), 0u64) == 1u64 {
+        s.reading.busy = true
+        s.reading.asked = id
+    }
+}
+
+/// Takes what was read in the image of a copy, for the history and for the
+/// preview.
+pub fn take_seen(mut s: State, home: str, id: u64, how: u64) needs { Native, std.sys.Fs, std.sys.Stdio } {
+    if s.reading.busy && s.reading.asked == id { s.reading.busy = false }
+    if s.reading.waited == id { s.reading.waited = 0u64 }
+    if how != SEEN_NOT_NOW && how != SEEN_ROUGHLY { s.reading.ready = true }
+    if id == 0u64 || how == SEEN_NOT_NOW { return }
+    let none: Vec<u8> = []
+    let n = Native.read_take(id, mut none.items.slice_mut(0u64, 0u64))
+    // Asked for twice, for the preview and for the history, and taken already.
+    if n == 0u64 && how == SEEN_FOUND { return }
+    let buf = std.Vec.with_capacity<u8>(n)
+    for _i in 0u64..n { buf.push(0u8) }
+    if n > 0u64 { let _ = Native.read_take(id, mut buf.items.slice_mut(0u64, n)) }
+    let seen = seen_of(std.text.from_utf8_lossy(buf.view_of()))
+    let line = ""
+    if how != SEEN_ROUGHLY && keep_seen(mut s, id, seen, mut line) { let _ = note(mut s, home, line) }
+    if s.peek.words.id == id && s.peek.words.list.is_empty() { s.peek.words.list = move seen.list }
+}

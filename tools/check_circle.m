@@ -340,7 +340,7 @@ static CGImageRef page(BOOL dark, NSString *held, CGFloat k) CF_RETURNS_RETAINED
 static void reading(void) {
     CGImageRef still = page(NO, @"https://vlad.example/qr", 2);
     // The first time on a Mac the model takes long to be ready.
-    NSArray<VladSpot *> *words = vlad_words_in(still);
+    NSArray<VladSpot *> *words = vlad_circle_words(still, 2);
     VladSpot *bat, *title;
     for (VladSpot *one in words) {
         if ([one.text isEqualToString:@"bat"]) bat = one;
@@ -349,9 +349,9 @@ static void reading(void) {
     expect(bat && title && bat.line != title.line, "the words of a picture are read one by one");
     // "The smallest " is some 105 points long at this size.
     expect(bat && fabs(NSMinX(bat.at) / 2 - 224) < 14 && NSMidY(bat.at) / 2 > 160 && NSMidY(bat.at) / 2 < 186 && NSWidth(bat.at) / 2 < 45, "and each says where it is");
-    NSArray<VladSpot *> *codes = vlad_codes_in(still);
+    NSArray<VladSpot *> *codes = vlad_circle_codes(still, 2);
     expect(codes.count == 1 && codes[0].code && [codes[0].text isEqualToString:@"https://vlad.example/qr"] && NSPointInRect(NSMakePoint(940 * 2, 220 * 2), codes[0].at), "a code too");
-    expect(!vlad_words_in(NULL) && !vlad_codes_in(NULL), "without a picture there is nothing to say");
+    expect(!vlad_circle_words(NULL, 1) && !vlad_circle_codes(NULL, 1), "without a picture there is nothing to say");
     CGImageRelease(still);
 }
 

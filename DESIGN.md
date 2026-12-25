@@ -158,6 +158,43 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - It shows all the content. Of a huge text, the beginning (200 KB or 3,000
   lines), and it says so; copying gives the whole text. **[test]**
 - An image is never enlarged beyond one point per pixel.
+- The text of an image is chosen as on a page: over it the pointer is that of
+  text; dragging takes words in reading order, two clicks a word, three a line
+  and ⌘A all of it. ⌘C, Enter and the button copy what is chosen; with nothing
+  chosen, the image as always. **[test]**
+- What is chosen is dyed with the colour of Appearance over the image, one bar a
+  line, with an edge of the same colour: it shows on white and on black. The
+  foot says how many words and what copies them.
+- A click lets go of it, and so does Esc before it closes the preview. Nothing is
+  chosen by a click alone, and choosing neither drags the card nor tears the
+  island off. While the button is down the panel does not close by time.
+  **[test]**
+
+### What is written in the images
+
+- Every image is read once, after it is saved, and those already there little by
+  little: one at a time, the newest first and with the lowest priority. Never
+  while something moves or is held, in the first seconds, in Low Power Mode or
+  on a Mac that is too hot. An image with no text is not read again. **[test]**
+- What was read is looked for as any text is, here and in the launcher, whose
+  row says the line where it was found. **[test]** "Copy Text from Image" has it
+  at once if it was read; of a long one only the start is kept, and then it is
+  read again. **[test]**
+- A second Vlad with no window does the reading (`native/read.m`), and goes 20 s
+  after the last one. The model takes over 100 MB, and one that could not be
+  readied leaves its process unable to read: if that happens, or if an image
+  brings it down, another one takes its place. **[test]** (`tools/check_read.m`)
+- The system misses text in images of more than some 1,400 pixels a side: they
+  are read in pieces that share a border. **[test]** (`tools/check_read.m`)
+- Spanish and English are both read, the language of the interface first: it
+  gets fewer letters wrong than letting the system guess.
+- The model is readied after opening Vlad even with nothing to read, or whoever
+  first asked for a text would wait for it.
+- **A code never opens by itself.** The menu of the image offers "Open Link" only
+  for a plain address of the web or of mail, and says where it goes: anyone can
+  print a code. If its name is long, what is seen is its end, which says whose it
+  is. Anything else (`javascript:`, `file:`, a user before the "@") can only be
+  copied. **[test]**
 
 ## 5. Text with emoji
 
@@ -183,6 +220,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - In groups, each on its veil (white at 11 %): a name and, under it, what it
   does. No text is cut or reaches a control (`tools/check_sheet.m`).
 - General has the one switch of the sounds (§17).
+- History has that of "Search Text in Images", on as it comes. Off, only the
+  image in the preview is read, and none of it is kept; what had been read is
+  forgotten, in memory and on disk. **[test]**
 - The version goes at the foot of General, discreet.
 
 ### Switches and sliders: one family
@@ -253,8 +293,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   (`ancho`, `alto`, `modo`, `gota_x`, `gota_y`, `latido`, `bienvenida`,
   `sonidos`, `idioma` (`en` or `es`), an `ignorar.<bundle>=<name>` per app and, from
   Appearance, `color`, `intensidad`, `degradado`, `vidrio`, `oscurecido`,
-  `letra`, `movimiento` and `isla` (`pildora`); `lanzador`, the shortcut of §14; and `marca`,
-  `resaltador`, `tapado` and `grosor`, the colours and the thickness of §18). What is not
+  `letra`, `movimiento` and `isla` (`pildora`); `lanzador`, the shortcut of §14; `marca`,
+  `resaltador`, `tapado` and `grosor`, the colours and the thickness of §18; and
+  `leer` (`no`), for the text of the images). What is not
   understood is kept. It is written when a change ends. **[test]**
 - In `costumbres`, beside it, what the launcher learned (see §14). With nothing
   learned there is no file. **[test]**
@@ -263,9 +304,11 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The line breaks in the log are always those of the original card (172 pt of
   text). Those for other widths are worked out in memory and not saved: so the
   format does not change and old histories read the same.
-- What is new in the log goes on lines of its own (`*` pin, `@` app of a copy),
-  which older versions skip. A half line is sealed before another is written.
-  **[test]**
+- What is new in the log goes on lines of its own (`*` pin, `@` app of a copy,
+  `#` what was read in an image and `%` what a code of it says), which older
+  versions skip. A half line is sealed before another is written. **[test]**
+- An image has a `#` line even if there was nothing to read; one without it is
+  still to be read. Deleting the image takes both out of the disk. **[test]**
 - The names on disk are in Spanish and stay so, whatever the language of the
   interface: `historial.log`, `ajustes` and its keys and values, `costumbres`,
   `images/`, `texts/` and `arrastre/`.
@@ -280,6 +323,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - VoiceOver: every control has a name and a role in the language of the
   interface, switches say their state and notices are announced without moving
   the focus. **[test]**
+- The card of an image says how its text begins, and no more; the preview, all
+  of it. What is chosen there is announced once the button is up. **[test]**
 
 ## 11. Searching the Mac
 
@@ -656,7 +701,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   letter and Return always copies: nothing opens by surprise. **[test]**
 - Reading is done on the Mac. Only the text leaves it, and only with Search, as in
   the launcher, or Translate, whose button says that it goes to the web. The
-  picture never does. A text that is still being read cannot be sent. **[test]**
+  picture never does: the reader gets it in a file only this user can read, gone
+  as soon as it is read. A text that is still being read cannot be sent. **[test]**
 - Only http, https and mail addresses open, also those of a code, and what is shown
   is their real host. **[test]**
 - White words over the card have 4.5 to 1 on a white page, whatever the glass does;
