@@ -18,6 +18,14 @@ NSArray<NSString *> *vlad_shot_args(NSRect r, uint32_t window, NSString *file) {
     return @[@"-x", @"-R", [NSString stringWithFormat:@"%g,%g,%g,%g", r.origin.x, top - NSMaxY(r), r.size.width, r.size.height], file];
 }
 
+// Its copy, and then its flight from where it was, from the bottom left.
+void vlad_shot_keep(NSData *png, NSRect from) {
+    uint64_t stamp = vlad_keep_shot(png);
+    CGImageRef image = CGImageRetain([[NSBitmapImageRep alloc] initWithData:png].CGImage);
+    shot_said(vlad_catch(image, from, png, stamp) ? VLAD_SHOT_HELD : VLAD_SHOT_DONE);
+    CGImageRelease(image);
+}
+
 static void shot_taken(NSString *what, NSString *file, NSInteger asked, NSRect r) {
     NSData *png = [NSData dataWithContentsOfFile:file];
     if (!png.length) {
@@ -27,10 +35,7 @@ static void shot_taken(NSString *what, NSString *file, NSInteger asked, NSRect r
     }
     if (![what isEqualToString:@"words"]) {
         [NSFileManager.defaultManager removeItemAtPath:file error:nil];
-        uint64_t stamp = vlad_keep_shot(png);
-        CGImageRef image = CGImageRetain([[NSBitmapImageRep alloc] initWithData:png].CGImage);
-        shot_said(vlad_catch(image, r, png, stamp) ? VLAD_SHOT_HELD : VLAD_SHOT_DONE);
-        CGImageRelease(image);
+        vlad_shot_keep(png, r);
         return;
     }
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -50,27 +55,29 @@ static BOOL shot_busy;
 // else could be chosen until it ended.
 static const double SHOT_MOST = 8;
 
-static void shot_take(NSString *what, NSRect r, uint32_t window, NSInteger asked) {
+// Takes a picture. "over" gets its file, which is its to delete; if it could not
+// be taken there is nothing there.
+void vlad_shot_file(NSRect r, uint32_t window, void (^over)(NSString *file)) {
     NSString *name = [NSString stringWithFormat:@"vlad-%@.png", NSUUID.UUID.UUIDString];
     NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:name];
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:@"/usr/sbin/screencapture"];
     task.arguments = vlad_shot_args(r, window, file);
-    task.terminationHandler = ^(NSTask *over) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            shot_busy = NO;
-            shot_taken(what, file, asked, r);
-            // Its frame stays until the picture is over it, or it would blink.
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ if (!shot_busy) vlad_pick_end(); });
-        });
-    };
+    task.terminationHandler = ^(NSTask *done) { dispatch_async(dispatch_get_main_queue(), ^{ over(file); }); };
     if (![task launchAndReturnError:nil]) {
-        shot_busy = NO;
-        vlad_pick_end();
-        shot_said(VLAD_SHOT_FAILED);
+        over(file);
         return;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(SHOT_MOST * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (task.running) [task terminate]; });
+}
+
+static void shot_take(NSString *what, NSRect r, uint32_t window, NSInteger asked) {
+    vlad_shot_file(r, window, ^(NSString *file) {
+        shot_busy = NO;
+        shot_taken(what, file, asked, r);
+        // Its frame stays until the picture is over it, or it would blink.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ if (!shot_busy) vlad_pick_end(); });
+    });
 }
 
 // One at a time. 0 if it is not one of them or there is one under way.

@@ -74,6 +74,10 @@ NSString *vlad_ocr(NSString *path);
 uint64_t vlad_shoot(NSString *what);
 /// What the system's tool is told, for a place of the screen or for a window.
 NSArray<NSString *> *vlad_shot_args(NSRect r, uint32_t window, NSString *file);
+/// Takes it into a file, which is of whoever asked; there is none if it failed.
+void vlad_shot_file(NSRect r, uint32_t window, void (^over)(NSString *file));
+/// A picture of the screen, kept and flown to the notch from where it was.
+void vlad_shot_keep(NSData *png, NSRect from);
 
 // pick.m: choosing what goes in it. A window of these is never the island.
 @interface VladAside : NSPanel
@@ -89,6 +93,8 @@ BOOL vlad_is_aside(NSWindow *window);
 void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window));
 void vlad_pick_end(void);
 BOOL vlad_picking(void);
+/// What can be done, for the foot of a screen of this size.
+NSView *vlad_foot_hint(NSString *said, NSSize all);
 
 // Where the island rests on a screen: in its notch, as the black tab that passes
 // for one, nowhere to be seen (it floats) or as a pill that hides.

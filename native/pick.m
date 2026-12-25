@@ -99,6 +99,22 @@ BOOL vlad_is_aside(NSWindow *window) { return [window isKindOfClass:VladAside.cl
 }
 @end
 
+// What can be done, at the foot of a screen of this size.
+NSView *vlad_foot_hint(NSString *said, NSSize all) {
+    NSTextField *words = [NSTextField labelWithString:said];
+    words.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+    words.textColor = NSColor.whiteColor;
+    [words sizeToFit];
+    CGFloat w = ceil(NSWidth(words.frame)) + 36, h = 34;
+    NSView *hint = [[NSView alloc] initWithFrame:NSMakeRect(round((all.width - w) / 2), round(all.height * 0.86), w, h)];
+    hint.wantsLayer = YES;
+    hint.layer.cornerRadius = h / 2;
+    hint.layer.backgroundColor = [NSColor colorWithSRGBRed:0.07 green:0.01 blue:0.02 alpha:0.86].CGColor;
+    words.frameOrigin = NSMakePoint(18, round((h - NSHeight(words.frame)) / 2));
+    [hint addSubview:words];
+    return hint;
+}
+
 // ---- choosing ----
 
 @interface VladPick : NSView
@@ -181,17 +197,7 @@ static uint32_t pick_window(NSPoint p, NSRect *frame) {
 // What can be done, at the foot, until something is.
 - (void)hint {
     [_hint removeFromSuperview];
-    NSTextField *words = [NSTextField labelWithString:self.said];
-    words.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
-    words.textColor = NSColor.whiteColor;
-    [words sizeToFit];
-    CGFloat w = ceil(NSWidth(words.frame)) + 36, h = 34;
-    _hint = [[NSView alloc] initWithFrame:NSMakeRect(round((NSWidth(self.bounds) - w) / 2), round(NSHeight(self.bounds) * 0.86), w, h)];
-    _hint.wantsLayer = YES;
-    _hint.layer.cornerRadius = h / 2;
-    _hint.layer.backgroundColor = [NSColor colorWithSRGBRed:0.07 green:0.01 blue:0.02 alpha:0.86].CGColor;
-    words.frameOrigin = NSMakePoint(18, round((h - NSHeight(words.frame)) / 2));
-    [_hint addSubview:words];
+    _hint = vlad_foot_hint(self.said, self.bounds.size);
     [self addSubview:_hint];
 }
 - (void)unhint {
