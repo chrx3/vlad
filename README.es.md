@@ -24,7 +24,9 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
   pareja y con el icono de la app de donde vino cada uno.
 - **Todo con el teclado:** Control + Opción + V, escribes para buscar y Enter lo copia.
 - **Arrastra una tarjeta** a otra app, al Finder o a la terminal.
-- **Vista previa** con la barra espaciadora, y copia el texto que aparece en una imagen.
+- **Vista previa** con la barra espaciadora.
+- **El texto de las imágenes** se puede buscar, y también seleccionar sobre la misma imagen.
+  Los códigos (QR y de barras) se copian, o se abren después de ver a dónde llevan.
 - **Fija** lo que usas siempre y **deshaz** lo que borraste sin querer.
 - **Encuentra lo que sea en tu Mac** desde el mismo buscador: apps, carpetas, archivos, lo
   escrito dentro de los documentos y los ajustes del sistema.
@@ -113,6 +115,7 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega donde es
 | Pasar a la anterior o siguiente, en la vista | ← y → |
 | Borrar la elegida | Retroceso (con el buscador vacío) o ⌘⌫ |
 | Copiar la elegida sin cerrar | ⌘C |
+| Seleccionar texto de una imagen, en la vista | Arrastrar sobre él, o ⌘A; ⌘C lo copia |
 | Fijar o soltar la elegida | ⌘P |
 | Deshacer un borrado | ⌘Z |
 | Cambiar de filtro | Tab y ⇧Tab |
@@ -196,6 +199,8 @@ Un TIFF de varias páginas da una imagen por página, en una carpeta, como un PD
   usuario y **sin cifrar**. El registro de errores está en `~/Library/Logs/Vlad.log`
   (no pasa de 64 KB). Nada sale del Mac, salvo lo que elijas buscar o
   abrir en la web.
+- **El texto de tus imágenes** se lee en tu Mac y queda junto a lo demás. En
+  **Ajustes → Historial** lo puedes apagar, y entonces también se olvida lo ya leído.
 - **Contraseñas:** solo se saltan las que su app marca como secretas. Una contraseña
   copiada desde otro lugar sí queda guardada.
 - **Apps ignoradas:** cuenta la app que está al frente al copiar. Lo que copie una app
