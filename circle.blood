@@ -1,0 +1,70 @@
+namespace vlad
+
+// Circle to search: the addresses the text that was circled goes to. Drawing,
+// reading and the card are in native/circle.m. Only this text leaves the Mac,
+// never the picture, and only when Search or Translate is pressed.
+
+/// What was asked for, as in native/vlad.h. BACK translates what is already in
+/// the language of the interface into the other one.
+const CIRCLE_SEARCH: u64 = 1u64
+const CIRCLE_TRANSLATE: u64 = 2u64
+const CIRCLE_BACK: u64 = 3u64
+/// Bytes of text that go: an address much longer is turned down over there.
+const SEARCH_MOST: u64 = 2000u64
+const TRANSLATE_MOST: u64 = 4000u64
+/// No screen holds this much text.
+const CIRCLED_MOST: u64 = 1000000u64
+
+/// The text is ready on the native side, for the loop to fetch it.
+pub fn circle_heard(mut s: State, how: u64, bytes: u64) {
+    if how < CIRCLE_SEARCH || how > CIRCLE_BACK || bytes == 0u64 || bytes > CIRCLED_MOST { return }
+    s.orders.push(Order.Send { how, bytes })
+}
+
+/// Up to so many bytes, without cutting a letter in half.
+fn kept_to(text: str, limit: u64) -> str {
+    if text.len() <= limit { text.clone() } else { text[0u64..text.floor_char_boundary(limit)].clone() }
+}
+
+/// Lines that end only because the page is that wide make one again. A line that
+/// ends like a sentence, or a heading, stays apart: it is translated on its own.
+fn unwrapped(text: str) -> str {
+    let out = ""
+    let open = false
+    for line in text.split("\n") {
+        let bare = line.trim()
+        if bare.is_empty() {
+            open = false
+            continue
+        }
+        // A word that goes on in the next line has its hyphen already.
+        if !out.is_empty() && !out.ends_with("-") { out.push(if open { " " } else { "\n" }) }
+        out.push(bare)
+        open = !ends_sentence(bare)
+    }
+    out
+}
+
+fn ends_sentence(line: str) -> bool {
+    for mark in [".", "!", "?", ":", "…", ".”", ".\"", ".»", ".)"] { if line.ends_with(mark) { return true } }
+    false
+}
+
+/// Everything in one line, as it would be typed.
+fn in_a_line(text: str) -> str { unwrapped(text).replace("\n", " ").replace("\t", " ") }
+
+/// The page that translates a text. The system can do it on the Mac, but only for
+/// apps in Swift, so the button says that this goes to the web.
+pub fn translate_address(text: str, to: Tongue) -> str {
+    let code = say(to, "en", "es")
+    "https://translate.google.com/?sl=auto&tl=${code}&op=translate&text=${web_escaped(kept_to(unwrapped(text), TRANSLATE_MOST))}"
+}
+
+/// Where the text goes. None if there is nothing in it.
+pub fn circle_address(t: Tongue, how: u64, text: str) -> Option<str> {
+    if text.trim().is_empty() { return .None }
+    // The same search as the last row of the launcher.
+    if how == CIRCLE_SEARCH { return .Some(web_address(kept_to(in_a_line(text), SEARCH_MOST))) }
+    let other = if t == Tongue.English { Tongue.Spanish } else { Tongue.English }
+    .Some(translate_address(text, if how == CIRCLE_BACK { other } else { t }))
+}

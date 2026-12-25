@@ -1,0 +1,110 @@
+namespace vlad
+
+// A colour, written as each place wants it: see "Copy As" in the menu of a card.
+// Everything is in sRGB, which is what "#D9114B" means on any screen.
+
+pub struct Paint {
+    red: u64
+    green: u64
+    blue: u64
+    /// From 0 to 255, as the rest.
+    alpha: u64 = 255u64
+}
+
+fn hex_digit(b: u8) -> u64 {
+    if b >= 97u8 { b.to_u64() - 87u64 } else if b >= 65u8 { b.to_u64() - 55u64 } else { b.to_u64() - 48u64 }
+}
+
+/// The colour a card holds: "#abc", "#D9114B" or "#D9114B80".
+pub fn paint_of(text: str) -> Option<Paint> {
+    let t = text.trim()
+    if look_of(t) != Look.Color { return .None }
+    let part: [u64; 4] = [0u64, 0u64, 0u64, 255u64]
+    if t.len() == 4u64 {
+        for i in 0u64..3u64 { part[i] = hex_digit(t.byte(i + 1u64)) * 17u64 }
+    } else {
+        for i in 0u64..(t.len() - 1u64) / 2u64 { part[i] = hex_digit(t.byte(i * 2u64 + 1u64)) * 16u64 + hex_digit(t.byte(i * 2u64 + 2u64)) }
+    }
+    .Some(Paint { red: part[0u64], green: part[1u64], blue: part[2u64], alpha: part[3u64] })
+}
+
+fn hex_pair(n: u64) -> str {
+    let hex = "0123456789ABCDEF"
+    "${hex[n / 16u64..n / 16u64 + 1u64]}${hex[n % 16u64..n % 16u64 + 1u64]}"
+}
+
+pub fn as_hex(p: Paint) -> str {
+    let rest = if p.alpha == 255u64 { "" } else { hex_pair(p.alpha) }
+    "#${hex_pair(p.red)}${hex_pair(p.green)}${hex_pair(p.blue)}${rest}"
+}
+
+/// A part of 255 as a part of one, with the three decimals that tell each from
+/// the next: "0.851". One that is whole keeps "keep" of them.
+fn part_of_one(n: u64, keep: u64 = 1u64) -> str {
+    let thousandths = (n * 2000u64 + 255u64) / 510u64
+    let whole_part = thousandths / 1000u64
+    let rest = "${1000u64 + thousandths % 1000u64}"
+    let end = 4u64
+    while end > 1u64 + keep && rest.byte(end - 1u64) == 48u8 { end -= 1u64 }
+    if end == 1u64 { "${whole_part}" } else { "${whole_part}.${rest[1u64..end]}" }
+}
+
+pub fn as_rgb(p: Paint) -> str {
+    if p.alpha == 255u64 { return "rgb(${p.red}, ${p.green}, ${p.blue})" }
+    "rgba(${p.red}, ${p.green}, ${p.blue}, ${part_of_one(p.alpha, 0u64)})"
+}
+
+/// Hue in degrees, and saturation and lightness in hundredths.
+pub fn hsl_of(p: Paint) -> (u64, u64, u64) {
+    let r = p.red.to_f32()
+    let g = p.green.to_f32()
+    let b = p.blue.to_f32()
+    let high = most(most(r, g), b)
+    let low = least(least(r, g), b)
+    let sum = high + low
+    let gap = high - low
+    let light = rounded_part(sum / 510.0 * 100.0)
+    // A grey has no hue, and nothing to say about how much of it there is.
+    if gap == 0.0 { return (0u64, 0u64, light) }
+    let full = rounded_part(gap / (if sum > 255.0 { 510.0 - sum } else { sum }) * 100.0)
+    let turn = if high == r { (g - b) / gap } else if high == g { (b - r) / gap + 2.0 } else { (r - g) / gap + 4.0 }
+    if turn < 0.0 { turn += 6.0 }
+    (rounded_part(turn * 60.0) % 360u64, full, light)
+}
+
+fn rounded_part(x: f32) -> u64 { (x + 0.5).to_u32_sat().to_u64() }
+
+pub fn as_hsl(p: Paint) -> str {
+    let (hue, full, light) = hsl_of(p)
+    if p.alpha == 255u64 { return "hsl(${hue}, ${full}%, ${light}%)" }
+    "hsla(${hue}, ${full}%, ${light}%, ${part_of_one(p.alpha, 0u64)})"
+}
+
+/// "Color" takes them in sRGB unless it is told otherwise.
+pub fn as_swift(p: Paint) -> str {
+    let rest = if p.alpha == 255u64 { "" } else { ", opacity: ${part_of_one(p.alpha)}" }
+    "Color(red: ${part_of_one(p.red)}, green: ${part_of_one(p.green)}, blue: ${part_of_one(p.blue)}${rest})"
+}
+
+/// What is copied by one of the entries under "Copy As". None if it is not one
+/// of them or the copy is not a colour.
+pub fn colour_as(c: Clip, code: u64) -> Option<str> {
+    if c.look != Look.Color { return .None }
+    let .Some(p) = paint_of(c.text) else { return .None }
+    if code == ACT_AS_HEX { .Some(as_hex(p)) }
+    else if code == ACT_AS_RGB { .Some(as_rgb(p)) }
+    else if code == ACT_AS_HSL { .Some(as_hsl(p)) }
+    else if code == ACT_AS_SWIFT { .Some(as_swift(p)) }
+    else { .None }
+}
+
+/// "Copy As" and what hangs from it, each with what it will copy in sight.
+pub fn colour_choices(t: Tongue, c: Clip) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    if colour_as(c, ACT_AS_HEX) is .None { return out }
+    out.push(Choice { code: ACT_COPY_AS, label: say(t, "Copy As", "Copiar como") })
+    for (code, name) in [(ACT_AS_HEX, "HEX"), (ACT_AS_RGB, "RGB"), (ACT_AS_HSL, "HSL"), (ACT_AS_SWIFT, "SwiftUI")] {
+        if colour_as(c, code) is .Some(said) { out.push(Choice { code, label: "${name} · ${said}", under: true }) }
+    }
+    out
+}

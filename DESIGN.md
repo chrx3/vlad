@@ -134,8 +134,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   On closing it always goes back to the app from before. **[test]** A click on
   another app closes the panel.
 - What a password manager marks as secret is neither read nor saved.
-- Nothing deletes itself and nothing leaves the Mac, but for a search in the web
-  or an address that was asked for (see §14).
+- Nothing deletes itself and nothing leaves the Mac, but for a search in the web,
+  a translation or an address that was asked for (see §14 and §18).
 - Nothing is read from an ignored app: neither its text nor its images.
 - A card whose files were moved or deleted copies nothing and says so: "Copied"
   is only said when it is true. **[test]**
@@ -611,6 +611,45 @@ checks the ones marked **[test]**; the rest are checked by looking.
   (`native/mark.m`) do not know more of each other than `native/mark.h` says. What
   is done to a whole image is one more step of undoing (`turnInto`), with its
   place after the tools (`whole`). It is all checked in `tools/check_mark.m`.
+
+## 19. Circle to search, and colours
+
+- ⌃⌥F or its command. The picture is taken before there is anything of Vlad's on
+  the screen, and it stays under the line: what is circled is what is read. The
+  island hides for it, and neither the darkness nor the line is in what comes
+  out. **[test]**
+- The line is that of Appearance with a white edge, seen over anything. It goes
+  under the pointer with every point the hand gives, smoothed, and only its end is
+  drawn again each time: a long one is as quick as a short one.
+- Letting go closes it. Words with their middle inside are taken, and not all that
+  is in its rectangle; both sides of one that crosses itself are inside. A drag
+  along or across takes the lines it touches, and a click the line or the code
+  under it. A click on nothing says so and goes on. **[test]**
+- What was taken lights up. The card comes out of it: below, above or at a side,
+  never over it where there is room, never out of the screen or behind the notch,
+  and without changing sides as it grows. **[test]**
+- It comes with its text, or at once with "Reading…" if that takes longer than a
+  blink. Only what is around the line is read, and once more, wider, if something
+  is missing: a long and low strip is read badly. **[test]**
+- What is most likely wanted has the colour: Open Link with where it goes in
+  sight, or Copy, or Copy Image where there is no text. Each has a key of one
+  letter and Return always copies: nothing opens by surprise. **[test]**
+- Reading is done on the Mac. Only the text leaves it, and only with Search, as in
+  the launcher, or Translate, whose button says that it goes to the web. The
+  picture never does. A text that is still being read cannot be sent. **[test]**
+- Only http, https and mail addresses open, also those of a code, and what is shown
+  is their real host. **[test]**
+- White words over the card have 4.5 to 1 on a white page, whatever the glass does;
+  with Increase Contrast or without transparency, 7 to 1. **[test]**
+- Esc and a right click end it, and so do another app, another desktop and the
+  panel; the keyboard is back at once. Given up it says nothing, and nothing of
+  it stays in memory. **[test]**
+- With Reduce Motion the line closes at once and the card fades in where it goes.
+- A colour is taken with the magnifier of the system, which needs no permission,
+  and kept as `#RRGGBB` in sRGB: what a wide screen shows beyond that goes to the
+  nearest. **[test]**
+- Copy As, in the menu of a colour, shows what each way will copy. It goes to the
+  clipboard only: the colour is in the history already. **[test]**
 
 ## Where it comes from
 

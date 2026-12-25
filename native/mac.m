@@ -644,6 +644,8 @@ uint64_t vlad_mac_run(const uint8_t *text, size_t n) {
         NSString *what = vlad_string(text, n);
         if ([what isEqualToString:@"sleep"]) return mac_launch(@"/usr/bin/pmset", @[@"sleepnow"]);
         if ([what isEqualToString:@"dark"]) return mac_launch(@"/usr/bin/pmset", @[@"displaysleepnow"]);
+        if ([what isEqualToString:@"circle"]) return vlad_circle();
+        if ([what isEqualToString:@"colour"]) return vlad_dropper();
         if (vlad_shoot(what)) return 1;
         if (![what isEqualToString:@"lock"]) return 0;
         int (*lock)(void) = mac_locker();
