@@ -99,7 +99,7 @@ BOOL vlad_is_aside(NSWindow *window) { return [window isKindOfClass:VladAside.cl
 }
 @end
 
-// What can be done, at the foot of a screen of this size.
+// What can be done, at the foot of a screen of this size. The circle shows it too.
 NSView *vlad_foot_hint(NSString *said, NSSize all) {
     NSTextField *words = [NSTextField labelWithString:said];
     words.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];

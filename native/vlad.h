@@ -14,7 +14,11 @@ enum { VLAD_TEXT = 1, VLAD_IMAGE = 2, VLAD_FILES = 3, VLAD_LINK = 4 };
 enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE = 4, VLAD_UNSAVED = 5,
     VLAD_SHEET = 6, VLAD_MAC_NEWS = 7,
     VLAD_CONVERTING = 8, VLAD_CONVERTED = 9, VLAD_DROP_OVER = 10, VLAD_DROPPED = 11,
-    VLAD_LEAVE = 12, VLAD_SHOT = 13, VLAD_TOUR = 14, VLAD_NEAR = 15 };
+    VLAD_LEAVE = 12, VLAD_SHOT = 13, VLAD_TOUR = 14, VLAD_NEAR = 15,
+    VLAD_CIRCLE = 20 };
+// What to do with the text that was circled, and how many bytes it has: see
+// circle.blood. BACK is a translation from the language of the interface.
+enum { VLAD_CIRCLE_SEARCH = 1, VLAD_CIRCLE_TRANSLATE = 2, VLAD_CIRCLE_BACK = 3 };
 // How a picture of the screen ended: see "shot_heard" in glance.blood. One that
 // was given up says nothing. HELD hangs from the notch, and OPEN is a click there.
 enum { VLAD_SHOT_DONE = 1, VLAD_SHOT_NO_TEXT = 2, VLAD_SHOT_NOT_ALLOWED = 3, VLAD_SHOT_FAILED = 4, VLAD_SHOT_HELD = 5, VLAD_SHOT_OPEN = 6 };
@@ -70,6 +74,8 @@ uint64_t vlad_keep_shot(NSData *png);
 NSPasteboardItem *vlad_shot_item(NSData *png, uint64_t stamp);
 // menu.m: the text in an image.
 NSString *vlad_ocr(NSString *path);
+/// Only what a browser or the mail app takes: nil for any other address.
+NSURL *vlad_address(NSString *text);
 // shot.m: "area", "words" or "screen".
 uint64_t vlad_shoot(NSString *what);
 /// What the system's tool is told, for a place of the screen or for a window.
@@ -95,6 +101,40 @@ void vlad_pick_end(void);
 BOOL vlad_picking(void);
 /// What can be done, for the foot of a screen of this size.
 NSView *vlad_foot_hint(NSString *said, NSSize all);
+
+// circle.m: circle to search. Asked for again while it is on show, it goes.
+uint64_t vlad_circle(void);
+void vlad_circle_end(void);
+/// A word, or a code, of a picture: what it says and where, from the top left.
+/// Those of a line share its number.
+@interface VladSpot : NSObject
+@property (copy) NSString *text;
+@property NSRect at;
+@property NSInteger line;
+@property BOOL code;
+@end
+/// Read on this Mac, in pixels. Nil if the picture could not be read.
+NSArray<VladSpot *> *vlad_words_in(CGImageRef image);
+NSArray<VladSpot *> *vlad_codes_in(CGImageRef image);
+// The rest is for tools/check_circle.m and the pictures. What was drawn: a
+// click, a drag along something or a loop around it, and what it takes.
+typedef enum { VLAD_CLICKED, VLAD_ALONG, VLAD_AROUND } VladTrace;
+VladTrace vlad_trace_of(const NSPoint *p, size_t n);
+BOOL vlad_inside(const NSPoint *p, size_t n, NSPoint at);
+NSArray<VladSpot *> *vlad_taken(NSArray<VladSpot *> *words, const NSPoint *p, size_t n);
+NSString *vlad_said_by(NSArray<VladSpot *> *words);
+/// The first address in a text that may be opened, and what is shown of it.
+NSURL *vlad_link_in(NSString *text);
+NSString *vlad_host_of(NSURL *url);
+BOOL vlad_reads_as(NSString *text, BOOL spanish);
+/// Where the card goes, from the top left: "most" is the tallest it may get.
+NSRect vlad_circle_place(NSRect around, NSSize card, CGFloat most, NSRect room);
+/// Built over a made-up picture and never put on screen: its view, and its card.
+NSView *vlad_circle_unseen(CGImageRef still, NSSize size, CGFloat top);
+NSWindow *vlad_circle_card(void);
+/// What it would have opened, once.
+NSString *vlad_circle_opened(void);
+void vlad_circle_pretend(int calm, int solid, int strong);
 
 // Where the island rests on a screen: in its notch, as the black tab that passes
 // for one, nowhere to be seen (it floats) or as a pill that hides.

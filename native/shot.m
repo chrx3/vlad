@@ -90,6 +90,7 @@ uint64_t vlad_shoot(NSString *what) {
         return 1;
     }
     shot_busy = YES;
+    vlad_circle_end();
     // The last one would be in the way of this one.
     vlad_catch_off();
     vlad_catch_ready();

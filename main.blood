@@ -5,6 +5,7 @@ namespace vlad
 const HOTKEY_V: u32 = 9u32
 const HOTKEY_SPACE: u32 = 49u32
 const HOTKEY_S: u32 = 1u32
+const HOTKEY_F: u32 = 3u32
 
 extern service Native {
     fn pointer(mut out: [f32]) -> u64 = "vlad_pointer";
@@ -73,6 +74,7 @@ extern service Native {
     fn tongue(spanish: u64) -> u64 = "vlad_tongue";
     fn tour(what: u64, with: u64) -> u64 = "vlad_tour";
     fn ring(what: u64) -> u64 = "vlad_chime";
+    fn circle_text(mut out: [u8]) -> u64 = "vlad_circle_text";
 }
 
 fn screen_at(x: f32, y: f32, want_notch: u64, fallback: Screen) -> Screen needs { Native } {
@@ -244,9 +246,11 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     r.reconcile_windows()
     let hotkey = false
     let shooting = false
+    let circling = false
     let opened = r.with_window(ui.app.MAIN) { mut w =>
         hotkey = w.register_hotkey(1u32, HOTKEY_V, ui.Mods { ctrl: true, opt: true })
         shooting = w.register_hotkey(3u32, HOTKEY_S, ui.Mods { ctrl: true, opt: true })
+        circling = w.register_hotkey(4u32, HOTKEY_F, ui.Mods { ctrl: true, opt: true })
         bind_launcher(mut s, mut w)
         let _ = w.set_dock_icon_visible(false)
     }
@@ -257,6 +261,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let _ = Native.drop_ready()
     if !hotkey { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+V shortcut is taken") }
     if !shooting { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+S shortcut is taken") }
+    if !circling { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+F shortcut is taken") }
     if s.hotkey_state != HOTKEY_FINE { std.sys.Stdio.eprintln("vlad: the shortcut of the launcher is taken") }
     place(mut r, s)
 

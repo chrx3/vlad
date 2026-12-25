@@ -19,6 +19,8 @@ pub enum Msg {
     Shoot
     /// The same from its button: the panel leaves first.
     Snap
+    /// Circle to search: see circle.blood.
+    Circle
     /// Something was copied somewhere.
     Arrived
     Pick(Filter)
@@ -237,6 +239,10 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Snap => {
             set_open(mut s, false)
             s.orders.push(Order.Shoot)
+        }
+        .Circle => {
+            set_open(mut s, false)
+            s.orders.push(Order.Circle)
         }
         .Launcher => if s.want_open && s.launch {
             set_open(mut s, false)
@@ -892,6 +898,7 @@ pub fn shortcuts(t: Tongue, hotkey: u64 = 0u64) -> Vec<(str, str)> {
     [
         ("⌃⌥V", say(t, "Control + Option + V: open and close", "Control + Opción + V: abre y cierra"))
         ("⌃⌥S", say(t, "Control + Option + S: take a screenshot", "Control + Opción + S: captura la pantalla"))
+        ("⌃⌥F", say(t, "Control + Option + F: circle to search", "Control + Opción + F: rodea para buscar"))
         (launcher, say(t, "Launcher: apps, files, sums and more", "Lanzador: apps, archivos, cálculos y más"))
         (say(t, "Type", "Escribir"), say(t, "Search right away", "Busca al instante"))
         (say(t, "Arrows, Return", "Flechas y Enter"), say(t, "Choose a card and copy it", "Eligen una tarjeta y la copian"))
@@ -1083,6 +1090,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Hotkey { id: 1u32 }, ui.Mods {}, Msg.Toggle)
     v.key(ui.KeyIn.Hotkey { id: 2u32 }, ui.Mods {}, Msg.Launcher)
     v.key(ui.KeyIn.Hotkey { id: 3u32 }, ui.Mods {}, Msg.Shoot)
+    v.key(ui.KeyIn.Hotkey { id: 4u32 }, ui.Mods {}, Msg.Circle)
     v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
     if s.want_open && !s.launch { size_keys(mut v) }
     if s.want_open && s.typing && !converting(s) { if s.launch { launch_keys(s, mut v) } else { key_bindings(s, mut v) } }

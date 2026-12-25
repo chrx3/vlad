@@ -43,8 +43,8 @@ test "Option and Space open the launcher on the last used apps, and close it" {
     assert d.s.launch && d.s.want_open && d.s.typing && d.s.mosaic.cards.is_empty()
     assert row_name(d.s, 0u64) == "Safari" && row_name(d.s, 1u64) == "Mail" && row_name(d.s, 2u64) == "Notes"
     // One never used is not recent; the commands come after.
-    assert d.s.mac.heads.len() == 2u64 && d.s.mac.rows.len() == 3u64 + 8u64
-    for i in 3u64..11u64 { assert row_kind(d.s, i) == MacKind.Command }
+    assert d.s.mac.heads.len() == 2u64 && d.s.mac.rows.len() == 3u64 + 9u64
+    for i in 3u64..12u64 { assert row_kind(d.s, i) == MacKind.Command }
     assert chosen_name(d.s) == "Safari"
     launch_key(mut d)
     assert !d.s.want_open && !d.s.typing
@@ -62,7 +62,7 @@ test "of the used apps only the five latest show, so that commands are in sight"
     mac_reset(mut d.s)
     launch_answer(mut d.s, MAC_DONE, lines)
     still(mut d)
-    assert d.s.mac.rows.len() == 5u64 + 8u64 && row_name(d.s, 0u64) == "A9" && row_name(d.s, 4u64) == "A5"
+    assert d.s.mac.rows.len() == 5u64 + 9u64 && row_name(d.s, 0u64) == "A9" && row_name(d.s, 4u64) == "A5"
     assert row_kind(d.s, 5u64) == MacKind.Command
     // At its own size the first two commands are whole in view.
     assert mac_top(d.s) + d.s.mac.rows[6u64].y + MAC_ROW <= view_h(d.s)
@@ -380,8 +380,8 @@ test "it does not close by itself while it is being used, and it has no grips" {
 
 test "every control of the launcher has a name, in both languages" {
     for (t, words) in [
-        (Tongue.English, ["Search apps, files and copies, text field", "App Safari, in Applications, button, selected, selected", "Command Lock Screen, Asks for your password to come back, button", "Open the chosen one, button", "Copy the chosen one, button", "Show in Finder, button"])
-        (Tongue.Spanish, ["Busca apps, archivos y copias, text field", "App Safari, en Aplicaciones, button, elegida, selected", "Comando Bloquear pantalla, Pide tu contraseña para volver, button", "Abrir lo elegido, button", "Copiar lo elegido, button", "Mostrar en el Finder, button"])
+        (Tongue.English, ["Search apps, files and copies, text field", "App Safari, in Applications, button, selected, selected", "Command Circle to Search, Draw around anything to search, copy or translate it, button", "Open the chosen one, button", "Copy the chosen one, button", "Show in Finder, button"])
+        (Tongue.Spanish, ["Busca apps, archivos y copias, text field", "App Safari, en Aplicaciones, button, elegida, selected", "Comando Rodear para buscar, Rodea algo para buscarlo, copiarlo o traducirlo, button", "Abrir lo elegido, button", "Copiar lo elegido, button", "Mostrar en el Finder, button"])
     ] {
         let d = launched(0u64)
         d.s.tongue = t

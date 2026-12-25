@@ -1,8 +1,8 @@
 #!/bin/sh
 # Checks the native side: the history (ignored apps, broken images, many copies
 # at once…) with a private pasteboard and a temporary folder, the window of the
-# settings without ever showing it, and the search of the Mac against the index
-# of the system.
+# settings without ever showing it, the search of the Mac against the index of
+# the system, and circle to search over pictures made there.
 set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
@@ -17,13 +17,17 @@ trap cleanup EXIT
 frameworks="-framework AppKit -framework QuartzCore -framework CoreText -framework ImageIO
     -framework UniformTypeIdentifiers -framework ServiceManagement -framework Vision
     -framework PDFKit -framework AVFoundation -framework CoreMedia -framework CoreVideo
-    -framework CoreServices -framework Quartz -framework Carbon"
+    -framework CoreServices -framework Quartz -framework Carbon
+    -framework NaturalLanguage"
 clang -fobjc-arc -Inative tools/check_clips.m native/*.m -o "$work/check" $frameworks
 VLAD_HOME="$work/history" VLAD_BOARD="vlad-check-$$" "$work/check"
 clang -fobjc-arc -Inative tools/check_sheet.m native/*.m -o "$work/sheet" $frameworks
 "$work/sheet"
 clang -fobjc-arc -Inative tools/check_search.m native/*.m -o "$work/search" $frameworks
 "$work/search"
+# With VLAD_SHOTS set, circle to search also draws PNGs into that folder.
+clang -fobjc-arc -Inative tools/check_circle.m native/*.m -o "$work/check_circle" $frameworks
+VLAD_HOME="$work/circle" VLAD_BOARD="vlad-circle-$$" "$work/check_circle"
 # The converter, on files of its own; a tiny disk image is filled and let go.
 clang -fobjc-arc -Inative tools/check_convert.m native/*.m -o "$work/check-convert" $frameworks
 mkdir "$work/convert"

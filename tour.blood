@@ -41,6 +41,8 @@ pub fn tour_takes(mut s: State, msg: Msg) -> bool {
         .Toggle => s.orders.push(Order.TourKey { step: TOUR_OPEN })
         .Launcher => s.orders.push(Order.TourKey { step: TOUR_FIND })
         .Shoot => s.orders.push(Order.TourKey { step: TOUR_SHOOT })
+        // It is not in the tour, and it would cover it.
+        .Circle => {}
         // Opened again, or an Escape on its way: the panel is under it.
         .Knock => s.knocked = true
         .Escape => {}

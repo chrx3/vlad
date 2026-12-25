@@ -1,0 +1,103 @@
+namespace vlad
+
+// Circle to search: how it starts, and the addresses the text goes to.
+
+/// What comes after "text=" or "q=".
+fn sent(address: str, mark: str) -> str {
+    let parts = address.split(mark)
+    if parts.len() == 2u64 { parts[1u64].clone() } else { "?" }
+}
+
+fn address_of(t: Tongue, how: u64, text: str) -> str {
+    let .Some(address) = circle_address(t, how, text) else { return "" }
+    address
+}
+
+test "the shortcut closes the panel and starts it" {
+    let d = desk(closed(3u64, PANEL_W))
+    event(mut d, .Key { key: ui.KeyIn.Hotkey { id: 4u32 } })
+    assert !d.s.want_open && d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Circle
+    d.s.orders.clear()
+    shortcut(mut d)
+    assert d.s.want_open
+    event(mut d, .Key { key: ui.KeyIn.Hotkey { id: 4u32 } })
+    assert !d.s.want_open && !d.s.typing && d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Circle
+}
+
+test "it is a command of the launcher and a shortcut of the settings, in both languages" {
+    for (t, name) in [(Tongue.English, "Circle to Search"), (Tongue.Spanish, "Rodear para buscar")] {
+        let found = 0u64
+        for d in deeds(t) {
+            if d.code == RUN_CIRCLE { assert say(t, d.english, d.spanish) == name; found += 1u64 }
+        }
+        assert found == 1u64
+        let listed = false
+        for (key, _does) in shortcuts(t) { if key == "⌃⌥F" { listed = true } }
+        assert listed
+    }
+}
+
+test "what was circled is sent only when it is asked for, and once" {
+    let s = at_rest(notched(), 3u64)
+    let cmds = ui.Cmds<Msg>.new()
+    hear(mut s, HEARD_CIRCLE, CIRCLE_SEARCH, 12u64, mut cmds)
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Send { how: 1u64, bytes: 12u64 }
+    s.orders.clear()
+    // Nothing to send, too much of it, or nothing that is known.
+    hear(mut s, HEARD_CIRCLE, CIRCLE_SEARCH, 0u64, mut cmds)
+    hear(mut s, HEARD_CIRCLE, CIRCLE_SEARCH, CIRCLED_MOST + 1u64, mut cmds)
+    hear(mut s, HEARD_CIRCLE, 0u64, 12u64, mut cmds)
+    hear(mut s, HEARD_CIRCLE, 4u64, 12u64, mut cmds)
+    assert s.orders.is_empty() && !s.want_open
+}
+
+test "it is searched for as the launcher does, on one line" {
+    assert address_of(Tongue.English, CIRCLE_SEARCH, "hola mundo") == web_address("hola mundo")
+    assert address_of(Tongue.English, CIRCLE_SEARCH, "  How to\nboil\tan egg \n") == web_address("How to boil an egg")
+    assert address_of(Tongue.English, CIRCLE_SEARCH, "One.\nTwo") == web_address("One. Two")
+    assert address_of(Tongue.English, CIRCLE_SEARCH, "a well-\nknown bat") == web_address("a well-known bat")
+    assert circle_address(Tongue.English, CIRCLE_SEARCH, " \n\t ") is .None
+}
+
+test "nothing in the text can add to the address" {
+    let mean = "a&tl=fr#x?q=1 \"<script>\" %41 ñ"
+    let clean = "a%26tl%3Dfr%23x%3Fq%3D1%20%22%3Cscript%3E%22%20%2541%20%C3%B1"
+    assert sent(address_of(Tongue.English, CIRCLE_SEARCH, mean), "q=") == clean
+    assert sent(address_of(Tongue.English, CIRCLE_TRANSLATE, mean), "&text=") == clean
+    // Not even one that would run: it goes as words to look for.
+    let runs = address_of(Tongue.English, CIRCLE_SEARCH, "javascript:alert(1)")
+    assert runs == "https://www.google.com/search?q=javascript%3Aalert%281%29"
+}
+
+test "it is translated to the language of the interface, or from it" {
+    let page = "https://translate.google.com/?sl=auto&tl="
+    assert address_of(Tongue.English, CIRCLE_TRANSLATE, "murciélago") == "${page}en&op=translate&text=murci%C3%A9lago"
+    assert address_of(Tongue.Spanish, CIRCLE_TRANSLATE, "bat") == "${page}es&op=translate&text=bat"
+    assert address_of(Tongue.English, CIRCLE_BACK, "bat") == "${page}es&op=translate&text=bat"
+    assert address_of(Tongue.Spanish, CIRCLE_BACK, "murciélago") == "${page}en&op=translate&text=murci%C3%A9lago"
+}
+
+test "the lines of a paragraph are one to translate, and sentences stay apart" {
+    assert unwrapped("El murciélago duerme\nde día.\nSale de noche") == "El murciélago duerme de día.\nSale de noche"
+    assert unwrapped("  a  \n\n  b\n") == "a\nb"
+    assert unwrapped("") == ""
+    assert sent(address_of(Tongue.English, CIRCLE_TRANSLATE, "Uno.\nDos"), "&text=") == "Uno.%0ADos"
+}
+
+test "a long text is cut between letters" {
+    let long = ""
+    for _i in 0u64..5000u64 { long.push("ñ") }
+    let search = sent(address_of(Tongue.English, CIRCLE_SEARCH, long), "q=")
+    let page = sent(address_of(Tongue.English, CIRCLE_TRANSLATE, long), "&text=")
+    // Two bytes each, and three signs for every byte.
+    assert search.len() == SEARCH_MOST * 3u64 && search.ends_with("%C3%B1")
+    assert page.len() == TRANSLATE_MOST * 3u64 && page.ends_with("%C3%B1")
+    assert kept_to("añ", 2u64) == "a" && kept_to("añ", 3u64) == "añ"
+}
+
+test "the tour does not give way to it" {
+    let s = at_rest(notched(), 0u64)
+    s.touring = true
+    send(mut s, Msg.Circle)
+    assert s.orders.is_empty()
+}

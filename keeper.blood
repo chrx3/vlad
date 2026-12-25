@@ -411,6 +411,16 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
             .Shoot => {
                 if Native.mac_run(std.bytes.of_str(RUN_AREA)) != 1u64 { complain("could not take the picture") }
             }
+            .Circle => {
+                if Native.mac_run(std.bytes.of_str(RUN_CIRCLE)) != 1u64 { complain("could not circle to search") }
+            }
+            .Send { how, bytes } => {
+                let raw = std.Vec.with_capacity<u8>(bytes)
+                for _i in 0u64..bytes { raw.push(0u8) }
+                let n = Native.circle_text(mut raw.items.slice_mut(0u64, bytes))
+                let .Some(address) = circle_address(s.tongue, how, std.text.from_utf8_lossy(raw.view_of()[0u64..n])) else { continue }
+                if Native.open(std.bytes.of_str(address)) != 1u64 { complain("could not open the browser") }
+            }
             .Tour => if Native.tour(1u64, if s.hotkey == HOTKEY_NONE { 0u64 } else { hotkey_bits(s.hotkey) }) != 1u64 { tour_failed(mut s) }
             .TourKey { step } => {
                 let _ = Native.tour(2u64, step)
