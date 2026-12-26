@@ -77,6 +77,9 @@ BOOL vlad_is_open(void);
 void vlad_allow_cursor(void);
 uint64_t vlad_hold(uint64_t on);
 
+// beat.m: Blood is drawing at the pace of the screen, and will look again soon.
+BOOL vlad_beating(void);
+
 // clips.m
 NSString *vlad_string(const uint8_t *text, size_t n);
 void vlad_poke(void);

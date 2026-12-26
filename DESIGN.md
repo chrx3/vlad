@@ -13,6 +13,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   overlaps, and nothing ends up under the notch. **[test]**
 - Glass, colour and content move in the same frame: a single `step` per draw,
   inside `Native.hold`.
+- The screen marks the time: a step for each of its refreshes while something
+  moves and none at rest (`native/beat.m`). A timer drifts against it and every few
+  frames one lasts twice as long. **[test]** (`tools/check_beat.m`)
 - Edges fall on whole points. Between pixels they shimmer.
 
 ## 2. There are two bodies, and they melt into each other

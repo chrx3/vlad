@@ -1,6 +1,7 @@
 #!/bin/sh
 # Checks the native side: the history (ignored apps, broken images, many copies
-# at once…) with a private pasteboard and a temporary folder, the window of the
+# at once…) with a private pasteboard and a temporary folder, the pace of the
+# drawing with a clear panel of two points, the window of the
 # settings without ever showing it, the editor of images the same way, the search
 # of the Mac against the index of the system, circle to search over pictures made
 # there, what is read in the images, what improves an image or converts a file, and
@@ -23,6 +24,8 @@ frameworks="-framework AppKit -framework QuartzCore -framework CoreText -framewo
     -framework NaturalLanguage -framework Security"
 clang -fobjc-arc -Inative tools/check_clips.m native/*.m -o "$work/check" $frameworks
 VLAD_HOME="$work/history" VLAD_BOARD="vlad-check-$$" "$work/check"
+clang -fobjc-arc -Inative tools/check_beat.m native/*.m -o "$work/beat" $frameworks
+"$work/beat"
 clang -fobjc-arc -Inative tools/check_sheet.m native/*.m -o "$work/sheet" $frameworks
 "$work/sheet"
 clang -fobjc-arc -Inative tools/check_mark.m native/*.m -o "$work/mark" $frameworks -framework Metal

@@ -152,6 +152,10 @@ pub struct State {
     /// Copies are waiting; "copies_fd" says when.
     arrived: bool = false
     copies_fd: i32 = -1i32
+    /// The screen is about to show another frame; "beat_fd" says when, and -1 is
+    /// that it never will. "stepped" is when the last one was made.
+    beat_fd: i32 = -1i32
+    stepped: u64 = 0u64
 
     /// Copies just deleted, where each was, and which deletion it is: see
     /// "trash.blood". "arm" asks the view to start their countdown.

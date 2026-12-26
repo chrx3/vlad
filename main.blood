@@ -6,6 +6,8 @@ const HOTKEY_V: u32 = 9u32
 const HOTKEY_SPACE: u32 = 49u32
 const HOTKEY_S: u32 = 1u32
 const HOTKEY_F: u32 = 3u32
+/// Without a beat for this long, in nanoseconds, a frame is drawn all the same.
+const LATE: u64 = 50000000u64
 
 extern service Native {
     fn pointer(mut out: [f32]) -> u64 = "vlad_pointer";
@@ -33,6 +35,11 @@ extern service Native {
     fn login(want: u64) -> u64 = "vlad_login";
     fn version(mut out: [u8]) -> u64 = "vlad_version";
     fn hold(on: u64) -> u64 = "vlad_hold";
+    // The pace of the screen, and the end of a turn: see "native/beat.m".
+    fn beat_ready() -> i32 = "vlad_beat_ready";
+    fn beat(on: u64) -> u64 = "vlad_beat";
+    fn beat_taken() -> u64 = "vlad_beat_taken";
+    fn turn() -> u64 = "vlad_turn";
     fn move_to(x: f32, y: f32) -> u64 = "vlad_move";
     fn drag_ready(folder: [u8]) -> u64 = "vlad_drag_ready";
     fn drag(kind: u64, what: [u8], named: [u8], preview: [u8]) -> u64 = "vlad_drag";
@@ -115,8 +122,11 @@ fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
     })
     if s.copies_fd >= 0i32 { sh.fd(s.copies_fd, Msg.Arrived) }
     if s.door_fd >= 0i32 { sh.fd(s.door_fd, Msg.Knock) }
+    if s.beat_fd >= 0i32 { sh.fd(s.beat_fd, Msg.Tick) }
     if animating(s) {
-        sh.every("frame", std.time.millis(8), Msg.Tick)
+        // The screen marks the time. A panel that no screen shows gets no beats,
+        // and what was moving still has to end.
+        if s.beat_fd >= 0i32 { sh.at("late", s.stepped + LATE, Msg.Tick) } else { sh.every("frame", std.time.millis(8), Msg.Tick) }
     } else if s.hover || (s.want_open && !s.settings) {
         // Notices the pointer leaving even if the window is not told, and
         // closes the panel after a while.
@@ -219,6 +229,7 @@ fn hear_native(mut r: ui.app.Runner<ui.app.Main, Msg>, mut s: State) -> bool nee
 
 /// Starts docked on the screen under the pointer and runs until "Salir".
 pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
+    let _ = Native.turn()
     let r = ui.app.Runner.open<ui.app.Main, Msg>()
     defer r.close()
     let s = State {}
@@ -274,6 +285,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     s.door_fd = Native.door(std.bytes.of_str(home))
     let _ = Native.drag_ready(std.bytes.of_str(if home.is_empty() { "" } else { "${home}/arrastre" }))
     let _ = Native.drop_ready()
+    s.beat_fd = Native.beat_ready()
     let _ = Native.read_start()
     let _ = Native.update(updates_want(s))
     if !hotkey { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+V shortcut is taken") }
@@ -284,21 +296,29 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
 
     let moving = false
     let last = r.now_ns()
+    let beat = 0u64
     let told = Told {}
     let shown = ""
     while r.next(mut s, shell, view, update) {
         let _ = Native.hold(0u64)
+        let _ = Native.turn()
         // One step per drawn frame: an extra one would move the glass ahead of
         // what is drawn on it.
         if s.ticked || (!moving && animating(s)) {
             s.ticked = false
             r.sample_clock()
             let now = r.now_ns()
+            // From when one frame is seen to when the next one is: that is steadier
+            // than when the turn of each comes.
+            let seen = Native.beat_taken()
+            let since = if seen > beat && beat > 0u64 { seen - beat } else { now.saturating_sub(last) }
+            beat = seen
             // The first frame after an idle stretch gets an ordinary step.
-            let dt = if moving { clamp(now.saturating_sub(last).to_f32() / 1000000000.0, 0.0, 0.033) } else { 0.008 }
+            let dt = if moving { clamp(since.to_f32() / 1000000000.0, 0.0, 0.033) } else { 0.008 }
             s.now = Native.now()
             s.elapsed = clamp(now.saturating_sub(last).to_f32() / 1000000000.0, 0.0, 0.3)
             last = now
+            s.stepped = now
             let input = read_input(mut s)
             if s.new_screens {
                 s.new_screens = false
@@ -387,6 +407,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
         for what in std.mem.replace(mut s.rings, []) { let _ = Native.ring(what) }
         // Written once a change is over, never while it moves.
         if !animating(s) && !s.pressed && s.size.held == Grip.None { remember(s, home, mut prefs, mut kept) }
+        let _ = Native.beat(if animating(s) { 1u64 } else { 0u64 })
     }
     // Nothing half converted is left behind.
     let _ = Native.convert_quit()
