@@ -136,7 +136,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   opened. With the settings, a menu or Quick Look open it stays. **[test]**
 - What a password manager marks as secret is neither read nor saved.
 - Nothing deletes itself and nothing leaves the Mac, but for a search in the web,
-  a translation or an address that was asked for (see §14 and §18).
+  a translation or an address that was asked for (see §14 and §18), and the
+  question of whether there is a newer Vlad, with nothing else in it (see §7).
 - Nothing is read from an ignored app: neither its text nor its images.
 - A card whose files were moved or deleted copies nothing and says so: "Copied"
   is only said when it is true. **[test]**
@@ -224,7 +225,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - History has that of "Search Text in Images", on as it comes. Off, only the
   image in the preview is read, and none of it is kept; what had been read is
   forgotten, in memory and on disk. **[test]**
-- The version goes at the foot of General, discreet.
+- The version goes at the foot of General, discreet. Above it, "Updates": a
+  switch to stop asking and one row that says how it stands, with its button.
+  **[test]**
 
 ### Switches and sliders: one family
 
@@ -269,6 +272,21 @@ checks the ones marked **[test]**; the rest are checked by looking.
   off and does not exist with Reduce Motion. **[test]**
 - The welcome of the first time is the tour (§16). Where it cannot be painted,
   the panel greets with three steps and "Got It". **[test]**
+- A newer Vlad (`update.blood`, `native/update.m`) is told by the closed notch
+  once per version, for 5 s and without opening anything. After that it is only
+  a pill of the panel, "Vlad 0.5.0 is out · Update", which goes when the panel
+  closes and comes back another day. **[test]**
+- It gives way to undoing and to "Couldn't save", and does not show over the
+  preview, the converter or the welcome. **[test]**
+- Nothing is brought or installed without a click. Then the pill says how much of
+  it is here, with the panel free to use or to close; Vlad closes by itself, asks
+  about the images with something to lose, opens again and the notch says which
+  one it is now. **[test]** (`tools/check_update.m`)
+- What came is only put in place if its sum, its name, its version and its
+  signature are the ones announced. If anything fails the one there was stays and
+  it says so; where Vlad cannot be changed, the page to download it opens.
+  **[test]**
+- Asking by itself fails in silence; asked by hand, it always answers. **[test]**
 
 ## 8. Size
 
@@ -296,7 +314,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   Appearance, `color`, `intensidad`, `degradado`, `vidrio`, `oscurecido`,
   `letra`, `movimiento` and `isla` (`pildora`); `lanzador`, the shortcut of §14; `marca`,
   `resaltador`, `tapado` and `grosor`, the colours and the thickness of §18; and
-  `leer` (`no`), for the text of the images). What is not
+  `leer` (`no`), for the text of the images; `novedades` (`no`), not to look for
+  updates, and `avisada`, the last version the notch told about). What is not
   understood is kept. It is written when a change ends. **[test]**
 - In `costumbres`, beside it, what the launcher learned (see §14). With nothing
   learned there is no file. **[test]**

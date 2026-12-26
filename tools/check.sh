@@ -3,7 +3,8 @@
 # at once…) with a private pasteboard and a temporary folder, the window of the
 # settings without ever showing it, the editor of images the same way, the search
 # of the Mac against the index of the system, circle to search over pictures made
-# there, what is read in the images, and what improves an image or converts a file.
+# there, what is read in the images, what improves an image or converts a file, and
+# how a newer version takes the place of this one.
 set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
@@ -19,7 +20,7 @@ frameworks="-framework AppKit -framework QuartzCore -framework CoreText -framewo
     -framework UniformTypeIdentifiers -framework ServiceManagement -framework Vision
     -framework PDFKit -framework AVFoundation -framework CoreMedia -framework CoreVideo
     -framework CoreServices -framework Quartz -framework Carbon
-    -framework NaturalLanguage"
+    -framework NaturalLanguage -framework Security"
 clang -fobjc-arc -Inative tools/check_clips.m native/*.m -o "$work/check" $frameworks
 VLAD_HOME="$work/history" VLAD_BOARD="vlad-check-$$" "$work/check"
 clang -fobjc-arc -Inative tools/check_sheet.m native/*.m -o "$work/sheet" $frameworks
@@ -35,6 +36,10 @@ VLAD_HOME="$work/polished/history" VLAD_WORK="$work/polished" VLAD_BOARD="vlad-c
 # With VLAD_SHOTS set, circle to search also draws PNGs into that folder.
 clang -fobjc-arc -Inative tools/check_circle.m native/*.m -o "$work/check_circle" $frameworks
 VLAD_HOME="$work/circle" VLAD_BOARD="vlad-circle-$$" "$work/check_circle"
+# Small apps of its own in that folder: nothing is asked of the network.
+clang -fobjc-arc -Inative tools/check_update.m native/*.m -o "$work/check_update" $frameworks -framework Metal
+mkdir "$work/update"
+VLAD_WORK="$work/update" "$work/check_update"
 # Slow to start: the system readies the model of every new build.
 clang -fobjc-arc -Inative tools/check_read.m native/*.m -o "$work/read" $frameworks
 "$work/read"

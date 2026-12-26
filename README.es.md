@@ -51,6 +51,8 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
 - **En inglés y en español.**
 - **Privado:** todo queda en tu Mac. No guarda lo que los gestores de contraseñas marcan
   como secreto, y puedes ignorar las apps que elijas.
+- **Al día:** el notch te avisa cuando hay una versión nueva, y con un clic se instala y se
+  vuelve a abrir.
 - **Liviano:** pesa menos de 6 MB, y en reposo casi no usa procesador.
 
 | Flotante | Vista previa |
@@ -101,6 +103,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Esconder la isla hasta que la necesites | Ajustes → Apariencia → Píldora flotante; sale al acercar el puntero |
 | Oír una gota suave al copiar, abrir o cerrar | Ajustes → General → Sonidos (apagados hasta que los enciendas) |
 | Ver de nuevo la bienvenida | Ajustes → General → Bienvenida; tiene sonido, y M lo silencia |
+| Actualizar | Te avisa el notch: abre el panel y haz clic en **Actualizar**. O en Ajustes → General → Actualizaciones |
 | Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); arrastra, o Espacio para una ventana. Queda unos segundos colgando del notch: arrástrala adonde quieras |
 | Dibujar en una imagen | El lápiz de la captura que cuelga del notch, o clic derecho en una tarjeta → Editar |
 | Rodear para buscar | Control + Opción + F (⌃⌥F), y dibuja alrededor de lo que quieras; un clic toma una línea de texto. Después Enter copia, S busca, T traduce, I copia la imagen y O abre el enlace |
@@ -234,8 +237,13 @@ Un TIFF de varias páginas da una imagen por página, en una carpeta, como un PD
 
 - **Tus datos** están en `~/Library/Application Support/Vlad/`, legibles solo por tu
   usuario y **sin cifrar**. El registro de errores está en `~/Library/Logs/Vlad.log`
-  (no pasa de 64 KB). Nada sale del Mac, salvo lo que elijas buscar,
+  (no pasa de 64 KB). Nada tuyo sale del Mac, salvo lo que elijas buscar,
   traducir o abrir en la web.
+- **Actualizaciones:** al abrir y una vez al día, Vlad le pregunta a GitHub cuál es la
+  última versión. La pregunta no lleva nada tuyo ni de tus copias; GitHub ve lo que ve
+  cualquier servidor web, como tu dirección IP. En **Ajustes → General** lo puedes apagar.
+  No se instala nada hasta que haces clic. Mientras Vlad no esté firmado con una cuenta de
+  Apple, macOS puede volver a pedir el permiso de grabar la pantalla tras actualizar.
 - **El texto de tus imágenes** se lee en tu Mac y queda junto a lo demás. En
   **Ajustes → Historial** lo puedes apagar, y entonces también se olvida lo ya leído.
 - **Contraseñas:** solo se saltan las que su app marca como secretas. Una contraseña
@@ -276,6 +284,7 @@ El ícono ya viene hecho en `tools/Vlad.icns`; si cambias `tools/icon.m`,
 | `VLAD_BOARD` | Un portapapeles privado con ese nombre |
 | `VLAD_FLOAT` | Parte flotando |
 | `VLAD_SHOTS` | Dibuja PNG en esa carpeta, sin ventana |
+| `VLAD_UPDATE_FROM` | Una dirección o carpeta `file://` con un `vlad.rb` y su `.dmg`, en lugar de GitHub. Con `VLAD_HOME` y sin esta, no busca actualizaciones por su cuenta |
 | `VLAD_DOWNLOADS` | Otra carpeta en lugar de Descargas para lo convertido |
 
 ## Licencia

@@ -1,7 +1,8 @@
 namespace vlad
 
 // What the panel says on top of its content: the pill to undo, that something
-// could not be saved, the welcome, and the thumbtack of pinned cards.
+// could not be saved or that there is a newer Vlad, the welcome, and the
+// thumbtack of pinned cards.
 
 const PILL_H: f32 = 32.0
 /// The last points of the body fade out: the pill sits above them.
@@ -12,9 +13,24 @@ fn unsaved_words(t: Tongue) -> str { say(t, "Couldn't save. Check your disk.", "
 
 fn undo_word(t: Tongue) -> str { say(t, "Undo", "Deshacer") }
 
+/// What the pill says, empty if there is none, and what a click on it does,
+/// empty if nothing. What will not wait goes first.
+fn pill_says(s: State) -> (str, str) {
+    if !s.trash.is_empty() { return (trash_words(s), undo_word(s.tongue)) }
+    if s.unsaved { return (unsaved_words(s.tongue), "") }
+    update_says(s)
+}
+
+/// It takes the click.
+pub fn pill_acts(s: State) -> bool {
+    let (_said, act) = pill_says(s)
+    !act.is_empty()
+}
+
 /// About how wide the pill has to be for what it says, at 12.5 points.
 fn pill_wide(s: State) -> f32 {
-    let said = if s.trash.is_empty() { unsaved_words(s.tongue) } else { "${trash_words(s)} · ${undo_word(s.tongue)}" }
+    let (what, act) = pill_says(s)
+    let said = if act.is_empty() { what } else { "${what} · ${act}" }
     let letters = 0u64
     for _ch in said.chars() { letters += 1u64 }
     48.0 + letters.to_f32() * 7.2
@@ -27,14 +43,16 @@ pub fn pill_box(s: State, b: Pane) -> Pane {
     Pane { x: whole((b.w - w) / 2.0), y: b.h - head_of(s) - PILL_UP - PILL_H, w: whole(w), h: PILL_H, r: PILL_H / 2.0 }
 }
 
-/// «Deleted · Undo», or that the last copy could not be saved.
+/// «Deleted · Undo», that the last copy could not be saved, or «Vlad 0.5.0 is
+/// out · Update».
 fn notices(s: State, mut v: ui.View<Msg>, b: Pane) {
-    if s.trash.is_empty() && !s.unsaved { return }
-    let undo = !s.trash.is_empty()
+    let (what, act) = pill_says(s)
+    if what.is_empty() { return }
+    let acts = !act.is_empty()
     let p = pill_box(s, b)
     let face = ui.Style {
         // Solid: the lightest see-through here still reads the text below.
-        bg: .Some(shade(1.0)), hover_bg: .Some(if undo { ui.Color.from_rgb(0x2A2A2Au32, 1.0) } else { shade(1.0) }), corners: .Capsule
+        bg: .Some(shade(1.0)), hover_bg: .Some(if acts { ui.Color.from_rgb(0x2A2A2Au32, 1.0) } else { shade(1.0) }), corners: .Capsule
         border_w: 1.0, border: .Some(veil(0.18))
     }
     let fades = v.style(ui.Style { fade_enter: true, fade_exit: true })
@@ -42,20 +60,20 @@ fn notices(s: State, mut v: ui.View<Msg>, b: Pane) {
     let bold = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
     v.col("pill-at", place_at(p.x, p.y)) { mut v =>
         v.stack("pill", ui.Box { style: fades, w: .Fixed(p.w), h: .Fixed(p.h) }) { mut v =>
-            if undo {
-                // All of it undoes: a bigger thing to hit.
-                named(mut v, "press", "${trash_words(s)}. ${undo_word(s.tongue)}", p.w, p.h, face, Msg.Undo)
+            if acts {
+                // All of it does it: a bigger thing to hit.
+                named(mut v, "press", "${what}. ${act}", p.w, p.h, face, if s.trash.is_empty() { Msg.Update } else { Msg.Undo })
             } else {
                 let plate = v.style(face)
                 v.col("press", ui.Box { style: plate, w: .Fixed(p.w), h: .Fixed(p.h) }) { mut v => v.decorative() }
             }
             v.row("words", ui.Box { w: .Fixed(p.w), h: .Fixed(p.h), align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
-                if undo {
+                if acts {
                     v.decorative()
-                    v.text("what", "${trash_words(s)} ·", dim)
-                    v.text("undo", undo_word(s.tongue), bold)
+                    v.text("what", "${what} ·", dim)
+                    v.text("act", act, bold)
                 } else {
-                    v.text("what", unsaved_words(s.tongue), bold)
+                    v.text("what", what, bold)
                 }
             }
         }

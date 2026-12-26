@@ -29,6 +29,10 @@ pub enum Word {
     Gone
     /// How an image that was worked on came out: see polish.blood.
     Improved { said: u64 }
+    /// Of a newer Vlad: see update.blood.
+    Out { version: u64 }
+    Renewed
+    NotUpdated
 }
 
 /// The pointer is on the closed island, and nothing else is going on.
@@ -81,6 +85,9 @@ fn word_of(s: State) -> str {
             .Failed => return say(s.tongue, "Couldn't take the screenshot", "No se pudo capturar")
             .Gone => return say(s.tongue, "It's not there any more", "Eso ya no está")
             .Improved { said } => return improve_words(s.tongue, said)
+            .Out { version } => return out_words(s.tongue, version)
+            .Renewed => return renewed_words(s)
+            .NotUpdated => return not_updated_words(s.tongue)
             _ => {}
         }
     }

@@ -433,6 +433,9 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
             .Improved { id, keep } => {
                 let _ = Native.polished(id, if keep { 1u64 } else { 0u64 })
             }
+            .Update { want } => {
+                let _ = Native.update(want)
+            }
             .Give => {
                 let text = std.mem.replace(mut s.giving, "")
                 if Native.give(std.bytes.of_str(text)) != 1u64 {

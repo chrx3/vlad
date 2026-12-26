@@ -249,6 +249,18 @@ fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.
     let unsaved = sized(MIN_W, MIN_H, t)
     unsaved.unsaved = true
     shot(move unsaved, "${dir}/17-sin-guardar.png")
+    // A newer Vlad is out, and on its way: see update.blood.
+    for (step, name) in [(Step.None, "69-novedad"), (Step.Coming { part: 40u64 }, "70-actualizando")] {
+        let newer = sized(PANEL_W, PANEL_H, t)
+        newer.newer = Newer { out: 0x50000u64, step }
+        shot(move newer, "${dir}/${name}.png")
+    }
+    let telling = sized(PANEL_W, PANEL_H, t)
+    set_open(mut telling, false)
+    settle_all(mut telling)
+    tell(mut telling, Word.Out { version: 0x50000u64 })
+    telling.glance = Spring { x: 1.0 }
+    shot(move telling, "${dir}/71-aviso.png")
 
     shot(by_keys(PANEL_W, PANEL_H, false, t), "${dir}/21-seleccion.png")
     shot(by_keys(PANEL_W, PANEL_H, true, t), "${dir}/22-numeros.png")

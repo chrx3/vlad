@@ -74,6 +74,7 @@ pub struct Told {
     row: u64 = 0u64
     words: u64 = 0u64
     converted: str = ""
+    newer: str = ""
     tongue: Tongue = Tongue.English
 }
 
@@ -116,6 +117,9 @@ pub fn news_of(s: State, mut t: Told) -> str {
     let converted = convert_words(s)
     // The same thing in the other language is not news.
     if !converted.is_empty() && converted != t.converted && s.tongue == t.tongue { add(mut out, converted) }
+    let newer = update_news(s)
+    if !newer.is_empty() && newer != t.newer && s.tongue == t.tongue { add(mut out, newer) }
+    t.newer = newer.clone()
     t.tongue = s.tongue
     t.converted = converted.clone()
     out

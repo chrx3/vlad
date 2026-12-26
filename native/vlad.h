@@ -21,7 +21,14 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
     VLAD_SEEN = 16,
     // The image editor: 1 is that another colour or thickness is in use.
     VLAD_EDIT = 18,
-    VLAD_CIRCLE = 20, VLAD_POLISHED = 22 };
+    VLAD_CIRCLE = 20, VLAD_POLISHED = 22,
+    // About a newer Vlad: one of those below, see update.m.
+    VLAD_UPDATE = 24 };
+// Out, with its version as one number; none newer; nobody answered; how much of it
+// is here, of 100; it could not be; only by hand, and its page is open; and that
+// this one is the new one.
+enum { VLAD_UPDATE_OUT = 1, VLAD_UPDATE_LATEST = 2, VLAD_UPDATE_UNREACHED = 3, VLAD_UPDATE_PART = 4,
+    VLAD_UPDATE_FAILED = 5, VLAD_UPDATE_BY_HAND = 6, VLAD_UPDATE_DONE = 7 };
 // What to do with the text that was circled, and how many bytes it has: see
 // circle.blood. BACK is a translation from the language of the interface.
 enum { VLAD_CIRCLE_SEARCH = 1, VLAD_CIRCLE_TRANSLATE = 2, VLAD_CIRCLE_BACK = 3 };

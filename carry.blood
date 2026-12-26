@@ -154,8 +154,8 @@ pub fn card_at(s: State, x: f32, y: f32) -> u64 {
     let b = if on_edge(s) { l.edge } else { l.drop }
     let head = head_of(s)
     if x < b.x || x >= b.x + b.w || y < b.y + head || y >= b.y + b.h { return 0u64 }
-    // The pill to undo lies over the cards.
-    if !s.trash.is_empty() {
+    // The pill lies over the cards.
+    if pill_acts(s) {
         let p = pill_box(s, b)
         if x >= b.x + p.x && x < b.x + p.x + p.w && y >= b.y + head + p.y && y < b.y + head + p.y + p.h { return 0u64 }
     }
@@ -240,6 +240,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         tour_heard(mut s, a, b, mut cmds)
     } else if what == HEARD_POLISHED {
         improve_heard(mut s, a, b, mut cmds)
+    } else if what == HEARD_UPDATE {
+        update_heard(mut s, a, b)
     } else if what == HEARD_LEAVE {
         cmds.quit()
     } else if what == HEARD_SHEET {

@@ -1,0 +1,216 @@
+namespace vlad
+
+// A newer Vlad: what the notch, the pill and the settings do about it.
+
+const NEXT: u64 = 0x500000000u64
+
+fn hears(mut s: State, what: u64, with: u64 = 0u64) {
+    let cmds = ui.Cmds<Msg>.new()
+    update(mut s, Msg.Heard { what: HEARD_UPDATE, a: what, b: with }, mut cmds)
+}
+
+/// What was asked of the native side since the last look.
+fn wanted(mut s: State) -> str {
+    let out = ""
+    for order in std.mem.replace(mut s.orders, []) { if order is .Update { want } { out.push("${want}") } }
+    out
+}
+
+fn offered(s: State) -> str {
+    let (what, act) = pill_says(s)
+    if act.is_empty() { what } else { "${what} · ${act}" }
+}
+
+test "the notch tells once that a newer one is out" {
+    let s = at_rest(notched(), 5u64)
+    hears(mut s, UPDATE_OUT, 0x4000Cu64)
+    assert word_of(s) == "Vlad 0.4.12 is out" && animating(s) && s.newer.told == "0.4.12" && s.choices == 1u64
+    run_for(mut s, 0.0, 0.0, false, 480u64)
+    // Long enough to look up and read it.
+    assert s.glance.x > 0.9 && !s.want_open
+    run_for(mut s, 0.0, 0.0, false, 600u64)
+    assert s.glance.x < 0.02 && s.word == Word.None && !animating(s)
+    // The next day it is no longer news, but the pill is there again.
+    hears(mut s, UPDATE_OUT, 0x4000Cu64)
+    assert s.telling == 0.0 && s.choices == 1u64
+    hears(mut s, UPDATE_OUT, NEXT)
+    assert word_of(s) == "Vlad 5.0.0 is out" && s.choices == 2u64
+    // Bringing nothing by itself.
+    assert wanted(mut s) == ""
+}
+
+test "what the notch tells of it fits" {
+    let shell = ui.Window.headless(.Dark)
+    for t in [Tongue.English, Tongue.Spanish] {
+        let s = at_rest(notched(), 5u64)
+        s.tongue = t
+        s.version = "10.10.10"
+        for word in [Word.Out { version: 0xA000A000Au64 }, Word.Renewed, Word.NotUpdated] {
+            tell(mut s, word)
+            run_for(mut s, 0.0, 0.0, false, 120u64)
+            let letters = 0u64
+            for _ch in word_of(s).chars() { letters += 1u64 }
+            assert letters > 10u64 && letters.to_f32() * 7.5 < layout(s).edge.w - 32.0
+        }
+    }
+    let _ = shell
+}
+
+test "the pill offers it until the panel closes" {
+    let s = five()
+    assert offered(s) == "" && !pill_acts(s)
+    hears(mut s, UPDATE_OUT, NEXT)
+    assert offered(s) == "Vlad 5.0.0 is out · Update" && pill_acts(s)
+    // What will not wait goes first.
+    send(mut s, Msg.Delete { id: 2u64 })
+    assert offered(s) == "Deleted · Undo"
+    send(mut s, Msg.Undo)
+    s.unsaved = true
+    assert offered(s) == unsaved_words(s.tongue) && !pill_acts(s)
+    s.unsaved = false
+    assert offered(s) == "Vlad 5.0.0 is out · Update"
+    set_open(mut s, false)
+    set_open(mut s, true)
+    assert offered(s) == "" && s.newer.out == NEXT
+    // It is offered again another day, and not if it was taken back.
+    hears(mut s, UPDATE_OUT, NEXT)
+    assert offered(s) == "Vlad 5.0.0 is out · Update"
+    hears(mut s, UPDATE_LATEST)
+    assert offered(s) == ""
+}
+
+test "it is not in the way of the preview, the converter or the welcome" {
+    let s = five()
+    hears(mut s, UPDATE_OUT, NEXT)
+    open_peek(mut s, 1u64)
+    assert offered(s) == ""
+    let c = five()
+    hears(mut c, UPDATE_OUT, NEXT)
+    c.convert.on = true
+    assert offered(c) == ""
+    let w = five()
+    hears(mut w, UPDATE_OUT, NEXT)
+    w.welcome = true
+    assert offered(w) == ""
+    // Not having been seen, it does not count as read.
+    set_open(mut w, false)
+    assert !w.newer.seen
+}
+
+test "a click on the pill brings it, once" {
+    let shell = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let s = five()
+    hears(mut s, UPDATE_OUT, NEXT)
+    let l = layout(s)
+    let p = pill_box(s, l.edge)
+    let x = l.edge.x + p.x + p.w / 2.0
+    let y = l.edge.y + head_of(s) + p.y + p.h / 2.0
+    assert card_at(s, x, y) == 0u64
+    let scene = ui.Scene<Msg>.open(4096u64, l.frame.w, l.frame.h)
+    scene.invalidate()
+    let _ = scene.step_with(s, mut shell, text, draw)
+    click(mut scene, mut s, x, y)
+    assert wanted(mut s) == "3" && offered(s) == "Updating…" && !pill_acts(s) && s.copied == 0u64
+    send(mut s, Msg.Update)
+    assert wanted(mut s) == ""
+    hears(mut s, UPDATE_PART, 40u64)
+    assert offered(s) == "Updating… 40%"
+    hears(mut s, UPDATE_PART, 100u64)
+    assert offered(s) == "Updating…"
+    hears(mut s, UPDATE_PART, 40u64)
+    // It goes on with the panel closed, and says so on opening it again.
+    set_open(mut s, false)
+    set_open(mut s, true)
+    assert offered(s) == "Updating… 40%"
+}
+
+test "if it could not be, it is said and can be tried again" {
+    let s = at_rest(notched(), 5u64)
+    hears(mut s, UPDATE_OUT, NEXT)
+    set_open(mut s, true)
+    send(mut s, Msg.Update)
+    set_open(mut s, false)
+    let _ = wanted(mut s)
+    hears(mut s, UPDATE_FAILED)
+    assert word_of(s) == "Couldn't update"
+    set_open(mut s, true)
+    assert offered(s) == "Couldn't update · Try Again"
+    send(mut s, Msg.Update)
+    assert wanted(mut s) == "3"
+    // By hand, its page says the rest.
+    hears(mut s, UPDATE_BY_HAND)
+    assert offered(s) == ""
+    // Staying for an image that was not saved, it is offered again.
+    hears(mut s, UPDATE_OUT, NEXT)
+    assert offered(s) == "Vlad 5.0.0 is out · Update"
+}
+
+test "having taken the place of the other, it says which one it is" {
+    let s = at_rest(notched(), 5u64)
+    s.version = "0.5.0"
+    hears(mut s, UPDATE_DONE, 0x50000u64)
+    assert word_of(s) == "Vlad is now 0.5.0" && offered(s) == ""
+    s.tongue = Tongue.Spanish
+    assert word_of(s) == "Vlad ya es la 0.5.0"
+}
+
+test "looking by itself it only speaks of what there is; when asked, it answers" {
+    let s = five()
+    s.settings = true
+    s.version = "0.4.1"
+    hears(mut s, UPDATE_UNREACHED)
+    assert s.newer.step == Step.None && !sheet_text(s).contains("reach GitHub")
+    hears(mut s, UPDATE_LATEST)
+    assert s.newer.step == Step.None
+    let cmds = ui.Cmds<Msg>.new()
+    for (answer, words) in [(UPDATE_UNREACHED, "Couldn't reach GitHub."), (UPDATE_LATEST, "It's the latest one.")] {
+        sheet_said(mut s, SHEET_UPDATE, 0u64, mut cmds)
+        assert wanted(mut s) == "2" && sheet_text(s).contains("note\tVlad 0.4.1\tLooking…")
+        // Pressed again, it is still the same question.
+        sheet_said(mut s, SHEET_UPDATE, 0u64, mut cmds)
+        assert wanted(mut s) == ""
+        hears(mut s, answer)
+        assert sheet_text(s).contains("Check\tCheck for updates now\tVlad 0.4.1\t${words}")
+    }
+    hears(mut s, UPDATE_OUT, NEXT)
+    assert sheet_text(s).contains("Update\tUpdate Vlad\tVlad 5.0.0 is out\tYou have 0.4.1.")
+    sheet_said(mut s, SHEET_UPDATE, 0u64, mut cmds)
+    assert wanted(mut s) == "3"
+}
+
+test "the switch turns it off at once and is remembered" {
+    let s = five()
+    s.settings = true
+    let cmds = ui.Cmds<Msg>.new()
+    assert updates_want(s) == UPDATE_DAILY
+    let p = Prefs {}
+    keep_choices(mut p, s)
+    assert pref(p, "novedades") is .None && pref(p, "avisada") is .None
+    sheet_said(mut s, SHEET_UPDATES, 0u64, mut cmds)
+    assert wanted(mut s) == "0" && s.newer.off && s.choices == 1u64
+    hears(mut s, UPDATE_OUT, NEXT)
+    keep_choices(mut p, s)
+    let back = State {}
+    restore_choices(mut back, p)
+    assert back.newer.off && back.newer.told == "5.0.0" && updates_want(back) == UPDATE_NEVER
+    sheet_said(mut s, SHEET_UPDATES, 0u64, mut cmds)
+    assert wanted(mut s) == "1"
+    keep_choices(mut p, s)
+    restore_choices(mut back, p)
+    assert !back.newer.off
+}
+
+test "VoiceOver hears each step once, without how much is left" {
+    let s = five()
+    let told = Told {}
+    let _ = news_of(s, mut told)
+    hears(mut s, UPDATE_OUT, NEXT)
+    assert news_of(s, mut told) == "Vlad 5.0.0 is out." && news_of(s, mut told) == ""
+    send(mut s, Msg.Update)
+    assert news_of(s, mut told) == "Updating…"
+    hears(mut s, UPDATE_PART, 40u64)
+    assert news_of(s, mut told) == ""
+    hears(mut s, UPDATE_FAILED)
+    assert news_of(s, mut told) == "Couldn't update."
+}

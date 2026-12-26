@@ -32,6 +32,9 @@ pub const SHEET_RESET: u64 = 18u64
 pub const SHEET_SETTLED: u64 = 19u64
 pub const SHEET_PILL: u64 = 20u64
 pub const SHEET_SOUNDS: u64 = 21u64
+/// A newer Vlad: see update.blood.
+pub const SHEET_UPDATES: u64 = 22u64
+pub const SHEET_UPDATE: u64 = 23u64
 /// "Remove" of the i-th ignored app is SHEET_APP + i.
 pub const SHEET_APP: u64 = 100u64
 
@@ -87,6 +90,7 @@ fn general_page(s: State, mut out: str) {
     // Each language is named in its own.
     row(mut out, ["segments", "${SHEET_TONGUE}", if t == Tongue.Spanish { "1" } else { "0" }, say(t, "Language", "Idioma"), "English|Español"])
     row(mut out, ["button", "${SHEET_TOUR}", say(t, "Show", "Ver"), say(t, "Show the welcome tour", "Ver la bienvenida"), say(t, "Welcome Tour", "Bienvenida"), say(t, "The shortcuts, one by one.", "Los atajos, uno por uno.")])
+    update_rows(s, mut out)
     let name = if s.version.is_empty() { "Vlad" } else { "Vlad ${s.version}" }
     row(mut out, ["foot", say(t, "${name} · Everything stays on this Mac.", "${name} · Todo se queda en este Mac.")])
 }
@@ -208,6 +212,10 @@ pub fn sheet_said(mut s: State, id: u64, value: u64, mut cmds: ui.Cmds<Msg>) {
         update(mut s, Msg.Beat, mut cmds)
     } else if id == SHEET_SOUNDS {
         switch_sounds(mut s)
+    } else if id == SHEET_UPDATES {
+        switch_updates(mut s)
+    } else if id == SHEET_UPDATE {
+        update_pressed(mut s)
     } else if id == SHEET_READ {
         switch_reading(mut s)
     } else if id == SHEET_SWEEP {

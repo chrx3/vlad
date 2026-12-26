@@ -86,6 +86,7 @@ extern service Native {
     fn tour(what: u64, with: u64) -> u64 = "vlad_tour";
     fn ring(what: u64) -> u64 = "vlad_chime";
     fn circle_text(mut out: [u8]) -> u64 = "vlad_circle_text";
+    fn update(want: u64) -> u64 = "vlad_update";
 }
 
 fn screen_at(x: f32, y: f32, want_notch: u64, fallback: Screen) -> Screen needs { Native } {
@@ -274,6 +275,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let _ = Native.drag_ready(std.bytes.of_str(if home.is_empty() { "" } else { "${home}/arrastre" }))
     let _ = Native.drop_ready()
     let _ = Native.read_start()
+    let _ = Native.update(updates_want(s))
     if !hotkey { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+V shortcut is taken") }
     if !shooting { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+S shortcut is taken") }
     if !circling { std.sys.Stdio.eprintln("vlad: the Ctrl+Option+F shortcut is taken") }

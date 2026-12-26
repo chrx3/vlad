@@ -49,6 +49,8 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 - **English and Spanish.**
 - **Private:** everything stays on your Mac. What password managers mark as secret is not
   kept, and you can ignore any app.
+- **Up to date:** the notch tells you when there is a new version, and one click installs it
+  and opens it again.
 - **Light:** under 6 MB, and next to no processor use at rest.
 
 | Floating | Preview |
@@ -97,6 +99,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Hide the island until you need it | Settings → Appearance → Floating Pill; it comes out when the pointer goes up to it |
 | Hear a soft drop when you copy, open or close | Settings → General → Sounds (off until you turn it on) |
 | See the welcome tour again | Settings → General → Welcome Tour; it has sound, and M mutes it |
+| Update | The notch tells you: open the panel and click **Update**. Or Settings → General → Updates |
 | Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); drag, or Space for a window. It hangs from the notch for a few seconds: drag it anywhere |
 | Draw on an image | The pencil on a screenshot that hangs from the notch, or right click a card and Edit |
 | Circle to search | Control + Option + F (⌃⌥F), and draw around what you want; a click takes a line of text. Then Enter copies, S searches, T translates, I copies the image and O opens the link |
@@ -230,8 +233,13 @@ A TIFF of several pages gives one image per page, in a folder, as a PDF does.
 ## Good to know
 
 - **Your data** is in `~/Library/Application Support/Vlad/`, readable only by your user and
-  **not encrypted**. The error log is `~/Library/Logs/Vlad.log` (64 KB at most). Nothing
-  leaves your Mac but what you choose to search, translate or open on the web.
+  **not encrypted**. The error log is `~/Library/Logs/Vlad.log` (64 KB at most). Nothing of
+  yours leaves your Mac but what you choose to search, translate or open on the web.
+- **Updates:** on opening and once a day, Vlad asks GitHub which is the last version. The
+  question carries nothing about you or your copies; GitHub sees what any web server does,
+  such as your IP address. In **Settings → General** you can turn it off. Nothing is
+  installed until you click. Until Vlad is signed with an Apple account, macOS may ask
+  again for Screen Recording after an update.
 - **The text of your images** is read on your Mac and kept with the rest. In
   **Settings → History** you can turn it off, which also forgets what had been read.
 - **Passwords** are skipped only when their app marks them as secret.
@@ -269,6 +277,7 @@ draws it again. Read [`DESIGN.md`](DESIGN.md) before touching the interface.
 | `VLAD_BOARD` | A private pasteboard with that name |
 | `VLAD_FLOAT` | Starts floating |
 | `VLAD_SHOTS` | Draws PNGs into that folder, without a window |
+| `VLAD_UPDATE_FROM` | An address or `file://` folder with a `vlad.rb` and its `.dmg`, instead of GitHub. With `VLAD_HOME` and without this one it does not look for updates by itself |
 | `VLAD_DOWNLOADS` | Another folder instead of Downloads for what is converted |
 
 ## License

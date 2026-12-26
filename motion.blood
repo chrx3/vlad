@@ -177,6 +177,8 @@ pub struct State {
     choices: u64 = 0u64
     /// The last thing to save could not be saved.
     unsaved: bool = false
+    /// A newer Vlad: see update.blood.
+    newer: Newer = Newer {}
 
     /// Accessibility settings: less motion, less transparency.
     calm: bool = false
@@ -247,6 +249,8 @@ pub enum Order {
     /// Works on an image, and what to do with what came of it.
     Improve { id: u64, code: u64 }
     Improved { id: u64, keep: bool }
+    /// Looks for a newer Vlad, or brings it: see update.blood.
+    Update { want: u64 }
 }
 
 /// An image ready to be drawn: a copied one, or the picture of a text with emoji.
@@ -614,7 +618,10 @@ pub fn raise_copied(mut s: State) {
 pub fn set_open(mut s: State, open: bool) {
     if s.want_open == open { return }
     // Closing is the end of the chance to take back a deletion.
-    if !open { lose(mut s) }
+    if !open {
+        update_read(mut s)
+        lose(mut s)
+    }
     s.want_open = open
     ring(mut s, if open { RING_OPEN } else { RING_CLOSE })
     s.visited = false

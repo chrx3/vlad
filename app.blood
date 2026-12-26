@@ -60,6 +60,8 @@ pub enum Msg {
     Beat
     /// The welcome was read.
     Welcome
+    /// Brings the newer Vlad that is out: see update.blood.
+    Update
     /// A reading of an image is taking long.
     Slow { id: u64 }
     // The keyboard: see keys.blood.
@@ -307,6 +309,10 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             refocus(s, mut cmds)
         }
         .Expire { seq } => if seq == s.trash_seq { lose(mut s) }
+        .Update => {
+            update_pressed(mut s)
+            refocus(s, mut cmds)
+        }
         .Pin { id } => {
             pin_card(mut s, id)
             refocus(s, mut cmds)

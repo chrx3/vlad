@@ -63,6 +63,8 @@ pub fn restore_choices(mut s: State, p: Prefs) {
     s.sounds = (pref(p, "sonidos") ?? "") == "si"
     s.reading.off = (pref(p, "leer") ?? "") == "no"
     s.hotkey = hotkey_from(pref(p, "lanzador") ?? "")
+    s.newer.off = (pref(p, "novedades") ?? "") == "no"
+    s.newer.told = pref(p, "avisada") ?? ""
     s.brush = brush_from(p)
     s.welcomed = pref(p, "bienvenida") is .Some(_)
 }
@@ -75,6 +77,8 @@ pub fn keep_choices(mut p: Prefs, s: State) {
     if s.no_beat || pref(p, "latido") is .Some(_) { set_pref(mut p, "latido", if s.no_beat { "no" } else { "si" }) }
     if s.sounds || pref(p, "sonidos") is .Some(_) { set_pref(mut p, "sonidos", if s.sounds { "si" } else { "no" }) }
     if s.reading.off || pref(p, "leer") is .Some(_) { set_pref(mut p, "leer", if s.reading.off { "no" } else { "si" }) }
+    if s.newer.off || pref(p, "novedades") is .Some(_) { set_pref(mut p, "novedades", if s.newer.off { "no" } else { "si" }) }
+    if !s.newer.told.is_empty() { set_pref(mut p, "avisada", s.newer.told) }
     if s.hotkey != 0u64 || pref(p, "lanzador") is .Some(_) { set_pref(mut p, "lanzador", hotkey_code(s.hotkey)) }
     let tongue = pref(p, "idioma") ?? ""
     if s.tongue != Tongue.English || tongue == "en" || tongue == "es" { set_pref(mut p, "idioma", tongue_code(s.tongue)) }

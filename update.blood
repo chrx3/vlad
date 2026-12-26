@@ -1,0 +1,198 @@
+namespace vlad
+
+// A newer Vlad: the notch tells once that it is out, and from then on a click on
+// the pill of the panel, or on the button of the settings, puts it in the place
+// of this one. Pure: asking for it and bringing it is in native/update.m.
+
+/// What the native side tells, as in native/vlad.h.
+pub const HEARD_UPDATE: u64 = 24u64
+const UPDATE_OUT: u64 = 1u64
+const UPDATE_LATEST: u64 = 2u64
+const UPDATE_UNREACHED: u64 = 3u64
+const UPDATE_PART: u64 = 4u64
+const UPDATE_FAILED: u64 = 5u64
+const UPDATE_BY_HAND: u64 = 6u64
+const UPDATE_DONE: u64 = 7u64
+
+// What is asked of it.
+pub const UPDATE_NEVER: u64 = 0u64
+pub const UPDATE_DAILY: u64 = 1u64
+const UPDATE_LOOK: u64 = 2u64
+const UPDATE_BRING: u64 = 3u64
+
+/// Nobody was waiting for this one: it is told for longer.
+const TELLING_NEWS: f32 = 5.0
+
+/// How far it has gone.
+@derive(Copy, Eq)
+pub enum Step {
+    None
+    Looking
+    Latest
+    Unreached
+    Coming { part: u64 }
+    Failed
+    /// It cannot take the place of this one: its page was opened.
+    ByHand
+    /// This is the one that was brought.
+    Done
+}
+
+pub struct Newer {
+    /// Never asks by itself.
+    off: bool = false
+    /// The version that is out, as native/update.m numbers it. Zero if none.
+    out: u64 = 0u64
+    step: Step = Step.None
+    /// The pill was there and the panel closed: it waits for another day.
+    seen: bool = false
+    /// The last one the notch told about.
+    told: str = ""
+}
+
+/// A version as it is written: see "vlad_update_number".
+fn version_of(number: u64) -> str { "${number / 0x100000000u64}.${number / 0x10000u64 % 0x10000u64}.${number % 0x10000u64}" }
+
+pub fn out_words(t: Tongue, number: u64) -> str {
+    let name = version_of(number)
+    say(t, "Vlad ${name} is out", "Salió Vlad ${name}")
+}
+
+pub fn renewed_words(s: State) -> str { say(s.tongue, "Vlad is now ${s.version}", "Vlad ya es la ${s.version}") }
+
+pub fn not_updated_words(t: Tongue) -> str { say(t, "Couldn't update", "No se pudo actualizar") }
+
+fn update_word(t: Tongue) -> str { say(t, "Update", "Actualizar") }
+
+fn again_word(t: Tongue) -> str { say(t, "Try Again", "Reintentar") }
+
+fn coming_words(t: Tongue, part: u64) -> str {
+    let going = say(t, "Updating…", "Actualizando…")
+    // Once it is all here it is still to be put in place.
+    if part == 0u64 || part >= 100u64 { going } else { "${going} ${percent(t, part)}" }
+}
+
+/// What the pill of the panel says, and what a click on it does. Empty if there
+/// is nothing to say, or if it would be in the way of something else.
+pub fn update_says(s: State) -> (str, str) {
+    if s.newer.out == 0u64 || s.welcome || converting(s) || s.peek.on { return ("", "") }
+    match s.newer.step {
+        .Coming { part } => return (coming_words(s.tongue, part), "")
+        .ByHand => return ("", "")
+        _ => {}
+    }
+    if s.newer.seen { return ("", "") }
+    if s.newer.step == Step.Failed { return (not_updated_words(s.tongue), again_word(s.tongue)) }
+    (out_words(s.tongue, s.newer.out), update_word(s.tongue))
+}
+
+/// The panel is closing: what its pill said was read.
+pub fn update_read(mut s: State) {
+    let (said, _act) = update_says(s)
+    if !said.is_empty() && s.trash.is_empty() && !s.unsaved { s.newer.seen = true }
+}
+
+/// The pill or the button: brings the one that is out, or looks for one.
+pub fn update_pressed(mut s: State) {
+    match s.newer.step {
+        .Coming { .. } => return
+        .Looking => return
+        _ => {}
+    }
+    let bring = s.newer.out != 0u64
+    s.newer.step = if bring { Step.Coming { part: 0u64 } } else { Step.Looking }
+    s.orders.push(Order.Update { want: if bring { UPDATE_BRING } else { UPDATE_LOOK } })
+}
+
+/// The switch of the settings.
+pub fn switch_updates(mut s: State) {
+    s.newer.off = !s.newer.off
+    s.choices += 1u64
+    s.orders.push(Order.Update { want: updates_want(s) })
+}
+
+pub fn updates_want(s: State) -> u64 { if s.newer.off { UPDATE_NEVER } else { UPDATE_DAILY } }
+
+fn tell_news(mut s: State, word: Word) {
+    tell(mut s, word)
+    s.telling = TELLING_NEWS
+}
+
+pub fn update_heard(mut s: State, what: u64, with: u64) {
+    // By itself it only speaks of what there is.
+    let asked = s.newer.step == Step.Looking
+    match what {
+        UPDATE_OUT => {
+            s.newer.out = with
+            s.newer.step = Step.None
+            s.newer.seen = false
+            let name = version_of(with)
+            if s.newer.told != name {
+                s.newer.told = name
+                s.choices += 1u64
+                tell_news(mut s, Word.Out { version: with })
+            }
+        }
+        UPDATE_LATEST => {
+            s.newer.out = 0u64
+            s.newer.step = if asked { Step.Latest } else { Step.None }
+        }
+        UPDATE_UNREACHED => if asked { s.newer.step = Step.Unreached }
+        UPDATE_PART => s.newer.step = Step.Coming { part: with }
+        UPDATE_FAILED => {
+            s.newer.step = Step.Failed
+            s.newer.seen = false
+            tell(mut s, Word.NotUpdated)
+        }
+        UPDATE_BY_HAND => s.newer.step = Step.ByHand
+        UPDATE_DONE => {
+            s.newer.step = Step.Done
+            tell_news(mut s, Word.Renewed)
+        }
+        _ => {}
+    }
+    s.woke = true
+}
+
+/// What VoiceOver hears of it, without how much is left.
+pub fn update_news(s: State) -> str {
+    match s.newer.step {
+        .Coming { .. } => coming_words(s.tongue, 0u64)
+        .Failed => "${not_updated_words(s.tongue)}."
+        .Done => "${renewed_words(s)}."
+        _ => if s.newer.out == 0u64 { "" } else { "${out_words(s.tongue, s.newer.out)}." }
+    }
+}
+
+/// Its rows in the settings: whether it asks by itself, and how it stands.
+pub fn update_rows(s: State, mut out: str) {
+    let t = s.tongue
+    row(mut out, ["group", say(t, "Updates", "Actualizaciones")])
+    switch_row(mut out, SHEET_UPDATES, !s.newer.off, true, say(t, "Look for Updates", "Buscar actualizaciones"), say(t, "Asks GitHub on opening and once a day.", "Pregunta a GitHub al abrir y una vez al día."))
+    // One that was not installed cannot be changed for another.
+    if s.version.is_empty() { return }
+    let have = "Vlad ${s.version}"
+    let title = if s.newer.out == 0u64 { have.clone() } else { out_words(t, s.newer.out) }
+    let about = match s.newer.step {
+        .Looking => say(t, "Looking…", "Buscando…")
+        .Latest => say(t, "It's the latest one.", "Es la última.")
+        .Unreached => say(t, "Couldn't reach GitHub.", "No se pudo llegar a GitHub.")
+        .Coming { part } => coming_words(t, part)
+        .Failed => "${not_updated_words(t)}."
+        .ByHand => say(t, "Download it from the page that opened.", "Descárgala de la página que se abrió.")
+        _ => if s.newer.out == 0u64 { "" } else { say(t, "You have ${s.version}.", "Tienes la ${s.version}.") }
+    }
+    let busy = match s.newer.step {
+        .Looking => true
+        .Coming { .. } => true
+        _ => false
+    }
+    if busy {
+        row(mut out, ["note", title, about])
+        return
+    }
+    let failed = s.newer.step == Step.Failed
+    let words = if failed { again_word(t) } else if s.newer.out == 0u64 { say(t, "Check", "Buscar") } else { update_word(t) }
+    let spoken = if s.newer.out == 0u64 { say(t, "Check for updates now", "Buscar actualizaciones ahora") } else { say(t, "Update Vlad", "Actualizar Vlad") }
+    row(mut out, ["button", "${SHEET_UPDATE}", words, spoken, title, about])
+}

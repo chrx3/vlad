@@ -290,6 +290,31 @@ fn settings_and_words(mut out: Vec<str>, t: Tongue) {
     out.push(news_of(s, mut told))
 }
 
+/// A newer Vlad, at every step: the pill, the notch, the settings and what is said.
+fn update_screens(mut out: Vec<str>, t: Tongue) {
+    for step in [Step.None, Step.Looking, Step.Latest, Step.Unreached, Step.Coming { part: 0u64 }, Step.Coming { part: 40u64 }, Step.Failed, Step.ByHand, Step.Done] {
+        for number in [0u64, 0x500000000u64] {
+            let s = open_at(t, plain_clips())
+            s.version = "0.4.1"
+            s.newer.out = number
+            s.newer.step = step
+            written(mut out, s)
+            out.push(update_news(s))
+            s.settings = true
+            for line in sheet_text(s).split("\n") {
+                let fields = line.split("\t")
+                for i in 1u64..fields.len() { out.push(fields[i].clone()) }
+            }
+        }
+    }
+    for word in [Word.Out { version: 0x500000000u64 }, Word.Renewed, Word.NotUpdated] {
+        let s = State { tongue: t, version: "5.0.0" }
+        tell(mut s, word)
+        s.glance = Spring { x: 1.0 }
+        written(mut out, s)
+    }
+}
+
 fn everything(t: Tongue) -> Vec<str> needs { Native } {
     let out: Vec<str> = []
     history_screens(mut out, t)
@@ -299,6 +324,7 @@ fn everything(t: Tongue) -> Vec<str> needs { Native } {
     launch_screens(mut out, t)
     converter_screens(mut out, t)
     settings_and_words(mut out, t)
+    update_screens(mut out, t)
     out
 }
 
@@ -321,7 +347,7 @@ test "in English no screen says anything in Spanish" {
         assert wrong.is_empty()
         // The walk saw what it came for.
         for words in ["Settings", "Nothing Yet", "Nothing Here", "Got It", "Deleted", "Pinned", "On Your Mac", "Spotlight Is Off",
-            "Choose a format", "Converting to PDF", "Couldn't Convert", "Drop to Convert", "Appearance", "Language", "Only the beginning", "Copy Selected Text", "2 words", "Open Link: ", "Copy Code"] {
+            "Choose a format", "Converting to PDF", "Couldn't Convert", "Drop to Convert", "Appearance", "Language", "Only the beginning", "Copy Selected Text", "2 words", "Open Link: ", "Copy Code", "Vlad 5.0.0 is out", "Updating… 40%", "Try Again"] {
             assert some_line_has(lines, words)
         }
     }
