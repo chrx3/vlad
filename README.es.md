@@ -55,7 +55,9 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
 
 | Flotante | Vista previa |
 |---|---|
-| ![Vlad como panel flotante](site/media/float-es.webp) | ![Una imagen copiada, en grande](site/media/peek-es.webp) |
+| ![Vlad como panel flotante](site/media/float-es.webp) | ![Una imagen copiada, en grande, con parte de su texto seleccionado](site/media/peek-es.webp) |
+| **Dibujar en una imagen** | **Rodear para buscar** |
+| ![Un pedido con una flecha, un cuadro y el número de su tarjeta tapado, en el editor](site/media/edit-es.webp) | ![Un nombre rodeado en una página, y lo que se puede hacer con él](site/media/circle-es.webp) |
 | **Buscar en tu Mac** | **Convertir** |
 | ![Archivos del Mac que calzan con una palabra](site/media/find-es.webp) | ![Los formatos a los que puede pasar una imagen](site/media/convert-es.webp) |
 

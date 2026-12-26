@@ -53,7 +53,9 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 
 | Floating | Preview |
 |---|---|
-| ![Vlad as a floating panel](site/media/float-en.webp) | ![A copied image, enlarged](site/media/peek-en.webp) |
+| ![Vlad as a floating panel](site/media/float-en.webp) | ![A copied image, enlarged, with some of its text selected](site/media/peek-en.webp) |
+| **Mark up an image** | **Circle to search** |
+| ![An order with an arrow, a box and its card number covered, in the editor](site/media/edit-en.webp) | ![A name circled on a page, and what can be done with it](site/media/circle-en.webp) |
 | **Find on your Mac** | **Convert** |
 | ![Files of the Mac that match a word](site/media/find-en.webp) | ![The formats an image can become](site/media/convert-en.webp) |
 

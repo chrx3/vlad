@@ -221,6 +221,13 @@ html:not(.live) .tour { background: linear-gradient(var(--deep), var(--ground));
 .wide.back { grid-template-columns: 4fr 8fr; }
 .wide.back figure { order: 2; }
 .wide > div { display: grid; gap: 1rem; }
+.deep .wide p + p { color: var(--soft); max-width: 36rem; }
+.wide .keys-of { justify-self: start; }
+.full { display: grid; gap: clamp(1.75rem, 3vw, 2.75rem); }
+.full > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem clamp(1.75rem, 4vw, 4rem); }
+/* It has the corners of its window. */
+.deep .full img { border-radius: 0; }
+.deep .full p + p { color: var(--soft); max-width: 36rem; }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 4vw, 4rem); }
 .two h2 { font-size: clamp(1.6rem, 2.4vw, 2.1rem); margin: 1.6rem 0 .7rem; }
 .keys { display: grid; gap: 2.5rem; }
@@ -249,16 +256,50 @@ footer div { width: min(76rem, 100% - 4rem); margin-inline: auto; border-top: 1p
 footer p { margin-right: auto; }
 footer a { padding-block: .35rem; }
 
+/* ---- the page to draw on: see circle.js ---- */
+.ring.works { position: relative; container-type: inline-size; aspect-ratio: 8 / 5; border-radius: 26px; overflow: hidden; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.paper { height: 100%; display: flex; flex-direction: column; background-color: #f6f2ef; color: var(--night); font-size: clamp(.95rem, 2.35cqi, 1.15rem); line-height: 1.6; }
+.deep .wide .paper p { padding-inline: 7cqi; max-width: 43em; color: inherit; }
+.paper p + p { margin-top: .7em; }
+.paper .name { font-size: clamp(1.6rem, 5.4cqi, 2.6rem); font-weight: 700; letter-spacing: -.022em; line-height: 1.1; padding-top: 6cqi; }
+.deep .paper .scene { flex: 1; min-height: 0; margin-top: 4cqi; border-radius: 0; object-fit: cover; object-position: 50% 12%; pointer-events: none; }
+.ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity .16s; }
+.ring[data-state=rest] > svg { opacity: 0; }
+.ring .dim { fill: rgb(0 0 0 / .3); stroke: none; }
+.ring g { fill: rgb(217 13 33 / .3); stroke: none; }
+.ring .edge { stroke: #fff; stroke-width: 8.5; }
+.ring .line { stroke: #d90d21; stroke-width: 4.5; }
+.hint { position: absolute; left: 50%; bottom: 1rem; translate: -50%; white-space: nowrap; padding: .45rem 1rem; border-radius: 99px; background: rgb(18 3 5 / .86); font-size: clamp(.8rem, 1.9cqi, .92rem); pointer-events: none; transition: opacity .2s; }
+.ring:not([data-state=rest]) .hint { opacity: 0; }
+.ring .told { position: absolute; }
+.found { position: absolute; width: min(27rem, 100cqi - 16px); padding: .8rem; border-radius: 22px; background: rgb(22 5 8 / .95); color: #fff; border: 1px solid rgb(255 255 255 / .22); box-shadow: 0 16px 40px rgb(20 0 3 / .4); font-size: .84rem; line-height: 1.4; cursor: default; opacity: 0; visibility: hidden; scale: .94; filter: blur(6px); transition: opacity .12s, scale .12s, filter .12s, visibility 0s .12s; }
+.ring[data-state=found] .found { opacity: 1; visibility: visible; scale: 1; filter: none; transition: opacity .2s, scale .35s cubic-bezier(.2, .9, .3, 1), filter .25s, visibility 0s; }
+.found:focus { outline: 0; }
+.found > p { padding: .1rem .25rem .7rem; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; max-width: none; }
+.dos { display: grid; grid-template-columns: repeat(2, auto); gap: .45rem; }
+.do { display: flex; align-items: center; gap: .5rem; min-width: 0; min-height: 2.1rem; padding: 0 .5rem 0 .7rem; border-radius: 10px; background: rgb(255 255 255 / .14); font-size: .8rem; font-weight: 550; text-align: left; text-decoration: none; transition: background .15s, scale .3s var(--spring); }
+.do:hover { background: rgb(255 255 255 / .24); }
+.do:active { scale: .97; }
+.do.leads { background: #d90d21; }
+.do.leads:hover { background: #bd0a1c; }
+.do:is([data-key=O], :only-child) { grid-column: 1 / -1; }
+.do:focus-visible { outline: 2px solid #fff; outline-offset: -2px; box-shadow: none; }
+.do svg { flex: none; }
+.do span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.do i { font-style: normal; font-weight: 400; margin-left: .3rem; }
+.do s { text-decoration: none; }
+.do kbd { font: 600 .7rem/1 system-ui, -apple-system, sans-serif; min-width: 1.2rem; height: 1.2rem; display: grid; place-items: center; border-radius: 5px; background: rgb(255 255 255 / .2); }
+
 /* Where the history needs all the width. */
 @media (max-width: 1070px) {
   nav { transition: opacity .2s, visibility 0s; }
   .tour:has(.isle[data-view=past]:not(.loose)) nav { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
 }
 @media (max-width: 860px) {
-  .wide, .wide.back, .two, section.plain, .install > div, .keys dl { grid-template-columns: minmax(0, 1fr); }
+  .wide, .wide.back, .full > div, .two, section.plain, .install > div, .keys dl { grid-template-columns: minmax(0, 1fr); }
   .wide.back figure { order: 0; }
   .deep > section, .install > div, footer div { width: calc(100% - 3rem); }
-  .deep figure img, .step figure img { border-radius: 18px; }
+  .deep figure img, .step figure img, .ring.works { border-radius: 18px; }
 }
 @media (max-width: 560px) {
   nav { padding: .7rem .8rem; gap: .35rem; font-size: .88rem; }
@@ -270,6 +311,11 @@ footer a { padding-block: .35rem; }
   .isle input { font-size: 16px; }
   .tabs button { padding: 0 .72rem; }
   .card { height: 7.4rem; }
+  .ring.works { aspect-ratio: 4 / 5; }
+  .dos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .do { min-height: 2.75rem; padding-inline: .55rem; gap: .35rem; }
+  /* What it says first is enough. */
+  .do :is(kbd, s) { display: none; }
   .choice[data-tint] { width: 2.15rem; }
 }
 /* On a low screen, what matters most is seen without moving. */

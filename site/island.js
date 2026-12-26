@@ -10,6 +10,7 @@ const SIGNS = {
   camera: svg('<path d="M2 5.500V3.800A1.800 1.800 0 0 1 3.800 2h1.700M10.500 2h1.700A1.800 1.800 0 0 1 14 3.800v1.700M14 10.500v1.700a1.800 1.800 0 0 1-1.800 1.800h-1.700M5.500 14H3.800A1.800 1.800 0 0 1 2 12.200v-1.700"/><circle cx="8" cy="8" r="2.400"/>'),
   float: svg('<rect x="1.500" y="2.500" width="10" height="7.500" rx="1.800"/><rect class="full" x="7" y="7" width="7.500" height="6" rx="1.600"/>'),
   dock: svg('<path d="M2.500 2.500h11M8 13.500V5.500m-3.200 3L8 5.300l3.200 3.200"/>'),
+  lasso: svg('<ellipse cx="8.500" cy="6.300" rx="5.800" ry="3.900"/><path d="M4.600 9.200a1.500 1.500 0 1 0-1.700 1.500c1.400.2 1.700 1.400.6 3.200"/>'),
   text: svg('<path d="M2.500 4h11M2.500 8h11M2.500 12h6.500"/>'),
   note: svg('<rect x="2.500" y="2.500" width="11" height="11" rx="2"/><path d="M5 6h6M5 9h4"/>'),
   mail: svg('<rect x="1.800" y="3.500" width="12.400" height="9" rx="1.800"/><path d="m2.500 4.700 5.500 4 5.500-4"/>'),
@@ -916,7 +917,7 @@ export function live(s, said, heard) {
     else if (view === what) close()
     else open(what, hand)
   }
-  const deeds = { past: () => open('past', true), area: () => ask(true) }
+  const deeds = { past: () => open('past', true), area: () => ask(true), circle: () => { close(); dispatchEvent(new Event('vlad-circle')) } }
   root.addEventListener('click', (e) => {
     const b = e.target.closest('.keys-of')
     if (b) press(b.dataset.do, e.detail === 0 || matchMedia('(hover: hover)').matches)
