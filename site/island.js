@@ -918,9 +918,14 @@ export function live(s, said, heard) {
     else open(what, hand)
   }
   const deeds = { past: () => open('past', true), area: () => ask(true), circle: () => { close(); dispatchEvent(new Event('vlad-circle')) } }
+  // What is pulled out of the island and let go over the water began in it.
+  let began = false
+  root.addEventListener('pointerdown', (e) => { began = isle.contains(e.target) }, true)
   root.addEventListener('click', (e) => {
     const b = e.target.closest('.keys-of')
     if (b) press(b.dataset.do, e.detail === 0 || matchMedia('(hover: hover)').matches)
+    // A press on the water closes it, as one outside of Vlad does.
+    else if (view && !began && !isle.contains(e.target) && !e.target.closest('a, button')) close()
   })
   let tint = RED
   const linear = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
