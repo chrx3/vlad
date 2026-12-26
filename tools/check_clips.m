@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 #import <ImageIO/ImageIO.h>
 #import <QuartzCore/QuartzCore.h>
+#include <poll.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -21,6 +22,9 @@ uint64_t vlad_pause(uint64_t on);
 uint64_t vlad_put(uint64_t kind, const uint8_t *text, size_t n);
 uint64_t vlad_drag_ready(const uint8_t *folder, size_t n);
 void vlad_free_keys(NSMenu *bar);
+uint64_t vlad_thumb_ask(const uint8_t *small, size_t n, const uint8_t *whole, size_t m, uint64_t needed, uint64_t w, uint64_t h, float scale);
+uint64_t vlad_thumb_take(const uint8_t *small, size_t n, uint64_t w, uint64_t h, float scale, uint8_t *out, size_t cap);
+uint64_t vlad_thumb_forget(void);
 
 static int failures;
 
@@ -62,6 +66,28 @@ static void put_text(NSString *text) {
 static void put_data(NSData *data, NSPasteboardType type) {
     [board clearContents];
     [board setData:data forType:type];
+}
+
+// A plain image, this wide and half as tall.
+static void paint(NSString *file, size_t wide, NSColor *colour) {
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef to = CGBitmapContextCreate(NULL, wide, wide / 2, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextSetFillColorWithColor(to, colour.CGColor);
+    CGContextFillRect(to, CGRectMake(0, 0, wide, wide / 2));
+    CGImageRef image = CGBitmapContextCreateImage(to);
+    [[[[NSBitmapImageRep alloc] initWithCGImage:image] representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:file atomically:NO];
+    CGImageRelease(image);
+    CGContextRelease(to);
+    CGColorSpaceRelease(space);
+}
+
+static uint64_t ask(NSString *small, NSString *whole, uint64_t needed, uint64_t side) {
+    return vlad_thumb_ask((const uint8_t *)small.UTF8String, strlen(small.UTF8String), (const uint8_t *)whole.UTF8String,
+        strlen(whole.UTF8String), needed, side, side, 1);
+}
+
+static uint64_t take_thumb(NSString *small, uint64_t side, uint8_t *out, size_t cap) {
+    return vlad_thumb_take((const uint8_t *)small.UTF8String, strlen(small.UTF8String), side, side, 1, out, cap);
 }
 
 static NSUInteger files_in(NSString *home, NSString *folder) {
@@ -141,7 +167,8 @@ int main(void) {
         put_text(@"already there");
         uint8_t path[2048];
         expect(vlad_home(path, sizeof path) > 0, "the history has a folder");
-        expect(vlad_watch() >= 0, "watching the private pasteboard");
+        int32_t copies = vlad_watch();
+        expect(copies >= 0, "watching the private pasteboard");
         // And so before the welcome can be answered: see "first_step".
         expect(take().count == 1, "what was already on the clipboard arrives at once");
 
@@ -297,6 +324,41 @@ int main(void) {
         [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification object:nil];
         wait_a_look();
         expect(vlad_heard(news, 3) && news[0] == VLAD_NEAR && news[1] == 3, "a change of screens is told");
+
+        // The images of the cards, read while Blood goes on drawing.
+        enum { SIDE = 40 };
+        static uint8_t rgba[SIDE * SIDE * 4];
+        NSString *small = [home stringByAppendingPathComponent:@"small/thumb.png"], *whole = [home stringByAppendingPathComponent:@"images/thumb.png"];
+        paint(small, 100, NSColor.redColor);
+        paint(whole, 400, NSColor.blueColor);
+        expect(ask(small, whole, 90, SIDE) == 2 && ask(small, whole, 90, SIDE) == 2, "an image is read elsewhere, once");
+        expect(!take_thumb(small, SIDE, rgba, sizeof rgba), "nothing to take before it is ready");
+        while (vlad_heard(news, 3)) {}
+        take();
+        wait_a_look();
+        struct pollfd woken = {copies, POLLIN, 0};
+        expect(poll(&woken, 1, 0) == 1, "it wakes Blood when it is");
+        expect(ask(small, whole, 90, SIDE) == 1 && !take_thumb(small, SIDE, rgba, 100), "and never writes past what it is given");
+        expect(take_thumb(small, SIDE, rgba, sizeof rgba) && rgba[0] > 200 && rgba[2] < 90, "the small copy serves when it is wide enough");
+        expect(!take_thumb(small, SIDE, rgba, sizeof rgba), "taken, it is not kept");
+        ask(small, whole, 101, SIDE);
+        wait_a_look();
+        expect(take_thumb(small, SIDE, rgba, sizeof rgba) && rgba[2] > 200 && rgba[0] < 90, "and the whole image when it is not");
+        NSString *missing = [home stringByAppendingPathComponent:@"small/missing.png"];
+        ask(missing, missing, 90, SIDE);
+        for (uint64_t side = 1; side <= 9; side++) ask(small, whole, 90, side);
+        wait_a_look();
+        uint64_t left = 0;
+        for (uint64_t side = 1; side <= 9; side++) left += take_thumb(small, side, rgba, sizeof rgba) == 1;
+        expect(left > 0 && left <= 6, "only a few wait to be taken");
+        ask(missing, missing, 90, SIDE);
+        wait_a_look();
+        expect(ask(missing, missing, 90, SIDE) == 0, "one that is not there says so");
+        ask(small, whole, 90, SIDE);
+        wait_a_look();
+        vlad_thumb_forget();
+        expect(ask(small, whole, 90, SIDE) == 2, "and closed, none is left");
+        wait_a_look();
 
         [board releaseGlobally];
     }

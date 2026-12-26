@@ -16,6 +16,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The screen marks the time: a step for each of its refreshes while something
   moves and none at rest (`native/beat.m`). A timer drifts against it and every few
   frames one lasts twice as long. **[test]** (`tools/check_beat.m`)
+- Nothing slow happens between two steps. Images are read elsewhere, and Blood
+  only takes those that are ready (`vlad_thumb_ask`). **[test]**
 - Edges fall on whole points. Between pixels they shimmer.
 
 ## 2. There are two bodies, and they melt into each other

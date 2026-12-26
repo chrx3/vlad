@@ -527,6 +527,19 @@ pub fn read_sheet(mut s: State, home: str) -> bool needs { Native, std.sys.Fs } 
     true
 }
 
+/// What the native side says of an image that is asked for: it can be taken now, or
+/// it is being read and it will say when. See "vlad_thumb_ask".
+const READY: u64 = 1u64
+const COMING: u64 = 2u64
+/// Images being read at the same time.
+const AT_ONCE: u64 = 4u64
+
+/// Asks for the image of a copy at this size in pixels. "needed" is how wide its
+/// small copy has to be to serve.
+fn ask_image(home: str, id: u64, needed: u64, pw: u64, ph: u64, scale: u64) -> u64 needs { Native } {
+    Native.thumb_ask(std.bytes.of_str(small_path(home, id)), std.bytes.of_str(image_path(home, id)), needed, pw, ph, scale.to_f32())
+}
+
 /// Makes the pictures the preview needs, one each time: the image at its size,
 /// or the groups of lines with emoji in view. Lets go of the rest.
 pub fn load_peek(mut s: State, home: str, scale: u64, mut w: ui.Window) -> bool needs { ui.WindowHost, Native } {
@@ -572,13 +585,13 @@ pub fn load_peek(mut s: State, home: str, scale: u64, mut w: ui.Window) -> bool 
         let pw = width.to_u32_sat().to_u64() * scale
         let ph = height.to_u32_sat().to_u64() * scale
         if pw == 0u64 || ph == 0u64 { continue }
+        let asked = if key == 0u64 { ask_image(home, c.id, if pw < c.w { pw } else { c.w }, pw, ph, scale) } else { READY }
+        // Not yet: it says when it is.
+        if asked == COMING { continue }
         let rgba = std.Vec.with_capacity<u8>(pw * ph * 4u64)
         for _i in 0u64..pw * ph * 4u64 { rgba.push(0u8) }
         let ok = if key == 0u64 {
-            // The small copy when it is enough: it is quicker to read.
-            let path = small_path(home, c.id)
-            if Native.pixels(std.bytes.of_str(path)) < (if pw < c.w { pw } else { c.w }) { path = image_path(home, c.id) }
-            Native.thumb(std.bytes.of_str(path), pw, ph, scale.to_f32(), mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
+            Native.thumb_take(std.bytes.of_str(small_path(home, c.id)), pw, ph, scale.to_f32(), mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
         } else {
             let first = (key - 1u64) * CHUNK
             let lines: Vec<Line> = []
@@ -639,6 +652,7 @@ pub fn load_images(mut s: State, home: str, scale: u64, mut w: ui.Window) -> boo
     }
     // Some are kept for the way back, none once closed.
     let keep: u64 = if roomy(s) { 48u64 } else { 0u64 }
+    if keep == 0u64 && !s.thumbs.is_empty() { let _ = Native.thumb_forget() }
     let i = 0u64
     while i < s.thumbs.len() && s.thumbs.len() > keep {
         if s.thumbs[i].seen {
@@ -650,26 +664,32 @@ pub fn load_images(mut s: State, home: str, scale: u64, mut w: ui.Window) -> boo
     }
     let most_now: u64 = if still { 3u64 } else { 1u64 }
     let done = 0u64
+    let coming = 0u64
     for (at, wide, high) in missing {
-        if done == most_now { break }
+        if done == most_now || coming == AT_ONCE { break }
         let id = s.history.clips[at].id
         let pw = wide.to_u32_sat().to_u64() * scale
         let ph = high.to_u32_sat().to_u64() * scale
-        let rgba = std.Vec.with_capacity<u8>(pw * ph * 4u64)
-        for _i in 0u64..pw * ph * 4u64 { rgba.push(0u8) }
-        let large = false
-        let ok = if s.history.clips[at].kind == Kind.Image {
+        let picture = s.history.clips[at].kind == Kind.Image
+        let asked = READY
+        if picture {
             // A small copy may be too small for a wide card: then the image itself.
-            let path = small_path(home, id)
             let own = s.history.clips[at].w
             // A long one fills the height, and its sides are cut: it has to be
             // wider, though a little softness is better than the wait.
             let cover = if s.history.clips[at].h > 0u64 { ph * own / s.history.clips[at].h * 3u64 / 4u64 } else { 0u64 }
             let fills = if cover > pw { cover } else { pw }
             let needed = if fills < own { fills } else { own }
-            large = needed > 400u64 && Native.pixels(std.bytes.of_str(path)) < needed
-            if large { path = image_path(home, id) }
-            Native.thumb(std.bytes.of_str(path), pw, ph, scale.to_f32(), mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
+            asked = ask_image(home, id, needed, pw, ph, scale)
+        }
+        if asked == COMING {
+            coming += 1u64
+            continue
+        }
+        let rgba = std.Vec.with_capacity<u8>(pw * ph * 4u64)
+        for _i in 0u64..pw * ph * 4u64 { rgba.push(0u8) }
+        let ok = if picture {
+            Native.thumb_take(std.bytes.of_str(small_path(home, id)), pw, ph, scale.to_f32(), mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
         } else {
             let lines = text_lines(s.tongue, s.history.clips[at])
             let (_x, y, _w, _h) = picture_box(lines, wide)
@@ -687,8 +707,7 @@ pub fn load_images(mut s: State, home: str, scale: u64, mut w: ui.Window) -> boo
             }
         }
         if !old { s.thumbs.push(made) }
-        // Reading a whole image takes a while: one is enough for a turn.
-        done += if large { most_now - done } else { 1u64 }
+        done += 1u64
     }
     done > 0u64
 }

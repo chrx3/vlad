@@ -26,7 +26,9 @@ extern service Native {
     fn text(mut out: [u8]) -> u64 = "vlad_text";
     fn put(kind: u64, text: [u8]) -> u64 = "vlad_put";
     fn wrap(text: [u8], width: f32, size: f32, mono: u64, mut cuts: [u32]) -> u64 = "vlad_wrap";
-    fn thumb(path: [u8], w: u64, h: u64, scale: f32, mut rgba: [u8]) -> u64 = "vlad_thumb";
+    fn thumb_ask(small: [u8], whole: [u8], needed: u64, w: u64, h: u64, scale: f32) -> u64 = "vlad_thumb_ask";
+    fn thumb_take(small: [u8], w: u64, h: u64, scale: f32, mut rgba: [u8]) -> u64 = "vlad_thumb_take";
+    fn thumb_forget() -> u64 = "vlad_thumb_forget";
     fn keys(on: u64) -> u64 = "vlad_keys";
     fn letters(text: [u8], lines: [f32], w: u64, h: u64, scale: f32, mut rgba: [u8]) -> u64 = "vlad_letters";
     fn log() -> u64 = "vlad_log";
@@ -62,7 +64,6 @@ extern service Native {
     fn give(text: [u8]) -> u64 = "vlad_give";
     fn cursor(kind: u64) -> u64 = "vlad_cursor";
     fn mark(at: [f32]) -> u64 = "vlad_mark";
-    fn pixels(path: [u8]) -> u64 = "vlad_pixels";
     fn ignore(list: [u8]) -> u64 = "vlad_ignore";
     fn since(id: u64) -> u64 = "vlad_since";
     fn flow(text: [u8], width: f32, size: f32, mono: u64, mut cuts: [u32]) -> u64 = "vlad_flow";

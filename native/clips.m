@@ -449,9 +449,9 @@ uint64_t vlad_flow(const uint8_t *text, size_t n, float width, float size, uint6
 }
 
 // How wide an image file is, in pixels, without reading it all.
-uint64_t vlad_pixels(const uint8_t *path, size_t n) {
+static uint64_t vlad_pixels(NSString *file) {
     @autoreleasepool {
-        NSURL *url = [NSURL fileURLWithPath:vlad_string(path, n)];
+        NSURL *url = [NSURL fileURLWithPath:file];
         CGImageSourceRef from = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
         if (!from) return 0;
         NSDictionary *about = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(from, 0, NULL));
@@ -462,10 +462,9 @@ uint64_t vlad_pixels(const uint8_t *path, size_t n) {
 
 // An image at exactly w by h pixels, as straight RGBA. It fills the space and is
 // cut to fit, unless it is smaller: then it sits in the middle at its own size.
-uint64_t vlad_thumb(const uint8_t *path, size_t n, uint64_t w, uint64_t h, float scale, uint8_t *out, size_t cap) {
-    if (!out || !w || !h || cap < w * h * 4) return 0;
+static BOOL vlad_thumb(NSString *file, uint64_t w, uint64_t h, float scale, uint8_t *out) {
     @autoreleasepool {
-        NSURL *url = [NSURL fileURLWithPath:vlad_string(path, n)];
+        NSURL *url = [NSURL fileURLWithPath:file];
         CGImageSourceRef from = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
         CGImageRef image = from ? CGImageSourceCreateImageAtIndex(from, 0, NULL) : NULL;
         if (from) CFRelease(from);
@@ -493,6 +492,84 @@ uint64_t vlad_thumb(const uint8_t *path, size_t n, uint64_t w, uint64_t h, float
         CGImageRelease(image);
         return to != NULL;
     }
+}
+
+// The images that are ready, by what they were asked for, the oldest first; and
+// those on their way. Only for the main thread.
+static NSMutableDictionary<NSString *, id> *vlad_thumbs;
+static NSMutableArray<NSString *> *vlad_thumbs_in;
+static NSMutableSet<NSString *> *vlad_thumbs_coming;
+
+static NSString *vlad_thumb_key(NSString *small, uint64_t w, uint64_t h, float scale) {
+    return [NSString stringWithFormat:@"%llu %llu %g %@", w, h, scale, small];
+}
+
+// Asks for an image at exactly w by h pixels: 1 if it is ready to be taken, 2 if
+// it is on its way, and then Blood is woken up when it arrives, and 0 if it cannot
+// be made. Reading one takes longer than a frame lasts, so it is done elsewhere.
+// The small copy serves if it is at least this wide ("needed"): it is quicker.
+uint64_t vlad_thumb_ask(const uint8_t *small, size_t n, const uint8_t *whole, size_t m, uint64_t needed, uint64_t w, uint64_t h, float scale) {
+    // More than this were asked for and left behind.
+    enum { KEPT = 6 };
+    if (!w || !h) return 0;
+    @autoreleasepool {
+        static dispatch_queue_t reader;
+        if (!reader) {
+            reader = dispatch_queue_create("com.chrsx3.vlad.thumbs",
+                dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_CONCURRENT, QOS_CLASS_USER_INITIATED, 0));
+            vlad_thumbs = [NSMutableDictionary dictionary];
+            vlad_thumbs_in = [NSMutableArray array];
+            vlad_thumbs_coming = [NSMutableSet set];
+        }
+        NSString *quick = vlad_string(small, n), *all = vlad_string(whole, m), *key = vlad_thumb_key(quick, w, h, scale);
+        id ready = vlad_thumbs[key];
+        if (ready == NSNull.null) {
+            [vlad_thumbs removeObjectForKey:key];
+            [vlad_thumbs_in removeObject:key];
+            return 0;
+        }
+        if (ready) return 1;
+        if ([vlad_thumbs_coming containsObject:key]) return 2;
+        [vlad_thumbs_coming addObject:key];
+        dispatch_async(reader, ^{
+            @autoreleasepool {
+                NSMutableData *rgba = [NSMutableData dataWithLength:w * h * 4];
+                BOOL done = rgba && vlad_thumb(vlad_pixels(quick) < needed ? all : quick, w, h, scale, rgba.mutableBytes);
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [vlad_thumbs_coming removeObject:key];
+                    vlad_thumbs[key] = done ? rgba : NSNull.null;
+                    [vlad_thumbs_in addObject:key];
+                    while (vlad_thumbs_in.count > KEPT) {
+                        [vlad_thumbs removeObjectForKey:vlad_thumbs_in[0]];
+                        [vlad_thumbs_in removeObjectAtIndex:0];
+                    }
+                    // While something moves it looks at every frame.
+                    if (!vlad_beating()) vlad_poke();
+                });
+            }
+        });
+        return 2;
+    }
+}
+
+// The pixels of one that is ready, as straight RGBA, which is then let go of.
+uint64_t vlad_thumb_take(const uint8_t *small, size_t n, uint64_t w, uint64_t h, float scale, uint8_t *out, size_t cap) {
+    @autoreleasepool {
+        NSString *key = vlad_thumb_key(vlad_string(small, n), w, h, scale);
+        NSData *ready = vlad_thumbs[key];
+        if (![ready isKindOfClass:NSData.class] || !out || cap < ready.length) return 0;
+        memcpy(out, ready.bytes, ready.length);
+        [vlad_thumbs removeObjectForKey:key];
+        [vlad_thumbs_in removeObject:key];
+        return 1;
+    }
+}
+
+// The panel closed: nobody will take those that are left.
+uint64_t vlad_thumb_forget(void) {
+    [vlad_thumbs removeAllObjects];
+    [vlad_thumbs_in removeAllObjects];
+    return 1;
 }
 
 // Wakes Blood: there is news besides the copies. See vlad_heard.
