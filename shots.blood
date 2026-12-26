@@ -510,7 +510,7 @@ fn ignoring(mut s: State) {
     s.ignored.push(Ignored { bundle: "com.example.Keys", name: say(s.tongue, "Office Keychain", "Llavero de la oficina") })
     s.settings = true
     s.login = 3u64
-    s.version = "0.4.2"
+    s.version = "0.4.3"
 }
 
 /// The window of the settings drawn into a picture, without its glass.
