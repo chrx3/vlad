@@ -7,6 +7,7 @@ namespace vlad
 pub const TOUR_OPEN: u64 = 2u64
 pub const TOUR_FIND: u64 = 3u64
 pub const TOUR_SHOOT: u64 = 4u64
+pub const TOUR_CIRCLE: u64 = 6u64
 
 // What the native side says.
 const TOUR_TONGUE: u64 = 1u64
@@ -41,8 +42,7 @@ pub fn tour_takes(mut s: State, msg: Msg) -> bool {
         .Toggle => s.orders.push(Order.TourKey { step: TOUR_OPEN })
         .Launcher => s.orders.push(Order.TourKey { step: TOUR_FIND })
         .Shoot => s.orders.push(Order.TourKey { step: TOUR_SHOOT })
-        // It is not in the tour, and it would cover it.
-        .Circle => {}
+        .Circle => s.orders.push(Order.TourKey { step: TOUR_CIRCLE })
         // Opened again, or an Escape on its way: the panel is under it.
         .Knock => s.knocked = true
         .Escape => {}

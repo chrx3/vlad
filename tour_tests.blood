@@ -23,8 +23,8 @@ test "during the tour the shortcuts are its own, and open nothing" {
     set_open(mut s, false)
     tour_on(mut s)
     s.orders.clear()
-    for (i, step) in [(0u64, TOUR_OPEN), (1u64, TOUR_FIND), (2u64, TOUR_SHOOT)] {
-        send(mut s, if i == 0u64 { Msg.Toggle } else if i == 1u64 { Msg.Launcher } else { Msg.Shoot })
+    for (i, step) in [(0u64, TOUR_OPEN), (1u64, TOUR_FIND), (2u64, TOUR_SHOOT), (3u64, TOUR_CIRCLE)] {
+        send(mut s, if i == 0u64 { Msg.Toggle } else if i == 1u64 { Msg.Launcher } else if i == 2u64 { Msg.Shoot } else { Msg.Circle })
         assert s.orders.len() == 1u64
         match s.orders[0u64] {
             .TourKey { step: asked } => assert asked == step

@@ -560,10 +560,16 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The words are always over settled ink, white on red, never on clear water.
 - It promises nothing that Vlad does not do: its picture of the screen has the
   same frame and the same flight as a real one (`native/pick.m`,
-  `native/catch.m`).
+  `native/catch.m`), and what is drawn on an image is painted by the editor itself
+  (`native/mark_draw.m`, `native/polish.m`).
+- Each tool has its step, in the order one meets them: copy, open, find, capture,
+  edit an image, circle to search, convert a file. What has no shortcut of its own,
+  like picking a color or copying text from the screen, is shown where it is found.
 - **Each step is tried, not told**: its real shortcut does it, a click on the
   keys does too, and one can go on without either. The shortcuts do nothing else
-  meanwhile. **[test]**
+  meanwhile. What is done with the hand is done with the hand: the file is dragged
+  to the notch, goes back to its place if it is let go halfway, and a click on it
+  does the same. **[test]**
 - The V is that of the icon, wings, ears and drop: its numbers are the same in
   `tools/icon.m`, `native/tour_ink.h` and `site/ink.js`, and change together.
 - It is always red, whatever the colour chosen in Appearance: it is the icon.

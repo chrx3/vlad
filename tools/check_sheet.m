@@ -396,8 +396,8 @@ static void touring(void) {
             return;
         }
         vlad_tour_pass(w, 5);
-        BOOL walks = vlad_tour_step(w) == 0 && named(w, i % 2 ? @"Empezar" : @"Start") && named(w, i % 2 ? @"Saltar" : @"Skip") && named(w, i % 2 ? @"Silenciar" : @"Mute"), fits = YES;
-        for (int step = 1; step < 6; step++) {
+        BOOL walks = vlad_tour_step(w) == 0 && named(w, i % 2 ? @"Empezar" : @"Start") && named(w, i % 2 ? @"Saltar" : @"Skip") && named(w, i % 2 ? @"Silenciar" : @"Mute"), fits = YES, tries = YES;
+        for (int step = 1; step < 9; step++) {
             vlad_tour_do(w, 1);
             // Long enough for what was there before to be gone.
             [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
@@ -414,11 +414,13 @@ static void touring(void) {
                 fits = fits && NSMinY(v.frame) >= last;
                 last = NSMaxY(v.frame);
             }
-            if (step < 5) vlad_tour_do(w, 0);
+            if (step < 8) vlad_tour_do(w, 0);
+            tries = tries && vlad_tour_tried(w) == (step < 8);
             vlad_tour_pass(w, 0.6);
         }
         expect(walks, "the tour goes through its steps, in each language");
         expect(fits, "its words and buttons fit, one under the other");
+        expect(tries, "each step can be tried");
         vlad_tour_do(w, 2);
         vlad_tour_pass(w, 1.2);
     }
@@ -441,6 +443,67 @@ static void touring(void) {
     expect(quick, "a fast Mac paints the water at its best, and stays there");
     expect(fits, "a slower one paints it so that it always has time to spare");
     expect(calm, "and seldom changes its way of painting it");
+}
+
+// The hand on the tour: at a point counted from the top, as it is painted.
+static void hand(NSWindow *w, NSEventType what, NSPoint p) {
+    NSEvent *e = [NSEvent mouseEventWithType:what location:NSMakePoint(p.x, NSHeight(w.contentView.bounds) - p.y) modifierFlags:0 timestamp:0
+        windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+    if (what == NSEventTypeLeftMouseDown) [w.contentView mouseDown:e];
+    else if (what == NSEventTypeLeftMouseDragged) [w.contentView mouseDragged:e];
+    else [w.contentView mouseUp:e];
+    vlad_tour_pass(w, 0.1);
+}
+
+static NSEvent *typed(NSWindow *w, unsigned short code, NSString *key, NSEventModifierFlags held) {
+    return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:held timestamp:0 windowNumber:w.windowNumber context:nil
+        characters:key charactersIgnoringModifiers:key isARepeat:NO keyCode:code];
+}
+
+// The steps that are tried with the hand, or with a shortcut of their own.
+static void trying(void) {
+    NSWindow *w = vlad_tour_unseen(NSMakeSize(1470, 956), NSMakeSize(185, 32), 0.25, NO);
+    if (!w) return;
+    vlad_tour_pass(w, 5);
+    while (vlad_tour_step(w) < 5) vlad_tour_do(w, 1);
+    [w.contentView performKeyEquivalent:typed(w, 8, @"c", NSEventModifierFlagCommand)];
+    BOOL other = vlad_tour_tried(w);
+    [w.contentView performKeyEquivalent:typed(w, 14, @"e", NSEventModifierFlagCommand)];
+    expect(!other && vlad_tour_tried(w), "an image is edited with its shortcut, and with no other");
+    vlad_tour_do(w, 1);
+    [w.contentView keyDown:typed(w, 1, @"s", NSEventModifierFlagControl | NSEventModifierFlagOption)];
+    other = vlad_tour_tried(w);
+    [w.contentView keyDown:typed(w, 3, @"f", NSEventModifierFlagControl | NSEventModifierFlagOption)];
+    expect(!other && vlad_tour_tried(w), "and circle to search, with its own");
+    vlad_tour_do(w, 1);
+    vlad_tour_pass(w, 1.5);
+    NSPoint file = NSMakePoint(735, 330);
+    hand(w, NSEventTypeLeftMouseDown, NSMakePoint(300, 330));
+    hand(w, NSEventTypeLeftMouseDragged, NSMakePoint(735, 40));
+    hand(w, NSEventTypeLeftMouseUp, NSMakePoint(735, 40));
+    expect(!vlad_tour_tried(w), "a hand with no file in it converts nothing");
+    hand(w, NSEventTypeLeftMouseDown, file);
+    hand(w, NSEventTypeLeftMouseDragged, NSMakePoint(500, 420));
+    BOOL goes = named(w, @"Convertir Atardecer.png") && fabs(NSMidX(named(w, @"Convertir Atardecer.png").frame) - 500) < 2;
+    hand(w, NSEventTypeLeftMouseUp, NSMakePoint(500, 420));
+    vlad_tour_pass(w, 1.5);
+    expect(goes && !vlad_tour_tried(w) && fabs(NSMidX(named(w, @"Convertir Atardecer.png").frame) - 735) < 8, "the file goes with the hand, and back to its place if it is let go halfway");
+    hand(w, NSEventTypeLeftMouseDown, file);
+    hand(w, NSEventTypeLeftMouseDragged, NSMakePoint(735, 120));
+    BOOL early = vlad_tour_tried(w);
+    hand(w, NSEventTypeLeftMouseUp, NSMakePoint(735, 120));
+    expect(!early && vlad_tour_tried(w), "over the notch it is converted, once it is let go");
+    // Back and here again, to try it another way.
+    [w.contentView keyDown:typed(w, 123, @"", 0)];
+    [w.contentView keyDown:typed(w, 124, @"", 0)];
+    vlad_tour_pass(w, 1.5);
+    early = vlad_tour_tried(w);
+    hand(w, NSEventTypeLeftMouseDown, file);
+    hand(w, NSEventTypeLeftMouseDragged, NSMakePoint(file.x + 2, file.y));
+    hand(w, NSEventTypeLeftMouseUp, file);
+    expect(!early && vlad_tour_tried(w), "and a click on it does the same");
+    vlad_tour_do(w, 2);
+    vlad_tour_pass(w, 1.2);
 }
 
 // The everyday sounds, on an engine that renders: nothing is heard.
@@ -552,6 +615,7 @@ int main(void) {
         original();
         allowing();
         touring();
+        trying();
         ringing();
         catching();
         printf("%d failed\n", failures);

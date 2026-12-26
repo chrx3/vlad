@@ -3,7 +3,7 @@
 // shortcut is tried for real while another drop dyes a little more. The glass
 // moves with springs, here; tour_ink.h moves the water and paints it all. Blood
 // is told the language, and when it is over.
-#import "vlad.h"
+#import "mark.h"
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #include <stdatomic.h>
@@ -13,7 +13,7 @@
 // What Blood is told: see "tour_heard" in tour.blood.
 enum { SAY_TONGUE = 1, SAY_OVER = 2 };
 // The steps.
-enum { HELLO, COPY, OPEN, FIND, SHOOT, READY, STEPS };
+enum { HELLO, COPY, OPEN, FIND, SHOOT, MARK, CIRCLE, CONVERT, READY, STEPS };
 // What moves. Each piece of glass is center, half its size, roundness, turn and
 // darkness, in a row.
 enum { FAR, DIM, LATE, POOL, TOP, DRINK, JOIN, NECK, CROSS, NOTCH_W, NOTCH_H, NOTCH_R,
@@ -201,6 +201,12 @@ static NSString *tour_phrase(void) { return vlad_say(@"Good ideas get copied.", 
 @property (nonatomic) double age;
 @property (nonatomic, copy) NSString *typed;
 @property (nonatomic) BOOL lit;
+// How much of what is drawn on it by hand is done: 2.5 is two and a half marks.
+@property (nonatomic) double far;
+// It goes with its glass wherever that goes, and is seen on the way.
+@property BOOL held;
+// What a press does, for who does not see it.
+@property (copy) void (^fire)(void);
 @end
 @implementation VladTourPane
 - (BOOL)isFlipped { return YES; }
@@ -208,6 +214,11 @@ static NSString *tour_phrase(void) { return vlad_say(@"Good ideas get copied.", 
 - (void)drawRect:(NSRect)dirty { if (self.paint) self.paint(self, self.bounds); }
 - (void)setTyped:(NSString *)typed { if (![typed isEqualToString:_typed]) { _typed = [typed copy]; self.needsDisplay = YES; } }
 - (void)setLit:(BOOL)lit { if (lit != _lit) { _lit = lit; self.needsDisplay = YES; } }
+- (void)setFar:(double)far { if (far != _far) { _far = far; self.needsDisplay = YES; } }
+- (BOOL)accessibilityPerformPress {
+    if (self.fire) self.fire();
+    return self.fire != nil;
+}
 @end
 
 static void paint_phrase(VladTourPane *pane, NSRect r) {
@@ -220,10 +231,9 @@ static void paint_phrase(VladTourPane *pane, NSRect r) {
     [tour_phrase() drawAtPoint:words.origin withAttributes:look];
 }
 
-static void paint_glance(NSRect r, CGFloat g, CGFloat top, NSString *words, NSString *symbol) {
+static void paint_glance(NSRect r, CGFloat g, CGFloat top, NSString *words, NSString *symbol, NSString *when) {
     CGFloat y = top + (NSHeight(r) - top) / 2 - 2 * g;
     NSDictionary *look = tour_look(12.5 * g, NSFontWeightMedium, NSColor.whiteColor), *small = tour_look(11.5 * g, NSFontWeightRegular, tour_white(0.72));
-    NSString *when = vlad_say(@"now", @"ahora");
     NSSize s = [words sizeWithAttributes:look], w = [when sizeWithAttributes:small];
     tour_symbol(symbol, 12 * g, NSColor.whiteColor, NSMakePoint(24 * g, y));
     NSMutableParagraphStyle *cut = [NSMutableParagraphStyle new];
@@ -329,6 +339,11 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
     if ([typed isEqualToString:@"cal"]) {
         rows = @[@[@"com.apple.iCal", vlad_say(@"Calendar", @"Calendario"), @"App"], @[@"com.apple.calculator", vlad_say(@"Calculator", @"Calculadora"), @"App"],
             @[@"", vlad_say(@"Call the printer before six", @"Llamar a la imprenta por el cálculo"), vlad_say(@"Copy", @"Copia")]];
+    } else if ([typed isEqualToString:@"co"]) {
+        // What Vlad does by itself is found there too.
+        rows = @[@[@"symbol:eyedropper", vlad_say(@"Pick a Color", @"Tomar un color"), vlad_say(@"Command", @"Comando")],
+            @[@"symbol:text.viewfinder", vlad_say(@"Copy Text from Screen", @"Copiar texto de la pantalla"), vlad_say(@"Command", @"Comando")],
+            @[@"com.apple.AddressBook", vlad_say(@"Contacts", @"Contactos"), @"App"]];
     } else if (sum && typed.length > 5) {
         rows = @[@[@"=", @"3048", vlad_say(@"Sum", @"Cálculo")]];
     }
@@ -339,13 +354,217 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
         NSPoint m = NSMakePoint(c.origin.x + 26 * g, NSMidY(c));
         NSImage *icon = what.length > 1 ? tour_app(what) : nil;
         if (icon) tour_image(icon, NSMakeRect(m.x - 15 * g, m.y - 15 * g, 30 * g, 30 * g));
-        else tour_symbol(what.length ? @"equal" : @"doc.on.clipboard", 16 * g, NSColor.whiteColor, m);
+        else tour_symbol([what hasPrefix:@"symbol:"] ? [what substringFromIndex:7] : what.length ? @"equal" : @"doc.on.clipboard", 16 * g, NSColor.whiteColor, m);
         BOOL result = [what isEqualToString:@"="];
         NSDictionary *name = tour_look((result ? 20 : 15) * g, NSFontWeightMedium, NSColor.whiteColor), *kind = tour_look(12 * g, NSFontWeightRegular, tour_white(0.72));
         NSString *words = rows[i][1];
         [words drawAtPoint:NSMakePoint(c.origin.x + 52 * g, NSMidY(c) - [words sizeWithAttributes:name].height / 2) withAttributes:name];
         NSSize s = [rows[i][2] sizeWithAttributes:kind];
         [rows[i][2] drawAtPoint:NSMakePoint(NSMaxX(c) - 14 * g - s.width, NSMidY(c) - s.height / 2) withAttributes:kind];
+    }
+}
+
+// An order, as a captured image: there is something in it to point at, and
+// something to cover. In points of its own.
+enum { SHOT_W = 452, SHOT_H = 252 };
+static void paint_order(void) {
+    NSColor *ink = [NSColor colorWithSRGBRed:0.16 green:0.07 blue:0.08 alpha:1], *pale = [NSColor colorWithSRGBRed:0.42 green:0.34 blue:0.35 alpha:1];
+    [[NSColor colorWithSRGBRed:0.985 green:0.976 blue:0.970 alpha:1] setFill];
+    NSRectFill(NSMakeRect(0, 0, SHOT_W, SHOT_H));
+    CGFloat left = 24, right = SHOT_W - 24, count = right - 88;
+    // Each: what it says, where, how large, how heavy, and if it is pale or ends there.
+    void (^say)(NSString *, CGFloat, CGFloat, CGFloat, NSFontWeight, BOOL, BOOL) = ^(NSString *words, CGFloat x, CGFloat y, CGFloat size, NSFontWeight weight, BOOL quiet, BOOL ends) {
+        NSDictionary *look = tour_look(size, weight, quiet ? pale : ink);
+        [words drawAtPoint:NSMakePoint(ends ? x - [words sizeWithAttributes:look].width : x, y) withAttributes:look];
+    };
+    say(vlad_say(@"Order 1047", @"Pedido 1047"), left, 16, 21, NSFontWeightBold, NO, NO);
+    say(vlad_say(@"Thursday at 10:42", @"Jueves a las 10:42"), left, 42, 10.5, NSFontWeightRegular, YES, NO);
+    NSArray *rows = @[@[vlad_say(@"Red hills at dusk", @"Colinas rojas al anochecer"), vlad_say(@"Print, 50 × 35 cm", @"Lámina, 50 × 35 cm"), @"2", vlad_say(@"$48.00", @"$36.000")],
+        @[vlad_say(@"Pink hills", @"Colinas rosadas"), vlad_say(@"Print, 30 × 20 cm", @"Lámina, 30 × 20 cm"), @"1", vlad_say(@"$18.00", @"$14.000")]];
+    for (int i = 0; i < 3; i++) {
+        CGFloat y = 66 + 56 * i;
+        [[ink colorWithAlphaComponent:0.12] setFill];
+        NSRectFillUsingOperation(NSMakeRect(left, y, right - left, 1), NSCompositingOperationSourceOver);
+        if (i == 2) break;
+        NSRect print = NSMakeRect(left, y + 9, 62, 39);
+        paint_view(print, 4);
+        if (!i) tour_pad(print, 4, [NSColor colorWithSRGBRed:0.36 green:0.01 blue:0.05 alpha:0.62]);
+        say(rows[i][0], left + 74, y + 13, 12, NSFontWeightSemibold, NO, NO);
+        say(rows[i][1], left + 74, y + 29, 10, NSFontWeightRegular, YES, NO);
+        say(rows[i][2], count, y + 20, 12, NSFontWeightRegular, NO, NO);
+        say(rows[i][3], right, y + 20, 12, NSFontWeightRegular, NO, YES);
+    }
+    say(vlad_say(@"Card", @"Tarjeta"), left, 192, 11, NSFontWeightRegular, YES, NO);
+    say(@"4000 0012 3456 7890", left + 74, 192, 11, NSFontWeightRegular, NO, NO);
+    say(vlad_say(@"Deliver to", @"Entregar en"), left, 212, 11, NSFontWeightRegular, YES, NO);
+    say(vlad_say(@"1234 Los Aromos Ave.", @"Av. Los Aromos 1234"), left + 74, 212, 11, NSFontWeightRegular, NO, NO);
+    say(vlad_say(@"Shipping", @"Envío"), count - 38, 192, 11, NSFontWeightRegular, YES, NO);
+    say(vlad_say(@"$6.00", @"$4.000"), right, 192, 11, NSFontWeightRegular, NO, YES);
+    say(@"Total", count - 38, 211, 14, NSFontWeightBold, NO, NO);
+    say(vlad_say(@"$72.00", @"$54.000"), right, 211, 14, NSFontWeightBold, NO, YES);
+}
+
+// What is drawn over it, and with which tool; the last one is what improves all
+// of the image.
+static const VladTool TRIED[] = {VLAD_BOX, VLAD_ARROW, VLAD_WORDS, VLAD_COVER, VLAD_GLOW, VLAD_TOOLS};
+enum { MARKS = sizeof TRIED / sizeof *TRIED - 1 };
+
+// The marks are those of the editor, painted by it: see mark_draw.m.
+static NSArray<VladMark *> *tour_marks(double far) {
+    static const NSPoint from[] = {{332, 80}, {282, 136}, {0, 128}, {94, 190}, {377, 220}}, to[] = {{355, 105}, {327, 107}, {0, 0}, {222, 208}, {426, 220}};
+    NSMutableArray *all = [NSMutableArray array];
+    for (int i = 0; i < MARKS && i < far; i++) {
+        double k = MIN(1, far - i);
+        VladTool kind = TRIED[i];
+        NSPoint end = NSMakePoint(from[i].x + (to[i].x - from[i].x) * k, from[i].y + (to[i].y - from[i].y) * k);
+        VladMark *m = [VladMark of:kind at:from[i] colour:vlad_ink(kind == VLAD_GLOW ? 1 : kind == VLAD_COVER ? 4 : 0) thick:kind == VLAD_ARROW ? 1 : 0 unit:0.8];
+        if (kind == VLAD_WORDS) {
+            NSString *said = vlad_say(@"Two of them?", @"¿Eran dos?");
+            m = [m with:^(VladMark *one) {
+                one.text = [said substringToIndex:(NSUInteger)round(said.length * k)];
+                // It ends where the arrow starts, in both languages.
+                NSPoint p = NSMakePoint(274 - [said sizeWithAttributes:tour_look(one.size, NSFontWeightSemibold, NSColor.whiteColor)].width, from[i].y);
+                one.points = [NSData dataWithBytes:&p length:sizeof p];
+            }];
+        } else m = kind == VLAD_GLOW ? [m going:end] : [m ending:end];
+        [all addObject:m];
+    }
+    return all;
+}
+
+static CGImageRef tour_shot(double fine, NSArray<VladMark *> *marks) CF_RETURNS_RETAINED {
+    size_t w = (size_t)round(SHOT_W * fine), h = (size_t)round(SHOT_H * fine);
+    CGColorSpaceRef colours = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, colours, (CGBitmapInfo)kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
+    CGColorSpaceRelease(colours);
+    CGContextTranslateCTM(c, 0, h);
+    CGContextScaleCTM(c, (double)w / SHOT_W, -(double)h / SHOT_H);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:c flipped:YES];
+    paint_order();
+    [NSGraphicsContext restoreGraphicsState];
+    vlad_marks_draw(c, marks, NSMakeRange(0, marks.count), NSMakeRect(0, 0, SHOT_W, SHOT_H));
+    CGImageRef image = CGBitmapContextCreateImage(c);
+    CGContextRelease(c);
+    return image;
+}
+
+// "shot" is the image alone, and "whole" the same once marked and with a backdrop,
+// that comes from behind it.
+static void paint_marks(VladTourPane *pane, NSRect r, NSImage *shot, NSImage *whole) {
+    CGFloat g = pane.unit;
+    NSRect p = NSInsetRect(r, 12 * g, 12 * g);
+    CGContextRef c = NSGraphicsContext.currentContext.CGContext;
+    [NSGraphicsContext saveGraphicsState];
+    [[NSBezierPath bezierPathWithRoundedRect:p xRadius:12 * g yRadius:12 * g] addClip];
+    if (pane.far > MARKS && whole) {
+        // From where the image fills it all to where the backdrop does.
+        NSSize all = whole.size, one = shot.size;
+        double near = NSWidth(p) / one.width, away = MAX(NSWidth(p) / all.width, NSHeight(p) / all.height), k = near + (away - near) * tour_smooth(pane.far - MARKS);
+        tour_image(whole, NSMakeRect(NSMidX(p) - all.width * k / 2, NSMidY(p) - all.height * k / 2, all.width * k, all.height * k));
+    } else {
+        tour_image(shot, p);
+        CGContextTranslateCTM(c, p.origin.x, p.origin.y);
+        CGContextScaleCTM(c, NSWidth(p) / SHOT_W, NSHeight(p) / SHOT_H);
+        NSArray *marks = tour_marks(pane.far);
+        vlad_marks_draw(c, marks, NSMakeRange(0, marks.count), NSMakeRect(0, 0, SHOT_W, SHOT_H));
+    }
+    [NSGraphicsContext restoreGraphicsState];
+}
+
+// The tools of the editor, in their order, with the one in use lit.
+static void paint_tools(VladTourPane *pane, NSRect r) {
+    CGFloat g = pane.unit, w = (NSWidth(r) - 8 * g) / (VLAD_TOOLS + 1);
+    NSArray *tools = @[@"arrow.up.right", @"rectangle", @"scribble", @"highlighter", @"textformat", @"1.circle", @"eye.slash", @"crop", @"wand.and.stars"];
+    NSInteger on = pane.far <= 0 ? -1 : TRIED[MIN(MARKS, (int)ceil(pane.far) - 1)];
+    for (NSInteger i = 0; i <= VLAD_TOOLS; i++) {
+        NSRect one = NSMakeRect(4 * g + w * i, 4 * g, w, NSHeight(r) - 8 * g);
+        if (i == on) tour_pad(one, NSHeight(one) / 2, tour_white(0.3));
+        tour_symbol(tools[i], 13 * g, tour_white(i == on ? 1 : 0.82), NSMakePoint(NSMidX(one), NSMidY(one)));
+    }
+}
+
+// A line drawn by hand around "r", and a bit more than once.
+static NSBezierPath *tour_loop(NSRect r, double far) {
+    enum { ALL = 120 };
+    NSBezierPath *path = [NSBezierPath bezierPath];
+    int n = MAX(1, (int)round(ALL * far));
+    for (int i = 0; i <= n; i++) {
+        double along = (double)i / ALL, t = -2.25 + along * (2 * M_PI + 0.42), c = cos(t), s = sin(t), off = 1 + 0.025 * sin(t * 2 + 0.6) - 0.05 * along;
+        NSPoint p = NSMakePoint(NSMidX(r) + copysign(pow(fabs(c), 0.58), c) * NSWidth(r) / 2 * off, NSMidY(r) + copysign(pow(fabs(s), 0.66), s) * NSHeight(r) / 2 * off);
+        if (i) [path lineToPoint:p];
+        else [path moveToPoint:p];
+    }
+    path.lineCapStyle = NSLineCapStyleRound;
+    path.lineJoinStyle = NSLineJoinStyleRound;
+    return path;
+}
+
+// As circle to search does it: see circle.m. "words" is where what it goes around is.
+static void paint_loop(VladTourPane *pane, NSRect r, NSRect words) {
+    CGFloat g = pane.unit;
+    double found = tour_smooth((pane.far - 1) / 0.25);
+    if (found > 0) tour_pad(NSInsetRect(words, -5 * g, 2 * g), 6 * g, [NSColor colorWithSRGBRed:0.90 green:0.16 blue:0.24 alpha:0.62 * found]);
+    if (pane.far <= 0) return;
+    NSBezierPath *line = tour_loop(NSInsetRect(r, 8 * g, 8 * g), MIN(1, pane.far));
+    line.lineWidth = 8.5 * g;
+    [tour_white(0.92) setStroke];
+    [line stroke];
+    line.lineWidth = 4.5 * g;
+    [vlad_rgb(VLAD_RED, 1) setStroke];
+    [line stroke];
+}
+
+static void paint_answer(VladTourPane *pane, NSRect r, NSString *words) {
+    CGFloat g = pane.unit * 1.2, side = 14 * g, gap = 8 * g, w = (NSWidth(r) - 2 * side - gap) / 2, h = 34 * g;
+    [words drawAtPoint:NSMakePoint(side + 4 * g, 14 * g) withAttributes:tour_look(13 * g, NSFontWeightRegular, NSColor.whiteColor)];
+    NSArray *all = @[@[@"doc.on.doc", vlad_say(@"Copy", @"Copiar"), @"⏎"], @[@"magnifyingglass", vlad_say(@"Search the Web", @"Buscar en la web"), @"S"],
+        @[@"translate", vlad_say(@"Translate on the Web", @"Traducir en la web"), @"T"], @[@"photo", vlad_say(@"Copy Image", @"Copiar imagen"), @"I"]];
+    for (int i = 0; i < 4; i++) {
+        NSRect c = NSMakeRect(side + (i % 2) * (w + gap), 42 * g + (i / 2) * (h + gap), w, h);
+        tour_pad(c, 10 * g, i ? tour_white(0.15) : vlad_rgb(VLAD_RED, 1));
+        tour_symbol(all[i][0], 12.5 * g, NSColor.whiteColor, NSMakePoint(c.origin.x + 20 * g, NSMidY(c)));
+        NSDictionary *look = tour_look(12.5 * g, NSFontWeightMedium, NSColor.whiteColor), *key = tour_look(11 * g, NSFontWeightSemibold, tour_white(0.92));
+        NSSize s = [all[i][1] sizeWithAttributes:look], k = [all[i][2] sizeWithAttributes:key];
+        [all[i][1] drawAtPoint:NSMakePoint(c.origin.x + 36 * g, NSMidY(c) - s.height / 2) withAttributes:look];
+        NSRect cap = NSMakeRect(NSMaxX(c) - 27 * g, NSMidY(c) - 9 * g, 19 * g, 18 * g);
+        tour_pad(cap, 5 * g, tour_white(0.16));
+        [all[i][2] drawAtPoint:NSMakePoint(NSMidX(cap) - k.width / 2, NSMidY(cap) - k.height / 2) withAttributes:key];
+    }
+}
+
+static NSString *tour_file(BOOL done) { return done ? vlad_say(@"Sunset.jpg", @"Atardecer.jpg") : vlad_say(@"Sunset.png", @"Atardecer.png"); }
+
+static void paint_file(VladTourPane *pane, NSRect r, BOOL done) {
+    CGFloat g = pane.unit;
+    NSRect p = NSMakeRect(14 * g, 14 * g, NSWidth(r) - 28 * g, 104 * g);
+    paint_view(p, 12 * g);
+    if (done) {
+        NSPoint m = NSMakePoint(NSMaxX(p) - 18 * g, NSMinY(p) + 18 * g);
+        tour_pad(NSMakeRect(m.x - 11 * g, m.y - 11 * g, 22 * g, 22 * g), 11 * g, NSColor.whiteColor);
+        tour_symbol(@"checkmark", 11 * g, vlad_rgb(VLAD_RED, 1), m);
+    }
+    NSDictionary *look = tour_look(14 * g, NSFontWeightMedium, NSColor.whiteColor);
+    NSSize s = [tour_file(done) sizeWithAttributes:look];
+    [tour_file(done) drawAtPoint:NSMakePoint(NSMidX(r) - s.width / 2, NSMaxY(p) + (NSHeight(r) - NSMaxY(p) - s.height) / 2 - g) withAttributes:look];
+}
+
+// What a file can be turned into, as the island offers it: see convert_view.blood.
+static void paint_formats(VladTourPane *pane, NSRect r) {
+    CGFloat g = pane.unit, side = 22 * g, gap = 9 * g, w = (NSWidth(r) - 2 * side - 4 * gap) / 5, h = 42 * g;
+    [tour_file(NO) drawAtPoint:NSMakePoint(side + 2 * g, 16 * g) withAttributes:tour_look(14.5 * g, NSFontWeightSemibold, NSColor.whiteColor)];
+    [vlad_say(@"Choose a format", @"Elige un formato") drawAtPoint:NSMakePoint(side + 2 * g, 35 * g) withAttributes:tour_look(12 * g, NSFontWeightRegular, tour_white(0.76))];
+    NSArray *all = @[@[@"JPG", vlad_say(@"White background", @"Fondo blanco")], @[@"HEIC", @""], @[@"TIFF", @""], @[@"GIF", vlad_say(@"256 colors", @"256 colores")], @[@"PDF", @""],
+        @[@"ICNS", vlad_say(@"Square", @"Cuadrado")], @[@"AVIF", @""], @[@"JPEG 2000", @""], @[@"PSD", @""], @[@"ICO", vlad_say(@"Up to 256 px", @"Hasta 256 px")]];
+    for (int i = 0; i < 10; i++) {
+        NSRect c = NSMakeRect(side + (i % 5) * (w + gap), 66 * g + (i / 5) * (h + gap), w, h);
+        BOOL lit = pane.lit && !i;
+        tour_pad(c, 14 * g, tour_white(lit ? 0.95 : 0.18));
+        NSDictionary *look = tour_look(13 * g, NSFontWeightSemibold, lit ? tour_ink(1) : NSColor.whiteColor), *small = tour_look(10 * g, NSFontWeightRegular, lit ? tour_ink(0.8) : tour_white(0.78));
+        NSSize s = [all[i][0] sizeWithAttributes:look], n = [all[i][1] sizeWithAttributes:small];
+        BOOL two = [all[i][1] length] > 0;
+        [all[i][0] drawAtPoint:NSMakePoint(NSMidX(c) - s.width / 2, NSMidY(c) - s.height / 2 - (two ? 6 * g : 0)) withAttributes:look];
+        if (two) [all[i][1] drawAtPoint:NSMakePoint(NSMidX(c) - n.width / 2, NSMidY(c) + 2 * g) withAttributes:small];
     }
 }
 
@@ -431,6 +650,8 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 @property BOOL copies;
 @property NSInteger step;
 @property NSUInteger combo;
+// What this step asks for was done.
+@property (readonly) BOOL tried;
 @property (copy) void (^over)(BOOL open);
 @end
 
@@ -461,18 +682,24 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     Jet _jets[JETS];
     double _hit;
     NSPoint _hand, _handWas;
-    // How fine the picture is, and how fine it would be at best.
-    CGFloat _scale, _finest;
+    // How fine the picture is, how fine it would be at best, and the screen.
+    CGFloat _scale, _finest, _dots;
     VladTourEase *_ease;
     int _level, _turn;
     dispatch_queue_t _aside;
     id<CAMetalDrawable> _done;
     double _owed;
+    // The file of the converter, in the hand: from where in it, where it was,
+    // whether it was moved, and whether it is over the notch.
+    BOOL _held, _went, _near;
+    NSSize _by;
+    NSPoint _from;
 }
 
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+- (BOOL)tried { return _pressed; }
 
 - (instancetype)initWithFrame:(NSRect)frame notch:(NSSize)notch scale:(CGFloat)scale unseen:(BOOL)unseen {
     if (!(self = [super initWithFrame:frame])) return nil;
@@ -500,6 +727,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     CGFloat w = frame.size.width, h = frame.size.height;
     // Enough of them, and no more, on a very big screen: nothing in it is thin.
     _scale = _finest = MIN(scale, sqrt(6.2e6 / (w * h)));
+    _dots = scale;
     _ease = [VladTourEase new];
     _sky = unseen ? [CALayer layer] : metal;
     if (!unseen) {
@@ -755,19 +983,25 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     for (VladTourPane *pane in _panes) {
         // It is seen inside its glass, and only there.
         double x, y, w, h, off = 0;
-        if (pane.piece < 3) {
+        if (pane.piece < 0) {
+            // On no glass: where it was put.
+            w = NSWidth(pane.frame), h = NSHeight(pane.frame), x = NSMidX(pane.frame), y = NSMidY(pane.frame);
+        } else if (pane.piece < 3) {
             int i = A + (int)pane.piece * PIECE;
             x = _p[i].x, y = _p[i + 1].x, w = _p[i + 2].x * 2, h = _p[i + 3].x * 2;
             off = hypot(_p[i].to - x, _p[i + 1].to - y) + 2 * MAX(0, fabs(_p[i + 3].to - _p[i + 3].x) - 6 * _g);
         } else {
             w = _p[NOTCH_W].x * 2, h = _p[NOTCH_H].x, x = _cx, y = h / 2;
         }
+        if (pane.held) off = 0;
         NSSize s = pane.frame.size;
         double there = MIN(w / s.width, h / s.height);
         double seen = tour_smooth((there - 0.93) / 0.055) * tour_smooth(1.15 - off / (14 * _g)) * (_leaving ? 0 : 1);
         if (pane.age < 0) seen = 0;
         pane.alphaValue = seen;
         NSPoint at = NSMakePoint(round(x - s.width / 2), pane.piece < 3 ? round(y - s.height / 2) : 0);
+        // In the hand it goes as finely as its glass.
+        if (pane.held) at = NSMakePoint(round((x - s.width / 2) * 2) / 2, round((y - s.height / 2) * 2) / 2);
         if (!NSEqualPoints(at, pane.frame.origin)) [pane setFrameOrigin:at];
         if (seen > 0.02) {
             BOOL grew = pane.age < 1.2;
@@ -1040,6 +1274,8 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     if (step == COPY) return @[command, @[@"C", @"", @0, @1]];
     if (step == OPEN) return @[control, option, @[@"V", @"", @0, @1]];
     if (step == SHOOT) return @[control, option, @[@"S", @"", @0, @1]];
+    if (step == MARK) return @[command, @[@"E", @"", @0, @1]];
+    if (step == CIRCLE) return @[control, option, @[@"F", @"", @0, @1]];
     if (step != FIND || !self.combo) return @[];
     NSMutableArray *caps = [NSMutableArray array];
     if (self.combo & 1) [caps addObject:control];
@@ -1055,8 +1291,11 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
         case HELLO: return @[vlad_say(@"Hi, I'm Vlad", @"Hola, soy Vlad"), vlad_say(@"I keep everything you copy, for when you need it again.", @"Guardo todo lo que copias, para cuando lo vuelvas a necesitar.")];
         case COPY: return @[vlad_say(@"Copy something", @"Copia algo"), vlad_say(@"Press the keys. It works the same in any app.", @"Aprieta las teclas. Funciona igual en cualquier app.")];
         case OPEN: return @[vlad_say(@"Open me anytime", @"Ábreme cuando quieras"), vlad_say(@"Your copies are here: click one, then paste it with ⌘V.", @"Aquí están tus copias: haz clic en una y pégala con ⌘V.")];
-        case FIND: return @[vlad_say(@"Find anything", @"Encuentra lo que sea"), vlad_say(@"Apps, files, sums and your copies, in a single field.", @"Apps, archivos, cálculos y tus copias, en un solo campo.")];
+        case FIND: return @[vlad_say(@"Find anything", @"Encuentra lo que sea"), vlad_say(@"Apps, files, sums, your copies and my tools, in a single field.", @"Apps, archivos, cálculos, tus copias y mis herramientas, en un solo campo.")];
         case SHOOT: return @[vlad_say(@"Capture the screen", @"Captura la pantalla"), vlad_say(@"Drag over what you want: it goes straight to your copies.", @"Arrastra sobre lo que quieras: queda directo en tus copias.")];
+        case MARK: return @[vlad_say(@"Fix up your images", @"Arregla tus imágenes"), vlad_say(@"Choose one and point, write, cover what's private or change its backdrop.", @"Elige una y señala, escribe, tapa lo privado o cámbiale el fondo.")];
+        case CIRCLE: return @[vlad_say(@"Circle to search", @"Rodea para buscar"), vlad_say(@"Draw around anything on screen to search, copy or translate it.", @"Dibuja alrededor de lo que veas para buscarlo, copiarlo o traducirlo.")];
+        case CONVERT: return @[vlad_say(@"Convert files", @"Convierte archivos"), vlad_say(@"Drag one up to me and choose a format. The original stays as it is.", @"Arrastra uno hasta mí y elige un formato. El original queda como estaba.")];
         default: return @[vlad_say(@"I live up here", @"Vivo aquí arriba"), vlad_say(@"Rest the pointer on me, or click. Everything stays on this Mac.", @"Deja el puntero sobre mí, o haz clic. Todo se queda en este Mac.")];
     }
 }
@@ -1071,13 +1310,15 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     CGFloat h = NSHeight(self.bounds), top = round(h * 0.645);
     NSArray<NSString *> *words = [self wordsOf:step];
     [self say:words[0] size:50 * _g weight:NSFontWeightBold alpha:1 y:top after:0.10];
-    [self say:words[1] size:18 * _g weight:NSFontWeightRegular alpha:0.86 y:top + 68 * _g after:0.17];
+    // Lower where a line will go around the title.
+    [self say:words[1] size:18 * _g weight:NSFontWeightRegular alpha:0.86 y:top + (step == CIRCLE ? 78 : 68) * _g after:0.17];
     __weak VladTourView *me = self;
     NSArray *caps = [self capsOf:step];
     BOOL ends = step == HELLO || step == READY;
     if (caps.count) {
         NSString *spoken = step == COPY ? vlad_say(@"Copy: Command C", @"Copiar: Comando C") : step == OPEN ? vlad_say(@"Open: Control Option V", @"Abrir: Control Opción V")
-            : step == FIND ? vlad_say(@"Search: the keys of the launcher", @"Buscar: las teclas del lanzador") : vlad_say(@"Capture: Control Option S", @"Capturar: Control Opción S");
+            : step == FIND ? vlad_say(@"Search: the keys of the launcher", @"Buscar: las teclas del lanzador") : step == SHOOT ? vlad_say(@"Capture: Control Option S", @"Capturar: Control Opción S")
+            : step == MARK ? vlad_say(@"Edit: Command E", @"Editar: Comando E") : vlad_say(@"Circle to search: Control Option F", @"Rodear para buscar: Control Opción F");
         _keys = [[VladTourKeys alloc] initWithCaps:caps side:round(58 * _g) spoken:spoken];
         [_keys setFrameOrigin:NSMakePoint(round(_cx - NSWidth(_keys.frame) / 2), round(top + 118 * _g))];
         _keys.fire = ^{ [me press]; };
@@ -1147,12 +1388,12 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 }
 
 // The notch comes out and says the copy, as the island does.
-- (void)tell:(NSString *)words symbol:(NSString *)symbol {
+- (VladTourPane *)tell:(NSString *)words symbol:(NSString *)symbol when:(NSString *)when {
     CGFloat w = _notchW + 96 * _g, h = _notchH + 38 * _g, top = _notchH, g = _g;
     [self move:NOTCH_W to:w pull:230 drag:19];
     [self move:NOTCH_H to:h pull:230 drag:19];
     [self move:NOTCH_R to:20 * _g];
-    [self pane:3 size:NSMakeSize(w * 2, h) paint:^(VladTourPane *pane, NSRect r) { paint_glance(r, g, top, words, symbol); }];
+    return [self pane:3 size:NSMakeSize(w * 2, h) paint:^(VladTourPane *pane, NSRect r) { paint_glance(r, g, top, words, symbol, when); }];
 }
 
 - (void)show:(NSInteger)step {
@@ -1162,14 +1403,15 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     for (int i = 0; i < 3; i++) if (_there[i] && _p[A + i * PIECE + 1].to == 0) [self tuck:i];
     _frame.hidden = YES;
     vlad_catch_off();
-    if (_pressed && (self.step == OPEN || self.step == FIND)) [self sound:@"close" loud:0.16];
+    if (_pressed && (self.step == OPEN || self.step == FIND || self.step == CIRCLE)) [self sound:@"close" loud:0.16];
+    if (self.step == CONVERT) [NSCursor.arrowCursor set];
     self.step = step;
-    _pressed = NO;
+    _pressed = _held = _near = NO;
     _entered = _clock;
     [self drop_panes];
     CGFloat h = NSHeight(self.bounds), g = _g;
     // Down to where the water is still clear: at the end, nowhere.
-    const double pools[STEPS] = {0.555, 0.49, 0.40, 0.27, 0.15, -0.30}, lates[STEPS] = {0, 0.08, 0.2, 0.36, 0.55, 1};
+    const double pools[STEPS] = {0.555, 0.50, 0.44, 0.37, 0.29, 0.21, 0.13, 0.05, -0.30}, lates[STEPS] = {0, 0.07, 0.15, 0.25, 0.36, 0.48, 0.60, 0.74, 1};
     [self move:POOL to:h * pools[step] pull:3.2 drag:3.4];
     [self move:LATE to:lates[step] pull:5 drag:4.5];
     [self quiet_notch];
@@ -1186,6 +1428,13 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
         CGFloat w = [tour_phrase() sizeWithAttributes:tour_look(30 * g, NSFontWeightSemibold, NSColor.whiteColor)].width / 2 + 46 * g, tall = 45 * g;
         for (int i = 0; i < 2; i++) if (_there[i]) [self piece:i x:_cx y:_mid w:w h:tall r:tall turn:0 ink:0.34 pull:130 drag:19];
         [self pane:0 size:NSMakeSize(w * 2, tall * 2) paint:^(VladTourPane *pane, NSRect r) { paint_phrase(pane, r); }];
+    } else if (step == MARK || step == CONVERT) {
+        // What there is to do something with.
+        [self merge];
+        [self drain:1];
+        [self drain:2];
+        if (step == MARK) [self lay_shot];
+        else [self lay_file:NO];
     } else {
         [self merge];
         for (int i = 0; i < 3; i++) [self drain:i];
@@ -1224,6 +1473,9 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     else if (self.step == OPEN) [self do_open];
     else if (self.step == FIND) [self do_find];
     else if (self.step == SHOOT) [self do_shoot];
+    else if (self.step == MARK) [self do_mark];
+    else if (self.step == CIRCLE) [self do_circle];
+    else if (self.step == CONVERT) [self do_convert];
     else return;
     _pressed = YES;
     _keys.done = YES;
@@ -1251,7 +1503,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
         [self move:AW to:26 * self->_g pull:260 drag:30];
     }];
     [self after:self.calm ? 0.1 : 0.52 do:^{
-        [self tell:tour_phrase() symbol:@"text.alignleft"];
+        [self tell:tour_phrase() symbol:@"text.alignleft" when:vlad_say(@"now", @"ahora")];
     }];
     [self after:1.1 do:^{ [self tuck:0]; [self tuck:2]; }];
     [self after:3.2 do:^{ if (self.step == COPY) [self show:OPEN]; }];
@@ -1308,6 +1560,11 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
         [self after:t do:^{ pane.typed = so; }];
         t += so.length ? 0.09 : 0.25;
     }
+    t += 1.8;
+    for (NSString *so in @[@"127*2", @"127*", @"127", @"12", @"1", @"", @"c", @"co"]) {
+        [self after:t do:^{ pane.typed = so; }];
+        t += so.length ? 0.07 : 0.25;
+    }
 }
 
 // What is painted in a part of it, as a picture of the screen would have it.
@@ -1328,7 +1585,8 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 // The same frame and the same flight as a real one: see pick.m and catch.m.
 - (void)do_shoot {
     CGFloat g = _g;
-    NSRect r = NSMakeRect(round(NSWidth(self.bounds) * 0.76 - 172 * g), round(_notchH + 70 * g), 344 * g, 214 * g);
+    // Where the ink begins, which is what there is to see.
+    NSRect r = NSMakeRect(round(NSWidth(self.bounds) * 0.76 - 172 * g), round(_p[POOL].to - 116 * g), 344 * g, 214 * g);
     r = NSIntegralRect(r);
     // As with the crosshair: from one corner to the other.
     double drag = self.calm ? 0.05 : 0.85;
@@ -1347,7 +1605,180 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
         vlad_catch(image, [self.window convertRectToScreen:[self convertRect:r toView:nil]], NO);
         CGImageRelease(image);
     }];
-    [self after:0.12 + drag + (self.calm ? 3.2 : 3.9) do:^{ if (self.step == SHOOT) [self show:READY]; }];
+    [self after:0.12 + drag + (self.calm ? 3.2 : 3.9) do:^{ if (self.step == SHOOT) [self show:MARK]; }];
+}
+
+- (void)lay_shot {
+    CGFloat g = _g, w = (SHOT_W / 2.0 + 12) * g, h = (SHOT_H / 2.0 + 12) * g;
+    [self pour:0 w:w h:h y:_mid + 14 * g r:24 * g ink:0.5];
+    double fine = g * MAX(1, _dots);
+    CGImageRef image = tour_shot(fine, @[]);
+    NSImage *shot = [[NSImage alloc] initWithCGImage:image size:NSMakeSize(CGImageGetWidth(image), CGImageGetHeight(image))];
+    CGImageRelease(image);
+    __block NSImage *whole;
+    VladTourPane *pane = [self pane:0 size:NSMakeSize(w * 2, h * 2) paint:^(VladTourPane *p, NSRect r) { paint_marks(p, r, shot, whole); }];
+    // The backdrop is the real one, and takes a while: it is made meanwhile.
+    void (^make)(void) = ^{
+        CGImageRef marked = tour_shot(fine, tour_marks(MARKS)), done = vlad_backdrop(marked, VLAD_BACKDROP_USUAL);
+        NSImage *made = done ? [[NSImage alloc] initWithCGImage:done size:NSMakeSize(CGImageGetWidth(done), CGImageGetHeight(done))] : nil;
+        CGImageRelease(marked);
+        CGImageRelease(done);
+        if (NSThread.isMainThread) whole = made;
+        else dispatch_async(dispatch_get_main_queue(), ^{
+            whole = made;
+            pane.needsDisplay = YES;
+        });
+    };
+    if (_metal) dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ @autoreleasepool { make(); } });
+    else make();
+}
+
+// By hand: a little at a time, from "from" to "to", in so many seconds.
+- (void)draw:(VladTourPane *)pane from:(double)from to:(double)to at:(double)at for:(double)seconds {
+    int n = self.calm ? 1 : MAX(1, (int)round(seconds * 60));
+    for (int i = 1; i <= n; i++) {
+        double far = from + (to - from) * tour_smooth((double)i / n);
+        [self after:at + seconds * i / n do:^{ pane.far = far; }];
+    }
+}
+
+- (void)do_mark {
+    CGFloat g = _g, bar = 19 * g, wide = 168 * g, top = _p[AY].to - _p[AH].to;
+    VladTourPane *image = _panes.firstObject;
+    [self sound:@"open" loud:0.25];
+    // The tools come off the image, over it.
+    double at[PIECE] = {_cx, top + bar, 140 * g, bar, bar, 0, 0.8};
+    for (int i = 0; i < PIECE; i++) [self put:B + i at:at[i]];
+    _there[1] = YES;
+    [self move:JOIN to:22 * g pull:300 drag:34];
+    [self piece:1 x:_cx y:top - 12 * g - bar w:wide h:bar r:bar turn:0 ink:0.86 pull:90 drag:13];
+    VladTourPane *tools = [self pane:1 size:NSMakeSize(wide * 2, bar * 2) paint:^(VladTourPane *pane, NSRect r) { paint_tools(pane, r); }];
+    double t = 0.75;
+    for (int i = 0; i <= MARKS; i++) {
+        BOOL last = i == MARKS;
+        if (last) t += 0.15;
+        // The tool first, and then what is done with it.
+        [self after:t - 0.1 do:^{
+            tools.far = i + 1;
+            if (last) [self sound:@"bead" loud:0.3];
+        }];
+        [self draw:image from:i to:i + 1 at:t for:last ? 0.7 : 0.34];
+        t += 0.34 + 0.2;
+    }
+}
+
+// Around the words of the step itself: it works on anything there is on screen.
+- (void)do_circle {
+    CGFloat g = _g;
+    NSView *title = _words.firstObject;
+    // The letters, without the air of their line, and room for the hand.
+    NSRect words = NSInsetRect(title.frame, 0, 7 * g), all = NSInsetRect(title.frame, -46 * g, -14 * g);
+    VladTourPane *line = [self pane:-1 size:all.size paint:^(VladTourPane *pane, NSRect r) { paint_loop(pane, r, NSOffsetRect(words, -all.origin.x, -all.origin.y)); }];
+    [line setFrameOrigin:all.origin];
+    [self addSubview:line positioned:NSWindowBelow relativeTo:title];
+    [self draw:line from:0 to:1 at:0.12 for:0.8];
+    [self draw:line from:1 to:1.25 at:1.0 for:0.2];
+    NSString *said = [self wordsOf:CIRCLE][0];
+    CGFloat w = 216 * 1.2 * g, h = 66 * 1.2 * g;
+    [self after:self.calm ? 0.2 : 1.05 do:^{
+        [self sound:@"open" loud:0.3];
+        [self pour:0 w:w h:h y:self->_mid + 10 * g r:24 * g ink:0.78];
+        [self pane:0 size:NSMakeSize(w * 2, h * 2) paint:^(VladTourPane *pane, NSRect r) { paint_answer(pane, r, said); }];
+    }];
+}
+
+- (void)lay_file:(BOOL)done {
+    CGFloat g = _g, w = 92 * g, h = 78 * g;
+    [self pour:0 w:w h:h y:_mid r:24 * g ink:0.5];
+    VladTourPane *pane = [self pane:0 size:NSMakeSize(w * 2, h * 2) paint:^(VladTourPane *p, NSRect r) { paint_file(p, r, done); }];
+    if (done) return;
+    pane.held = YES;
+    pane.accessibilityElement = YES;
+    pane.accessibilityRole = NSAccessibilityButtonRole;
+    pane.accessibilityLabel = [NSString stringWithFormat:vlad_say(@"Convert %@", @"Convertir %@"), tour_file(NO)];
+    __weak VladTourView *me = self;
+    pane.fire = ^{ [me press]; };
+    [self after:2.0 do:^{ [self beckon]; }];
+}
+
+// The file shows the way, until someone tries: up a little, and back.
+- (void)beckon {
+    if (self.step != CONVERT || _pressed || self.calm) return;
+    if (!_held) {
+        [self move:AY to:_mid - 34 * _g pull:70 drag:12];
+        [self move:NOTCH_H to:_notchH + 12 * _g pull:120 drag:13];
+        [self move:NOTCH_R to:16 * _g];
+        [self after:0.55 do:^{
+            if (self->_held || self->_pressed) return;
+            [self quiet_notch];
+            [self move:AY to:self->_mid pull:80 drag:11];
+        }];
+    }
+    [self after:3.4 do:^{ [self beckon]; }];
+}
+
+- (BOOL)over_file:(NSPoint)p {
+    return self.step == CONVERT && !_pressed && _there[0] && fabs(p.x - _p[A].x) < _p[AW].x && fabs(p.y - _p[AY].x) < _p[AH].x;
+}
+
+// The hand takes the file, and the notch says what will happen once it is there.
+- (void)grab {
+    if (![self over_file:_hand]) return;
+    [NSCursor.closedHandCursor set];
+    [self quiet_notch];
+    _held = YES;
+    _went = NO;
+    _from = NSMakePoint(_p[A].x, _p[AY].x);
+    _by = NSMakeSize(_from.x - _hand.x, _from.y - _hand.y);
+}
+- (void)haul {
+    if (!_held) return;
+    CGFloat g = _g, x = _hand.x + _by.width, y = _hand.y + _by.height;
+    _went = _went || hypot(x - _from.x, y - _from.y) > 5 * g;
+    [self put:A at:x];
+    [self put:AY at:y];
+    BOOL near = y - _p[AH].x < _notchH + 46 * g && fabs(x - _cx) < _notchW + 130 * g;
+    if (near == _near) return;
+    _near = near;
+    if (near) {
+        [self tell:vlad_say(@"Drop to Convert", @"Suelta para convertir") symbol:@"arrow.down.circle.fill" when:@""];
+        return;
+    }
+    [self leave:_panes.lastObject];
+    [_panes removeLastObject];
+    [self quiet_notch];
+}
+- (void)let_go {
+    if (!_held) return;
+    [NSCursor.arrowCursor set];
+    _held = NO;
+    // A click on it does the same.
+    if (_near || !_went) [self press];
+    else [self piece:0 x:_cx y:_mid w:_p[AW].to h:_p[AH].to r:_p[AR].to turn:0 ink:_p[AI].to pull:120 drag:15];
+}
+
+- (void)do_convert {
+    CGFloat g = _g, w = 300 * g, h = 90 * g;
+    [self sound:@"bead" loud:0.45];
+    [self piece:0 x:_cx y:0 w:30 * g h:26 * g r:60 * g turn:0 ink:0 pull:90 drag:16];
+    [self move:AW to:26 * g pull:260 drag:30];
+    [self after:self.calm ? 0.05 : 0.5 do:^{
+        [self drop_panes];
+        [self quiet_notch];
+        [self tuck:0];
+        [self sound:@"open" loud:0.25];
+        [self pour:0 w:w h:h y:self->_mid r:28 * g ink:0.66];
+        VladTourPane *pane = [self pane:0 size:NSMakeSize(w * 2, h * 2) paint:^(VladTourPane *p, NSRect r) { paint_formats(p, r); }];
+        [self after:2.3 do:^{
+            pane.lit = YES;
+            [self sound:@"bead" loud:0.25];
+        }];
+        [self after:2.85 do:^{
+            [self drop_panes];
+            [self lay_file:YES];
+            [self tell:vlad_say(@"Done", @"Listo") symbol:@"checkmark" when:vlad_say(@"now", @"ahora")];
+        }];
+    }];
 }
 
 - (void)go_on {
@@ -1474,17 +1905,22 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 - (void)mouseDown:(NSEvent *)e {
     [self hurry];
     [self touch:e];
+    [self grab];
 }
+- (void)mouseUp:(NSEvent *)e { [self let_go]; }
 // The pointer stirs the water.
 - (void)touch:(NSEvent *)e { _hand = [self convertPoint:e.locationInWindow fromView:nil]; }
 - (void)mouseEntered:(NSEvent *)e { [self touch:e]; _handWas = _hand; }
-- (void)mouseMoved:(NSEvent *)e { [self touch:e]; }
-- (void)mouseDragged:(NSEvent *)e { [self touch:e]; }
+- (void)mouseMoved:(NSEvent *)e {
+    [self touch:e];
+    if (self.step == CONVERT) [([self over_file:_hand] ? NSCursor.openHandCursor : NSCursor.arrowCursor) set];
+}
+- (void)mouseDragged:(NSEvent *)e { [self touch:e]; [self haul]; }
 
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
     if (!(e.modifierFlags & NSEventModifierFlagCommand)) return NO;
     NSString *key = e.charactersIgnoringModifiers.lowercaseString;
-    if ([key isEqualToString:@"c"] && self.step == COPY) [self press];
+    if (([key isEqualToString:@"c"] && self.step == COPY) || ([key isEqualToString:@"e"] && self.step == MARK)) [self press];
     if ([key isEqualToString:@"q"] || [key isEqualToString:@"w"]) [self end:NO];
     return YES;
 }
@@ -1500,7 +1936,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     } else if (held) {
         // For when Blood could not have the shortcut for itself.
         BOOL both = held == (NSEventModifierFlagControl | NSEventModifierFlagOption);
-        if ((both && e.keyCode == 9 && self.step == OPEN) || (both && e.keyCode == 1 && self.step == SHOOT)) [self press];
+        if ((both && e.keyCode == 9 && self.step == OPEN) || (both && e.keyCode == 1 && self.step == SHOOT) || (both && e.keyCode == 3 && self.step == CIRCLE)) [self press];
     } else if (e.keyCode == 36 || e.keyCode == 76 || e.keyCode == 49 || e.keyCode == 124) {
         [self go_on];
     } else if (e.keyCode == 123) {
@@ -1669,5 +2105,6 @@ double vlad_tour_ease(double seconds, double refresh, int pictures, int *changes
     return seconds * EASE[ease.level].cost / (refresh * tour_every(ease.level, refresh));
 }
 
+BOOL vlad_tour_tried(NSWindow *window) { return ((VladTourView *)window.contentView).tried; }
 NSInteger vlad_tour_step(NSWindow *window) { return ((VladTourView *)window.contentView).step; }
 NSBitmapImageRep *vlad_tour_picture(NSWindow *window) { return [(VladTourView *)window.contentView picture]; }

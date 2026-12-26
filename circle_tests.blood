@@ -96,9 +96,9 @@ test "a long text is cut between letters" {
     assert kept_to("añ", 2u64) == "a" && kept_to("añ", 3u64) == "añ"
 }
 
-test "the tour does not give way to it" {
+test "during the tour it only tries its step, and does not cover it" {
     let s = at_rest(notched(), 0u64)
     s.touring = true
     send(mut s, Msg.Circle)
-    assert s.orders.is_empty()
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .TourKey
 }

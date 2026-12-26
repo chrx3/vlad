@@ -89,7 +89,7 @@ fn general_page(s: State, mut out: str) {
     row(mut out, ["group", ""])
     // Each language is named in its own.
     row(mut out, ["segments", "${SHEET_TONGUE}", if t == Tongue.Spanish { "1" } else { "0" }, say(t, "Language", "Idioma"), "English|Español"])
-    row(mut out, ["button", "${SHEET_TOUR}", say(t, "Show", "Ver"), say(t, "Show the welcome tour", "Ver la bienvenida"), say(t, "Welcome Tour", "Bienvenida"), say(t, "The shortcuts, one by one.", "Los atajos, uno por uno.")])
+    row(mut out, ["button", "${SHEET_TOUR}", say(t, "Show", "Ver"), say(t, "Show the welcome tour", "Ver la bienvenida"), say(t, "Welcome Tour", "Bienvenida"), say(t, "Every tool, one by one.", "Las herramientas, una por una.")])
     update_rows(s, mut out)
     let name = if s.version.is_empty() { "Vlad" } else { "Vlad ${s.version}" }
     row(mut out, ["foot", say(t, "${name} · Everything stays on this Mac.", "${name} · Todo se queda en este Mac.")])

@@ -246,6 +246,8 @@ NSWindow *vlad_tour_unseen(NSSize size, NSSize notch, CGFloat scale, BOOL calm);
 void vlad_tour_pass(NSWindow *window, double seconds);
 // 0 presses the keys of the step, 1 goes on, 2 skips it all.
 void vlad_tour_do(NSWindow *window, int what);
+// Whether what the step asks for was done.
+BOOL vlad_tour_tried(NSWindow *window);
 NSInteger vlad_tour_step(NSWindow *window);
 NSBitmapImageRep *vlad_tour_picture(NSWindow *window);
 double vlad_tour_ease(double seconds, double refresh, int pictures, int *changes);
