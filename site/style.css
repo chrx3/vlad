@@ -307,9 +307,13 @@ footer a { padding-block: .35rem; }
   nav a:not(.mark) { padding: 0 .75rem; }
   nav a[href*=github] { display: none; }
   .words .small { font-size: .88rem; }
+  /* In one line: with two, the island would be over it. */
+  .words h2 { font-size: clamp(1.7rem, 8.6vw, 1.9rem); }
   .words > div { gap: .75rem; padding-inline: 1rem; }
   .isle input { font-size: 16px; }
   .tabs button { padding: 0 .72rem; }
+  /* Its words are longer: no wider than the island. */
+  :lang(es) .tabs button { padding: 0 clamp(.4rem, 10vw - 1.55rem, .72rem); }
   .card { height: 7.4rem; }
   .ring.works { aspect-ratio: 4 / 5; }
   .dos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
