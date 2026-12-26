@@ -229,8 +229,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         if a != SHOT_OPEN { shot_heard(mut s, a) } else if !s.want_open { update(mut s, Msg.Toggle, mut cmds) }
     } else if what == HEARD_NEAR {
         // On another screen, the closed island goes to meet the pointer. 3 is that
-        // the screens changed: see "native/clips.m".
-        if a == 3u64 { s.new_screens = true } else { s.hop = a == 2u64 }
+        // the screens changed: see "native/clips.m". 4 is a press outside.
+        if a == 4u64 { pressed_outside(mut s) } else if a == 3u64 { s.new_screens = true } else { s.hop = a == 2u64 }
         s.woke = true
     } else if what == HEARD_EDIT {
         edit_heard(mut s, b)

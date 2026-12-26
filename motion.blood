@@ -656,6 +656,14 @@ pub fn set_open(mut s: State, open: bool) {
     }
 }
 
+/// Something that is not Vlad was pressed: see "native/pointer.m". It closes at
+/// once, whoever has the keyboard. What keeps it from closing by itself because
+/// it is still in use does so here too.
+pub fn pressed_outside(mut s: State) {
+    if s.settings || s.menu || s.carrying || s.mac.looking { return }
+    set_open(mut s, false)
+}
+
 /// Places a free drop at (x, y), with nothing left on the edge.
 pub fn float_at(mut s: State, x: f32, y: f32) {
     s.mode = Mode.Floating

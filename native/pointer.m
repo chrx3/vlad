@@ -222,7 +222,7 @@ static NSView *vlad_glasses, *vlad_back, *vlad_colour, *vlad_frost;
 static NSView *vlad_tab_lens;
 
 static void vlad_watch(void) {
-    static id outside, within;
+    static id outside, within, pressed;
     if (outside) return;
     NSEventMask moves = NSEventMaskMouseMoved | NSEventMaskLeftMouseUp;
     outside = [NSEvent addGlobalMonitorForEventsMatchingMask:moves handler:^(NSEvent *e) {
@@ -231,6 +231,12 @@ static void vlad_watch(void) {
     within = [NSEvent addLocalMonitorForEventsMatchingMask:moves handler:^NSEvent *(NSEvent *e) {
         vlad_aim();
         return e;
+    }];
+    // This hears only of presses in other apps, the desktop and the menu bar. The
+    // empty part of the window lets them through, so those count as well.
+    NSEventMask presses = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown;
+    pressed = [NSEvent addGlobalMonitorForEventsMatchingMask:presses handler:^(NSEvent *e) {
+        if (vlad_is_open() && !vlad_over(e.locationInWindow, 1)) vlad_tell(VLAD_NEAR, 4, 0);
     }];
     // Should a move go unreported, it must not stay out of reach.
     NSTimer *again = [NSTimer timerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *t) {

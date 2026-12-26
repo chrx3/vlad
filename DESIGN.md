@@ -131,8 +131,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   move with the cards. **[test]**
 - The keyboard is taken when it opens with ⌃⌥V or on a click on "Search";
   opening it with the pointer does not: the person may be typing in another app.
-  On closing it always goes back to the app from before. **[test]** A click on
-  another app closes the panel.
+  On closing it always goes back to the app from before. **[test]**
+- A press on anything that is not Vlad closes the panel at once, however it was
+  opened. With the settings, a menu or Quick Look open it stays. **[test]**
 - What a password manager marks as secret is neither read nor saved.
 - Nothing deletes itself and nothing leaves the Mac, but for a search in the web,
   a translation or an address that was asked for (see §14 and §18).

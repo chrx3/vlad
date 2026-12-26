@@ -92,7 +92,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 
 | Action | How |
 |---|---|
-| Open or close | Control + Option + V (⌃⌥V), or click the island |
+| Open or close | Control + Option + V (⌃⌥V), or click the island; a click outside closes it |
 | See the last copy without opening | Rest the pointer on the docked island |
 | Hide the island until you need it | Settings → Appearance → Floating Pill; it comes out when the pointer goes up to it |
 | Hear a soft drop when you copy, open or close | Settings → General → Sounds (off until you turn it on) |

@@ -10,7 +10,8 @@ enum { VLAD_TEXT = 1, VLAD_IMAGE = 2, VLAD_FILES = 3, VLAD_LINK = 4 };
 // VLAD_SHEET is about the settings, VLAD_MAC_NEWS about the search of the Mac
 // (see mac.m), the four after it about the converter, VLAD_SHOT about a picture
 // of the screen (see shot.m), VLAD_TOUR about the tour (see tour.m) and VLAD_NEAR
-// says the pointer came: 1 onto the island, 2 to where it would be elsewhere.
+// says the pointer came: 1 onto the island, 2 to where it would be elsewhere, 3
+// that the screens changed and 4 that something that is not Vlad was pressed.
 // VLAD_POLISHED is about an image made better from its menu (see polish.m).
 // VLAD_SEEN says how the reading of the image of a copy ended (see read.m).
 enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE = 4, VLAD_UNSAVED = 5,

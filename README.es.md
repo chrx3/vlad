@@ -96,7 +96,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 
 | Acción | Cómo |
 |---|---|
-| Abrir o cerrar | Control + Opción + V (⌃⌥V), o clic en la isla |
+| Abrir o cerrar | Control + Opción + V (⌃⌥V), o clic en la isla; un clic afuera la cierra |
 | Ver la última copia sin abrir | Deja el puntero sobre la isla acoplada |
 | Esconder la isla hasta que la necesites | Ajustes → Apariencia → Píldora flotante; sale al acercar el puntero |
 | Oír una gota suave al copiar, abrir o cerrar | Ajustes → General → Sonidos (apagados hasta que los enciendas) |

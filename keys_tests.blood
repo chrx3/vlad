@@ -184,6 +184,39 @@ test "losing the keyboard to another app closes the panel" {
     assert d.s.want_open
 }
 
+/// Another app, the desktop or the menu bar was pressed.
+fn press_away(mut s: State) { send(mut s, Msg.Heard { what: HEARD_NEAR, a: 4u64, b: 0u64 }) }
+
+test "a press outside closes the panel at once, also opened with the pointer" {
+    let d = at_work(12u64, 640.0)
+    press_away(mut d.s)
+    assert !d.s.want_open && !d.s.typing
+    // Without the keyboard, and with the pointer never having been inside.
+    set_open(mut d.s, true)
+    assert !d.s.typing && !d.s.visited
+    press_away(mut d.s)
+    assert !d.s.want_open
+    // Closed, there is nothing to do.
+    press_away(mut d.s)
+    assert !d.s.want_open && !d.s.hop && !d.s.new_screens
+    // What would keep it from closing by itself keeps it here too.
+    set_open(mut d.s, true)
+    d.s.settings = true
+    press_away(mut d.s)
+    assert d.s.want_open
+    d.s.settings = false
+    d.s.menu = true
+    press_away(mut d.s)
+    assert d.s.want_open
+    d.s.menu = false
+    d.s.mac.looking = true
+    press_away(mut d.s)
+    assert d.s.want_open
+    d.s.mac.looking = false
+    press_away(mut d.s)
+    assert !d.s.want_open
+}
+
 test "after clicking a filter or the gear, typing still searches" {
     let d = at_work(12u64, 640.0)
     let l = layout(d.s)
