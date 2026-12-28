@@ -5,7 +5,7 @@ namespace vlad
 // for "put_obey".
 
 /// The action of the list of ⌘K: see actions.blood.
-pub const ACT_PASTE: u64 = 50u64
+pub const ACT_PASTE: u64 = 60u64
 
 /// What "Order.Put" leaves on the clipboard, and whether it is pasted then.
 pub struct Putting {

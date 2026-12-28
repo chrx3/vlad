@@ -24,10 +24,10 @@ const SNIPPET_NAME_LONG: u64 = 40u64
 /// As much of its text as its second line says.
 const SNIPPET_SHOWN: u64 = 48u64
 
-pub const ACT_SNIPPET_SAVE: u64 = 51u64
+pub const ACT_SNIPPET_SAVE: u64 = 61u64
 /// The row that keeps what was written as name.
-pub const ACT_SNIPPET_NAME: u64 = 52u64
-pub const ACT_SNIPPET_DROP: u64 = 53u64
+pub const ACT_SNIPPET_NAME: u64 = 62u64
+pub const ACT_SNIPPET_DROP: u64 = 63u64
 
 /// "path" of the row that says how one is made; no name of one can be read there.
 const SNIPPET_HELP: str = "fragmento:help"
