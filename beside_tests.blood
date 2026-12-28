@@ -1,0 +1,195 @@
+namespace vlad
+
+// The panel beside the list of the launcher: when it comes and goes, how much it
+// takes from the rows and what it says.
+
+/// The launcher with an app, two documents and a folder for "lo", the app first.
+fn beside_desk() -> Desk {
+    let d = launched(3u64)
+    types(mut d, "lo")
+    let lines = result_line(0u64, "/Applications/Logic.app", "Logic")
+    lines.push(result_line(3u64, "${HOME_A}/Documents/lo-1.pdf", "lo-1.pdf"))
+    lines.push(result_line(3u64, "${HOME_A}/Documents/lo-2.pdf", "lo-2.pdf"))
+    lines.push(result_line(2u64, "${HOME_A}/Documents/lo-3", "lo-3"))
+    launch_answer(mut d.s, MAC_DONE, lines)
+    still(mut d)
+    d
+}
+
+fn beside_choose(mut s: State, name: str) {
+    for i in 0u64..s.mac.rows.len() {
+        if row_name(s, i) != name { continue }
+        s.keys.finding = false
+        mac_choose_at(mut s, i)
+        return
+    }
+    assert false
+}
+
+fn beside_run(mut s: State, seconds: f32) {
+    let gone = 0.0
+    while gone < seconds {
+        step(mut s, Input { px: 0.0, py: 0.0, down: false, screen: s.screen }, 0.01)
+        gone += 0.01
+    }
+}
+
+test "the panel comes once a file stays chosen, and goes for an app" {
+    let d = beside_desk()
+    let all = list_w(d.s, LAUNCH_W)
+    assert chosen_name(d.s) == "Logic" && d.s.beside.open.x == 0.0 && all == LAUNCH_W - 2.0 * MAC_SIDE
+    beside_choose(mut d.s, "lo-1.pdf")
+    beside_run(mut d.s, 0.08)
+    assert !d.s.beside.on && d.s.beside.open.x == 0.0 && animating(d.s)
+    beside_run(mut d.s, 0.06)
+    assert d.s.beside.on && d.s.beside.key == d.s.mac.picked
+    // While it slides the frame is as wide as the row under it.
+    beside_run(mut d.s, 0.03)
+    let (left, width) = row_span(d.s, d.s.mac.rows[0u64], LAUNCH_W)
+    assert beside_sliding(d.s) && d.s.keys.right.x == left + width
+    still(mut d)
+    assert d.s.beside.open.x == 1.0 && list_w(d.s, LAUNCH_W) == BESIDE_X - MAC_SIDE - 8.0
+    // Rows, and what answers the pointer, are as narrow.
+    let (from, wide) = row_span(d.s, d.s.mac.rows[0u64], LAUNCH_W)
+    assert from == MAC_SIDE && from + wide < BESIDE_X && d.s.keys.right.x == from + wide
+    // Between two that deserve it, at once; a folder is one of them.
+    beside_choose(mut d.s, "lo-2.pdf")
+    beside_run(mut d.s, 0.01)
+    assert d.s.beside.on && d.s.beside.key == d.s.mac.picked
+    beside_choose(mut d.s, "lo-3")
+    beside_run(mut d.s, 0.01)
+    assert d.s.beside.on && d.s.beside.key == d.s.mac.picked
+    beside_choose(mut d.s, "Logic")
+    beside_run(mut d.s, 0.01)
+    assert !d.s.beside.on
+    still(mut d)
+    assert d.s.beside.open.x == 0.0 && list_w(d.s, LAUNCH_W) == all
+}
+
+test "running down the list does not open the panel and shut it" {
+    let d = beside_desk()
+    for name in ["lo-1.pdf", "lo-2.pdf", "Logic", "lo-1.pdf", "lo-3", "lo-2.pdf"] {
+        beside_choose(mut d.s, name)
+        beside_run(mut d.s, 0.05)
+        assert !d.s.beside.on && d.s.beside.open.x == 0.0
+    }
+}
+
+test "with Reduce Motion the list changes its width at once" {
+    let d = beside_desk()
+    d.s.calm = true
+    beside_choose(mut d.s, "lo-1.pdf")
+    beside_run(mut d.s, 0.13)
+    assert d.s.beside.open.x == 1.0 && !beside_sliding(d.s)
+    beside_choose(mut d.s, "Logic")
+    beside_run(mut d.s, 0.01)
+    assert d.s.beside.open.x == 0.0
+}
+
+test "a narrow island, the list of actions and what is not a copy or a file have no panel" {
+    let d = beside_desk()
+    beside_choose(mut d.s, "lo-1.pdf")
+    assert beside_row(d.s) == d.s.mac.picked
+    let wide = d.s.size.w
+    d.s.size.w = Spring { x: BESIDE_LEAST - 2.0 }
+    assert beside_row(d.s) == 0u64
+    d.s.size.w = wide
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    assert d.s.actions.on && beside_row(d.s) == 0u64
+    // Nor in the lists of windows and menus.
+    let other = beside_desk()
+    beside_choose(mut other.s, "lo-1.pdf")
+    other.s.reached.on = true
+    assert beside_row(other.s) == 0u64
+    for text in ["2+2", "lock", "github.com", "#f53"] {
+        let e = launched(0u64)
+        types(mut e, text)
+        assert !e.s.mac.rows.is_empty() && beside_row(e.s) == 0u64
+    }
+}
+
+test "a copy brings it, and the history it goes back to has none" {
+    let d = launched(3u64)
+    types(mut d, "d e f")
+    let clip = 0u64
+    for i in 0u64..d.s.mac.rows.len() { if row_kind(d.s, i) == MacKind.Clip && clip == 0u64 { clip = d.s.mac.hits[d.s.mac.rows[i].hit].key } }
+    assert clip != 0u64
+    d.s.mac.picked = clip
+    d.s.keys.finding = false
+    still(mut d)
+    assert d.s.beside.on && d.s.beside.key == clip && d.s.beside.open.x == 1.0
+    shortcut(mut d)
+    assert !d.s.launch && d.s.beside.key == 0u64 && d.s.beside.open.x == 0.0 && list_w(d.s, LAUNCH_W) == LAUNCH_W - 2.0 * MAC_SIDE
+}
+
+test "the data of a copy says what it is, in both languages" {
+    let now = 20810u64 * DAY + 60000000u64
+    let c = Clip { id: 1u64, at: now - 60000u64, kind: Kind.Text, bytes: 6u64, app: "Notes", text: "cañón!" }
+    let en = beside_clip_facts(Tongue.English, c, HOME_A, now)
+    assert en.len() == 4u64 && en[0u64].1 == "Notes" && en[1u64].1 == "Text" && en[2u64].0 == "Characters" && en[2u64].1 == "6" && en[3u64].0 == "Copied"
+    let es = beside_clip_facts(Tongue.Spanish, c, HOME_A, now)
+    assert es[0u64].0 == "Origen" && es[1u64].1 == "Texto" && es[2u64].0 == "Caracteres" && es[3u64].1.starts_with("Hoy")
+    let long = Clip { id: 2u64, at: now, kind: Kind.Text, bytes: 52000u64, text: "a", look: Look.Code }
+    let cut = beside_clip_facts(Tongue.English, long, HOME_A, now)
+    assert cut.len() == 3u64 && cut[0u64].1 == "Code" && cut[1u64].0 == "Size" && cut[1u64].1 == "52 KB"
+    let image = Clip { id: 3u64, at: now, kind: Kind.Image, bytes: 3400000u64, w: 800u64, h: 600u64, app: "Safari" }
+    let pic = beside_clip_facts(Tongue.Spanish, image, HOME_A, now)
+    assert pic.len() == 5u64 && pic[2u64].1 == "800 × 600 px" && pic[3u64].1 == "3,4 MB"
+    assert beside_count(Tongue.English, 1234567u64) == "1,234,567" && beside_count(Tongue.Spanish, 1204u64) == "1.204"
+    assert beside_spoken(Tongue.English, en).starts_with("Preview, Source Notes, Type Text, Characters 6, Copied Today")
+}
+
+test "the data of a file holds the place of what macOS has not told yet" {
+    let now = 20810u64 * DAY + 60000000u64
+    let h = MacHit { key: 1u64, kind: MacKind.Image, name: "a.png", path: "${HOME_A}/Pictures/a.png", changed: now - DAY }
+    let before = beside_file_facts(Tongue.English, h, HOME_A, now, .None)
+    assert before.len() == 5u64 && before[0u64].1 == "PNG Image" && before[1u64].1 == "" && before[2u64].1 == "" && before[3u64].1 == "Pictures"
+    let after = beside_file_facts(Tongue.Spanish, h, HOME_A, now, .Some(FileFacts { bytes: 1500000u64, wide: 1200u64, high: 900u64 }))
+    assert after[0u64].1 == "Imagen PNG" && after[1u64].1 == "1200 × 900 px" && after[2u64].1 == "1,5 MB" && after[4u64].1.starts_with("Ayer")
+    // What macOS does not know has no line.
+    let doc = MacHit { key: 2u64, kind: MacKind.Document, name: "b.pdf", path: "${HOME_A}/Documents/b.pdf" }
+    let none = beside_file_facts(Tongue.English, doc, HOME_A, now, .Some(FileFacts {}))
+    assert none.len() == 2u64 && none[0u64].1 == "PDF Document" && none[1u64].0 == "Folder"
+    let folder = MacHit { key: 3u64, kind: MacKind.Folder, name: "c", path: "${HOME_A}/Documents/c" }
+    assert beside_file_facts(Tongue.Spanish, folder, HOME_A, now, .Some(FileFacts { folder: true })).len() == 2u64
+    assert beside_type(Tongue.English, MacKind.Other, "/a/.hidden") == "File" && beside_type(Tongue.Spanish, MacKind.Other, "/a/x.zip") == "Archivo ZIP"
+}
+
+test "a long text keeps to its room and ends in an ellipsis" {
+    provide { Native } {
+        let text = ""
+        for _i in 0u64..900u64 { text.push("word ") }
+        let c = Clip { id: 1u64, at: 0u64, kind: Kind.Text, bytes: text.len(), text: text.clone() }
+        let sheet = beside_sheet(Tongue.English, c, text, 340.0, 160.0)
+        assert !sheet.lines.is_empty() && sheet.h + 10.0 <= 160.0
+        assert sheet.lines[sheet.lines.len() - 1u64].text.ends_with("…")
+        for i in 0u64..sheet.lines.len() - 1u64 { assert !sheet.lines[i].text.ends_with("…") }
+        let short = Clip { id: 2u64, at: 0u64, kind: Kind.Text, bytes: 5u64, text: "hola" }
+        let one = beside_sheet(Tongue.English, short, "hola", 340.0, 160.0)
+        assert one.lines.len() == 1u64 && one.lines[0u64].text == "hola"
+    }
+}
+
+test "the panel is one description, and its rows stay as they were" {
+    provide { Native } {
+        let d = beside_desk()
+        beside_choose(mut d.s, "lo-1.pdf")
+        still(mut d)
+        let shown = beside_read(d.s, d.s.beside.key, 355.0, 380.0)
+        assert shown.look == BesideLook.File && shown.name == "lo-1.pdf" && shown.coming && shown.facts.len() == 3u64
+        d.s.beside.shown = move shown
+        // What a screen reader hears: the data once, and none of it line by line.
+        let scene = drawn(d.s)
+        let decl = scene.slab.v.decl
+        let said = 0u64
+        for i in 0u64..decl.len() {
+            let words = scene.a11y.speak(decl.id[i])
+            if words.starts_with("Preview, ") { said += 1u64 }
+            assert !words.starts_with("Modified") && !words.starts_with("Type") && !words.starts_with("Documents")
+        }
+        assert said == 1u64
+        // As low as it gets, lines give way to the content.
+        let low = beside_read(d.s, d.s.beside.key, 355.0, 170.0)
+        assert low.facts.len() < 3u64
+    }
+}

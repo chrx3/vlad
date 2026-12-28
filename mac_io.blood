@@ -159,7 +159,7 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
     for i in 0u64..s.mac.icons.len() { s.mac.icons[i].seen = false }
     for i in 0u64..s.mac.names.len() { s.mac.names[i].seen = false }
     // Each with its side, and its width: a name with emoji is drawn to it.
-    let want: Vec<(MacRow, u64, f32)> = []
+    let want: Vec<(MacRow, u64)> = []
     if open {
         let top = mac_top(s)
         let from = s.scroll.x - 200.0
@@ -168,12 +168,12 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
             let y = top + r.y
             // The card of a colour has a larger sample: see cards.blood.
             let px = if r.look == MacLook.Cell { GRID_ICON.to_u32_sat().to_u64() * scale } else { cards_icon_side(s, r, side) }
-            if y + r.h >= from && y <= to && px > 0u64 { want.push((r, px, row_span(s, r, panel_w(s)).1)) }
+            if y + r.h >= from && y <= to && px > 0u64 { want.push((r, px)) }
         }
     }
     let done = 0u64
     let new = false
-    for (r, px, row) in want {
+    for (r, px) in want {
         let at = r.hit
         let key = s.mac.hits[at].key
         // The pictures of the cells of the grid are others, larger: see "emoji.blood".
@@ -199,7 +199,7 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
             }
         }
         if !cell && has_emoji(s.mac.hits[at].name) {
-            let wide = mac_name_w(s, row + 2.0 * MAC_SIDE) - alias_room(s, key)
+            let wide = mac_name_w(s, beside_names_w(s)) - alias_room(s, key)
             let found = false
             for i in 0u64..s.mac.names.len() {
                 if s.mac.names[i].key == key && s.mac.names[i].side == wide.to_u32_sat().to_u64() {
@@ -209,6 +209,8 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
             }
             if !found && !resizing(s) {
                 let image = name_picture(s.mac.hits[at].name, wide, scale, mut w)
+                // One of another width would be drawn stretched.
+                drop_named(mut s.mac.names, key, mut w)
                 s.mac.names.push(MacIcon { key, image, side: wide.to_u32_sat().to_u64(), seen: true })
                 new = true
             }
@@ -271,6 +273,18 @@ pub fn load_sources(mut s: State, scale: u64, mut w: ui.Window) -> bool needs { 
 fn has_source(s: State, bundle: str) -> bool {
     for i in s.sources { if i.bundle == bundle { return true } }
     false
+}
+
+fn drop_named(mut list: Vec<MacIcon>, key: u64, mut w: ui.Window) needs { ui.WindowHost } {
+    let i = 0u64
+    while i < list.len() {
+        if list[i].key != key {
+            i += 1u64
+        } else {
+            w.release_image(list[i].image)
+            let _ = try { let _gone = list.remove(i)?; true } catch { _ => false }
+        }
+    }
 }
 
 /// Keeps at most "keep" of them, letting go of those not in view first.

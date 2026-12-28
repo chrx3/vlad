@@ -1,0 +1,584 @@
+namespace vlad
+
+// What the chosen copy, snippet or file of the launcher holds, on a panel to the
+// right of its list, which narrows for it: its content, and under it a few lines
+// of data. A copy says what the history already holds, and of a file only the
+// picture and the facts macOS gives (native/beside.m): Vlad does not read it.
+// Pure but for the loader at the end.
+
+/// Where the panel starts, from the left of the body, and the narrowest body
+/// that has one.
+pub const BESIDE_X: f32 = 270.0
+pub const BESIDE_LEAST: f32 = 560.0
+/// Between the rows and the panel.
+const BESIDE_GAP: f32 = 8.0
+/// How long a row stays chosen before the panel comes for it.
+const BESIDE_WAIT: f32 = 0.12
+/// Air around it and between its parts, a line of its data, and the least its
+/// content keeps over them.
+const BESIDE_AIR: f32 = 10.0
+const BESIDE_LINE: f32 = 26.0
+const BESIDE_CONTENT: f32 = 80.0
+/// The most lines of data.
+const BESIDE_FACTS: u64 = 5u64
+/// The most of a text that is laid out: more would never show.
+const BESIDE_BYTES: u64 = 4000u64
+/// The name of a file, under its picture.
+const BESIDE_NAME: f32 = 24.0
+
+@derive(Copy, Eq)
+pub enum BesideLook {
+    /// Nothing to draw over the data.
+    Bare
+    /// The lines of a text, a link or a snippet.
+    Text
+    Colour
+    /// The image of a copy.
+    Picture
+    /// The thumbnail or the icon of a file, and its name.
+    File
+}
+
+pub struct Beside {
+    /// The row it shows, which stays while it goes.
+    key: u64 = 0u64
+    on: bool = false
+    /// The row that may bring it, and how long it has been chosen.
+    near: u64 = 0u64
+    wait: f32 = 0.0
+    /// From all list (0) to all panel (1).
+    open: Spring = Spring {}
+    shown: BesideShown = BesideShown {}
+}
+
+/// What it says, made once for a row and the room there is.
+pub struct BesideShown {
+    key: u64 = 0u64
+    /// The room it was laid out for.
+    w: f32 = 0.0
+    tall: f32 = 0.0
+    look: BesideLook = BesideLook.Bare
+    sheet: Sheet = Sheet {}
+    /// A colour as it was copied.
+    colour: str = ""
+    /// The name of a file, and its path.
+    name: str = ""
+    path: str = ""
+    /// The copy whose image it is.
+    clip: u64 = 0u64
+    /// Label and value, top to bottom.
+    facts: Vec<(str, str)> = []
+    /// The picture, its size in points, and whether it is still to come.
+    image: ui.ImageId = ui.ImageId.none()
+    iw: f32 = 0.0
+    ih: f32 = 0.0
+    coming: bool = false
+    /// The pictures of the lines with emoji.
+    pics: Vec<Pic> = []
+}
+
+/// What macOS tells of a file without anybody reading it.
+pub struct FileFacts {
+    bytes: u64 = 0u64
+    changed: u64 = 0u64
+    wide: u64 = 0u64
+    high: u64 = 0u64
+    folder: bool = false
+}
+
+// ---- which row has one ----
+
+/// A copy, a snippet or a file: the rest says all it has on its row.
+fn beside_worthy(kind: MacKind) -> bool {
+    match kind {
+        .Clip | .Snippet | .Folder | .Document | .Image | .Other => true
+        .App | .Setting | .Sum | .Command | .Site | .Web | .Glyph | .Tint | .Window | .Item | .Running => false
+    }
+}
+
+/// The chosen row if it has a panel now, zero if not.
+pub fn beside_row(s: State) -> u64 {
+    if !s.launch || s.actions.on || s.reached.on || s.welcome || covered(s) || panel_w(s) < BESIDE_LEAST { return 0u64 }
+    let key = mac_taken(s)
+    let .Some(i) = mac_hit(s, key) else { return 0u64 }
+    if beside_worthy(s.mac.hits[i].kind) { key } else { 0u64 }
+}
+
+// ---- coming and going ----
+
+fn beside_goal(s: State) -> f32 { if s.beside.on { 1.0 } else { 0.0 } }
+
+/// It comes once a row that deserves it stays chosen, changes at once from one
+/// such row to another, and goes at the first one that does not.
+pub fn beside_step(mut s: State, dt: f32, real_dt: f32) {
+    // Closing, it goes with the island as it is.
+    if !s.want_open { return }
+    let row = beside_row(s)
+    if row == 0u64 {
+        s.beside.on = false
+        s.beside.near = 0u64
+    } else if s.beside.on {
+        s.beside.key = row
+    } else {
+        if row != s.beside.near {
+            s.beside.near = row
+            s.beside.wait = 0.0
+        }
+        s.beside.wait += real_dt
+        if s.beside.wait >= BESIDE_WAIT {
+            s.beside.on = true
+            s.beside.key = row
+        }
+    }
+    let to = beside_goal(s)
+    s.beside.open = if s.calm { Spring { x: to } } else { settle(s, s.beside.open, to, 300.0, 30.0, dt) }
+    if resting(s.beside.open, to, 0.002) { s.beside.open = Spring { x: to } }
+}
+
+/// Waiting, changing or on its way: at rest nothing wakes.
+pub fn beside_moving(s: State) -> bool {
+    if !s.want_open { return false }
+    let row = beside_row(s)
+    if row == 0u64 {
+        if s.beside.on { return true }
+    } else if !s.beside.on || s.beside.key != row {
+        return true
+    }
+    beside_sliding(s)
+}
+
+/// The list is changing its width.
+pub fn beside_sliding(s: State) -> bool { !resting(s.beside.open, beside_goal(s), 0.002) }
+
+/// What the panel takes from the list, in a body of that width.
+pub fn beside_take(s: State, width: f32) -> f32 {
+    let at = clamp01(s.beside.open.x)
+    if at <= 0.0 { return 0.0 }
+    whole(at * most(width - MAC_SIDE - BESIDE_X + BESIDE_GAP, 0.0))
+}
+
+/// The width of the body that the rows will have once it is where it goes: the
+/// pictures of names with emoji are made for it.
+pub fn beside_names_w(s: State) -> f32 {
+    let width = panel_w(s)
+    if s.beside.on { MAC_SIDE + BESIDE_X - BESIDE_GAP } else { width }
+}
+
+/// Where it is in a body "width" wide with "tall" under its head: left, width
+/// and height. It hangs from the end of the list, so both move as one.
+fn beside_box(s: State, width: f32, tall: f32) -> (f32, f32, f32) {
+    let x = MAC_SIDE + list_w(s, width) + BESIDE_GAP
+    let w = width - MAC_SIDE - BESIDE_X
+    (x, most(w, 0.0), most(tall - foot_of(s), 0.0))
+}
+
+// ---- what it says ----
+
+/// A count with its thousands, as the language writes it.
+pub fn beside_count(t: Tongue, n: u64) -> str {
+    let digits = "${n}"
+    let out = ""
+    for i in 0u64..digits.len() {
+        if i > 0u64 && (digits.len() - i) % 3u64 == 0u64 { out.push(say(t, ",", ".")) }
+        out.push(digits[i..i + 1u64])
+    }
+    out
+}
+
+fn beside_letters(text: str) -> u64 {
+    let n = 0u64
+    for _ch in text.chars() { n += 1u64 }
+    n
+}
+
+/// The name of a file and no more.
+fn beside_leaf(path: str) -> str {
+    let parts = path.split("/")
+    let i = parts.len()
+    while i > 0u64 {
+        i -= 1u64
+        if !parts[i].is_empty() { return parts[i].clone() }
+    }
+    path.clone()
+}
+
+/// What follows the last dot of a name, in capitals, if it is short.
+fn beside_ending(path: str) -> str {
+    let parts = beside_leaf(path).split(".")
+    if parts.len() < 2u64 || parts[0u64].is_empty() { return "" }
+    let end = parts[parts.len() - 1u64].clone()
+    if end.is_empty() || end.len() > 8u64 { return "" }
+    let out = ""
+    for ch in end.chars() {
+        let c: u32 = ch
+        if c >= 128u32 || c == 32u32 { return "" }
+        std.text.push_scalar(mut out, if c >= 97u32 && c <= 122u32 { c - 32u32 } else { c })
+    }
+    out
+}
+
+/// "Folder", "PNG Image", "PDF Document" or "ZIP File".
+pub fn beside_type(t: Tongue, kind: MacKind, path: str) -> str {
+    let end = beside_ending(path)
+    match kind {
+        .Folder => say(t, "Folder", "Carpeta")
+        .Image => if end.is_empty() { say(t, "Image", "Imagen") } else { say(t, "${end} Image", "Imagen ${end}") }
+        .Document => if end.is_empty() { say(t, "Document", "Documento") } else { say(t, "${end} Document", "Documento ${end}") }
+        _ => if end.is_empty() { say(t, "File", "Archivo") } else { say(t, "${end} File", "Archivo ${end}") }
+    }
+}
+
+/// The data of a file: what is known at once, and what macOS tells once asked.
+/// A line not yet known holds its place, empty.
+pub fn beside_file_facts(t: Tongue, h: MacHit, home: str, now: u64, got: Option<FileFacts>) -> Vec<(str, str)> {
+    let picture = h.kind == MacKind.Image
+    let out: Vec<(str, str)> = [(say(t, "Type", "Tipo"), beside_type(t, h.kind, h.path))]
+    if picture {
+        let size = if got is .Some(f) { if f.wide > 0u64 { "${f.wide} × ${f.high} px" } else { "" } } else { "" }
+        if got is .None || !size.is_empty() { out.push((say(t, "Dimensions", "Dimensiones"), size)) }
+    }
+    if h.kind != MacKind.Folder {
+        let folder = if got is .Some(f) { f.folder } else { false }
+        let size = if got is .Some(f) { if f.bytes > 0u64 && !folder { size_name(t, f.bytes) } else { "" } } else { "" }
+        if got is .None || !size.is_empty() { out.push((say(t, "Size", "Tamaño"), size)) }
+    }
+    out.push((say(t, "Folder", "Carpeta"), mac_folder(t, h, home)))
+    let changed = if h.changed > 0u64 { h.changed } else if got is .Some(f) { f.changed } else { 0u64 }
+    if changed > 0u64 { out.push((say(t, "Modified", "Modificado"), mac_date(t, changed, now))) }
+    out
+}
+
+/// The data of a copy of text or of an image: the launcher offers no other.
+pub fn beside_clip_facts(t: Tongue, c: Clip, home: str, now: u64) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if !c.app.is_empty() { out.push((say(t, "Source", "Origen"), c.app.clone())) }
+    let type_word = say(t, "Type", "Tipo")
+    if c.kind == Kind.Image {
+        out.push((type_word, say(t, "Image", "Imagen")))
+        if c.w > 0u64 { out.push((say(t, "Dimensions", "Dimensiones"), "${c.w} × ${c.h} px")) }
+        out.push((say(t, "Size", "Tamaño"), size_name(t, c.bytes)))
+    } else {
+        let word = match c.look {
+            .Link => say(t, "Link", "Enlace")
+            .Color => "Color"
+            .Code => say(t, "Code", "Código")
+            .Plain => say(t, "Text", "Texto")
+        }
+        out.push((type_word, word))
+        // Of a long one only the start is here: its size says more.
+        if c.bytes > HELD { out.push((say(t, "Size", "Tamaño"), size_name(t, c.bytes))) }
+        else { out.push((say(t, "Characters", "Caracteres"), beside_count(t, beside_letters(c.text)))) }
+    }
+    out.push((say(t, "Copied", "Copiado"), mac_date(t, c.at, now)))
+    out
+}
+
+/// The room of the content, over "n" lines of data.
+fn beside_content(tall: f32, n: u64) -> f32 {
+    most(tall - 3.0 * BESIDE_AIR - n.to_f32() * BESIDE_LINE, 0.0)
+}
+
+/// As many lines of data as leave room for the content over them.
+fn beside_fits(tall: f32, n: u64) -> u64 {
+    let out = if n < BESIDE_FACTS { n } else { BESIDE_FACTS }
+    while out > 0u64 && beside_content(tall, out) < BESIDE_CONTENT { out -= 1u64 }
+    out
+}
+
+/// The lines of a text that fit in "high", the last one ending in an ellipsis
+/// if some were left out.
+fn beside_sheet(t: Tongue, c: Clip, text: str, w: f32, high: f32) -> Sheet needs { Native } {
+    let cut = text.len() > BESIDE_BYTES || c.bytes > HELD
+    let start = if text.len() > BESIDE_BYTES { text[0u64..text.floor_char_boundary(BESIDE_BYTES)].clone() } else { text.clone() }
+    let whole_sheet = sheet_of(t, c, start, std.f32.floor(w - 2.0 * PAD), false)
+    let sheet = Sheet { id: c.id, w: whole_sheet.w }
+    let all = true
+    for l in whole_sheet.lines {
+        if l.y + LINE + BESIDE_AIR > high {
+            all = false
+            break
+        }
+        sheet.lines.push(Line { y: l.y, size: l.size, face: l.face, alpha: l.alpha, text: l.text.clone() })
+        sheet.h = l.y + LINE
+    }
+    if (cut || !all) && !sheet.lines.is_empty() {
+        let last = sheet.lines.len() - 1u64
+        let end = sheet.lines[last].text.trim().clone()
+        // A full line gives up its last letters to the ellipsis.
+        let room = beside_letters(end)
+        let keep = if room > 4u64 && room.to_f32() * sheet.lines[last].size * 0.55 > sheet.w - 20.0 { room - 2u64 } else { room }
+        let short = ""
+        let n = 0u64
+        for ch in end.chars() {
+            if n == keep { break }
+            std.text.push_scalar(mut short, ch)
+            n += 1u64
+        }
+        short.push("…")
+        sheet.lines[last].text = move short
+    }
+    for i in 0u64..sheet.lines.len() {
+        let group = i / CHUNK
+        if !sheet.emoji.contains(group) && has_emoji(sheet.lines[i].text) { sheet.emoji.push(group) }
+    }
+    sheet
+}
+
+/// Lays out what the row of this key says, for a panel "w" by "tall". The
+/// pictures come afterwards.
+pub fn beside_read(s: State, key: u64, w: f32, tall: f32) -> BesideShown needs { Native } {
+    let out = BesideShown { key, w, tall }
+    let t = s.tongue
+    let .Some(i) = mac_hit(s, key) else { return out }
+    let h = s.mac.hits[i]
+    if h.kind == MacKind.Snippet {
+        let .Some(at) = snippet_at(s.snippets.list, h.path) else { return out }
+        let text = s.snippets.list[at].text.clone()
+        out.facts = [(say(t, "Type", "Tipo"), say(t, "Snippet", "Fragmento")), (say(t, "Characters", "Caracteres"), beside_count(t, beside_letters(text)))]
+        out.look = BesideLook.Text
+        let as_clip = Clip { id: key, at: 0u64, kind: Kind.Text, bytes: 0u64, look: Look.Plain }
+        out.sheet = beside_sheet(t, as_clip, text, w, beside_content(tall, out.facts.len()))
+    } else if h.kind == MacKind.Clip {
+        let .Some(at) = find(s.history, number(h.path)) else { return out }
+        let c = s.history.clips[at]
+        out.facts = beside_clip_facts(t, c, s.mac.home, s.now)
+        out.facts.truncate(beside_fits(tall, out.facts.len()))
+        if c.kind == Kind.Image {
+            out.look = BesideLook.Picture
+            out.clip = c.id
+            out.coming = true
+        } else if c.look == Look.Color {
+            out.look = BesideLook.Colour
+            out.colour = c.text.trim().clone()
+        } else {
+            out.look = BesideLook.Text
+            out.sheet = beside_sheet(t, c, tidy(c.text), w, beside_content(tall, out.facts.len()))
+        }
+    } else if is_file(h.kind) {
+        out.facts = beside_file_facts(t, h, s.mac.home, s.now, .None)
+        out.facts.truncate(beside_fits(tall, out.facts.len()))
+        out.look = BesideLook.File
+        out.path = h.path.clone()
+        out.name = h.name.clone()
+        out.coming = true
+    }
+    out
+}
+
+/// All of it for a screen reader, said once: the row already said its name.
+pub fn beside_spoken(t: Tongue, facts: Vec<(str, str)>) -> str {
+    let out = say(t, "Preview", "Vista previa")
+    for (label, value) in facts {
+        if !value.is_empty() { out.push(", ${label} ${value}") }
+    }
+    out
+}
+
+// ---- the view ----
+
+/// The panel, beside the list, in a body "width" wide with "tall" under its head.
+pub fn beside_view(s: State, mut v: ui.View<Msg>, width: f32, tall: f32) {
+    let shown = s.beside.shown
+    let show = clamp01(s.beside.open.x)
+    if !s.launch || show <= 0.0 || shown.key == 0u64 || shown.key != s.beside.key { return }
+    let (x, w, high) = beside_box(s, width, tall)
+    if w < 40.0 || high < BESIDE_CONTENT { return }
+    let comes = v.style(ui.Style { opacity: most(smooth(show) * turn_show(s), 0.02), clip_children: true })
+    let line = v.style(ui.Style { bg: .Some(veil(0.14)) })
+    v.col("beside-at", place_at(x, 0.0)) { mut v =>
+        v.stack("beside", ui.Box { style: comes, w: .Fixed(w + MAC_SIDE), h: .Fixed(high) }) { mut v =>
+            v.stack("paint", ui.Box { w: .Fixed(w), h: .Fixed(high) }) { mut v =>
+                v.col("edge-at", place_at(0.0, BESIDE_AIR)) { mut v =>
+                    v.col("edge", ui.Box { style: line, w: .Fixed(1.0), h: .Fixed(most(high - 2.0 * BESIDE_AIR, 0.0)) }) { mut v => v.decorative() }
+                }
+                let inner = w - BESIDE_AIR - 2.0
+                let room = beside_content(high, shown.facts.len())
+                v.col("content-at", place_at(BESIDE_AIR + 2.0, BESIDE_AIR)) { mut v =>
+                    v.stack("content", ui.Box { w: .Fixed(inner), h: .Fixed(room) }) { mut v => beside_top(s, mut v, shown, inner, room) }
+                }
+                let at = BESIDE_AIR * 2.0 + room
+                for i in 0u64..shown.facts.len() {
+                    let (label, value) = (shown.facts[i].0.clone(), shown.facts[i].1.clone())
+                    v.col("fact${i}-at", place_at(BESIDE_AIR + 2.0, at + i.to_f32() * BESIDE_LINE)) { mut v =>
+                        v.stack("fact${i}", ui.Box { w: .Fixed(inner), h: .Fixed(BESIDE_LINE) }) { mut v => beside_fact(mut v, label, value, inner, i > 0u64) }
+                    }
+                }
+            }
+            v.decorative()
+            say_over(mut v, "beside-said", place_at(0.0, 0.0), w, high, beside_spoken(s.tongue, shown.facts))
+        }
+    }
+}
+
+/// A line of data: what it is on the left, and on the right what it says.
+fn beside_fact(mut v: ui.View<Msg>, label: str, value: str, w: f32, ruled: bool) {
+    if ruled {
+        let line = v.style(ui.Style { bg: .Some(veil(0.11)) })
+        v.col("rule", ui.Box { style: line, w: .Fixed(w), h: .Fixed(1.0) }) { mut v => v.decorative() }
+    }
+    let font = ui.Font.sized(12.0, ui.FACE_REGULAR)
+    line_at(mut v, "label", 2.0, 4.0, label, 12.0, ui.FACE_REGULAR, 0.66)
+    let taken = whole(v.measure_text(label, font)) + 16.0
+    let room = most(w - taken - 4.0, 20.0)
+    let said = fit_middle(mut v, value, ui.Font.sized(12.0, ui.FACE_MEDIUM), room)
+    let ink = v.style(ui.Style { color: .Some(white(0.94)), font: ui.Font.aligned(12.0, ui.FACE_MEDIUM, .Right), skip_text_measure: true })
+    v.col("value-at", place_at(taken, 4.0)) { mut v => v.text_box("t", said, .Fixed(room), .Fixed(LINE), ink) }
+}
+
+/// A card under a text or a colour, the veil of those of the history.
+fn beside_card(mut v: ui.View<Msg>, w: f32, h: f32) {
+    let face = v.style(ui.Style { bg: .Some(veil(0.1)), radius: 14.0 })
+    v.col("card", ui.Box { style: face, w: .Fixed(w), h: .Fixed(h) }) { mut v => v.decorative() }
+}
+
+/// The content, in a box of that size.
+fn beside_top(s: State, mut v: ui.View<Msg>, shown: BesideShown, w: f32, h: f32) {
+    match shown.look {
+        .Bare => {}
+        .Text => {
+            // As tall as what it says: a word is not lost in a large card.
+            let high = whole(most(h, 0.0))
+            let tight = if shown.sheet.h + 14.0 < high { most(shown.sheet.h + 14.0, 64.0) } else { high }
+            beside_card(mut v, w, tight)
+            sheet_lines(mut v, shown.sheet, shown.pics, shown.key, 0.0, tight)
+        }
+        .Colour => {
+            let below: f32 = 30.0
+            let tall = most(h - below, 0.0)
+            let swatch = v.style(ui.Style { bg: .Some(colour_of(shown.colour)), radius: 14.0, border_w: 1.0, border: .Some(veil(0.35)) })
+            v.col("swatch", ui.Box { style: swatch, w: .Fixed(w), h: .Fixed(tall) }) { mut v => v.decorative() }
+            let ink = v.style(ui.Style { color: .Some(white(0.96)), font: ui.Font.aligned(15.0, ui.FACE_MONO, .Center), skip_text_measure: true })
+            v.col("code-at", place_at(0.0, tall + 8.0)) { mut v => v.text_box("t", shown.colour, .Fixed(w), .Fixed(LINE + 2.0), ink) }
+        }
+        .Picture => {
+            if shown.image.is_none() { return }
+            beside_picture(mut v, shown, whole((w - shown.iw) / 2.0), whole((h - shown.ih) / 2.0))
+        }
+        .File => {
+            let over = most(h - BESIDE_NAME - 6.0, 0.0)
+            if !shown.image.is_none() {
+                beside_picture(mut v, shown, whole((w - shown.iw) / 2.0), whole((over - shown.ih) / 2.0))
+            }
+            let font = ui.Font.sized(13.0, ui.FACE_SEMIBOLD)
+            let said = fit_middle(mut v, shown.name, font, w - 8.0)
+            let ink = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(13.0, ui.FACE_SEMIBOLD, .Center), skip_text_measure: true })
+            v.col("name-at", place_at(0.0, over + 6.0)) { mut v => v.text_box("t", said, .Fixed(w), .Fixed(BESIDE_NAME), ink) }
+        }
+    }
+}
+
+fn beside_picture(mut v: ui.View<Msg>, shown: BesideShown, x: f32, y: f32) {
+    let round = v.style(ui.Style { radius: 8.0, fade_enter: true })
+    v.col("picture-at", place_at(x, y)) { mut v =>
+        v.image_styled("picture", ui.Size { w: shown.iw, h: shown.ih }, shown.image, round)
+    }
+}
+
+// ---- the loader ----
+
+fn beside_release(mut s: State, mut w: ui.Window) needs { ui.WindowHost } {
+    if !s.beside.shown.image.is_none() { w.release_image(s.beside.shown.image) }
+    for p in s.beside.shown.pics { if !p.image.is_none() { w.release_image(p.image) } }
+    s.beside.shown = BesideShown {}
+}
+
+/// A file asked of macOS: its picture, at most "w" by "h" points, and what it
+/// tells of it. Says whether it came.
+fn beside_take_file(mut s: State, scale: u64, wide: f32, high: f32, mut w: ui.Window) -> bool needs { ui.WindowHost, Native } {
+    let pw = wide.to_u32_sat().to_u64() * scale
+    let ph = high.to_u32_sat().to_u64() * scale
+    if pw == 0u64 || ph == 0u64 {
+        s.beside.shown.coming = false
+        return false
+    }
+    // The size of the picture, whether it is a thumbnail, and the facts.
+    let info: [u64; 8] = [0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64]
+    let rgba = std.Vec.with_capacity<u8>(pw * ph * 4u64)
+    for _i in 0u64..pw * ph * 4u64 { rgba.push(0u8) }
+    let got = Native.beside(std.bytes.of_str(s.beside.shown.path), pw, ph, mut info, mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
+    if got == COMING { return false }
+    s.beside.shown.coming = false
+    if got != READY { return true }
+    let bw = info[0u64]
+    let bh = info[1u64]
+    if bw > 0u64 && bh > 0u64 && bw <= pw && bh <= ph {
+        rgba.truncate(bw * bh * 4u64)
+        s.beside.shown.image = w.upload_image(rgba, bw, bh)
+        s.beside.shown.iw = (bw / scale).to_f32()
+        s.beside.shown.ih = (bh / scale).to_f32()
+    }
+    // A copy of files says what the history knows of it, not the file.
+    if mac_hit(s, s.beside.key) is .Some(i) && is_file(s.mac.hits[i].kind) {
+        let facts = FileFacts { bytes: info[3u64], changed: info[4u64], wide: info[5u64], high: info[6u64], folder: info[7u64] == 1u64 }
+        let lines = beside_file_facts(s.tongue, s.mac.hits[i], s.mac.home, s.now, .Some(facts))
+        lines.truncate(beside_fits(s.beside.shown.tall, lines.len()))
+        s.beside.shown.facts = move lines
+    }
+    true
+}
+
+/// Makes what the panel shows and its pictures, one each time, and lets go of
+/// all once it is gone. Says whether it changed what there is to draw.
+pub fn load_beside(mut s: State, home: str, scale: u64, mut w: ui.Window) -> bool needs { ui.WindowHost, Native } {
+    if !roomy(s) || !s.launch || s.beside.key == 0u64 || (!s.beside.on && s.beside.open.x <= 0.0) {
+        if s.beside.shown.key == 0u64 { return false }
+        beside_release(mut s, mut w)
+        // What was asked for and not taken goes too.
+        let _ = Native.beside_forget()
+        if !roomy(s) { let _ = Native.thumb_forget() }
+        return true
+    }
+    let width = panel_w(s)
+    // As tall as the body the view will have.
+    let (_x, wide, tall) = beside_box(s, width, view_h(s) + foot_of(s))
+    // While it leaves it keeps what it had.
+    if s.beside.shown.key != s.beside.key || (s.beside.on && (s.beside.shown.w != wide || s.beside.shown.tall != tall)) {
+        if mac_hit(s, s.beside.key) is .None { return false }
+        beside_release(mut s, mut w)
+        let made = beside_read(s, s.beside.key, wide, tall)
+        s.beside.shown = move made
+        return true
+    }
+    let inner = wide - BESIDE_AIR - 2.0
+    let room = beside_content(tall, s.beside.shown.facts.len())
+    if s.beside.shown.coming {
+        if s.beside.shown.look == BesideLook.File { return beside_take_file(mut s, scale, inner, most(room - BESIDE_NAME - 6.0, 0.0), mut w) }
+        let .Some(at) = find(s.history, s.beside.shown.clip) else {
+            s.beside.shown.coming = false
+            return false
+        }
+        let c = s.history.clips[at]
+        let (iw, ih) = fit_image(c, inner, room)
+        let pw = iw.to_u32_sat().to_u64() * scale
+        let ph = ih.to_u32_sat().to_u64() * scale
+        if pw == 0u64 || ph == 0u64 {
+            s.beside.shown.coming = false
+            return false
+        }
+        let asked = ask_image(home, c.id, if pw < c.w { pw } else { c.w }, pw, ph, scale)
+        if asked == COMING { return false }
+        s.beside.shown.coming = false
+        let rgba = std.Vec.with_capacity<u8>(pw * ph * 4u64)
+        for _i in 0u64..pw * ph * 4u64 { rgba.push(0u8) }
+        if asked != READY || Native.thumb_take(std.bytes.of_str(small_path(home, c.id)), pw, ph, scale.to_f32(), mut rgba.items.slice_mut(0u64, pw * ph * 4u64)) != 1u64 { return true }
+        s.beside.shown.image = w.upload_image(rgba, pw, ph)
+        s.beside.shown.iw = iw
+        s.beside.shown.ih = ih
+        return true
+    }
+    // The lines with emoji, a group each time.
+    for group in s.beside.shown.sheet.emoji {
+        if for p in s.beside.shown.pics { if p.key == group + 1u64 { break true } } else { false } { continue }
+        let (_gx, _gy, gw, gh) = group_box(s.beside.shown.sheet, group)
+        let pw = gw.to_u32_sat().to_u64() * scale
+        let ph = gh.to_u32_sat().to_u64() * scale
+        if pw == 0u64 || ph == 0u64 { continue }
+        let rgba = std.Vec.with_capacity<u8>(pw * ph * 4u64)
+        for _i in 0u64..pw * ph * 4u64 { rgba.push(0u8) }
+        let ok = draw_group(s.beside.shown.sheet, group, pw, ph, scale, mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
+        let image = if ok == 1u64 { w.upload_image(rgba, pw, ph) } else { ui.ImageId.none() }
+        s.beside.shown.pics.push(Pic { id: s.beside.key, key: group + 1u64, image, wide: s.beside.shown.sheet.w, scale })
+        return true
+    }
+    false
+}

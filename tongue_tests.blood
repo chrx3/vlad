@@ -248,6 +248,45 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
 
 /// Quitting apps: one by name, all of them, both asking, and the actions of
 /// their rows. Their names are made up.
+/// The panel beside the list, on each thing that has one, and every word of its
+/// data.
+fn beside_screens(mut out: Vec<str>, t: Tongue) needs { Native } {
+    let s = open_at(t, plain_clips())
+    launch_on(mut s)
+    s.turn = Spring { x: 1.0 }
+    s.query = "uno"
+    s.snippets.list = [Snippet { name: "uno", text: "1 2 3" }]
+    launch_answer(mut s, MAC_DONE, "0\t9\t0\t0\tUno\tUno\t/Applications/Uno.app\n3\t0\t0\t0\tuno.pdf\tuno.pdf\t/tmp/x/uno.pdf\n")
+    s.size.w = Spring { x: LAUNCH_W }
+    s.size.h = Spring { x: LAUNCH_H }
+    for h in s.mac.hits {
+        if h.kind == MacKind.App { continue }
+        s.mac.picked = h.key
+        let shown = beside_read(s, h.key, 358.0, 400.0)
+        s.beside = Beside { key: h.key, on: true, open: Spring { x: 1.0 }, shown: move shown }
+        written(mut out, s)
+    }
+    let now = 20810u64 * DAY + 60000000u64
+    let facts: Vec<(str, str)> = []
+    for c in [
+        Clip { id: 1u64, at: now, kind: Kind.Text, bytes: 1u64, app: "Notes", text: "1" }
+        Clip { id: 2u64, at: now, kind: Kind.Text, bytes: 52000u64, text: "1", look: Look.Code }
+        Clip { id: 3u64, at: now, kind: Kind.Text, bytes: 1u64, text: "1", look: Look.Link }
+        Clip { id: 4u64, at: now, kind: Kind.Text, bytes: 1u64, text: "1", look: Look.Color }
+        Clip { id: 5u64, at: now, kind: Kind.Image, bytes: 2000u64, w: 8u64, h: 6u64 }
+    ] {
+        for f in beside_clip_facts(t, c, "/tmp/x", now) { facts.push((f.0.clone(), f.1.clone())) }
+    }
+    for kind in [MacKind.Folder, MacKind.Document, MacKind.Image, MacKind.Other] {
+        for path in ["/tmp/x/uno", "/tmp/x/uno.png"] {
+            let h = MacHit { key: 1u64, kind, name: "uno", path: path.clone() }
+            let got = FileFacts { bytes: 2000u64, changed: now, wide: 8u64, high: 6u64 }
+            for f in beside_file_facts(t, h, "/tmp/x", now, .Some(got)) { facts.push((f.0.clone(), f.1.clone())) }
+        }
+    }
+    out.push(beside_spoken(t, facts))
+}
+
 fn quit_screens(mut out: Vec<str>, t: Tongue) {
     for (english, spanish, armed) in [("quit uno", "cerrar uno", false), ("quit all", "cerrar todas", false), ("quit uno", "cerrar uno", true), ("quit all", "cerrar todas", true)] {
         let s = open_at(t, plain_clips())
@@ -595,6 +634,7 @@ fn everything(t: Tongue) -> Vec<str> needs { Native } {
     image_screens(mut out, t)
     mac_screens(mut out, t)
     launch_screens(mut out, t)
+    beside_screens(mut out, t)
     action_screens(mut out, t)
     converter_screens(mut out, t)
     settings_and_words(mut out, t)

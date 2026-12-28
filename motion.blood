@@ -116,6 +116,8 @@ pub struct State {
     marked: bool = false
     /// The preview of a card.
     peek: Peek = Peek {}
+    /// What the launcher shows beside its list: see beside.blood.
+    beside: Beside = Beside {}
     /// Reading what is written in the images: see read.blood.
     reading: Reading = Reading {}
     /// A text that came out of one, on its way to the clipboard: see "Give".
@@ -1081,6 +1083,8 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
 
     lens_step(mut s, io, dt)
     s.scroll = pull_to(s.scroll, s.scroll_goal, 320.0, 36.0, dt)
+    // Before the mark, which follows the width of the list in the same frame.
+    beside_step(mut s, dt, real_dt)
     mark_step(mut s, dt)
     flow_step(mut s, dt)
     hub_step(mut s, dt)
@@ -1131,5 +1135,5 @@ pub fn animating(s: State) -> bool {
         || (docked && loose(s.screen) && ((!called(s) && s.linger > 0.0) || !resting(s.stub, stub_goal(s), 0.004)))
         || magnitude(s.reach.v) > 0.05 || magnitude(s.stub.v) > 0.05
         || magnitude(s.x.v) > 2.0 || magnitude(s.y.v) > 2.0
-        || (roomy(s) && zooming(s)) || mark_moving(s) || peek_moving(s) || flow_moving(s) || glance_moving(s)
+        || (roomy(s) && zooming(s)) || mark_moving(s) || peek_moving(s) || beside_moving(s) || flow_moving(s) || glance_moving(s)
 }
