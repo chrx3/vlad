@@ -452,6 +452,7 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     shot(move web, "${dir}/59-lanzador-web.png")
     shot(launch_sample("github.com", t), "${dir}/60-lanzador-direccion.png")
     action_shots(dir, t)
+    lines_shots(dir, t)
     reach_shots(dir, t)
     timer_shots(dir, t)
     // Web shortcuts: asked for by name, the bare word and a new one.
@@ -525,6 +526,54 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     tell(mut told, Word.Done { said: SAID_DEED + 17000u64 })
     told.glance = Spring { x: 1.0 }
     shot(move told, "${dir}/99-aviso-comando.png")
+}
+
+/// Lines of every sort: files with their folder and day, names too long and with
+/// emoji, an app out of place, "Copied", the numbers of Command and, on the
+/// smallest island, a row that asks twice.
+fn lines_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    let work = say(t, "Work", "Trabajo")
+    for (name, small, cmd, copied) in [("54b-lineas", false, false, false), ("54c-lineas-numeros", false, true, false), ("54d-lineas-copiado", false, false, true), ("54e-lineas-minimo", true, false, false)] {
+        let s = launch_sample("in", t)
+        let hits: Vec<MacHit> = []
+        for (kind, label, path, days) in [
+            (MacKind.App, "Instruments", "/Users/ana/Developer/Xcode/Instruments.app", 1u64)
+            (MacKind.App, "Installer", "/System/Library/CoreServices/Installer.app", 2u64)
+            (MacKind.Folder, say(t, "Invoices 🧾", "Facturas e informes 🧾"), "/Users/ana/Documents/${work}/invoices", 3u64)
+            (MacKind.Document, say(t, "Inventory of the south warehouse, final version with every annex.xlsx", "Inventario de la bodega sur, versión final con todos los anexos.xlsx"), "/Users/ana/Documents/${work}/inventario.xlsx", 0u64)
+            (MacKind.Document, say(t, "Interview notes.md", "Introducción.md"), "/Users/ana/Documents/${work}/Clients/2026/Proposals/intro.md", 1u64)
+            (MacKind.Image, "IMG_2041.heic", "/Users/ana/Pictures/IMG_2041.heic", 40u64)
+        ] {
+            hits.push(MacHit { key: mac_key(path), kind, name: label.clone(), path: path.clone(), used: s.now.saturating_sub(days * DAY + 3600000u64) })
+        }
+        s.mac.found = hits.len()
+        s.mac.hits = move hits
+        if small {
+            s.screen = Screen { notch_w: 185.0, notch_h: 32.0, vw: MIN_W, vh: MIN_H, center_x: MIN_W / 2.0, top: MIN_H }
+            snap_size(mut s)
+        }
+        rearrange(mut s)
+        s.keys.cmd = cmd
+        if copied {
+            s.copied = s.mac.picked
+            s.said = SAID_COPIED
+        }
+        for hit in s.mac.hits { await_icon(icon_of(hit), 64u64) }
+        settle_all(mut s)
+        shot(move s, "${dir}/${name}.png")
+    }
+    // About to force an app, on the smallest island.
+    let s = launch_sample("", t)
+    quit_read(mut s, "7\t1\tcom.apple.TextEdit\tTextEdit\t/System/Applications/TextEdit.app\n")
+    s.query = say(t, "quit", "cerrar")
+    s.screen = Screen { notch_w: 185.0, notch_h: 32.0, vw: MIN_W, vh: MIN_H, center_x: MIN_W / 2.0, top: MIN_H }
+    snap_size(mut s)
+    rearrange(mut s)
+    if mac_hit(s, s.mac.picked) is .Some(i) { deed_arm(mut s, s.mac.hits[i].key) }
+    rearrange(mut s)
+    for hit in s.mac.hits { await_icon(icon_of(hit), 64u64) }
+    settle_all(mut s)
+    shot(move s, "${dir}/54f-lineas-forzar-minimo.png")
 }
 
 /// The lists of open windows and of menu items, with made-up titles.

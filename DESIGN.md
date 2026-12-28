@@ -540,9 +540,20 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - ⌥Space opens the same island as a launcher; again, or Esc, closes it. ⌃⌥V
   opens the history as always, and with the launcher open goes to it without
   closing. **[test]**
-- It is one list of the rows of §11, with a large field above (40 pt) and a foot
-  (36 pt). No cards, filter bar, buttons or grips. Under a notch, the field goes
-  below it. **[test]**
+- It is one list of rows, with a large field above (40 pt) and a foot (36 pt).
+  No cards, filter bar, buttons or grips. Under a notch, the field goes below
+  it. **[test]**
+- A row is one line of 34 pt, so that about ten show at its own size: the icon
+  at 22 pt, the name, after it and quieter what adds to it, and at the end what
+  kind of thing it is; with ⌘ held, its number. **[test]** The name leads: what
+  comes after it is cut first, and goes when little room is left. A long path
+  keeps the folder it ends in.
+- Nothing is said twice: no "Applications" for an app that is there, nor what
+  the name or the kind already say. **[test]** VoiceOver says all of it.
+  **[test]**
+- In a list narrower than 380 pt only the name and the number show. A row that
+  asks to be chosen again always says why, under its name if both do not fit.
+  **[test]**
 - It has a size of its own, 640×520 or what fits; the one chosen for the history
   is left alone. **[test]**
 - Between the history and the launcher everything flows and nothing jumps: the
@@ -573,8 +584,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   was written to make a shortcut are not learned. Only what was typed (40 letters at most) and a number for the row are
   kept, on this Mac, up to 400; General says how many and forgets them.
   **[test]**
-- Each row says at its end what kind of thing it is; with ⌘ held, its number.
-  What is not a file has a white symbol on a veil for an icon.
+- What is not a file has a white symbol on a veil for an icon.
 - The first row is chosen, and follows the results until the arrows are used.
   **[test]** ↑ from the first goes to the last.
 - The foot says what the keys do with the chosen row: Open, Copy, Run or Search.
@@ -587,7 +597,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   fits. **[test]** (`tools/check_search.m`)
 - A snippet is a text with a name, made with no form: ⌘K on a text copy, and the
   field asks for the name. Typed whole, its name is the first row; by its start
-  it goes after the apps. Its second line is the start of its text. "snippet" or
+  it goes after the apps. After its name goes the start of its text. "snippet" or
   "fragmento" lists them and says how to make one. It has no favorite nor alias.
   **[test]**
 - `{date}`, `{time}` and `{clipboard}`, or their names in Spanish, are filled in
@@ -732,7 +742,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   favorite. Choosing one turns the list into only that, in the same island with
   the field filtering it; Esc clears the text and then goes back. **[test]**
 - Windows: those of every app with a place in the Dock, minimised ones too,
-  front first and the minimised last; never Vlad's. The title, the app under it
+  front first and the minimised last; never Vlad's. The title, the app after it
   and its icon; without a title, the name of the app. Enter raises that one.
 - Menus: every item that can be run of the app in front, not the Apple menu,
   with the menus it is under and, at the end, its shortcut. Enter closes the
@@ -758,7 +768,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   quits says nothing, and one still open after 5 seconds is said so. ⌘K on the
   row of an open app offers it too. **[test]** (`tools/check_quit.m`)
 - Forcing is only in ⌘K of those rows and always asks twice, in the row, like
-  restarting, with "Unsaved changes are lost" under it. **[test]** "quit all" or
+  restarting, with "Unsaved changes are lost" beside it. **[test]** "quit all" or
   "cerrar todas" offers to quit all of them, and asks twice too. **[test]**
 - An app is the one that was read: same process, start and bundle, or nothing is
   done and it is said to be closed. **[test]** (`tools/check_quit.m`) These rows

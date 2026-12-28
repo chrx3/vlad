@@ -28,7 +28,7 @@ pub struct MacHit {
     other: str = ""
     /// Of a row of Vlad's own, what it needs to do its thing.
     path: str
-    /// And of those too, the symbol for its icon and its second line.
+    /// And of those too, the symbol for its icon and what it says after its name.
     icon: str = ""
     about: str = ""
 }
@@ -128,8 +128,9 @@ pub const HEARD_MAC: u64 = 7u64
 pub const MAC_KEY: u64 = 4611686018427387904u64
 
 pub const MAC_ROW: f32 = 44.0
-/// The same in the launcher.
-pub const LAUNCH_ROW: f32 = 44.0
+/// The same in the launcher, on one line, and the name of one of its groups.
+pub const LAUNCH_ROW: f32 = 34.0
+pub const LAUNCH_HEAD: f32 = 24.0
 const MAC_HEAD: f32 = 26.0
 const MAC_LINE: f32 = 30.0
 /// Between the last card and the section, less the air under the history.

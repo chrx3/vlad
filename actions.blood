@@ -378,18 +378,18 @@ pub fn action_row(s: State, mut v: ui.View<Msg>, h: MacHit, w: f32, y: f32, live
             }
             if mac_icon_of(s, key) is .Some(image) {
                 v.col("icon-at", place_at(8.0, 5.0)) { mut v =>
-                    v.image_styled("icon", ui.Size { w: ICON, h: ICON }, image, v.style(ui.Style { fade_enter: true }))
+                    v.image_styled("icon", ui.Size { w: LINE_ICON, h: LINE_ICON }, image, v.style(ui.Style { fade_enter: true }))
                     v.decorative()
                 }
             }
-            line_at(mut v, "label", WORDS_X, 13.0, h.name, 13.0, ui.FACE_REGULAR, 0.92)
+            line_at(mut v, "label", LINE_X, LINE_Y, h.name, 13.0, ui.FACE_REGULAR, 0.92)
             v.decorative()
             if !h.about.is_empty() {
                 let font = ui.Font.sized(12.0, ui.FACE_MEDIUM)
                 let cap = most(whole(v.measure_text(h.about, font)) + 12.0, 24.0)
                 let plate = v.style(ui.Style { bg: .Some(veil(0.16)), radius: 6.0 })
                 let ink = v.style(ui.Style { color: .Some(white(0.92)), font: ui.Font.aligned(12.0, ui.FACE_MEDIUM, .Center), skip_text_measure: true })
-                v.col("keys-at", place_at(w - cap - 10.0, 12.0)) { mut v =>
+                v.col("keys-at", place_at(w - cap - 10.0, 6.0)) { mut v =>
                     v.col("keys", ui.Box { style: plate, w: .Fixed(cap), h: .Fixed(20.0), justify: .Center }) { mut v =>
                         v.decorative()
                         v.text_box("t", h.about, .Fill, .Hug, ink)

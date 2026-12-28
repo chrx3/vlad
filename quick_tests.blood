@@ -88,7 +88,7 @@ test "the bare keyword explains itself and opens the site, after the apps that a
     assert row_name(e.s, 0u64) == "Sonos" && row_name(e.s, 1u64) == "Search on Stack Overflow" && chosen_name(e.s) == "Sonos"
     // The rows stay one under another.
     let y = e.s.mac.rows[0u64].y
-    for i in 1u64..3u64 { assert e.s.mac.rows[i].y >= y + MAC_ROW * i.to_f32() - 0.5 }
+    for i in 1u64..3u64 { assert e.s.mac.rows[i].y >= y + LAUNCH_ROW * i.to_f32() - 0.5 }
 }
 
 test "the bare keyword is not taken while the Mac is still searched" {

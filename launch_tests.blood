@@ -65,7 +65,7 @@ test "of the used apps only the five latest show, so that commands are in sight"
     assert d.s.mac.rows.len() == 5u64 + 10u64 && row_name(d.s, 0u64) == "A9" && row_name(d.s, 4u64) == "A5"
     assert row_kind(d.s, 5u64) == MacKind.Command
     // At its own size the first two commands are whole in view.
-    assert mac_top(d.s) + d.s.mac.rows[6u64].y + MAC_ROW <= view_h(d.s)
+    assert mac_top(d.s) + d.s.mac.rows[6u64].y + LAUNCH_ROW <= view_h(d.s)
 }
 
 test "the shortcut of the history goes on opening the history" {
@@ -364,7 +364,7 @@ test "everything of the launcher stays inside its glass, on every screen" {
             press(mut d, ui.KeyIn.Up)
             still(mut d)
             let y = mac_top(d.s) + d.s.mac.rows[d.s.mac.place].y - d.s.scroll.x
-            assert y >= 0.0 && y + MAC_ROW <= view_h(d.s) + 0.5
+            assert y >= 0.0 && y + LAUNCH_ROW <= view_h(d.s) + 0.5
             // A row answers where it is, and the foot does not.
             let x = b.x + 60.0
             assert mac_at(d.s, x, b.y + head_of(d.s) + y + 20.0) == d.s.mac.picked

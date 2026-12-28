@@ -1,0 +1,96 @@
+namespace vlad
+
+// The rows of the launcher as one line each: how many show, what is written
+// after a name and what is left in a narrow list.
+
+/// Every text the panel draws.
+fn lines_written(s: State) -> Vec<str> {
+    let scene = drawn(s)
+    let decl = scene.slab.v.decl
+    let out: Vec<str> = []
+    for i in 0u64..decl.len() {
+        let at = decl.text_at[i].to_u64()
+        let n = decl.text_len[i].to_u64()
+        if n > 0u64 { out.push(std.text.from_utf8_lossy(decl.bytes.view_of()[at..at + n])) }
+    }
+    out
+}
+
+fn lines_times(written: Vec<str>, word: str) -> u64 {
+    let n = 0u64
+    for w in written { if w == word { n += 1u64 } }
+    n
+}
+
+fn lines_narrow(mut s: State) {
+    for i in 0u64..s.mac.rows.len() { s.mac.rows[i].w = 270.0 }
+}
+
+fn lines_hit(kind: MacKind, name: str, path: str, about: str = "") -> MacHit {
+    MacHit { key: mac_key(path), kind, name: name.clone(), path: path.clone(), about: about.clone() }
+}
+
+fn lines_said(kind: MacKind, name: str, path: str, about: str = "") -> str {
+    line_detail(Tongue.English, lines_hit(kind, name, path, about), HOME_A)
+}
+
+test "at its own size the launcher shows ten rows or more" {
+    let d = launched(0u64)
+    let seen = 0u64
+    for r in d.s.mac.rows {
+        assert r.h == LAUNCH_ROW
+        if mac_top(d.s) + r.y + r.h <= view_h(d.s) { seen += 1u64 }
+    }
+    assert seen >= 10u64
+}
+
+test "after a name goes only what the name and the kind do not say" {
+    // Apps: the folder only if it is not where apps are.
+    for path in ["/Applications/Safari.app", "/System/Applications/Utilities/Safari.app", "${HOME_A}/Applications/Safari.app", "/System/Library/CoreServices/Safari.app"] {
+        assert lines_said(MacKind.App, "Safari", path).is_empty()
+    }
+    assert lines_said(MacKind.App, "Instruments", "${HOME_A}/Developer/Xcode/Instruments.app") == "Developer › Xcode"
+    assert lines_said(MacKind.Setting, "Wi-Fi", "/System/Library/ExtensionKit/Extensions/Wi-Fi.appex").is_empty()
+    assert lines_said(MacKind.Document, "a.pdf", "${HOME_A}/Documents/Work/a.pdf") == "Documents › Work"
+    // What the name already says.
+    assert lines_said(MacKind.Site, "Open github.com", "a", "https://github.com").is_empty()
+    assert lines_said(MacKind.Tint, "rgb(1, 2, 3)", "b", "RGB").is_empty()
+    assert lines_said(MacKind.Window, "Report — TextEdit", "c", "TextEdit").is_empty()
+    assert lines_said(MacKind.Window, "Gmail", "d", "Mail") == "Mail"
+    assert lines_said(MacKind.Web, "Google", "e", "google.com") == "google.com"
+    assert lines_said(MacKind.Glyph, "fire", "f", "fire, flame") == "flame"
+    // With nothing to say it says nothing, and not where it is.
+    assert lines_said(MacKind.Command, "Lock", "lock").is_empty()
+}
+
+test "a narrow list gives all to the name, and VoiceOver loses nothing" {
+    let d = launched(0u64)
+    types(mut d, "circle to")
+    launch_answer(mut d.s, MAC_DONE, "")
+    let about = "Draw around anything to search, copy or translate it"
+    // On its row and, the kind, on the foot too.
+    assert lines_written(d.s).contains(about) && lines_times(lines_written(d.s), "Command") == 2u64
+    let wide = mac_name_w(d.s, LAUNCH_W)
+    lines_narrow(mut d.s)
+    let written = lines_written(d.s)
+    assert !written.contains(about) && lines_times(written, "Command") == 1u64
+    assert spoke(listen(d.s), "Command Circle to Search, ${about}, button, selected, selected")
+    // At that width the name has more room than the column of the kind leaves.
+    assert mac_name_w(d.s, 270.0 + 2.0 * MAC_SIDE) > 270.0 - LINE_X - LAUNCH_KIND && wide > 270.0
+    // The number of Command still shows.
+    d.s.keys.cmd = true
+    assert lines_written(d.s).contains("⌘1")
+}
+
+test "a row that asks twice says why, however narrow" {
+    for narrow in [false, true] {
+        let d = launched(0u64)
+        types(mut d, "restart")
+        launch_answer(mut d.s, MAC_DONE, "")
+        press(mut d, ui.KeyIn.Enter)
+        assert d.s.deeds.armed != 0u64
+        if narrow { lines_narrow(mut d.s) }
+        let written = lines_written(d.s)
+        assert written.contains("Any other key cancels")
+    }
+}

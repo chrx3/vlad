@@ -321,7 +321,7 @@ fn put_row(mut s: State, hit: u64, mut y: f32) {
 
 fn put_head(mut s: State, move text: str, mut y: f32) {
     s.mac.heads.push(MacHead { y, text: move text })
-    y += MAC_HEAD
+    y += LAUNCH_HEAD
 }
 
 /// Lays out the launcher and says how tall it is, without the air at its end.
