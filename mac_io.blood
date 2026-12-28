@@ -159,7 +159,7 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
     for i in 0u64..s.mac.icons.len() { s.mac.icons[i].seen = false }
     for i in 0u64..s.mac.names.len() { s.mac.names[i].seen = false }
     // Each with its side, and its width: a name with emoji is drawn to it.
-    let want: Vec<(u64, u64, f32)> = []
+    let want: Vec<(MacRow, u64, f32)> = []
     if open {
         let top = mac_top(s)
         let from = s.scroll.x - 200.0
@@ -167,17 +167,21 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
         for r in s.mac.rows {
             let y = top + r.y
             // The card of a colour has a larger sample: see cards.blood.
-            let px = cards_icon_side(s, r, side)
-            if y + r.h >= from && y <= to && px > 0u64 { want.push((r.hit, px, row_span(s, r, panel_w(s)).1)) }
+            let px = if r.look == MacLook.Cell { GRID_ICON.to_u32_sat().to_u64() * scale } else { cards_icon_side(s, r, side) }
+            if y + r.h >= from && y <= to && px > 0u64 { want.push((r, px, row_span(s, r, panel_w(s)).1)) }
         }
     }
     let done = 0u64
     let new = false
-    for (at, px, row) in want {
+    for (r, px, row) in want {
+        let at = r.hit
         let key = s.mac.hits[at].key
+        // The pictures of the cells of the grid are others, larger: see "emoji.blood".
+        let cell = r.look == MacLook.Cell
+        let picture = if cell { grid_icon_key(key) } else { key }
         let have = false
         for i in 0u64..s.mac.icons.len() {
-            if s.mac.icons[i].key == key && s.mac.icons[i].side == px {
+            if s.mac.icons[i].key == picture && s.mac.icons[i].side == px {
                 s.mac.icons[i].seen = true
                 have = true
             }
@@ -186,14 +190,15 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
             let rgba = std.Vec.with_capacity<u8>(px * px * 4u64)
             for _i in 0u64..px * px * 4u64 { rgba.push(0u8) }
             // Not ready yet: it says when it is.
-            if Native.mac_icon(std.bytes.of_str(icon_of(s.mac.hits[at])), px, mut rgba.items.slice_mut(0u64, px * px * 4u64)) == 1u64 {
+            let what = if cell { "cell:${s.mac.hits[at].path}" } else { icon_of(s.mac.hits[at]) }
+            if Native.mac_icon(std.bytes.of_str(what), px, mut rgba.items.slice_mut(0u64, px * px * 4u64)) == 1u64 {
                 let toned = if s.mac.hits[at].kind == MacKind.Glyph { s.tone + 1u64 } else { 0u64 }
-                s.mac.icons.push(MacIcon { key, image: w.upload_image(rgba, px, px), side: px, seen: true, toned })
+                s.mac.icons.push(MacIcon { key: picture, image: w.upload_image(rgba, px, px), side: px, seen: true, toned })
                 done += 1u64
                 new = true
             }
         }
-        if has_emoji(s.mac.hits[at].name) {
+        if !cell && has_emoji(s.mac.hits[at].name) {
             let wide = mac_name_w(s, row + 2.0 * MAC_SIDE) - alias_room(s, key)
             let found = false
             for i in 0u64..s.mac.names.len() {
@@ -209,7 +214,7 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
             }
         }
     }
-    drop_unseen(mut s.mac.icons, if open { ICONS_KEPT } else { 0u64 }, mut w)
+    drop_unseen(mut s.mac.icons, if !open { 0u64 } else if grid_on(s) { GRID_KEPT } else { ICONS_KEPT }, mut w)
     drop_unseen(mut s.mac.names, if open { 24u64 } else { 0u64 }, mut w)
     new
 }

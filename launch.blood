@@ -433,6 +433,7 @@ pub fn launch_move(mut s: State, way: Way) {
     let n = s.mac.rows.len()
     if n == 0u64 { return }
     s.keys.finding = false
+    if grid_on(s) { grid_move(mut s, way); return }
     if mac_row_of(s, s.mac.picked) is .Some(i) {
         if way == Way.Up && i == 0u64 { mac_choose_at(mut s, n - 1u64); return }
         if way == Way.Down && i + 1u64 == n { mac_choose_at(mut s, 0u64); return }
@@ -467,6 +468,7 @@ pub fn launch_keys(s: State, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Enter, none, Msg.Take)
     v.key(ui.KeyIn.Enter, cmd, Msg.MacReveal)
     launch_arrows(mut v, false)
+    grid_arrows(s, mut v, false)
     v.key(ui.KeyIn.PageUp, none, Msg.Nav(Way.PageUp))
     v.key(ui.KeyIn.PageDown, none, Msg.Nav(Way.PageDown))
     v.key(ui.KeyIn.Tab, none, Msg.Nav(Way.Down))
@@ -607,10 +609,11 @@ pub fn launch_foot(s: State, mut v: ui.View<Msg>, width: f32, tall: f32) {
                 let _ = foot_action(mut v, "back", back, "esc", back, right, Msg.Escape)
             } else if mac_hit(s, mac_taken(s)) is .Some(i) {
                 let kind = s.mac.hits[i].kind
-                line_at(mut v, "kind", 24.0, 9.0, quick_kind(s.tongue, s.mac.hits[i]), 12.0, ui.FACE_REGULAR, 0.72)
+                let words = grid_name(s, mut v, s.mac.hits[i], width)
+                line_at(mut v, "kind", 24.0, 9.0, words, 12.0, ui.FACE_REGULAR, 0.72)
                 v.decorative()
                 // What does not fit beside that word is left to the list of ⌘K.
-                let least = 32.0 + whole(v.measure_text(quick_kind(s.tongue, s.mac.hits[i]), ui.Font.sized(12.0, ui.FACE_REGULAR)))
+                let least = 32.0 + whole(v.measure_text(words, ui.Font.sized(12.0, ui.FACE_REGULAR)))
                 let right = width - 18.0
                 let does = quick_word(s.tongue, s.mac.hits[i])
                 let said = say(s.tongue, "${does} the chosen one", "${does} lo elegido")

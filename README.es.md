@@ -159,7 +159,7 @@ comandos. Escribe y aprieta Enter:
 | El nombre de un fragmento tuyo, o su principio | Copia su texto, con lo que lleva entre llaves ya puesto |
 | Un resultado, una copia, un emoji, un color o un fragmento, con ⌘Enter | Lo copia, cierra y lo pega en la app en la que estabas (necesita Accesibilidad) |
 | Una dirección web: `github.com` | La abre en tu navegador |
-| `:fuego` o `:fire` | Copia el emoji o el símbolo (`→`, `⌘`, `€`); una palabra suelta muestra unos pocos bajo lo demás |
+| `:fuego` o `:fire` | Muestra los emojis y símbolos (`→`, `⌘`, `€`) en una cuadrícula para copiar uno; `:` solo los muestra todos por grupo. Una palabra suelta muestra unos pocos bajo lo demás |
 | ⌘K sobre un emoji de personas o manos › Tono de piel… | Elige un tono para todos, y se recuerda |
 | Un color: `#FF5733`, `#f53`, `rgb(255, 87, 51)`, `hsl(11, 100%, 60%)` | Lo muestra y lo copia como HEX, RGB, HSL o SwiftUI |
 | Capturar un área, Capturar toda la pantalla, Copiar texto de la pantalla, Tomar un color | Lo deja en el portapapeles y en el historial |
