@@ -1,6 +1,7 @@
-// Circle to search, on a page that can be drawn on. As in the app: what has its
-// middle inside the loop is taken, a click takes a line and a drag along some
-// lines takes those. Without this, the picture of it is seen.
+// Read the screen, on a page of its own. As in the app: a light goes down it and
+// its words are marked, they are selected as on any page, and a card comes beside
+// what is selected. A drag from an empty spot takes an area. Without this, the
+// picture of it is seen.
 const figure = document.querySelector('.ring')
 const said = JSON.parse(document.querySelector('.ring-words').textContent)
 const section = figure.closest('section')
@@ -27,8 +28,9 @@ const paper = make('div', 'paper'), words = []
 for (const [i, text] of said.page.entries()) {
   const p = make('p', i ? '' : 'name')
   for (const one of text.split(' ')) {
-    const w = make('span', '', one)
-    if (p.firstChild) p.append(' ')
+    const w = make('span', /^(?:https?:\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?:\/\S*)?$/i.test(one) ? 'link' : '', one)
+    // The space is one of its own, to be marked between two that are.
+    if (p.firstChild) p.append(make('span', 'gap', ' '))
     p.append(w)
     words.push({ el: w, text: one, block: i })
   }
@@ -39,30 +41,24 @@ scene.alt = ''
 scene.src = said.root + 'media/land-3.webp'
 scene.draggable = false
 paper.append(scene)
-const ink = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-ink.setAttribute('aria-hidden', 'true')
-ink.innerHTML = '<path class="dim" fill-rule="evenodd"/><g></g><path class="edge"/><path class="line"/>'
-const [dim, bars, edge, line] = ink.children
-const hint = make('p', 'hint'), card = make('div', 'found'), told = make('p', 'told')
+const light = make('div', 'light'), area = make('div', 'area'), hint = make('p', 'hint'), card = make('div', 'found'), told = make('p', 'told')
+light.setAttribute('aria-hidden', 'true')
+area.setAttribute('aria-hidden', 'true')
 card.setAttribute('role', 'group')
 card.setAttribute('aria-label', said.name)
 card.tabIndex = -1
 card.inert = true
 told.setAttribute('role', 'status')
-figure.replaceChildren(paper, ink, hint, card, told)
+figure.replaceChildren(paper, light, area, hint, card, told)
 figure.classList.add('works')
 for (const el of section.querySelectorAll('[hidden]')) el.hidden = false
 
 const box = () => ({ w: figure.clientWidth, h: figure.clientHeight })
 const measure = () => {
   const at = figure.getBoundingClientRect()
-  let row = -1, last = null
   for (const w of words) {
     const r = w.el.getBoundingClientRect()
     w.x = r.left - at.left, w.y = r.top - at.top, w.w = r.width, w.h = r.height
-    if (!last || last.block !== w.block || Math.abs(last.y - w.y) > w.h / 2) row++
-    w.row = row
-    last = w
   }
 }
 const around = (list, pad) => {
@@ -70,61 +66,18 @@ const around = (list, pad) => {
   return { x, y, w: Math.max(...list.map((o) => o.x + (o.w ?? 0))) + pad - x, h: Math.max(...list.map((o) => o.y + (o.h ?? 0))) + pad - y }
 }
 
-// ---- the line that is drawn ----
-const mid = (a, b) => `${((a.x + b.x) / 2).toFixed(1)} ${((a.y + b.y) / 2).toFixed(1)}`
-const trail = (p, closed) => {
-  if (p.length < 2) return ''
-  let d = 'M' + (closed ? mid(p.at(-1), p[0]) : `${p[0].x} ${p[0].y}`)
-  for (let i = 0; i < p.length - (closed ? 0 : 1); i++) d += `Q${p[i].x.toFixed(1)} ${p[i].y.toFixed(1)} ${mid(p[i], p[(i + 1) % p.length])}`
-  return d + (closed ? 'Z' : `L${p.at(-1).x} ${p.at(-1).y}`)
-}
-const plate = (r) => `M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}z`
-const paint = (d, hole = d) => {
-  const { w, h } = box()
-  ink.setAttribute('viewBox', `0 0 ${w} ${h}`)
-  dim.setAttribute('d', plate({ x: 0, y: 0, w, h }) + hole)
-  edge.setAttribute('d', d)
-  line.setAttribute('d', d)
-}
-const inside = (p, x, y) => {
-  let turns = 0
-  for (let i = 0; i < p.length; i++) {
-    const a = p[i], b = p[(i + 1) % p.length]
-    const side = (b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)
-    if (a.y <= y ? b.y > y && side > 0 : b.y <= y && side < 0) turns += a.y <= y ? 1 : -1
-  }
-  return turns !== 0
-}
-// Next to nothing along a line of text, whichever way it goes.
-const thick = (p) => {
-  const n = p.length, x = p.reduce((s, o) => s + o.x, 0) / n, y = p.reduce((s, o) => s + o.y, 0) / n
-  let xx = 0, xy = 0, yy = 0
-  for (const o of p) xx += (o.x - x) ** 2, xy += (o.x - x) * (o.y - y), yy += (o.y - y) ** 2
-  const way = Math.atan2(2 * xy, xx - yy) / 2
-  const across = p.map((o) => (o.y - y) * Math.cos(way) - (o.x - x) * Math.sin(way))
-  return Math.max(...across) - Math.min(...across)
-}
-
 // ---- what came of it ----
-let state = 'rest', before = 'rest', points = [], turn = 0, touched = false, taken = null
-const say_hint = (text) => { hint.textContent = text }
-const rest = (text = said.hint) => {
+let state = 'rest', turn = 0, touched = false, taken = null
+const rest = (close) => {
   turn++
   if (card.contains(document.activeElement)) section.querySelector('.keys-of').focus({ preventScroll: true })
   state = figure.dataset.state = 'rest'
   card.inert = true
   taken = null
-  say_hint(text)
-  if (text !== said.hint) {
-    const now = turn
-    told.textContent = text
-    setTimeout(() => { if (now === turn) say_hint(said.hint) }, 2600)
-  }
-}
-const lines_of = (list) => {
-  const rows = new Map()
-  for (const w of list) rows.set(w.row, [...(rows.get(w.row) ?? []), w])
-  return [...rows.values()]
+  for (const w of words) w.el.classList.remove('on', ...(close ? ['read'] : []))
+  area.hidden = true
+  light.hidden = true
+  hint.textContent = said.hint
 }
 const text_of = (list) => list.reduce((all, w, i) => all + (i ? (list[i - 1].block === w.block ? ' ' : '\n') : '') + w.text, '')
 const link_in = (text) => text.match(/(?:https?:\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?:\/\S*)?/i)?.[0]
@@ -179,13 +132,10 @@ const cut = async (r) => {
 }
 const copy_image = (r) => navigator.clipboard.write([new ClipboardItem({ 'image/png': cut(r) })])
 
-const show = (list, region, hand) => {
+const show = (list, region, hand, piece) => {
   const text = text_of(list), link = link_in(text)
   taken = { text, region }
-  bars.innerHTML = lines_of(list).map((row) => {
-    const r = around(row, 0)
-    return `<rect x="${r.x - 3}" y="${r.y}" width="${r.w + 6}" height="${r.h}" rx="4"/>`
-  }).join('')
+  for (const w of words) w.el.classList.toggle('on', list.includes(w))
   const ask = encodeURIComponent(text), dos = make('div', 'dos')
   if (link) {
     const b = button('open', 'O', said.open, /^https?:/i.test(link) ? link : 'https://' + link)
@@ -196,7 +146,8 @@ const show = (list, region, hand) => {
     button('copy', '⏎', said.copy, () => copy_text(text)),
     button('search', 'S', said.search, 'https://www.google.com/search?q=' + ask),
     button('translate', 'T', said.translate, `https://translate.google.com/?sl=auto&tl=${said.into}&op=translate&text=${ask}`))
-  dos.append(button('image', 'I', said.image, () => copy_image(region)))
+  // The picture of a piece of it, only of an area that was dragged.
+  if (piece) dos.append(button('image', 'I', said.image, () => copy_image(region)))
   dos.firstChild.classList.add('leads')
   card.replaceChildren(make('p', '', text || said.nothing), dos)
   told.textContent = text || said.nothing
@@ -213,87 +164,105 @@ const show = (list, region, hand) => {
   state = figure.dataset.state = 'found'
   if (hand) dos.firstChild.focus({ preventScroll: true })
 }
-const begin = () => {
-  turn++
-  before = state
-  measure()
-  points = []
-  bars.textContent = ''
-  card.inert = true
-  paint('')
-  state = figure.dataset.state = 'draw'
-}
-const finish = (hand) => {
-  const all = around(points, 0), long = points.reduce((s, p, i) => s + (i ? Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) : 0), 0)
-  const a = points[0], z = points.at(-1)
-  if (Math.hypot(all.w, all.h) < 6 || Math.hypot(z.x - a.x, z.y - a.y) > .9 * long || thick(points) < 8) {
-    const rows = new Set(words.filter((w) => points.some((p) => p.x > w.x - 8 && p.x < w.x + w.w + 8 && p.y > w.y - 2 && p.y < w.y + w.h + 2)).map((w) => w.row))
-    const list = words.filter((w) => rows.has(w.row))
-    // A press elsewhere is also how the card is put away.
-    if (!list.length) return rest(before === 'found' ? said.hint : said.none)
-    const r = around(list, 6)
-    paint('', plate(r))
-    return show(list, r, hand)
-  }
-  paint(trail(points, true))
-  show(words.filter((w) => inside(points, w.x + w.w / 2, w.y + w.h / 2)), around(points, 5), hand)
-}
 
 // ---- by hand ----
-let pressed = null
+// The words the browser has selected, whole.
+const selected = () => {
+  const s = getSelection()
+  if (!s.rangeCount || s.isCollapsed) return []
+  const r = s.getRangeAt(0)
+  return words.filter((w) => {
+    const node = w.el.firstChild
+    return r.intersectsNode(node) && !(r.endContainer === node && !r.endOffset) && !(r.startContainer === node && r.startOffset === node.length)
+  })
+}
+const take = (hand) => {
+  const list = selected()
+  if (!list.length) return
+  measure()
+  show(list, around(list, 4), hand)
+}
+let pressed = null, from = null, later = 0
 const spot = (e) => { const r = figure.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
+const dragged = (e) => {
+  const p = spot(e)
+  return { x: Math.min(from.x, p.x), y: Math.min(from.y, p.y), w: Math.abs(p.x - from.x), h: Math.abs(p.y - from.y) }
+}
 figure.addEventListener('pointerdown', (e) => {
   if (e.button || pressed !== null || card.contains(e.target)) return
   touched = true
-  pressed = e.pointerId
-  figure.setPointerCapture(pressed)
-  begin()
-  points.push(spot(e))
+  rest()
+  // Over a word, or with a finger, the browser selects as on any page.
+  if (e.pointerType === 'touch' || e.target.matches('.gap') || words.some((w) => w.el === e.target)) { pressed = 'text'; return }
+  e.preventDefault()
+  getSelection().removeAllRanges()
+  pressed = 'area'
+  from = spot(e)
+  figure.setPointerCapture(e.pointerId)
 })
 figure.addEventListener('pointermove', (e) => {
-  if (e.pointerId !== pressed) return
-  const all = e.getCoalescedEvents?.() ?? []
-  for (const one of all.length ? all : [e]) {
-    const p = spot(one), last = points.at(-1)
-    if (Math.hypot(p.x - last.x, p.y - last.y) >= 3) points.push(p)
+  if (pressed !== 'area') return
+  const r = dragged(e)
+  area.hidden = false
+  Object.assign(area.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' })
+})
+addEventListener('pointerup', (e) => {
+  const was = pressed
+  pressed = null
+  if (was === 'area') {
+    const r = dragged(e)
+    if (r.w < 6 && r.h < 6) return rest()
+    measure()
+    return show(words.filter((w) => w.x + w.w / 2 > r.x && w.x + w.w / 2 < r.x + r.w && w.y + w.h / 2 > r.y && w.y + w.h / 2 < r.y + r.h), r, true, true)
   }
-  paint(trail(points))
+  if (was !== 'text') return
+  const link = words.find((w) => w.el === e.target && w.el.matches('.link'))
+  // What a press selects is there once it is over.
+  setTimeout(() => {
+    if (selected().length) return take(true)
+    if (!link) return
+    measure()
+    show([link], around([link], 4), true)
+  })
 })
-figure.addEventListener('pointerup', (e) => {
-  if (e.pointerId !== pressed) return
-  pressed = null
-  finish(true)
+// The finger was going down the page.
+figure.addEventListener('pointercancel', () => { pressed = null; rest() })
+// With the handles of a phone, or with the keyboard.
+document.addEventListener('selectionchange', () => {
+  clearTimeout(later)
+  if (pressed === 'area' || !paper.contains(getSelection().anchorNode)) return
+  later = setTimeout(() => take(false), 350)
 })
-// The finger was going down the page, and not around something.
-figure.addEventListener('pointercancel', (e) => {
-  if (e.pointerId !== pressed) return
-  pressed = null
-  rest()
-})
+// A press on the card leaves the selection as it is.
+card.addEventListener('mousedown', (e) => e.preventDefault())
 
 // ---- by itself ----
-const loop_around = (r) => {
-  const cx = r.x + r.w / 2, cy = r.y + r.h / 2, rx = r.w / 2 + 17, ry = r.h / 2 + 10, p = []
-  const bend = (v) => Math.sign(v) * Math.abs(v) ** .72
-  for (let i = 0; i <= 96; i++) {
-    const a = -2.5 + i / 96 * 6.55, out = 1 + .035 * Math.sin(2 * a + 1) + .05 * i / 96
-    p.push({ x: cx + rx * bend(Math.cos(a)) * (1 + (out - 1) / 3), y: cy + ry * bend(Math.sin(a)) * out })
-  }
-  return p
-}
 const play = (hand) => {
   touched = true
-  begin()
-  const now = turn, all = loop_around(around(words.filter((w) => w.block === 0), 0))
-  if (calm.matches) { points = all; return finish(hand) }
-  let from = null
+  rest(true)
+  getSelection().removeAllRanges()
+  measure()
+  const now = turn, title = words.filter((w) => w.block === 0)
+  const done = () => show(title, around(title, 4), hand)
+  if (calm.matches) {
+    for (const w of words) w.el.classList.add('read')
+    return done()
+  }
+  state = figure.dataset.state = 'draw'
+  light.hidden = false
+  let began = null
   const step = (t) => {
     if (now !== turn) return
-    from ??= t + 180
-    const k = Math.min(Math.max((t - from) / 1100, 0), 1), eased = k < .5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2
-    points = all.slice(0, Math.max(Math.ceil(eased * all.length), 1))
-    paint(trail(points))
-    k < 1 ? requestAnimationFrame(step) : finish(hand)
+    began ??= t + 120
+    const passed = t - began, y = Math.max(passed / 800, 0) * (box().h + 80)
+    light.style.translate = `0 ${y}px`
+    for (const w of words) if (w.y + w.h / 2 < y) w.el.classList.add('read')
+    // Then the name is dragged over.
+    const many = Math.floor((passed - 900) / 220) + 1
+    title.forEach((w, i) => w.el.classList.toggle('on', i < many))
+    if (many <= title.length) return requestAnimationFrame(step)
+    light.hidden = true
+    done()
   }
   requestAnimationFrame(step)
 }
@@ -311,7 +280,7 @@ addEventListener('vlad-circle', () => press(true))
 
 const in_sight = () => { const r = figure.getBoundingClientRect(); return r.bottom > innerHeight * .25 && r.top < innerHeight * .75 }
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && state !== 'rest' && in_sight()) { pressed = null; return rest() }
+  if (e.key === 'Escape' && in_sight()) { pressed = null; getSelection().removeAllRanges(); return rest(true) }
   if (e.ctrlKey && e.altKey && e.code === 'KeyF' && in_sight()) { e.preventDefault(); return press(true) }
   if (e.ctrlKey || e.metaKey || e.altKey || !card.contains(document.activeElement)) return
   if (e.key === 'Enter' && document.activeElement !== card) return
