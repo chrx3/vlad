@@ -1,0 +1,303 @@
+namespace vlad
+
+// Notes, through the real path of events: jotted down, listed, found, copied,
+// written over, pinned and deleted. Nothing here touches the clipboard.
+
+/// The launcher with "text" typed, with these notes, over "n" copies.
+fn noted(move list: Vec<Note>, n: u64, text: str) -> Desk {
+    let d = launched(n)
+    d.s.notes.list = move list
+    types(mut d, text)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    d
+}
+
+/// The first of each month at noon or so: what is shown does not matter.
+fn two_notes() -> Vec<Note> {
+    [
+        Note { at: 20800u64 * DAY, pinned: false, text: "Comprar café\ny pan" }
+        Note { at: 20805u64 * DAY, pinned: false, text: "llamar al taller" }
+    ]
+}
+
+fn note_names(s: State) -> str {
+    let out = ""
+    for r in s.mac.rows {
+        let h = s.mac.hits[r.hit]
+        if h.kind != MacKind.Note { continue }
+        if !out.is_empty() { out.push("|") }
+        out.push(h.name)
+    }
+    out
+}
+
+fn heads(s: State) -> str {
+    let out = ""
+    for h in s.mac.heads {
+        if !out.is_empty() { out.push("|") }
+        out.push(h.text)
+    }
+    out
+}
+
+fn row_of_name(s: State, name: str) -> u64 {
+    for i in 0u64..s.mac.rows.len() { if row_name(s, i) == name { return i } }
+    std.u64.MAX
+}
+
+test "note and a space offer to keep it first, and nothing else does" {
+    for typed in ["note buy bread", "nota comprar pan", "NOTA comprar pan"] {
+        let d = noted([], 2u64, typed)
+        assert row_name(d.s, 0u64) == "Save Note" && quick_word(d.s.tongue, d.s.mac.hits[d.s.mac.rows[0u64].hit]) == "Save"
+        assert chosen_name(d.s) == "Save Note"
+    }
+    for typed in ["note", "note ", "nota   ", "notebook pro", "a note here", " note x", "annotate this"] {
+        let d = noted([], 2u64, typed)
+        for i in 0u64..d.s.mac.rows.len() { assert row_name(d.s, i) != "Save Note" }
+    }
+}
+
+test "a file called as all that was typed goes before the offer" {
+    let d = launched(1u64)
+    types(mut d, "nota de venta")
+    launch_answer(mut d.s, MAC_DONE, "3\t0\t0\t0\tnota de venta.pdf\tnota de venta.pdf\t/tmp/x/nota de venta.pdf\n")
+    show_it(mut d)
+    assert row_name(d.s, 0u64) == "nota de venta.pdf" && row_name(d.s, 1u64) == "Save Note"
+}
+
+test "Enter saves it, says so on the row and waits for another" {
+    provide { std.sys.Host } { provide { Native } {
+        let t = std.r#test.TempDir.with_prefix("vlad-note")?
+        let home = t.path().clone()
+        let d = noted([], 2u64, "nota comprar pan")
+        press(mut d, ui.KeyIn.Enter)
+        assert d.s.want_open && d.s.launch && d.s.query == "nota "
+        assert row_name(d.s, 0u64) == "Write another note" && d.s.copied == d.s.mac.hits[d.s.mac.rows[0u64].hit].key
+        assert said_words(d.s.tongue, d.s.said) == "Note saved" && d.s.habits.is_empty()
+        // The moment to stop saying it was asked for.
+        assert !d.s.notes.told
+        obey(mut d.s, home)
+        assert d.s.notes.list.len() == 1u64 && d.s.notes.list[0u64].text == "comprar pan"
+        assert load_notes(home)[0u64].text == "comprar pan"
+        // Enter on the waiting row does nothing, and the next one is written after it.
+        press(mut d, ui.KeyIn.Enter)
+        assert d.s.want_open && d.s.orders.is_empty()
+        types(mut d, "otra cosa")
+        launch_answer(mut d.s, MAC_DONE, some_apps())
+        show_it(mut d)
+        assert d.s.query == "nota otra cosa" && row_name(d.s, 0u64) == "Save Note"
+        press(mut d, ui.KeyIn.Enter)
+        obey(mut d.s, home)
+        assert d.s.notes.list.len() == 2u64 && d.s.notes.list[0u64].at < d.s.notes.list[1u64].at
+        std.r#test.TempDir.close(move t)?
+    } }
+}
+
+test "a full store or a long note say why and keep nothing" {
+    let many: Vec<Note> = []
+    for i in 0u64..500u64 { many.push(Note { at: i + 1u64, pinned: false, text: "x" }) }
+    let d = noted(move many, 0u64, "note one more")
+    assert row_name(d.s, 0u64) == "No room for another note"
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.orders.is_empty() && d.s.notes.list.len() == 500u64
+    let e = noted([], 0u64, "note ${"é".repeat(5001u64)}")
+    assert row_name(e.s, 0u64) == "Too long for a note"
+}
+
+test "the word notes lists them, the newest first, and filters them" {
+    // With only the word, the app called so stays first.
+    let d = noted(two_notes(), 2u64, "notes")
+    assert row_name(d.s, 0u64) == "Notes" && row_kind(d.s, 0u64) == MacKind.App
+    assert note_names(d.s) == "llamar al taller|Comprar café y pan" && heads(d.s).starts_with("Notes")
+    let e = noted(two_notes(), 2u64, "notas ")
+    assert row_kind(e.s, 0u64) == MacKind.Note && row_name(e.s, 0u64) == "llamar al taller"
+    let f = noted(two_notes(), 2u64, "notas CAFE")
+    assert note_names(f.s) == "Comprar café y pan" && row_kind(f.s, 0u64) == MacKind.Note
+    // What filters nothing out shows nothing of its own.
+    let g = noted(two_notes(), 2u64, "notes zzz")
+    assert note_names(g.s).is_empty()
+    for i in 0u64..g.s.mac.rows.len() { assert row_name(g.s, i) != "Create a Note" }
+    // With none, the row that says how, which types it.
+    let h = noted([], 2u64, "notes ")
+    assert row_name(h.s, 0u64) == "Create a Note"
+    press(mut h, ui.KeyIn.Enter)
+    assert h.s.want_open && h.s.query == "note " && h.s.orders.is_empty()
+}
+
+test "the command Notes lists them" {
+    let d = noted(two_notes(), 0u64, "")
+    types(mut d, "note")
+    launch_answer(mut d.s, MAC_DONE, "")
+    show_it(mut d)
+    let at = row_of_name(d.s, "Notes")
+    assert row_kind(d.s, at) == MacKind.Command
+    mac_open(mut d.s, d.s.mac.hits[d.s.mac.rows[at].hit].key)
+    assert d.s.want_open && d.s.query == "notes " && row_kind(d.s, 0u64) == MacKind.Note
+}
+
+test "a search finds notes by their text, a few, under apps, files and copies" {
+    let many: Vec<Note> = []
+    for i in 0u64..6u64 { many.push(Note { at: 20800u64 * DAY + i, pinned: false, text: "chesterton ${i}" }) }
+    let d = noted(move many, 2u64, "Chéster")
+    assert note_names(d.s) == "chesterton 5|chesterton 4|chesterton 3"
+    let e = noted([Note { at: 9u64, pinned: false, text: "safari en Kenia" }], 2u64, "safari")
+    assert row_kind(e.s, 0u64) == MacKind.App && note_names(e.s) == "safari en Kenia"
+    assert row_of_name(e.s, "safari en Kenia") > row_of_name(e.s, "Safari")
+    // One letter is not a search, and nothing matching shows nothing.
+    assert note_names(noted(two_notes(), 0u64, "c").s).is_empty()
+    assert note_names(noted(two_notes(), 0u64, "zebra").s).is_empty()
+}
+
+test "pinned notes go first, and each says when it was written" {
+    let d = noted(two_notes(), 0u64, "notes ")
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    assert listed(d.s)[0u64] == "Copy ⏎"
+    chose(mut d, ACT_NOTE_PIN)
+    assert d.s.notes.list[1u64].pinned && d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Notes
+    let e = noted([Note { at: 20800u64 * DAY, pinned: true, text: "vieja" }, Note { at: 20805u64 * DAY, pinned: false, text: "nueva" }], 0u64, "notes ")
+    assert note_names(e.s) == "vieja|nueva"
+    let h = e.s.mac.hits[e.s.mac.rows[0u64].hit]
+    assert h.about.starts_with("Pinned · ") && h.icon == "symbol:pin" && quick_kind(e.s.tongue, h) == "Note"
+    assert mac_spoken(e.s.tongue, h, e.s.mac.home, e.s.now).starts_with("Note vieja, Pinned · ")
+}
+
+test "nothing is put among the notes listed first, nor under one just saved" {
+    let d = noted(two_notes(), 0u64, "notas ")
+    for i in 0u64..d.s.mac.rows.len() { assert row_kind(d.s, i) != MacKind.Glyph }
+    let e = noted([], 0u64, "note cake")
+    press(mut e, ui.KeyIn.Enter)
+    for i in 0u64..e.s.mac.rows.len() { assert row_kind(e.s, i) != MacKind.Glyph && !(row_kind(e.s, i) == MacKind.Command && row_name(e.s, i) == "Notes") }
+}
+
+test "Enter copies a note with its lines, Command and Enter pastes it, and Command C stays" {
+    let d = noted(two_notes(), 0u64, "notes café")
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Put
+    assert d.s.putting.text == "Comprar café\ny pan" && !d.s.putting.paste
+    let e = noted(two_notes(), 0u64, "notes café")
+    command(mut e, ui.KeyIn.Enter)
+    assert pasted(e.s) && e.s.putting.text == "Comprar café\ny pan"
+    let f = noted(two_notes(), 0u64, "notes café")
+    copy_key(mut f)
+    assert f.s.want_open && f.s.putting.text == "Comprar café\ny pan" && f.s.copied == f.s.mac.picked
+}
+
+test "its list offers edit, pin and delete, and no favorite nor alias" {
+    let d = noted(two_notes(), 0u64, "notes café")
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    assert join(listed(d.s)) == "Copy ⏎|Copy Without Closing ⌘C|Paste ⌘⏎|Edit… |Pin to Top |Delete Note "
+}
+
+test "deleting asks on the row, and any other key takes it back" {
+    let d = noted(two_notes(), 0u64, "notes café")
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    chose(mut d, ACT_NOTE_DROP)
+    assert d.s.notes.list.len() == 2u64 && !d.s.actions.on
+    let h = d.s.mac.hits[d.s.mac.rows[0u64].hit]
+    assert h.about == "⏎ again to delete it" && quick_word(d.s.tongue, h) == "Delete"
+    // Not at once.
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.notes.list.len() == 2u64 && d.s.want_open
+    send(mut d.s, Msg.Deed(DeedMsg.Sure { ask: d.s.deeds.asks }))
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.notes.list.len() == 1u64 && d.s.notes.list[0u64].text == "llamar al taller"
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Notes && d.s.want_open
+    let e = noted(two_notes(), 0u64, "notes café")
+    command(mut e, ui.KeyIn.Char { ch: 107u32 })
+    chose(mut e, ACT_NOTE_DROP)
+    press(mut e, ui.KeyIn.Down)
+    assert e.s.deeds.armed == 0u64 && e.s.notes.list.len() == 2u64
+}
+
+test "editing writes over the note and keeps the lines it did not touch" {
+    provide { std.sys.Host } { provide { Native } {
+        let t = std.r#test.TempDir.with_prefix("vlad-note")?
+        let home = t.path().clone()
+        let d = noted(two_notes(), 0u64, "notes café")
+        command(mut d, ui.KeyIn.Char { ch: 107u32 })
+        chose(mut d, ACT_NOTE_EDIT)
+        assert d.s.actions.noting && d.s.actions.text == "Comprar café y pan" && actions_hint(d.s) == "Write the note"
+        send(mut d.s, Msg.Query("Comprar té y pan"))
+        show_it(mut d)
+        assert chosen_name(d.s) == "Save Note"
+        press(mut d, ui.KeyIn.Enter)
+        assert !d.s.actions.on && said_words(d.s.tongue, d.s.said) == "Note saved"
+        obey(mut d.s, home)
+        assert d.s.notes.list[0u64].text == "Comprar té\ny pan" && d.s.notes.list[0u64].at == 20800u64 * DAY
+        assert load_notes(home)[0u64].text == "Comprar té\ny pan"
+        std.r#test.TempDir.close(move t)?
+    } }
+}
+
+test "an empty edit cannot be saved, and Escape leaves it as it was" {
+    let d = noted(two_notes(), 0u64, "notes café")
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    chose(mut d, ACT_NOTE_EDIT)
+    send(mut d.s, Msg.Query("   "))
+    show_it(mut d)
+    assert d.s.actions.rows.is_empty() && d.s.actions.note == "A note can't be empty"
+    press(mut d, ui.KeyIn.Escape)
+    assert d.s.actions.on && !d.s.actions.noting && d.s.orders.is_empty()
+}
+
+test "the lines of what is pasted come back" {
+    assert note_restore("see a b c", "a\r\nb\nc\n") == "see a\nb\nc"
+    assert note_restore("a b c", "a b c") == "a b c" && note_restore("other", "a\nb") == "other" && note_restore("a b", "") == "a b"
+    assert note_splice("uno\ndos\ntres", "uno dos tres") == "uno\ndos\ntres"
+    assert note_splice("uno\ndos\ntres", "uno dos y tres") == "uno\ndos y\ntres" || note_splice("uno\ndos\ntres", "uno dos y tres") == "uno\ndos\ny tres"
+    assert note_splice("uno\ndos", "nuevo") == "nuevo" && note_splice("año\nñu", "año ña") == "año\nña"
+    assert note_splice("a\na", "a a a") == "a\na a"
+    provide { std.sys.Host } { provide { Native } {
+        let t = std.r#test.TempDir.with_prefix("vlad-note")?
+        let home = t.path().clone()
+        prepare(home)
+        let s = State {}
+        assert take(mut s, home, 1u64, "leche\n  huevos\n")
+        s.notes.pending = "lista: leche   huevos"
+        note_obey(mut s, home)
+        assert s.notes.list[0u64].text == "lista: leche\n  huevos"
+        std.r#test.TempDir.close(move t)?
+    } }
+}
+
+test "any note survives its file, and a broken line is left out alone" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("vlad-note")?
+        let home = t.path().clone()
+        let hostile = "a\tb\nc\\ \\n \"'<> 👩‍👩‍👧 ñ\\"
+        let list: Vec<Note> = [
+            Note { at: 1u64, pinned: true, text: hostile.clone() }
+            Note { at: 2u64, pinned: false, text: "é".repeat(5000u64) }
+        ]
+        assert save_notes(home, list)
+        let back = load_notes(home)
+        assert back.len() == 2u64 && back[0u64].pinned && !back[1u64].pinned
+        for i in 0u64..2u64 { assert back[i].at == list[i].at && back[i].text == list[i].text }
+        let broken = "half\n\ttext\n5\t2\tx\nx\t0\ty\n0\t0\tz\n7\t0\t\n8\t0\tfine\n8\t0\tsame time\n\n"
+        let read = parse_notes(broken)
+        assert read.len() == 1u64 && read[0u64].at == 8u64 && read[0u64].text == "fine"
+        // None is dropped for being one too many.
+        let many = ""
+        for i in 1u64..=520u64 { many.push("${i}\t0\tv\n") }
+        assert parse_notes(many).len() == 520u64
+        // With none there is no file.
+        assert save_notes(home, []) && !there("${home}/notas")
+        std.r#test.TempDir.close(move t)?
+    }
+}
+
+test "clearing the history keeps the notes" {
+    provide { std.sys.Host } { provide { Native } {
+        let t = std.r#test.TempDir.with_prefix("vlad-note")?
+        let home = t.path().clone()
+        prepare(home)
+        let s = State {}
+        assert take(mut s, home, 1u64, "uno")
+        assert save_notes(home, [Note { at: 1u64, pinned: false, text: "guardada" }])
+        sweep(mut s, std.u64.MAX)
+        obey(mut s, home)
+        assert load_notes(home).len() == 1u64
+        std.r#test.TempDir.close(move t)?
+    } }
+}

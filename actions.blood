@@ -31,6 +31,8 @@ pub struct Actions {
     naming: bool = false
     /// Writing the name of the snippet it is kept as; "naming" is on too.
     keeping: bool = false
+    /// Writing over a note; "naming" is on too.
+    noting: bool = false
     /// The list is of the tones of skin: see "tone.blood".
     toning: bool = false
     /// What was typed: the filter, or the alias.
@@ -56,7 +58,7 @@ pub struct Actions {
 fn action(code: u64, move label: str, keys: str, icon: str) -> Action { Action { code, label, keys: keys.clone(), icon: "glyph:${icon}" } }
 
 /// Enter leaves what these say on the clipboard.
-fn copies_text(kind: MacKind) -> bool { kind == MacKind.Sum || kind == MacKind.Clip || kind == MacKind.Glyph || kind == MacKind.Tint || kind == MacKind.Snippet }
+fn copies_text(kind: MacKind) -> bool { kind == MacKind.Sum || kind == MacKind.Clip || kind == MacKind.Glyph || kind == MacKind.Tint || kind == MacKind.Snippet || kind == MacKind.Note }
 
 /// Everything that can be done with a row, in the order it shows: by the kind of
 /// the row, and what deletes or forces at the end. A new action goes here, with
@@ -81,13 +83,19 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
         out.push(action(ACT_PASTE, paste_words(t, s.front.app), "⌘⏎", "doc.on.clipboard"))
         if keepable(s, h) is .Some(_) { out.push(action(ACT_SNIPPET_SAVE, say(t, "Save as Snippet…", "Guardar como fragmento…"), "", "text.badge.plus")) }
         if h.kind == MacKind.Snippet { out.push(action(ACT_SNIPPET_DROP, say(t, "Delete Snippet", "Borrar fragmento"), "", "trash")) }
+        if h.kind == MacKind.Note {
+            let pinned = note_pinned(s, h.path)
+            out.push(action(ACT_NOTE_EDIT, say(t, "Edit…", "Editar…"), "", "pencil"))
+            out.push(action(ACT_NOTE_PIN, if pinned { say(t, "Unpin", "Quitar de arriba") } else { say(t, "Pin to Top", "Fijar arriba") }, "", if pinned { "pin.slash" } else { "pin" }))
+            out.push(action(ACT_NOTE_DROP, say(t, "Delete Note", "Borrar nota"), "", "trash"))
+        }
     }
     if is_recipe(h) { out.push(action(ACT_RECIPE_OPEN, say(t, "Open in Shortcuts", "Abrir en Atajos"), "", "arrow.up.forward.app")) }
     if h.kind == MacKind.Glyph && takes_tone(h.path) { out.push(action(ACT_TONE, say(t, "Skin Tone…", "Tono de piel…"), "", "hand.raised")) }
     if h.other.starts_with(OWN) { out.push(action(ACT_QUICK_DELETE, say(t, "Delete Shortcut", "Borrar atajo"), "", "trash")) }
     // A row about making a shortcut is not one to come back to.
     if timer_running(h) { out.push(action(ACT_TIMER_ADD, timer_add_words(t), "", "plus")) }
-    if can_keep(h.kind) && !about_quicks(h) && !about_snippets(h) && !about_timers(h) {
+    if can_keep(h.kind) && !about_quicks(h) && !about_snippets(h) && !about_notes(h) && !about_timers(h) {
         let alias = alias_of(s, h.key)
         if is_starred(s, h.key) {
             out.push(action(ACT_MAC_STAR, say(t, "Remove from Favorites", "Quitar de favoritos"), "⌘⇧F", "star.slash"))
@@ -115,6 +123,7 @@ pub fn field_text(s: State) -> str { if s.reached.on { s.reached.text.clone() } 
 pub fn actions_hint(s: State) -> str {
     if s.actions.toning { say(s.tongue, "Filter tones", "Filtra los tonos") }
     else if s.actions.keeping { say(s.tongue, "Name the snippet", "Ponle nombre al fragmento") }
+    else if s.actions.noting { say(s.tongue, "Write the note", "Escribe la nota") }
     else if s.actions.naming { say(s.tongue, "Type a short name", "Escribe un nombre corto") } else { say(s.tongue, "Filter actions", "Filtra las acciones") }
 }
 
@@ -144,6 +153,8 @@ fn naming_actions(s: State, h: MacHit) -> Vec<Action> {
     let out: Vec<Action> = []
     if s.actions.keeping {
         if snippet_naming(s) is .Some(label) { out.push(action(ACT_SNIPPET_NAME, label.clone(), "⏎", "checkmark")) }
+    } else if s.actions.noting {
+        if note_editable(s) { out.push(action(ACT_NOTE_SAVE, say(t, "Save Note", "Guardar nota"), "⏎", "checkmark")) }
     } else if alias.is_empty() {
         if !alias_of(s, h.key).is_empty() { out.push(action(ACT_MAC_NAME, say(t, "Remove Alias", "Quitar alias"), "⏎", "tag.slash")) }
     } else if alias_owner(s, alias, h.key) is .None {
@@ -181,6 +192,8 @@ pub fn actions_compose(mut s: State) {
     }
     let note = if s.actions.keeping {
         snippet_note(s)
+    } else if s.actions.noting {
+        note_edit_note(s)
     } else if s.actions.naming {
         let taken = taken_words(s, h.key)
         if !taken.is_empty() { taken }
@@ -234,6 +247,7 @@ fn actions_back(mut s: State) {
     if s.actions.naming {
         s.actions.naming = false
         s.actions.keeping = false
+        s.actions.noting = false
         s.actions.text = ""
         list_again(mut s)
     } else if !s.actions.text.is_empty() {
@@ -261,6 +275,15 @@ fn action_run(mut s: State, h: MacHit, code: u64, mut cmds: ui.Cmds<Msg>) {
         if mac_row_of(s, h.key) is .Some(i) { follow_row(mut s, i) }
     } else if code == ACT_SNIPPET_DROP {
         drop_snippet(mut s, h.path)
+    } else if code == ACT_NOTE_DROP {
+        // Its row asks, as turning off does.
+        deed_arm(mut s, h.key)
+    } else if code == ACT_NOTE_PIN {
+        pin_note(mut s, number(h.path))
+        s.keys.finding = false
+        s.mac.picked = h.key
+        mac_show(mut s)
+        if mac_row_of(s, h.key) is .Some(i) { follow_row(mut s, i) }
     } else if code == ACT_RECIPE_OPEN {
         recipe_open(mut s, h.key)
     } else if code == ACT_QUIT || code == ACT_QUIT_FORCE {
@@ -286,6 +309,14 @@ fn act_on_row(mut s: State, code: u64, mut cmds: ui.Cmds<Msg>) {
     if code == ACT_SNIPPET_SAVE {
         if !s.actions.on { actions_open(mut s) }
         actions_name_snippet(mut s)
+        return
+    }
+    if code == ACT_NOTE_EDIT {
+        if !s.actions.on { actions_open(mut s) }
+        s.actions.naming = true
+        s.actions.noting = true
+        s.actions.text = note_flat(note_text(s, h.path))
+        list_again(mut s)
         return
     }
     if code == ACT_TONE {
@@ -327,6 +358,15 @@ fn keep_it(mut s: State, mut cmds: ui.Cmds<Msg>) {
     cmds.after(std.time.millis(1600), Msg.Forget)
 }
 
+/// Keeps what was written over the note and goes back to the results.
+fn note_it(mut s: State) {
+    let .Some(over) = s.actions.over else { return }
+    let key = over.key
+    if !keep_note(mut s) { return }
+    back_to_list(mut s, key, false)
+    note_say(mut s, key)
+}
+
 /// Keeps what was written as alias and goes back to the results.
 fn name_it(mut s: State) {
     let .Some(over) = s.actions.over else { return }
@@ -343,6 +383,7 @@ fn take_action(mut s: State, key: u64, mut cmds: ui.Cmds<Msg>) {
     let code = number(s.mac.hits[i].path)
     if s.actions.toning { tone_choose(mut s, code) }
     else if code == ACT_SNIPPET_NAME { keep_it(mut s, mut cmds) }
+    else if code == ACT_NOTE_SAVE { note_it(mut s) }
     else if code == ACT_MAC_NAME { name_it(mut s) } else { act_on_row(mut s, code, mut cmds) }
 }
 
@@ -363,7 +404,7 @@ pub fn actions_take(mut s: State, msg: Msg, mut cmds: ui.Cmds<Msg>) -> bool {
             .Act { code } => act_on_row(mut s, code, mut cmds)
             .Escape => actions_back(mut s)
             .Query(text) => {
-                s.actions.text = if s.actions.keeping { name_typed(text) } else if s.actions.naming { alias_clean(text) } else { text.clone() }
+                s.actions.text = if s.actions.keeping { name_typed(text) } else if s.actions.noting { text.clone() } else if s.actions.naming { alias_clean(text) } else { text.clone() }
                 list_again(mut s)
             }
             .Take => take_action(mut s, s.actions.picked, mut cmds)

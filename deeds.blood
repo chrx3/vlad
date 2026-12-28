@@ -146,7 +146,8 @@ pub fn deed_ask(mut s: State) {
     let t = s.tongue
     for i in 0u64..s.mac.hits.len() {
         if s.mac.hits[i].key != s.deeds.armed { continue }
-        if quit_asking(mut s, i) { continue }
+        // A note asks in its own words: see notes.blood.
+        if s.mac.hits[i].kind == MacKind.Note || quit_asking(mut s, i) { continue }
         let code = s.mac.hits[i].path.clone()
         s.mac.hits[i].name = if code == "restart" { say(t, "Press Enter again to restart", "Enter otra vez para reiniciar") }
             else if code == "shutdown" { say(t, "Press Enter again to shut down", "Enter otra vez para apagar") }

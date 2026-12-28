@@ -7,7 +7,7 @@ namespace vlad
 @derive(Copy, Eq) pub enum MacKind {
     App, Setting, Folder, Document, Image, Other
     // Of the launcher only: see launch.blood.
-    Sum, Command, Clip, Site, Web, Glyph, Tint, Snippet
+    Sum, Command, Clip, Site, Web, Glyph, Tint, Snippet, Note
     // Of what other apps have: see reach.blood.
     Window, Item
     // Of an app that is open: see quit.blood.
@@ -572,7 +572,7 @@ pub fn mac_group_name(t: Tongue, kind: MacKind) -> str {
         .Image => say(t, "Images", "Imágenes")
         .Other => say(t, "Other", "Otros")
         // The launcher names its own groups.
-        .Sum | .Command | .Clip | .Site | .Web | .Glyph | .Tint | .Snippet | .Window | .Item | .Running => ""
+        .Sum | .Command | .Clip | .Site | .Web | .Glyph | .Tint | .Snippet | .Note | .Window | .Item | .Running => ""
     }
 }
 
@@ -911,6 +911,10 @@ pub fn mac_copy(mut s: State, key: u64, path: bool, mut cmds: ui.Cmds<Msg>) {
         s.putting = Putting { snippet: s.mac.hits[i].path.clone() }
         s.orders.push(Order.Put)
     }
+    else if kind == MacKind.Note {
+        s.putting = Putting { text: note_text(s, s.mac.hits[i].path) }
+        s.orders.push(Order.Put)
+    }
     // A copy goes back as it was, with all its text.
     else if kind == MacKind.Clip { s.orders.push(Order.Copy { id: number(s.mac.hits[i].path) }) }
     else { s.mac.orders.push(if path { MacOrder.Path { key } } else { MacOrder.Copy { key } }) }
@@ -1035,6 +1039,7 @@ fn mac_kind_word(t: Tongue, kind: MacKind) -> str {
         .Glyph => "Emoji"
         .Tint => "Color"
         .Snippet => say(t, "Snippet", "Fragmento")
+        .Note => say(t, "Note", "Nota")
         .Window => say(t, "Window", "Ventana")
         .Item => say(t, "Menu Item", "Menú")
         .Running => "App"

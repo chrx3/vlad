@@ -392,6 +392,8 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
             .Put => put_obey(mut s, home)
             .Snippets => if !save_snippets(home, s.snippets.list) { complain("could not save the snippets") }
             .Keep => keep_obey(mut s, home)
+            .Notes => if !save_notes(home, s.notes.list) { complain("could not save the notes") }
+            .Note => note_obey(mut s, home)
             .Past(what) => past_obey(mut s, home, what)
             .Ignore => {
                 let _ = Native.ignore(std.bytes.of_str(ignore_lines(s)))

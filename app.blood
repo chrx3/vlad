@@ -232,6 +232,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     if reach_take(mut s, msg, mut cmds) { return }
     if actions_take(mut s, msg, mut cmds) {
         deed_after(mut s, mut cmds)
+        note_after(mut s, mut cmds)
         return
     }
     match move msg {
@@ -569,6 +570,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
     }
     deed_after(mut s, mut cmds)
+    note_after(mut s, mut cmds)
     if s.arm {
         s.arm = false
         cmds.after(std.time.millis(UNDO_MS), Msg.Expire { seq: s.trash_seq })
