@@ -86,6 +86,7 @@ extern service Native {
     fn reach_take(mut out: [u8]) -> u64 = "vlad_reach_take";
     fn reach_go(number: u64, at: u64) -> u64 = "vlad_reach_go";
     fn hotkey_used(code: u64, held: u64) -> u64 = "vlad_hotkey_used";
+    fn ask_reach() = "vlad_ask_reach";
     fn convert_select(kind: u64, what: [u8], named: [u8]) -> u64 = "vlad_select";
     fn convert_offer(mut out: [u8]) -> u64 = "vlad_offer";
     fn convert_targets(kind: u64, what: [u8], mut out: [u8]) -> u64 = "vlad_targets";
@@ -292,6 +293,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
         shooting = w.register_hotkey(3u32, HOTKEY_S, ui.Mods { ctrl: true, opt: true })
         circling = w.register_hotkey(4u32, HOTKEY_F, ui.Mods { ctrl: true, opt: true })
         bind_launcher(mut s, mut w)
+        if s.window_keys.on { bind_window_keys(mut s, mut w) }
         let _ = w.set_dock_icon_visible(false)
     }
     if !opened { return 2u8 }
@@ -410,6 +412,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
             if load_mac_icons(mut s, scale, mut w) { more = true }
             if load_sources(mut s, scale, mut w) { more = true }
             if s.hotkey != s.hotkey_bound { bind_launcher(mut s, mut w) }
+            if s.window_keys.on != s.window_keys.bound { bind_window_keys(mut s, mut w) }
         }
         if more || fitted { r.invalidate(ui.app.MAIN) }
         // What VoiceOver is told without its focus moving.
@@ -454,6 +457,22 @@ fn bind_launcher(mut s: State, mut w: ui.Window) needs { ui.WindowHost, Native }
     if s.hotkey == HOTKEY_NONE { return }
     if !w.register_hotkey(2u32, HOTKEY_SPACE, hotkey_mods(s.hotkey)) { s.hotkey_state = HOTKEY_TAKEN }
     check_hotkey(mut s)
+}
+
+/// Registers those that move windows, or lets go of them. One that is taken does
+/// not stop the rest.
+fn bind_window_keys(mut s: State, mut w: ui.Window) needs { ui.WindowHost, Native } {
+    let keys = window_keys()
+    s.window_keys.bound = s.window_keys.on
+    s.window_keys.taken = 0u64
+    for i in 0u64..keys.len() {
+        let id = WINDOW_KEY_ID + i.to_u32()
+        let _ = w.unregister_hotkey(id)
+        if !s.window_keys.on { continue }
+        // macOS says nothing on registering one of its own.
+        if !w.register_hotkey(id, keys[i].key, ui.Mods { ctrl: true, opt: true })
+            || Native.hotkey_used(keys[i].key.to_u64(), WINDOW_KEY_BITS) == 1u64 { s.window_keys.taken |= 1u64 << i }
+    }
 }
 
 /// macOS keeps the shortcuts of its own, and says nothing on registering one.

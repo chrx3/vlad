@@ -627,6 +627,15 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - One that works says nothing: it is seen. No window, one in full screen or
   fixed, a single display and nothing to restore are told on the notch.
   **[test]** Accessibility is asked for only when one is chosen.
+- One switch in General, off as it comes, gives fifteen of them ⌃⌥ shortcuts:
+  arrows for the halves, ⏎ maximize, C center, U I J K the quarters, D G T the
+  thirds, N next display and ⌫ restore. They are Vlad's only while it is on, and
+  turning it on asks for Accessibility; starting never does. **[test]**
+- One that is pressed moves the window of the user and nothing of Vlad's opens or
+  closes. A row says its shortcut while it answers, and Shortcuts lists them.
+  **[test]**
+- Those that another app or macOS has are counted under the switch, and the rest
+  work. **[test]** (the count)
 - Sums read and write numbers as the language of the interface does. What is not
   a whole sum shows nothing. **[test]**
 - ⌘K lists everything that can be done with the chosen row, each with its key, in

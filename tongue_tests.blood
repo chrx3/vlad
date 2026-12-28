@@ -417,6 +417,7 @@ fn settings_and_words(mut out: Vec<str>, t: Tongue) {
         if login == 3u64 { s.history.clips.clear() }
         s.hotkey = if login == 1u64 { HOTKEY_NONE } else { 3u64 }
         s.hotkey_state = login % 3u64
+        s.window_keys = WindowKeys { on: login > 0u64, taken: if login == 3u64 { 32767u64 } else { login } }
         for i in 0u64..login { s.habits.push(Habit { typed: "x", key: MAC_KEY + i, times: 1u64, at: 0u64 }) }
         // Every field of every line but the names of the rows and their numbers.
         for line in sheet_text(s).split("\n") {

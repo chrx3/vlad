@@ -46,6 +46,7 @@ pub fn tour_takes(mut s: State, msg: Msg) -> bool {
         // Opened again, or an Escape on its way: the panel is under it.
         .Knock => s.knocked = true
         .Escape => {}
+        .WindowKey { .. } => {}
         _ => return false
     }
     true
