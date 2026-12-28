@@ -557,6 +557,15 @@ static void pasting(void) {
         "a key held for a second leaves it to be pasted by hand");
     vlad_paste_pretend(nil, nil);
 
+    // The app the foot and ⌘K say it pastes into.
+    uint8_t name[8];
+    check(vlad_app_name(@"Safari", 100, name, sizeof name) == 6 && !memcmp(name, "Safari", 6),
+        "the app in front is told by its name");
+    check(vlad_app_name(@"Cañón", 100, name, 3) == 2 && !memcmp(name, "Ca", 2),
+        "a long name is cut, never half a letter");
+    check(!vlad_app_name(@"Vlad", getpid(), name, sizeof name) && !vlad_app_name(nil, 100, name, sizeof name)
+        && !vlad_app_name(@"", 100, name, sizeof name), "and Vlad, or none, is no app to paste in");
+
     // The key of "v", in layouts that every Mac has.
     struct { const char *ident; int key; } layouts[] = {
         {"com.apple.keylayout.US", 9}, {"com.apple.keylayout.Dvorak", 47}, {"com.apple.keylayout.DVORAK-QWERTYCMD", 9},

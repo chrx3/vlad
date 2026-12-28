@@ -167,6 +167,8 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
             let y = top + r.y
             if y + r.h >= from && y <= to { want.push(r.hit) }
         }
+        // And those of the menu of ⌘K, over them.
+        if s.actions.on { for r in s.actions.rows { want.push(r.hit) } }
     }
     let done = 0u64
     let new = false

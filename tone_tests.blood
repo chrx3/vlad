@@ -5,14 +5,14 @@ namespace vlad
 
 /// The row of the launcher that is chosen.
 fn chosen_hit(s: State) -> MacHit {
-    let .Some(i) = mac_hit(s, mac_taken(s)) else { return MacHit { key: 0u64, kind: MacKind.Other, name: "", path: "" } }
+    let .Some(i) = mac_hit(s, if s.actions.on { s.actions.picked } else { mac_taken(s) }) else { return MacHit { key: 0u64, kind: MacKind.Other, name: "", path: "" } }
     s.mac.hits[i].clone()
 }
 
 /// The paths of the rows of the list, without "emoji:".
 fn drawn_as(s: State) -> str {
     let out: Vec<str> = []
-    for r in s.mac.rows {
+    for r in corner_rows(s) {
         let icon = s.mac.hits[r.hit].icon
         out.push(icon.replace("emoji:", ""))
     }
@@ -76,9 +76,9 @@ test "Escape goes back one step from the tones: what was typed, the tones, the l
     types(mut d, "dar")
     assert rows_said(d.s) == "Medium-Dark|Dark"
     types(mut d, "zz")
-    assert d.s.mac.rows.is_empty() && d.s.mac.note == "No such tone"
+    assert d.s.actions.rows.is_empty() && d.s.actions.note == "No such tone"
     press(mut d, ui.KeyIn.Escape)
-    assert d.s.actions.toning && d.s.mac.rows.len() == 6u64
+    assert d.s.actions.toning && d.s.actions.rows.len() == 6u64
     press(mut d, ui.KeyIn.Escape)
     assert d.s.actions.on && !d.s.actions.toning && chosen_name(d.s) == "Copy"
     press(mut d, ui.KeyIn.Escape)

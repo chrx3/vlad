@@ -60,6 +60,7 @@ pub fn launch_on(mut s: State) {
     s.actions = Actions {}
     reach_leave(mut s)
     s.recipes.ask = true
+    s.front = Front { ask: true }
     s.keys.picked = 0u64
     s.scroll_goal = 0.0
     reset_peek(mut s)
@@ -326,9 +327,7 @@ fn put_head(mut s: State, move text: str, mut y: f32) {
 
 /// Lays out the launcher and says how tall it is, without the air at its end.
 pub fn launch_compose(mut s: State) -> f32 {
-    // The list of what can be done with a row takes their place.
-    if s.actions.on { return actions_compose(mut s) }
-    // And so do the windows and the menus of other apps.
+    // The windows and the menus of other apps take their place.
     if s.reached.on { return reach_compose(mut s) }
     let t = s.tongue
     let typed = s.query.trim().clone()
@@ -589,10 +588,15 @@ pub fn launch_foot(s: State, mut v: ui.View<Msg>, width: f32, tall: f32) {
         v.stack("foot", ui.Box { w: .Fixed(width), h: .Fixed(LAUNCH_FOOT) }) { mut v =>
             v.col("line", ui.Box { style: line, w: .Fixed(width), h: .Fixed(1.0) }) { mut v => v.decorative() }
             if s.actions.on {
+                // A press beside its buttons closes the menu, as anywhere outside it.
+                let clear = v.style(ui.Style { bg: .Some(veil(0.0)) })
+                v.rect("out", ui.Box { style: clear, w: .Fixed(width), h: .Fixed(LAUNCH_FOOT) })
+                v.decorative()
+                corner_press(mut v, true)
                 line_at(mut v, "kind", 24.0, 9.0, say(s.tongue, "Actions", "Acciones"), 12.0, ui.FACE_REGULAR, 0.72)
                 v.decorative()
                 let right = width - 18.0
-                if mac_taken(s) != 0u64 {
+                if s.actions.picked != 0u64 {
                     let does = say(s.tongue, "Run", "Ejecutar")
                     let said = say(s.tongue, "Run the chosen action", "Ejecutar la acción elegida")
                     right -= foot_action(mut v, "run", does, "⏎", said, right, Msg.Take) + 4.0
@@ -611,37 +615,55 @@ pub fn launch_foot(s: State, mut v: ui.View<Msg>, width: f32, tall: f32) {
                 let back = say(s.tongue, "Back", "Volver")
                 let _ = foot_action(mut v, "back", back, "esc", back, right, Msg.Escape)
             } else if mac_hit(s, mac_taken(s)) is .Some(i) {
-                let kind = s.mac.hits[i].kind
-                line_at(mut v, "kind", 24.0, 9.0, quick_kind(s.tongue, s.mac.hits[i]), 12.0, ui.FACE_REGULAR, 0.72)
-                v.decorative()
-                // What does not fit beside that word is left to the list of ⌘K.
-                let least = 32.0 + whole(v.measure_text(quick_kind(s.tongue, s.mac.hits[i]), ui.Font.sized(12.0, ui.FACE_REGULAR)))
-                let right = width - 18.0
-                let does = quick_word(s.tongue, s.mac.hits[i])
-                let said = say(s.tongue, "${does} the chosen one", "${does} lo elegido")
-                right -= foot_action(mut v, "run", does, "⏎", said, right, Msg.Take) + 4.0
-                let more = say(s.tongue, "Actions", "Acciones")
-                let all = say(s.tongue, "Actions for the chosen one", "Acciones de lo elegido")
-                right -= foot_action(mut v, "more", more, "⌘K", all, right, Msg.Actions) + 4.0
-                // Of a sum or a copy, Enter already says "Copy".
-                if is_file(kind) || kind == MacKind.Site || kind == MacKind.Web {
-                    let copy = say(s.tongue, "Copy", "Copiar")
-                    let spoken = say(s.tongue, "Copy the chosen one", "Copiar lo elegido")
-                    let (_side, _said, _cap, wide) = foot_size(mut v, copy, "⌘C")
-                    if right - wide >= least { right -= foot_action(mut v, "copy", copy, "⌘C", spoken, right, Msg.CopyChosen) + 4.0 }
-                }
-                if copies_text(kind) {
-                    let paste = say(s.tongue, "Paste", "Pegar")
-                    let spoken = say(s.tongue, "Paste the chosen one", "Pegar lo elegido")
-                    let (_side, _said, _cap, wide) = foot_size(mut v, paste, "⌘⏎")
-                    if right - wide >= least { let _ = foot_action(mut v, "paste", paste, "⌘⏎", spoken, right, Msg.MacReveal) }
-                }
-                if is_file(kind) {
-                    let show = say(s.tongue, "Show in Finder", "Mostrar en el Finder")
-                    let (_side, _said, _cap, wide) = foot_size(mut v, show, "⌘⏎")
-                    if right - wide >= least { let _ = foot_action(mut v, "show", show, "⌘⏎", show, right, Msg.MacReveal) }
-                }
+                chosen_foot(s, mut v, s.mac.hits[i], width)
             }
         }
     }
+}
+
+/// What the chosen row is, at the left of the foot.
+fn foot_word(s: State, h: MacHit) -> str { quick_kind(s.tongue, h) }
+
+/// The most of the name of the app the foot takes.
+const FOOT_APP: f32 = 130.0
+
+/// "Paste in Safari", with a long name cut to the room left: empty if not even
+/// four of its letters fit, or the app is not known.
+fn foot_paste(mut v: ui.View<Msg>, t: Tongue, app: str, room: f32) -> str {
+    if app.is_empty() { return "" }
+    let font = ui.Font.sized(12.0, ui.FACE_MEDIUM)
+    let (_side, said, _cap, wide) = foot_size(mut v, say(t, "Paste in ", "Pegar en "), "⌘⏎")
+    let left = room - (wide - said) - said
+    if left < 24.0 { return "" }
+    let (end, cut) = fit_end(mut v, app, font, if left < FOOT_APP { left } else { FOOT_APP })
+    if cut && end < 4u64 { return "" }
+    paste_words(t, if cut { "${app[0u64..end]}…" } else { app.clone() })
+}
+
+/// The foot of a chosen row: what it is, and at the right what Enter does with it
+/// and the list of ⌘K, with pasting between them where it applies. The rest of
+/// what can be done, each with its key, is in that list.
+fn chosen_foot(s: State, mut v: ui.View<Msg>, h: MacHit, width: f32) {
+    let word = foot_word(s, h)
+    let font = ui.Font.sized(12.0, ui.FACE_REGULAR)
+    let least = 32.0 + whole(v.measure_text(word, font))
+    let right = width - 18.0
+    let more = say(s.tongue, "Actions", "Acciones")
+    let all = say(s.tongue, "Actions for the chosen one", "Acciones de lo elegido")
+    right -= foot_action(mut v, "more", more, "⌘K", all, right, Msg.Actions) + 4.0
+    let does = quick_word(s.tongue, h)
+    let (_side, _said, _cap, run_w) = foot_size(mut v, does, "⏎")
+    if copies_text(h.kind) {
+        let paste = foot_paste(mut v, s.tongue, s.front.app, right - run_w - 4.0 - least)
+        if !paste.is_empty() {
+            let spoken = say(s.tongue, "${paste}, the chosen one", "${paste}, lo elegido")
+            right -= foot_action(mut v, "paste", paste, "⌘⏎", spoken, right, Msg.MacReveal) + 4.0
+        }
+    }
+    let said = say(s.tongue, "${does} the chosen one", "${does} lo elegido")
+    right -= foot_action(mut v, "run", does, "⏎", said, right, Msg.Take) + 4.0
+    // What does not fit beside the buttons is cut.
+    let (end, cut) = fit_end(mut v, word, font, most(right - 28.0, 0.0))
+    line_at(mut v, "kind", 24.0, 9.0, if cut { "${word[0u64..end]}…" } else { word.clone() }, 12.0, ui.FACE_REGULAR, 0.72)
+    v.decorative()
 }

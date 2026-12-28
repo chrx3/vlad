@@ -1014,13 +1014,16 @@ fn clips_view(s: State, mut v: ui.View<Msg>, b: Pane) {
     // The history gives way while the preview grows over it.
     let under: f32 = if peeking(s) { 1.0 - clamp01(s.peek.grow.x * 2.5) } else { 1.0 }
     if under > 0.0 {
-        let gone = v.style(ui.Style { opacity: under * turn_show(s) })
+        let gone = v.style(ui.Style { opacity: under * turn_show(s) * corner_dim(s) })
         let room = most(b.h - head - foot_of(s), 0.0)
         v.col("history", ui.Box { style: gone, w: .Fixed(b.w), h: .Fixed(room) }) { mut v =>
-            history(s, mut v, b, room, !on_hub(s) && !(s.peek.on && peeking(s)))
+            // Behind the menu of ⌘K it only shows: nothing of it answers or is read.
+            if s.actions.on { v.decorative() }
+            history(s, mut v, b, room, !on_hub(s) && !(s.peek.on && peeking(s)) && !s.actions.on)
         }
     }
     peek_view(s, mut v, b)
+    if s.actions.on { corner_view(s, mut v, b, b.h - head) }
     if s.launch { launch_foot(s, mut v, b.w, b.h - head) }
 }
 
@@ -1076,10 +1079,15 @@ fn search(s: State, mut v: ui.View<Msg>, b: Pane) {
     let ready = s.typing && s.want_open
     if at.show <= 0.0 && !ready { return }
     // Never quite 0: Blood gives no focus to what is not there at all.
+    // With the menu of ⌘K open the field is in it.
+    if s.actions.on && s.typing {
+        corner_field(s, mut v, b)
+        return
+    }
     let fade = v.style(ui.Style { opacity: most(at.show, 0.004) })
     v.stack("search-at", ui.Box { style: fade, pad: ui.Insets { left: b.x + at.search_x, top: b.y + at.search_y, right: 0.0, bottom: 0.0 } }) { mut v =>
         // The field of the launcher is the same, larger.
-        let empty = if s.reached.on { reach_hint(s) } else if s.actions.on { actions_hint(s) } else if s.launch { say(s.tongue, "Search apps, files and copies", "Busca apps, archivos y copias") } else { say(s.tongue, "Search", "Buscar") }
+        let empty = if s.reached.on { reach_hint(s) } else if s.launch { say(s.tongue, "Search apps, files and copies", "Busca apps, archivos y copias") } else { say(s.tongue, "Search", "Buscar") }
         let k = turn_down(s)
         // In half points: each size of a letter is drawn apart.
         let size = whole(mix(25.0, 34.0, k)) / 2.0

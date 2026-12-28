@@ -170,6 +170,10 @@ BOOL vlad_awake(void);
 // paste.m: ⌘V into the app in use, once it has the keyboard back: see
 // paste.blood. 1 that it was taken on; how it ends is told as a VLAD_DEED.
 uint64_t vlad_paste(void);
+// The name of the app in front, which it would paste into: nothing if none or
+// Vlad. The bytes written, never half a letter.
+uint64_t vlad_front_app(uint8_t *out, size_t cap);
+uint64_t vlad_app_name(NSString *name, pid_t pid, uint8_t *out, size_t cap);
 // The rest is for tools/check_search.m. What is seen at each look: whether Vlad
 // may press keys, secure input, the app in front at the start and now, Vlad
 // itself, whether Vlad still has the keyboard and whether a modifier is held.

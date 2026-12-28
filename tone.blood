@@ -129,11 +129,7 @@ pub fn tone_ask(mut s: State) {
     s.actions.toning = true
     s.actions.text = ""
     list_again(mut s)
-    if s.tone >= s.mac.rows.len() { return }
-    s.keys.finding = false
-    s.mac.picked = mac_key_at(s, s.tone)
-    mac_show(mut s)
-    follow_row(mut s, s.tone)
+    corner_choose(mut s, s.tone)
 }
 
 /// Takes the tone of that row for good and goes back to the results. Nothing is

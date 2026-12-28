@@ -80,10 +80,11 @@ test "the list of Command and K offers Paste after Copy, and runs it" {
     for line in listed(d.s) { assert !line.starts_with("Paste") }
 }
 
-test "the foot says Paste where it fits" {
-    for (tongue, word) in [(Tongue.English, "Paste"), (Tongue.Spanish, "Pegar")] {
+test "the foot says where it pastes, when the app one was in is known" {
+    for (tongue, word) in [(Tongue.English, "Paste in Safari"), (Tongue.Spanish, "Pegar en Safari")] {
         let d = launched(0u64)
         d.s.tongue = tongue
+        d.s.front.app = "Safari"
         types(mut d, "12*1.5")
         let said: Vec<str> = []
         written(mut said, d.s)

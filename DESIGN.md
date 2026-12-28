@@ -577,14 +577,19 @@ checks the ones marked **[test]**; the rest are checked by looking.
   What is not a file has a white symbol on a veil for an icon.
 - The first row is chosen, and follows the results until the arrows are used.
   **[test]** ↑ from the first goes to the last.
-- The foot says what the keys do with the chosen row: Open, Copy, Run or Search.
-  Only what is a file can be shown in the Finder or dragged. **[test]**
+- The foot says at the left what is chosen and has at the right only two
+  buttons: what Enter does with it (Open, Copy, Run or Search) and "Actions ⌘K".
+  Between them goes "Paste in Safari ⌘⏎" where Enter copies, if the app one was
+  in is known and it fits; a long name is cut. The rest of what can be done is in
+  ⌘K, with its key. Only what is a file can be shown in the Finder or dragged.
+  **[test]**
 - ⌘⏎ on a row that copies (a sum, a copy, an emoji, a colour, a snippet) pastes: it copies
   as Enter does, closes and presses ⌘V in the app one was in, once that app has
   the keyboard and no modifier is held, within a second. With secure input on,
   another app in front or no Accessibility it presses nothing and says that it
   was copied. The clipboard keeps it. ⌘K lists it and the foot says it where it
-  fits. **[test]** (`tools/check_search.m`)
+  fits, both with the name of that app, read as the launcher opens and never
+  while drawing. **[test]** (`tools/check_search.m`)
 - A snippet is a text with a name, made with no form: ⌘K on a text copy, and the
   field asks for the name. Typed whole, its name is the first row; by its start
   it goes after the apps. Its second line is the start of its text. "snippet" or
@@ -655,12 +660,18 @@ checks the ones marked **[test]**; the rest are checked by looking.
   Shortcuts. **[test]**
 - Sums read and write numbers as the language of the interface does. What is not
   a whole sum shows nothing. **[test]**
-- ⌘K lists everything that can be done with the chosen row, each with its key, in
-  place of the results: the same island and the same rows, with no window nor
-  glass over glass. The field filters them. ↑ and ↓ choose, Enter does it, and
-  Esc goes back one step without closing the launcher. The foot shows ⌘K; where
-  it is narrow, "Copy" and "Show in Finder" give way and stay in the list.
-  **[test]**
+- ⌘K opens a small menu over the results, in the lower right corner: 300 pt wide
+  and 300 tall at most, never out of the island, with no window nor glass of its
+  own: what is under it blurred and darkened enough to be read over. The results
+  stay behind as they were, dimmed, the chosen row still marked, and neither the
+  pointer nor VoiceOver reach them. **[test]**
+- In it: the name of what was chosen, everything that can be done with it in
+  lines of 30 pt, each with its key, the groups apart by a hairline and last what
+  deletes or forces, and under them the field, which filters them while what was
+  typed above stays. A longer list scrolls on its own and shows half a line at
+  its edge. ↑ and ↓ choose, Enter does it, and Esc goes back one step without
+  closing the launcher; a press outside only closes it. It grows out of its
+  corner; with Reduce Motion it is simply there. **[test]**
 - ⌘⇧F makes an app, a folder, a file, a setting or a command a favorite. With the
   field empty, "Favorites" goes first and none of them is repeated below. ⌥⌘↑ and
   ⌥⌘↓ order them. One that is gone from the disk stays until it is taken out.
@@ -713,7 +724,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   one: the rows, Enter and ⌘⏎ use it. A sequence that Unicode does not have is
   never made: two people holding hands or with a heart take the same, families
   stay yellow. **[test]** Each is drawn as one picture (`tools/check_search.m`).
-- It is chosen in ⌘K of such an emoji: "Skin Tone…" turns the list into the six,
+- It is chosen in ⌘K of such an emoji: "Skin Tone…" turns the menu into the six,
   drawn with it, the present one marked and chosen. Enter keeps it and goes back,
   copying nothing; Esc goes back one step. What was learned stays with the emoji,
   whatever its tone. **[test]**

@@ -32,9 +32,11 @@ fn launched(n: u64) -> Desk {
 }
 
 fn row_kind(s: State, i: u64) -> MacKind { s.mac.hits[s.mac.rows[i].hit].kind }
-fn row_name(s: State, i: u64) -> str { s.mac.hits[s.mac.rows[i].hit].name.clone() }
+/// The lines one chooses among: those of the menu of ⌘K while it is open.
+fn corner_rows(s: State) -> Vec<MacRow> { if s.actions.on { s.actions.rows.clone() } else { s.mac.rows.clone() } }
+fn row_name(s: State, i: u64) -> str { s.mac.hits[corner_rows(s)[i].hit].name.clone() }
 fn chosen_name(s: State) -> str {
-    let .Some(i) = mac_hit(s, s.mac.picked) else { return "" }
+    let .Some(i) = mac_hit(s, if s.actions.on { s.actions.picked } else { s.mac.picked }) else { return "" }
     s.mac.hits[i].name.clone()
 }
 
@@ -383,8 +385,8 @@ test "it does not close by itself while it is being used, and it has no grips" {
 
 test "every control of the launcher has a name, in both languages" {
     for (t, words) in [
-        (Tongue.English, ["Search apps, files and copies, text field", "App Safari, in Applications, button, selected, selected", "Command Circle to Search, Draw around anything to search, copy or translate it, button", "Open the chosen one, button", "Copy the chosen one, button", "Show in Finder, button"])
-        (Tongue.Spanish, ["Busca apps, archivos y copias, text field", "App Safari, en Aplicaciones, button, elegida, selected", "Comando Rodear para buscar, Rodea algo para buscarlo, copiarlo o traducirlo, button", "Abrir lo elegido, button", "Copiar lo elegido, button", "Mostrar en el Finder, button"])
+        (Tongue.English, ["Search apps, files and copies, text field", "App Safari, in Applications, button, selected, selected", "Command Circle to Search, Draw around anything to search, copy or translate it, button", "Open the chosen one, button", "Actions for the chosen one, button"])
+        (Tongue.Spanish, ["Busca apps, archivos y copias, text field", "App Safari, en Aplicaciones, button, elegida, selected", "Comando Rodear para buscar, Rodea algo para buscarlo, copiarlo o traducirlo, button", "Abrir lo elegido, button", "Acciones de lo elegido, button"])
     ] {
         let d = launched(0u64)
         d.s.tongue = t

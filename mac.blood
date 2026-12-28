@@ -623,6 +623,8 @@ pub fn mac_compose(mut s: State) {
     let y: f32 = 0.0
     if s.launch {
         y = launch_compose(mut s)
+        // The lines of the menu of ⌘K, apart from those of the results.
+        if s.actions.on { actions_compose(mut s) }
     } else if mac_showing(s) {
         let order = mac_order(s)
         let cards = !s.mosaic.cards.is_empty()
@@ -934,7 +936,7 @@ pub fn mac_pull(mut s: State) {
 
 /// The row under a point of the window, from its top left. Zero if none.
 pub fn mac_at(s: State, x: f32, y: f32) -> u64 {
-    // The rows of the list of actions have no menu of their own.
+    // Behind the menu of ⌘K the results do not answer.
     if !s.want_open || s.welcome || covered(s) || s.peek.on || s.actions.on || s.reached.on || s.mac.rows.is_empty() { return 0u64 }
     let l = layout(s)
     let b = if on_edge(s) { l.edge } else { l.drop }
