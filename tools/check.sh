@@ -22,7 +22,7 @@ frameworks="-framework AppKit -framework QuartzCore -framework CoreText -framewo
     -framework PDFKit -framework AVFoundation -framework CoreMedia -framework CoreVideo
     -framework CoreServices -framework Quartz -framework QuickLookThumbnailing -framework Carbon
     -framework NaturalLanguage -framework Security -framework CoreAudio
-    -framework AudioToolbox -framework IOKit -lz"
+    -framework AudioToolbox -framework IOKit -framework EventKit -lz"
 clang -fobjc-arc -Inative tools/check_clips.m native/*.m -o "$work/check" $frameworks
 VLAD_HOME="$work/history" VLAD_BOARD="vlad-check-$$" "$work/check"
 clang -fobjc-arc -Inative tools/check_beat.m native/*.m -o "$work/beat" $frameworks
@@ -49,6 +49,9 @@ VLAD_WORK="$work/quitting" "$work/quit"
 # What wakes the timers: once for what is armed, and again after sleep.
 clang -fobjc-arc -Inative tools/check_timer.m native/*.m -o "$work/timer" $frameworks
 "$work/timer"
+# The calendar: events and a permission of its own, never those of this Mac.
+clang -fobjc-arc -Inative tools/check_meeting.m native/*.m -o "$work/meeting" $frameworks
+"$work/meeting"
 # What improves an image, by itself and from the menu of a card.
 clang -fobjc-arc -Inative tools/check_polish.m native/*.m -o "$work/polish" $frameworks
 mkdir "$work/polished"

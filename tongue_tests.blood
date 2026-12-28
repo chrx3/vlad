@@ -630,6 +630,53 @@ fn timer_screens(mut out: Vec<str>, t: Tongue) {
     }
 }
 
+/// The calendar: the next meeting, "My Schedule" with its menu and its empty
+/// faces, and the closed calendar. Its titles are made up.
+fn meeting_screens(mut out: Vec<str>, t: Tongue) {
+    let at = 20810u64 * DAY + 36000000u64
+    let lines = "1\n"
+    for (id, after, link, title) in [("a", 720000u64, "https://meet.google.com/abc", "uno"), ("b", 7200000u64, "", ""), ("c", 90000000u64, "", "dos")] {
+        let start = at + after
+        let end = start + 1800000u64
+        lines.push("${id}\t${start}\t${end}\t${start}\t${end}\t0\t${link}\t\t${title}\n")
+    }
+    for (access, query, listed, now) in [
+        (MEET_ALLOWED, "", false, at), (MEET_ALLOWED, "", false, at + 800000u64), (MEET_DENIED, "", false, at), (MEET_NOT_ASKED, "agenda", false, at)
+        (MEET_DENIED, "agenda", false, at), (MEET_ALLOWED, "agenda", false, at), (MEET_ALLOWED, "", true, at), (MEET_ALLOWED, "zz", true, at)
+        (MEET_ALLOWED, "", true, at + 200000000u64)
+    ] {
+        let s = open_at(t, plain_clips())
+        launch_on(mut s)
+        s.turn = Spring { x: 1.0 }
+        s.query = query.clone()
+        s.meet.on = listed
+        s.meet.access = access
+        if access == MEET_ALLOWED { let _ = meet_read(mut s, lines) }
+        s.meet.now = now
+        s.meet.local = now
+        launch_answer(mut s, MAC_DONE, "")
+        s.size.w = Spring { x: LAUNCH_W }
+        s.size.h = Spring { x: LAUNCH_H }
+        written(mut out, s)
+        for h in s.mac.hits {
+            if !about_meeting(h) { continue }
+            out.push(mac_spoken(t, h, s.mac.home, s.now))
+            out.push(quick_menu(t, h))
+            out.push(quick_word(t, h))
+            out.push(quick_kind(t, h))
+        }
+        if mac_empty(s) is .Some((head, more)) {
+            out.push(head)
+            out.push(more)
+        }
+        let cmds = ui.Cmds<Msg>.new()
+        let _ = actions_take(mut s, Msg.Actions, mut cmds)
+        written(mut out, s)
+    }
+    let (head, _more) = meet_empty(State { tongue: t })
+    out.push(head.clone())
+}
+
 fn everything(t: Tongue) -> Vec<str> needs { Native } {
     let out: Vec<str> = []
     history_screens(mut out, t)
@@ -643,6 +690,7 @@ fn everything(t: Tongue) -> Vec<str> needs { Native } {
     settings_and_words(mut out, t)
     update_screens(mut out, t)
     timer_screens(mut out, t)
+    meeting_screens(mut out, t)
     out
 }
 

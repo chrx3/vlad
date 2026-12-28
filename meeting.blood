@@ -1,0 +1,454 @@
+namespace vlad
+
+// The calendar in the launcher: the next meeting on top of it, empty, and "My
+// Schedule", which lists what is left of today and tomorrow. native/meeting.m
+// reads it as the launcher opens and when the calendar changes, never for a key
+// typed, and finds the link of a call. It is kept in memory while the launcher is
+// open and nowhere else: not on disk, in what is learned nor in a log. All of it
+// is pure but "feed_meetings".
+
+/// As in native/vlad.h: it was read, and it changed or the permission did.
+pub const HEARD_MEETING: u64 = 42u64
+pub const HEARD_MEETING_CHANGED: u64 = 43u64
+// Of the list of actions.
+pub const ACT_MEETING_COPY: u64 = 82u64
+pub const ACT_MEETING_CALENDAR: u64 = 83u64
+
+/// How the permission stands, as in native/meeting.m.
+pub const MEET_NOT_ASKED: u64 = 0u64
+pub const MEET_ALLOWED: u64 = 1u64
+pub const MEET_DENIED: u64 = 2u64
+/// What "vlad_meeting_do" is told.
+const MEET_ASK: u64 = 1u64
+const MEET_SETTINGS: u64 = 2u64
+const MEET_SHOW: u64 = 3u64
+
+/// One that starts this soon goes before one that is going on.
+const MEET_SOON: u64 = 900000u64
+/// And one further than this is not the next yet.
+const MEET_AHEAD: u64 = 43200000u64
+/// A longer title is cut, so that the time stays in sight.
+const MEET_TITLE: u64 = 32u64
+const MEET_MOST: u64 = 200u64
+
+// What the path of their rows says Enter does.
+const MEET_AGENDA: str = "meet.agenda"
+const MEET_JOIN: str = "meet.join"
+const MEET_OPEN: str = "meet.show"
+const MEET_ALLOW: str = "meet.settings"
+
+pub struct Meeting {
+    id: str
+    /// In UTC, to count down by.
+    start: u64
+    end: u64
+    /// And by the clock here, to say and to group by day.
+    from: u64
+    until: u64
+    /// All day, canceled or declined: any of them rules it out.
+    flags: u64
+    /// The link of its call, empty if it has none.
+    link: str
+    /// Where Calendar shows it.
+    place: str
+    title: str
+}
+
+pub enum MeetOrder {
+    Ask
+    Settings
+    Show { place: str }
+    Join { link: str }
+    Copy { link: str }
+}
+
+pub struct Meetings {
+    /// The launcher opened or the calendar changed; what was read is there.
+    ask: bool = false
+    fresh: bool = false
+    /// The native side holds something, to be let go of.
+    held: bool = false
+    access: u64 = 0u64
+    /// It has been read at least once since it opened.
+    read: bool = false
+    list: Vec<Meeting> = []
+    /// Now, in UTC and by the clock here.
+    now: u64 = 0u64
+    local: u64 = 0u64
+    /// The list is "My Schedule": the command it came from, what had been typed
+    /// and whether the keys were for the results.
+    on: bool = false
+    over: u64 = 0u64
+    typed: str = ""
+    finding: bool = false
+    /// What the rows last said of time, to lay them out only on a change.
+    said: str = ""
+    orders: Vec<MeetOrder> = []
+}
+
+// ---- which one ----
+
+/// All day, canceled, declined and what has ended do not count.
+fn meet_counts(m: Meeting, now: u64) -> bool { m.flags == 0u64 && m.end > now }
+
+/// The next one: what starts within a quarter of an hour; if not, what is going
+/// on, the last to have started; if not, the first of the next 12 hours.
+pub fn meet_next(list: Vec<Meeting>, now: u64) -> Option<u64> {
+    let going: Option<u64> = .None
+    let ahead: Option<u64> = .None
+    for i in 0u64..list.len() {
+        if !meet_counts(list[i], now) { continue }
+        let start = list[i].start
+        if start <= now {
+            if going is .Some(g) { if list[g].start >= start { continue } }
+            going = .Some(i)
+        } else if start - now <= MEET_AHEAD {
+            if ahead is .Some(a) { if list[a].start <= start { continue } }
+            ahead = .Some(i)
+        }
+    }
+    if ahead is .Some(a) { if list[a].start - now <= MEET_SOON { return ahead } }
+    if going is .Some(_) { going } else { ahead }
+}
+
+// ---- words ----
+
+/// "10:30 · in 12 min", or "now, until 11:00".
+pub fn meet_when(t: Tongue, m: Meeting, now: u64) -> str {
+    if m.start <= now {
+        let until = hour(m.until)
+        return say(t, "now, until ${until}", "ahora, hasta las ${until}")
+    }
+    let left = timer_length((m.start - now + 59999u64) / 60000u64 * 60u64)
+    let at = hour(m.from)
+    say(t, "${at} · in ${left}", "${at} · en ${left}")
+}
+
+/// The site a link leads to, as it is seen.
+pub fn meet_host(link: str) -> str {
+    let parts = link.split("/")
+    if parts.len() < 3u64 { return "" }
+    let host = fold(parts[2u64])
+    for mark in ["?", "#", ":"] { host = host.split(mark)[0u64].clone() }
+    host
+}
+
+fn meet_title(t: Tongue, m: Meeting) -> str { if m.title.is_empty() { say(t, "Untitled Event", "Evento sin título") } else { m.title.clone() } }
+
+fn meet_short(title: str) -> str {
+    let out = ""
+    let n = 0u64
+    for ch in title.chars() {
+        if n == MEET_TITLE { return "${out.trim()}…" }
+        let c: u32 = ch
+        std.text.push_scalar(mut out, c)
+        n += 1u64
+    }
+    out
+}
+
+// ---- the rows ----
+
+fn agenda_key() -> u64 { mac_key("vlad:${MEET_AGENDA}") }
+fn denied_key() -> u64 { mac_key("vlad:meet:denied") }
+fn meet_key(m: Meeting) -> u64 { mac_key("vlad:meet:${m.id}:${m.start}") }
+
+/// A row of an event, or the one that says the calendar is closed to Vlad. They
+/// are of the moment: not learned, favorites nor aliases.
+pub fn about_meeting(h: MacHit) -> bool { h.kind == MacKind.Command && (h.path == MEET_JOIN || h.path == MEET_OPEN || h.path == MEET_ALLOW) }
+
+fn meet_at_key(s: State, key: u64) -> Option<u64> {
+    for i in 0u64..s.meet.list.len() { if meet_key(s.meet.list[i]) == key { return .Some(i) } }
+    .None
+}
+
+fn add_meeting(mut s: State, i: u64, move about: str) -> u64 {
+    let title = meet_title(s.tongue, s.meet.list[i])
+    let key = meet_key(s.meet.list[i])
+    let host = meet_host(s.meet.list[i].link)
+    let call = !s.meet.list[i].link.is_empty()
+    if call { about.push(" · ${host}") }
+    add_own(mut s, MacHit {
+        key, kind: MacKind.Command, name: meet_short(title), other: title, path: if call { MEET_JOIN.clone() } else { MEET_OPEN.clone() }
+        icon: if call { "symbol:video" } else { "symbol:calendar" }, about
+    })
+}
+
+/// On top of the empty launcher: the next meeting, or that the calendar is
+/// closed. With neither, nothing.
+pub fn add_next(mut s: State, mut y: f32) {
+    let t = s.tongue
+    let head = say(t, "Next Meeting", "Próxima reunión")
+    if s.meet.access == MEET_DENIED {
+        put_head(mut s, head, mut y)
+        let name = say(t, "Calendar access is off", "Vlad no puede ver tu calendario")
+        let at = add_own(mut s, MacHit {
+            key: denied_key(), kind: MacKind.Command, name: name.clone(), other: name, path: MEET_ALLOW.clone()
+            icon: "symbol:calendar.badge.exclamationmark", about: say(t, "Allow it in System Settings", "Permítelo en Ajustes del Sistema")
+        })
+        put_row(mut s, at, mut y)
+        return
+    }
+    let .Some(i) = meet_next(s.meet.list, s.meet.now) else { return }
+    put_head(mut s, head, mut y)
+    let about = meet_when(t, s.meet.list[i], s.meet.now)
+    let at = add_meeting(mut s, i, move about)
+    put_row(mut s, at, mut y)
+}
+
+/// The command, among what the launcher looks through: found by 3 letters or more
+/// of the start of a word, never by loose letters.
+pub fn add_agenda(mut s: State, typed: str) {
+    let t = s.tongue
+    let name = say(t, "My Schedule", "Mi agenda")
+    let other = "${say(t, "Mi agenda", "My Schedule")} reunión reuniones calendario meeting meetings calendar agenda"
+    let key = agenda_key()
+    if !typed.is_empty() && favourite_at(s, key) is .None {
+        let words = mac_words(typed)
+        if letters_in(typed) < 3u64 || (mac_tier(name, words) <= TIER_LOOSE && mac_tier(other, words) <= TIER_LOOSE) { return }
+    }
+    let about = if s.meet.access == MEET_DENIED { say(t, "Calendar access is off", "Sin acceso al calendario") }
+        else if s.meet.access == MEET_NOT_ASKED { say(t, "macOS asks for permission once", "macOS pide permiso una vez") }
+        else { say(t, "Today and tomorrow", "Hoy y mañana") }
+    let _ = add_own(mut s, MacHit { key, kind: MacKind.Command, name, other, path: MEET_AGENDA.clone(), icon: "symbol:calendar", about })
+}
+
+/// The day of the two a row goes under; what began before today is of today.
+fn meet_day(m: Meeting, today: u64) -> u64 { let day = m.from / DAY; if day < today { today } else { day } }
+
+/// What "My Schedule" lists of the list: what is left of today and tomorrow that
+/// holds every word typed.
+fn meet_listed(s: State) -> Vec<u64> {
+    let today = s.meet.local / DAY
+    let words = fold(s.query.trim()).split(" ")
+    let out: Vec<u64> = []
+    for i in 0u64..s.meet.list.len() {
+        let m = s.meet.list[i]
+        if !meet_counts(m, s.meet.now) || meet_day(m, today) > today + 1u64 { continue }
+        let title = meet_title(s.tongue, m)
+        let has = true
+        for word in words { if !folded_contains(title, word) { has = false } }
+        if has { out.push(i) }
+    }
+    out
+}
+
+/// The rows of "My Schedule", by day.
+pub fn meet_compose(mut s: State) -> f32 {
+    let t = s.tongue
+    let y: f32 = 4.0
+    let today = s.meet.local / DAY
+    let day = 0u64
+    for i in meet_listed(s) {
+        let m = s.meet.list[i]
+        let now = meet_day(m, today)
+        if now != day {
+            day = now
+            put_head(mut s, if day == today { say(t, "Today", "Hoy") } else { say(t, "Tomorrow", "Mañana") }, mut y)
+        }
+        let about = if m.start <= s.meet.now { meet_when(t, m, s.meet.now) } else { "${hour(m.from)} – ${hour(m.until)}" }
+        let at = add_meeting(mut s, i, move about)
+        put_row(mut s, at, mut y)
+    }
+    if y > 4.0 { y } else { 0.0 }
+}
+
+/// What the middle says when "My Schedule" has no row.
+pub fn meet_empty(s: State) -> (str, str) {
+    let t = s.tongue
+    if !s.meet.read { (say(t, "Reading your calendar…", "Leyendo tu calendario…"), "") }
+    else if !s.query.trim().is_empty() { (say(t, "No Such Event", "Ningún evento así"), say(t, "Try another word.", "Prueba con otra palabra.")) }
+    else { (say(t, "Nothing Left", "No queda nada"), say(t, "No events for the rest of today or tomorrow.", "Sin eventos para lo que queda de hoy ni para mañana.")) }
+}
+
+/// What Enter does with a row of an event, or with the closed calendar.
+pub fn meet_verb(t: Tongue, h: MacHit) -> str {
+    if h.path == MEET_JOIN { say(t, "Join", "Unirse") }
+    else if h.path == MEET_OPEN { say(t, "Open Calendar", "Abrir Calendario") }
+    else { say(t, "Open Settings", "Abrir Ajustes") }
+}
+
+pub fn meet_kind(t: Tongue, h: MacHit) -> str { if h.path == MEET_ALLOW { say(t, "Calendar", "Calendario") } else { say(t, "Meeting", "Reunión") } }
+
+/// The lines after "Join" in the menu of a row and in the list of actions.
+pub fn meet_actions(t: Tongue, h: MacHit) -> Vec<Action> {
+    let out: Vec<Action> = []
+    if h.path != MEET_JOIN { return out }
+    out.push(action(ACT_MEETING_COPY, say(t, "Copy Link", "Copiar enlace"), "⌘⏎", "link"))
+    out.push(action(ACT_MEETING_CALENDAR, say(t, "Open in Calendar", "Abrir en Calendario"), "", "calendar"))
+    out
+}
+
+pub fn meet_menu(t: Tongue, h: MacHit) -> str {
+    let out = "${ACT_MAC_OPEN}\t${meet_verb(t, h)}\n"
+    for a in meet_actions(t, h) { out.push("${a.code}\t${a.label}\n") }
+    out
+}
+
+// ---- what is done ----
+
+fn meet_leave(mut s: State, move order: MeetOrder) {
+    s.meet.orders.push(move order)
+    drop_keys(mut s)
+    set_open(mut s, false)
+}
+
+/// Before a row runs: true if it was one of these.
+pub fn meet_run(mut s: State, i: u64) -> bool {
+    let h = s.mac.hits[i].clone()
+    if h.kind == MacKind.Command && h.path == MEET_AGENDA {
+        // Only here is the permission asked for.
+        if s.meet.access == MEET_NOT_ASKED { meet_leave(mut s, .Ask) }
+        else if s.meet.access == MEET_DENIED { meet_leave(mut s, .Settings) }
+        else {
+            s.meet.on = true
+            s.meet.over = h.key
+            s.meet.finding = s.keys.finding
+            s.meet.typed = s.query.clone()
+            meet_again(mut s, "", 0u64)
+        }
+        return true
+    }
+    if !about_meeting(h) { return false }
+    if h.path == MEET_ALLOW { meet_leave(mut s, .Settings); return true }
+    let .Some(at) = meet_at_key(s, h.key) else { return true }
+    let link = s.meet.list[at].link.clone()
+    let place = s.meet.list[at].place.clone()
+    meet_leave(mut s, if h.path == MEET_JOIN { .Join { link: move link } } else { .Show { place: move place } })
+    true
+}
+
+/// The list changed under the field, which now reads "typed", with "key" chosen
+/// or the first.
+fn meet_again(mut s: State, move typed: str, key: u64) {
+    s.query = move typed
+    s.mac.picked = key
+    s.keys.finding = key == 0u64 || s.meet.finding
+    s.scroll_goal = 0.0
+    mac_show(mut s)
+}
+
+/// Out of "My Schedule", back to the launcher with its command chosen.
+pub fn meet_back(mut s: State) {
+    s.meet.on = false
+    let typed = s.meet.typed.clone()
+    meet_again(mut s, move typed, s.meet.over)
+}
+
+/// The row ⌘⏎ is about is of an event: there it copies the link.
+pub fn meet_chosen(s: State) -> bool {
+    if s.actions.over is .Some(over) { return about_meeting(over) }
+    if mac_hit(s, mac_taken(s)) is .Some(i) { about_meeting(s.mac.hits[i]) } else { false }
+}
+
+/// The link goes to the clipboard and the row says so. False for any row that is
+/// not of an event.
+pub fn meet_copy(mut s: State, key: u64, mut cmds: ui.Cmds<Msg>) -> bool {
+    let .Some(i) = mac_hit(s, key) else { return false }
+    if !about_meeting(s.mac.hits[i]) { return false }
+    let .Some(at) = meet_at_key(s, key) else { return true }
+    let link = s.meet.list[at].link.clone()
+    if link.is_empty() { return true }
+    s.meet.orders.push(.Copy { link: move link })
+    s.copied = key
+    s.said = SAID_COPIED
+    cmds.after(std.time.millis(1100), Msg.Forget)
+    true
+}
+
+/// The entries of the menu that are of this file.
+pub fn meet_act(mut s: State, key: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
+    if code == ACT_MEETING_COPY { let _ = meet_copy(mut s, key, mut cmds); return }
+    let .Some(at) = meet_at_key(s, key) else { return }
+    let place = s.meet.list[at].place.clone()
+    meet_leave(mut s, .Show { place: move place })
+}
+
+// ---- what is read ----
+
+/// Takes in what was read: a first line and then one per event.
+pub fn meet_read(mut s: State, text: str) -> bool {
+    let lines = text.split("\n")
+    if lines.is_empty() || lines[0u64] != "1" { return false }
+    let list: Vec<Meeting> = []
+    for i in 1u64..lines.len() {
+        let f = lines[i].split("\t")
+        if f.len() != 9u64 || list.len() == MEET_MOST { continue }
+        list.push(Meeting {
+            id: f[0u64].clone(), start: number(f[1u64]), end: number(f[2u64]), from: number(f[3u64]), until: number(f[4u64])
+            flags: number(f[5u64]), link: f[6u64].clone(), place: f[7u64].clone(), title: f[8u64].trim().clone()
+        })
+    }
+    s.meet.list = move list
+    s.meet.read = true
+    true
+}
+
+/// Lets go of what was read, as the launcher closes.
+pub fn meet_drop(mut s: State) {
+    s.meet.list = []
+    s.meet.read = false
+    s.meet.said = ""
+    s.meet.on = false
+    s.meet.held = false
+}
+
+/// Everything about time the rows say now.
+fn meet_shown(s: State) -> str {
+    let out = "${s.meet.access} ${s.meet.read} "
+    if s.meet.on {
+        for i in meet_listed(s) { out.push("${i} ${meet_when(s.tongue, s.meet.list[i], s.meet.now)};") }
+    } else if meet_next(s.meet.list, s.meet.now) is .Some(i) {
+        out.push("${i} ${meet_when(s.tongue, s.meet.list[i], s.meet.now)}")
+    }
+    out
+}
+
+/// What time it is, in UTC and here: lays the rows out again when what they say
+/// changes. True when it did.
+pub fn meet_at(mut s: State, now: u64, local: u64) -> bool {
+    s.meet.now = now
+    s.meet.local = local
+    let said = meet_shown(s)
+    if said == s.meet.said { return false }
+    s.meet.said = move said
+    mac_show(mut s)
+    true
+}
+
+/// Does what was asked of the native side, and reads while the launcher is open.
+/// Says whether there is something new to draw.
+pub fn feed_meetings(mut s: State) -> bool needs { Native } {
+    for order in std.mem.replace(mut s.meet.orders, []) {
+        match order {
+            .Ask => { let _ = Native.meeting_do(MEET_ASK, std.bytes.of_str("")) }
+            .Settings => { let _ = Native.meeting_do(MEET_SETTINGS, std.bytes.of_str("")) }
+            .Show { place } => { let _ = Native.meeting_do(MEET_SHOW, std.bytes.of_str(place)) }
+            // Only http and https: see "native/meeting.m" and "vlad_open".
+            .Join { link } => { let _ = Native.open(std.bytes.of_str(link)) }
+            .Copy { link } => { let _ = Native.put(kind_code(Kind.Text), std.bytes.of_str(link)) }
+        }
+    }
+    if !s.want_open || !s.launch {
+        if s.meet.held {
+            let _ = Native.meeting_forget()
+            meet_drop(mut s)
+        }
+        return false
+    }
+    if std.mem.replace(mut s.meet.ask, false) {
+        s.meet.held = true
+        s.meet.access = Native.meeting_ask()
+        if s.meet.access != MEET_ALLOWED { s.meet.list = [] }
+    }
+    if std.mem.replace(mut s.meet.fresh, false) {
+        let none: Vec<u8> = []
+        let n = Native.meeting_take(mut none.items.slice_mut(0u64, 0u64))
+        if n > 0u64 {
+            let buf = std.Vec.with_capacity<u8>(n)
+            for _i in 0u64..n { buf.push(0u8) }
+            if Native.meeting_take(mut buf.items.slice_mut(0u64, n)) == n { let _ = meet_read(mut s, std.text.from_utf8_lossy(buf.view_of())) }
+        }
+    }
+    meet_at(mut s, Native.timer_now(), Native.now())
+}

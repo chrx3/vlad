@@ -136,6 +136,7 @@ pub struct State {
     /// The windows or the menus of other apps, when the launcher lists them.
     reached: Reach = Reach {}
     recipes: Recipes = Recipes {}
+    meet: Meetings = Meetings {}
     quit: Quit = Quit {}
     /// Those set from the launcher: see timers.blood.
     timers: Timers = Timers {}

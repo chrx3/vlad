@@ -74,6 +74,8 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
         if h.kind == MacKind.App && quit_running(s, h.path) is .Some(_) { out.push(action(ACT_QUIT, say(t, "Quit", "Cerrar"), "", "xmark.circle")) }
     } else if h.kind == MacKind.Running {
         out.push(action(ACT_QUIT_FORCE, say(t, "Force Quit…", "Forzar cierre…"), "", "xmark.octagon"))
+    } else if about_meeting(h) {
+        for a in meet_actions(t, h) { out.push(a.clone()) }
     } else if h.kind == MacKind.Site || h.kind == MacKind.Web {
         out.push(action(ACT_MAC_COPY, say(t, "Copy Address", "Copiar dirección"), "⌘C", "link"))
     } else if copies_text(h.kind) {
@@ -87,7 +89,7 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
     if h.other.starts_with(OWN) { out.push(action(ACT_QUICK_DELETE, say(t, "Delete Shortcut", "Borrar atajo"), "", "trash")) }
     // A row about making a shortcut is not one to come back to.
     if timer_running(h) { out.push(action(ACT_TIMER_ADD, timer_add_words(t), "", "plus")) }
-    if can_keep(h.kind) && !about_quicks(h) && !about_snippets(h) && !about_timers(h) {
+    if can_keep(h.kind) && !about_quicks(h) && !about_snippets(h) && !about_timers(h) && !about_meeting(h) {
         let alias = alias_of(s, h.key)
         if is_starred(s, h.key) {
             out.push(action(ACT_MAC_STAR, say(t, "Remove from Favorites", "Quitar de favoritos"), "⌘⇧F", "star.slash"))

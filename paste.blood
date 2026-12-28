@@ -44,6 +44,7 @@ fn put_away(mut s: State, key: u64) {
 
 /// The action that ⌘⏎ runs on the row the list of actions is about.
 pub fn second_act(s: State) -> u64 {
+    if meet_chosen(s) { return ACT_MEETING_COPY }
     let kind = if s.actions.over is .Some(over) { over.kind }
         else if mac_hit(s, mac_taken(s)) is .Some(i) { s.mac.hits[i].kind }
         else { MacKind.Command }

@@ -1,0 +1,231 @@
+namespace vlad
+
+// The next meeting and "My Schedule", with made-up events and a made-up clock:
+// which one is the next, what is said of it and what each key does. The calendar
+// is never read nor asked for here.
+
+/// The 20810th day at 10:00, here and in UTC.
+const MEET_T0: u64 = 20810u64 * 86400000u64 + 36000000u64
+const MEET_MIN: u64 = 60000u64
+const MEET_ZOOM: str = "https://us02web.zoom.us/j/5550100"
+
+/// One as the native side writes it, "from" minutes after MEET_T0 (or before it).
+fn meet_line(id: str, after: u64, long: u64, flags: u64, link: str, title: str, before: u64 = 0u64) -> str {
+    let start = MEET_T0 + after * MEET_MIN - before * MEET_MIN
+    let end = start + long * MEET_MIN
+    "${id}\t${start}\t${end}\t${start}\t${end}\t${flags}\t${link}\tical://ekevent/${id}\t${title}\n"
+}
+
+fn meet_list(lines: str) -> Vec<Meeting> {
+    let s = State {}
+    assert meet_read(mut s, "1\n${lines}")
+    let out: Vec<Meeting> = [Meeting { id: m.id.clone(), start: m.start, end: m.end, from: m.from, until: m.until, flags: m.flags, link: m.link.clone(), place: m.place.clone(), title: m.title.clone() } for m in s.meet.list]
+    out
+}
+
+fn meet_next_title(lines: str) -> str {
+    let list = meet_list(lines)
+    let .Some(i) = meet_next(list, MEET_T0) else { return "" }
+    list[i].title.clone()
+}
+
+/// The launcher with the calendar in that state and those events read.
+fn meet_desk(access: u64, lines: str) -> Desk {
+    let d = launched(2u64)
+    d.s.meet.access = access
+    if access == MEET_ALLOWED { assert meet_read(mut d.s, "1\n${lines}") }
+    let _ = meet_at(mut d.s, MEET_T0, MEET_T0)
+    show_it(mut d)
+    d
+}
+
+fn meet_events() -> str {
+    "${meet_line("a", 12u64, 30u64, 0u64, MEET_ZOOM, "Design review")}${meet_line("b", 120u64, 60u64, 0u64, "", "Lunch")}${meet_line("c", 1500u64, 30u64, 0u64, "", "Retro")}"
+}
+
+fn meet_first(s: State) -> MacHit { s.mac.hits[s.mac.rows[0u64].hit].clone() }
+
+fn meet_has(s: State, name: str) -> bool {
+    for r in s.mac.rows { if s.mac.hits[r.hit].name == name { return true } }
+    false
+}
+
+fn meet_orders(s: State) -> str {
+    let out = ""
+    for o in s.meet.orders {
+        match o {
+            .Ask => out.push("ask;")
+            .Settings => out.push("settings;")
+            .Show { place } => out.push("show ${place};")
+            .Join { link } => out.push("join ${link};")
+            .Copy { link } => out.push("copy ${link};")
+        }
+    }
+    out
+}
+
+test "the next meeting is what starts soon, then what is going on, then the first of 12 hours" {
+    let going = meet_line("g", 0u64, 60u64, 0u64, "", "Going", 20u64)
+    let soon = meet_line("s", 10u64, 30u64, 0u64, "", "Soon")
+    let later = meet_line("l", 180u64, 30u64, 0u64, "", "Later")
+    assert meet_next_title("${going}${later}") == "Going"
+    assert meet_next_title("${going}${soon}${later}") == "Soon"
+    assert meet_next_title(later.clone()) == "Later"
+    // Of two going on, the last to have started.
+    assert meet_next_title("${meet_line("o", 0u64, 600u64, 0u64, "", "Long", 300u64)}${going}") == "Going"
+    // The last minute of the 12 hours, and past it.
+    assert meet_next_title(meet_line("x", 720u64, 30u64, 0u64, "", "Edge")) == "Edge"
+    assert meet_next_title(meet_line("x", 721u64, 30u64, 0u64, "", "Far")) == ""
+}
+
+test "all day, canceled, declined and ended events do not count" {
+    for flags in [1u64, 2u64, 4u64, 6u64] { assert meet_next_title(meet_line("f", 10u64, 30u64, flags, MEET_ZOOM, "No")) == "" }
+    assert meet_next_title(meet_line("e", 0u64, 30u64, 0u64, "", "Ended", 30u64)) == ""
+    assert meet_next_title("") == ""
+    // A line that is not understood is left out, and so is all of another version.
+    assert meet_list("junk\n${meet_line("a", 1u64, 1u64, 0u64, "", "Ok")}").len() == 1u64
+    let s = State {}
+    assert !meet_read(mut s, "2\n") && !s.meet.read
+}
+
+test "what is said of its time, in both languages, and the site of its link" {
+    let m = meet_list(meet_line("a", 12u64, 30u64, 0u64, "", "A"))
+    assert meet_when(Tongue.English, m[0u64], MEET_T0) == "10:12 · in 12 min"
+    assert meet_when(Tongue.Spanish, m[0u64], MEET_T0) == "10:12 · en 12 min"
+    assert meet_when(Tongue.English, m[0u64], MEET_T0 + 11u64 * MEET_MIN + 1000u64) == "10:12 · in 1 min"
+    assert meet_when(Tongue.English, m[0u64], MEET_T0 + 12u64 * MEET_MIN) == "now, until 10:42"
+    assert meet_when(Tongue.Spanish, m[0u64], MEET_T0 + 20u64 * MEET_MIN) == "ahora, hasta las 10:42"
+    let far = meet_list(meet_line("b", 135u64, 30u64, 0u64, "", "B"))
+    assert meet_when(Tongue.English, far[0u64], MEET_T0) == "12:15 · in 2 h 15 min"
+    assert meet_host(MEET_ZOOM) == "us02web.zoom.us" && meet_host("https://Meet.Google.com:443/abc?x=1") == "meet.google.com" && meet_host("") == ""
+}
+
+test "with no event the launcher is as it was, and with one it leads" {
+    let plain = launched(2u64)
+    let rows = plain.s.mac.rows.len()
+    let heads = plain.s.mac.heads.len()
+    for access in [MEET_NOT_ASKED, MEET_ALLOWED] {
+        let d = meet_desk(access, meet_line("x", 800u64, 30u64, 0u64, "", "Far"))
+        assert d.s.mac.rows.len() == rows && d.s.mac.heads.len() == heads && meet_first(d.s).name == "Safari"
+        // Opening never asks.
+        assert d.s.meet.orders.is_empty() && !meet_has(d.s, "My Schedule")
+    }
+    let d = meet_desk(MEET_ALLOWED, meet_events())
+    assert d.s.mac.heads[0u64].text == "Next Meeting" && d.s.mac.rows.len() == rows + 1u64
+    let h = meet_first(d.s)
+    assert h.name == "Design review" && h.about == "10:12 · in 12 min · us02web.zoom.us" && d.s.mac.picked == h.key
+    assert quick_word(d.s.tongue, h) == "Join" && quick_kind(d.s.tongue, h) == "Meeting"
+    assert mac_spoken(d.s.tongue, h, "", d.s.now) == "Meeting Design review, 10:12 · in 12 min · us02web.zoom.us"
+}
+
+test "the count goes on while it is open, and another takes the place of one that ended" {
+    let d = meet_desk(MEET_ALLOWED, meet_events())
+    assert !meet_at(mut d.s, MEET_T0 + 1000u64, MEET_T0 + 1000u64)
+    assert meet_at(mut d.s, MEET_T0 + MEET_MIN, MEET_T0 + MEET_MIN) && meet_first(d.s).about.starts_with("10:12 · in 11 min")
+    assert meet_at(mut d.s, MEET_T0 + 42u64 * MEET_MIN, MEET_T0 + 42u64 * MEET_MIN) && meet_first(d.s).name == "Lunch"
+    // Closing lets go of all of it.
+    meet_drop(mut d.s)
+    assert d.s.meet.list.is_empty() && !d.s.meet.read && d.s.meet.said.is_empty()
+}
+
+test "Enter joins the call, or shows one without a link in Calendar, and closes" {
+    let d = meet_desk(MEET_ALLOWED, meet_events())
+    press(mut d, ui.KeyIn.Enter)
+    assert meet_orders(d.s) == "join ${MEET_ZOOM};" && !d.s.want_open && d.s.habits.is_empty()
+    let e = meet_desk(MEET_ALLOWED, meet_line("b", 20u64, 60u64, 0u64, "", "Lunch"))
+    assert quick_word(e.s.tongue, meet_first(e.s)) == "Open Calendar"
+    press(mut e, ui.KeyIn.Enter)
+    assert meet_orders(e.s) == "show ical://ekevent/b;" && !e.s.want_open
+}
+
+test "Command and Enter copies the link, and so does Command and C, and nothing closes" {
+    for way in [0u64, 1u64] {
+        let d = meet_desk(MEET_ALLOWED, meet_events())
+        if way == 0u64 { command(mut d, ui.KeyIn.Enter) } else { command(mut d, ui.KeyIn.Char { ch: 99u32 }) }
+        assert meet_orders(d.s) == "copy ${MEET_ZOOM};" && d.s.want_open && d.s.copied == meet_first(d.s).key && d.s.said == SAID_COPIED
+    }
+    // Without a link there is nothing to copy.
+    let e = meet_desk(MEET_ALLOWED, meet_line("b", 20u64, 60u64, 0u64, "", "Lunch"))
+    command(mut e, ui.KeyIn.Enter)
+    assert e.s.meet.orders.is_empty() && e.s.want_open && e.s.copied == 0u64
+}
+
+
+test "the list of actions of a meeting copies and opens in Calendar, and keeps none of it" {
+    let d = meet_desk(MEET_ALLOWED, meet_events())
+    let labels: Vec<str> = [a.label.clone() for a in actions_of(d.s, meet_first(d.s))]
+    assert std.text.join(labels, "|") == "Join|Copy Link|Open in Calendar"
+    assert quick_menu(d.s.tongue, meet_first(d.s)) == "${ACT_MAC_OPEN}\tJoin\n${ACT_MEETING_COPY}\tCopy Link\n${ACT_MEETING_CALENDAR}\tOpen in Calendar\n"
+    command_k(mut d)
+    command(mut d, ui.KeyIn.Enter)
+    assert meet_orders(d.s) == "copy ${MEET_ZOOM};"
+    let e = meet_desk(MEET_ALLOWED, meet_events())
+    let cmds = ui.Cmds<Msg>.new()
+    mac_chosen(mut e.s, meet_first(e.s).key, ACT_MEETING_CALENDAR, mut cmds)
+    assert meet_orders(e.s) == "show ical://ekevent/a;" && !e.s.want_open
+}
+
+test "My Schedule asks for the calendar only when it is run, and a closed one opens System Settings" {
+    for (access, order) in [(MEET_NOT_ASKED, "ask;"), (MEET_DENIED, "settings;")] {
+        let d = meet_desk(access, "")
+        types(mut d, "my schedule")
+        assert d.s.meet.orders.is_empty() && meet_first(d.s).name == "My Schedule"
+        press(mut d, ui.KeyIn.Enter)
+        assert meet_orders(d.s) == order && !d.s.want_open && !d.s.meet.on
+    }
+    let d = meet_desk(MEET_DENIED, "")
+    let h = meet_first(d.s)
+    assert h.name == "Calendar access is off" && d.s.mac.heads[0u64].text == "Next Meeting" && quick_word(d.s.tongue, h) == "Open Settings"
+    press(mut d, ui.KeyIn.Enter)
+    assert meet_orders(d.s) == "settings;"
+}
+
+test "a query does not bring an event, and brings the command only by its words" {
+    for typed in ["me", "ag", "des", "design review", "lunch", "safari", "cld"] {
+        let d = meet_desk(MEET_ALLOWED, meet_events())
+        types(mut d, typed)
+        assert !meet_has(d.s, "Design review") && !meet_has(d.s, "Lunch") && !meet_has(d.s, "My Schedule")
+    }
+    for typed in ["agenda", "meeting", "meet", "calendar", "reunion", "reunión", "calendario", "sched"] {
+        let d = meet_desk(MEET_ALLOWED, meet_events())
+        types(mut d, typed)
+        assert meet_has(d.s, "My Schedule")
+    }
+    // An app with the word as its name still goes first.
+    let d = meet_desk(MEET_ALLOWED, meet_events())
+    types(mut d, "calendar")
+    mac_reset(mut d.s)
+    launch_answer(mut d.s, MAC_DONE, "0\t0\t0\t0\tCalendar\tCalendar\t/System/Applications/Calendar.app\n")
+    assert meet_first(d.s).name == "Calendar" && meet_has(d.s, "My Schedule")
+}
+
+test "My Schedule lists what is left of today and tomorrow, filtered by the field, and Escape goes back" {
+    let day = "${meet_line("o", 0u64, 30u64, 0u64, "", "Over", 60u64)}${meet_events()}${meet_line("z", 2900u64, 30u64, 0u64, "", "Too far")}${meet_line("y", 30u64, 30u64, 4u64, "", "Declined")}"
+    let d = meet_desk(MEET_ALLOWED, day)
+    types(mut d, "my schedule")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.meet.on && d.s.want_open && d.s.query.is_empty() && launch_wanted(d.s) != "my schedule"
+    assert [h.text.clone() for h in d.s.mac.heads][0u64] == "Today" && d.s.mac.heads[1u64].text == "Tomorrow" && d.s.mac.heads.len() == 2u64
+    assert d.s.mac.rows.len() == 3u64 && meet_first(d.s).about == "10:12 – 10:42 · us02web.zoom.us"
+    types(mut d, "lun")
+    assert d.s.mac.rows.len() == 1u64 && meet_first(d.s).name == "Lunch"
+    types(mut d, "zz")
+    assert d.s.mac.rows.is_empty()
+    let .Some((none, _more)) = mac_empty(d.s) else { assert false; return }
+    assert none == "No Such Event"
+    press(mut d, ui.KeyIn.Escape)
+    assert d.s.meet.on && d.s.query.is_empty() && d.s.mac.rows.len() == 3u64
+    press(mut d, ui.KeyIn.Escape)
+    assert !d.s.meet.on && d.s.want_open && d.s.launch && d.s.query == "my schedule"
+    let .Some(i) = mac_hit(d.s, d.s.mac.picked) else { assert false; return }
+    assert d.s.mac.hits[i].name == "My Schedule"
+}
+
+test "a long title is cut, so that the time shows, and is heard whole" {
+    let long = "Quarterly planning of the whole product and design organization"
+    let d = meet_desk(MEET_ALLOWED, meet_line("a", 5u64, 30u64, 0u64, "", long))
+    let h = meet_first(d.s)
+    assert h.name.ends_with("…") && h.name.len() < 46u64 && mac_spoken(d.s.tongue, h, "", 0u64).contains(long)
+    let e = meet_desk(MEET_ALLOWED, meet_line("a", 5u64, 30u64, 0u64, "", ""))
+    assert meet_first(e.s).name == "Untitled Event"
+}

@@ -113,6 +113,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Open or close the launcher | Option + Space (⌥Space) |
 | See all you can do with a row of the launcher | ⌘K |
 | Set a timer | In the launcher, `10 min pasta`, `timer 5` or `1:30`; the notch counts it down and says when it is up. `timer` lists those running |
+| See your next meeting | With the calendar allowed, it tops the launcher: Enter joins the call, ⌘⏎ copies its link. `My Schedule` lists today and tomorrow, and is the only thing that asks for permission |
 | Copy again | Click a card |
 | Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |
 | Pin or unpin | The pin, when the pointer is over it, or right click |
