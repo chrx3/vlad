@@ -66,6 +66,7 @@ pub fn restore_choices(mut s: State, p: Prefs) {
     s.newer.off = (pref(p, "novedades") ?? "") == "no"
     s.newer.told = pref(p, "avisada") ?? ""
     s.brush = brush_from(p)
+    s.tone = tone_from(pref(p, "tono") ?? "")
     s.welcomed = pref(p, "bienvenida") is .Some(_)
 }
 
@@ -85,6 +86,7 @@ pub fn keep_choices(mut p: Prefs, s: State) {
     if s.welcomed { set_pref(mut p, "bienvenida", "vista") }
     keep_brush(mut p, s.brush)
     keep_skin(mut p, s.skin)
+    keep_tone(mut p, s.tone)
 }
 
 /// Nothing copied and nothing chosen: Vlad has never run here.

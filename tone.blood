@@ -1,0 +1,182 @@
+namespace vlad
+
+// The tone of skin of the emoji: one, chosen in ⌘K, for all that take one. It
+// changes what a row shows, copies and pastes, never what it is: its key, and
+// what was learned of it, stay those of the yellow one. Pure.
+
+/// Opens the six tones, and from there is also the first of them: the yellow one,
+/// then the five of Unicode.
+pub const ACT_TONE: u64 = 70u64
+const TONES: u64 = 5u64
+
+/// The five modifiers of Unicode, from the lightest.
+const MODIFIERS: [u32; 5] = [0x1F3FBu32, 0x1F3FCu32, 0x1F3FDu32, 0x1F3FEu32, 0x1F3FFu32]
+const VARIATION: u32 = 0xFE0Fu32
+const JOINER: u32 = 0x200Du32
+
+/// The characters that take a tone (those of Unicode up to Emoji 16.0), as runs:
+/// the first and the last of each.
+const TONE_BASES: [u32; 84] = [
+    0x261Du32, 0x261Du32, 0x26F9u32, 0x26F9u32, 0x270Au32, 0x270Du32, 0x1F385u32, 0x1F385u32,
+    0x1F3C2u32, 0x1F3C4u32, 0x1F3C7u32, 0x1F3C7u32, 0x1F3CAu32, 0x1F3CCu32, 0x1F442u32, 0x1F443u32,
+    0x1F446u32, 0x1F450u32, 0x1F466u32, 0x1F469u32, 0x1F46Bu32, 0x1F46Eu32, 0x1F470u32, 0x1F478u32,
+    0x1F47Cu32, 0x1F47Cu32, 0x1F481u32, 0x1F483u32, 0x1F485u32, 0x1F487u32, 0x1F48Fu32, 0x1F48Fu32,
+    0x1F491u32, 0x1F491u32, 0x1F4AAu32, 0x1F4AAu32, 0x1F574u32, 0x1F575u32, 0x1F57Au32, 0x1F57Au32,
+    0x1F590u32, 0x1F590u32, 0x1F595u32, 0x1F596u32, 0x1F645u32, 0x1F647u32, 0x1F64Bu32, 0x1F64Fu32,
+    0x1F6A3u32, 0x1F6A3u32, 0x1F6B4u32, 0x1F6B6u32, 0x1F6C0u32, 0x1F6C0u32, 0x1F6CCu32, 0x1F6CCu32,
+    0x1F90Cu32, 0x1F90Cu32, 0x1F90Fu32, 0x1F90Fu32, 0x1F918u32, 0x1F91Fu32, 0x1F926u32, 0x1F926u32,
+    0x1F930u32, 0x1F939u32, 0x1F93Du32, 0x1F93Eu32, 0x1F977u32, 0x1F977u32, 0x1F9B5u32, 0x1F9B6u32,
+    0x1F9B8u32, 0x1F9B9u32, 0x1F9BBu32, 0x1F9BBu32, 0x1F9CDu32, 0x1F9CFu32, 0x1F9D1u32, 0x1F9DDu32,
+    0x1FAC3u32, 0x1FAC5u32, 0x1FAF0u32, 0x1FAF8u32,
+]
+
+fn takes_modifier(c: u32) -> bool {
+    // Most of what is shown is past the last one or before the first.
+    if c < 0x261Du32 || c > 0x1FAF8u32 { return false }
+    for i in 0u64..TONE_BASES.len() / 2u64 {
+        if c >= TONE_BASES[2u64 * i] && c <= TONE_BASES[2u64 * i + 1u64] { return true }
+    }
+    false
+}
+
+/// A boy, a girl, a man, a woman, an adult or a child.
+fn is_person(c: u32) -> bool { (c >= 0x1F466u32 && c <= 0x1F469u32) || c == 0x1F9D1u32 || c == 0x1F9D2u32 }
+
+fn scalars(text: str) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for ch in text.chars() {
+        let c: u32 = ch
+        out.push(c)
+    }
+    out
+}
+
+/// After which characters the modifier goes: none if it takes no tone. With two
+/// people, holding hands or with a heart between them, after each; a family has
+/// none in Unicode and stays yellow.
+fn tone_places(code: Vec<u32>) -> Vec<u64> {
+    if code.is_empty() || !takes_modifier(code[0u64]) { return [] }
+    let other = 0u64
+    let linked = false
+    for i in 1u64..code.len() {
+        // A handshake or a heart.
+        if code[i] == 0x1F91Du32 || code[i] == 0x2764u32 { linked = true }
+        if code[i - 1u64] == JOINER && is_person(code[i]) { other = i }
+    }
+    if other == 0u64 { return [0u64] }
+    if linked { [0u64, other] } else { [] }
+}
+
+pub fn takes_tone(glyph: str) -> bool { !tone_places(scalars(glyph)).is_empty() }
+
+/// A yellow emoji in a tone, 1 to 5; with 0, or if it takes none, as it is. The
+/// modifier goes right after its character, in place of a variation selector.
+pub fn toned(glyph: str, tone: u64) -> str {
+    if tone == 0u64 || tone > TONES { return glyph.clone() }
+    let code = scalars(glyph)
+    let places = tone_places(code)
+    if places.is_empty() { return glyph.clone() }
+    in_tone(code, places, tone)
+}
+
+fn in_tone(code: Vec<u32>, places: Vec<u64>, tone: u64) -> str {
+    let out = ""
+    let after = false
+    for i in 0u64..code.len() {
+        if after && code[i] == VARIATION {
+            after = false
+            continue
+        }
+        std.text.push_scalar(mut out, code[i])
+        after = places.contains(i)
+        if after { std.text.push_scalar(mut out, MODIFIERS[tone - 1u64]) }
+    }
+    out
+}
+
+/// The row of an emoji in the tone chosen. One that takes it keeps the yellow one
+/// in "other", for the list of tones. Its key does not change.
+pub fn tone_hit(mut h: MacHit, tone: u64) {
+    let code = scalars(h.path)
+    let places = tone_places(code)
+    if places.is_empty() { return }
+    h.other = h.path.clone()
+    if tone == 0u64 || tone > TONES { return }
+    h.path = in_tone(code, places, tone)
+    h.icon = "emoji:${h.path}"
+}
+
+fn tone_name(t: Tongue, tone: u64) -> str {
+    if tone == 1u64 { say(t, "Light", "Claro") }
+    else if tone == 2u64 { say(t, "Medium-Light", "Medio claro") }
+    else if tone == 3u64 { say(t, "Medium", "Medio") }
+    else if tone == 4u64 { say(t, "Medium-Dark", "Medio oscuro") }
+    else if tone == 5u64 { say(t, "Dark", "Oscuro") }
+    else { say(t, "Yellow", "Amarillo") }
+}
+
+/// The six tones, each drawn with the emoji of the row, the present one marked.
+pub fn tone_actions(s: State, h: MacHit) -> Vec<Action> {
+    let out: Vec<Action> = []
+    for tone in 0u64..TONES + 1u64 {
+        out.push(Action { code: ACT_TONE + tone, label: tone_name(s.tongue, tone), keys: if tone == s.tone { "✓" } else { "" }, icon: "emoji:${toned(h.other, tone)}" })
+    }
+    out
+}
+
+/// The list turns into the tones, with the present one chosen.
+pub fn tone_ask(mut s: State) {
+    s.actions.toning = true
+    s.actions.text = ""
+    list_again(mut s)
+    if s.tone >= s.mac.rows.len() { return }
+    s.keys.finding = false
+    s.mac.picked = mac_key_at(s, s.tone)
+    mac_show(mut s)
+    follow_span(mut s, mac_top(s) + s.mac.rows[s.tone].y, MAC_ROW)
+}
+
+/// Takes the tone of that row for good and goes back to the results. Nothing is
+/// copied.
+pub fn tone_choose(mut s: State, code: u64) {
+    let .Some(over) = s.actions.over else { return }
+    let key = over.key
+    if code < ACT_TONE || code > ACT_TONE + TONES { return }
+    if code - ACT_TONE != s.tone {
+        s.tone = code - ACT_TONE
+        s.choices += 1u64
+    }
+    back_to_list(mut s, key, false)
+}
+
+// ---- what is remembered ----
+
+/// What "ajustes" says; anything else is none.
+pub fn tone_from(text: str) -> u64 {
+    let tone = number(text)
+    if tone > TONES { 0u64 } else { tone }
+}
+
+/// What is as it came is not written down.
+pub fn keep_tone(mut p: Prefs, tone: u64) {
+    if tone != 0u64 || pref(p, "tono") is .Some(_) { set_pref(mut p, "tono", "${tone}") }
+}
+
+// ---- the drawn ones ----
+
+/// Whether a picture of a row is of an emoji in an earlier tone.
+pub fn stale_tone(i: MacIcon, tone: u64) -> bool { i.toned != 0u64 && i.toned != tone + 1u64 }
+
+/// Lets go of them, or the row would keep showing the earlier tone: its key is
+/// the same.
+pub fn drop_toned(mut list: Vec<MacIcon>, tone: u64, mut w: ui.Window) needs { ui.WindowHost } {
+    let i = 0u64
+    while i < list.len() {
+        if !stale_tone(list[i], tone) {
+            i += 1u64
+            continue
+        }
+        w.release_image(list[i].image)
+        let _ = try { let _gone = list.remove(i)?; true } catch { _ => return }
+    }
+}

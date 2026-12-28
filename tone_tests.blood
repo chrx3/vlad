@@ -1,0 +1,145 @@
+namespace vlad
+
+// The tones of skin: the rule, the list of ⌘K through the real path of events,
+// and what is remembered.
+
+/// The row of the launcher that is chosen.
+fn chosen_hit(s: State) -> MacHit {
+    let .Some(i) = mac_hit(s, mac_taken(s)) else { return MacHit { key: 0u64, kind: MacKind.Other, name: "", path: "" } }
+    s.mac.hits[i].clone()
+}
+
+/// The paths of the rows of the list, without "emoji:".
+fn drawn_as(s: State) -> str {
+    let out: Vec<str> = []
+    for r in s.mac.rows {
+        let icon = s.mac.hits[r.hit].icon
+        out.push(icon.replace("emoji:", ""))
+    }
+    std.text.join(out, "|")
+}
+
+fn waving() -> Desk {
+    let d = asking(":waving hand")
+    assert chosen_hit(d.s).path == "👋"
+    d
+}
+
+fn ask_tones(mut d: Desk) {
+    command_k(mut d)
+    go_down_to(mut d, "Skin Tone…")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.actions.on && d.s.actions.toning
+}
+
+test "the modifier goes after what takes it, as Unicode writes each sequence" {
+    for (yellow, dark) in [
+        // Alone, one with a variation selector, a gender, a job, a way.
+        ("👋", "👋🏿"), ("☝️", "☝🏿"), ("✊", "✊🏿"), ("🏋️", "🏋🏿"), ("🏋️‍♀️", "🏋🏿‍♀️"), ("🙋‍♂️", "🙋🏿‍♂️"), ("🧑‍💻", "🧑🏿‍💻"), ("👨‍🦰", "👨🏿‍🦰"), ("🏃‍➡️", "🏃🏿‍➡️"), ("🧑‍🧑", "🧑‍🧑")
+        // Two people, both the same; one character for two, one modifier.
+        ("🧑‍🤝‍🧑", "🧑🏿‍🤝‍🧑🏿"), ("👩‍❤️‍👨", "👩🏿‍❤️‍👨🏿"), ("👨‍❤️‍💋‍👨", "👨🏿‍❤️‍💋‍👨🏿"), ("👫", "👫🏿"), ("💏", "💏🏿"), ("🤝", "🤝🏿")
+        // What takes none: a family, a face, a sign, a flag and what came after 16.
+        ("👨‍👩‍👧‍👦", "👨‍👩‍👧‍👦"), ("👩‍👦", "👩‍👦"), ("🧑‍🧒", "🧑‍🧒"), ("😀", "😀"), ("❤️", "❤️"), ("→", "→"), ("🇨🇱", "🇨🇱"), ("👯", "👯"), ("🤼‍♀️", "🤼‍♀️"), ("🧞", "🧞"), ("", "")
+    ] {
+        assert toned(yellow, 5u64) == dark
+        assert takes_tone(yellow) == (yellow != dark)
+        assert toned(yellow, 0u64) == yellow && toned(yellow, 6u64) == yellow
+    }
+    for (tone, out) in [(1u64, "👋🏻"), (2u64, "👋🏼"), (3u64, "👋🏽"), (4u64, "👋🏾"), (5u64, "👋🏿")] { assert toned("👋", tone) == out }
+}
+
+test "in Command K an emoji that takes a tone offers the six, the present one marked" {
+    let d = waving()
+    let choices = d.s.choices
+    ask_tones(mut d)
+    assert rows_said(d.s) == "Yellow|Light|Medium-Light|Medium|Medium-Dark|Dark"
+    assert drawn_as(d.s) == "👋|👋🏻|👋🏼|👋🏽|👋🏾|👋🏿"
+    assert chosen_name(d.s) == "Yellow" && chosen_hit(d.s).about == "✓" && actions_hint(d.s) == "Filter tones"
+    go_down_to(mut d, "Medium")
+    press(mut d, ui.KeyIn.Enter)
+    // For good, back to the results, and nothing copied.
+    assert !d.s.actions.on && d.s.want_open && d.s.tone == 3u64 && d.s.choices == choices + 1u64
+    assert d.s.mac.orders.is_empty() && d.s.putting.text.is_empty() && d.s.habits.is_empty()
+    let h = chosen_hit(d.s)
+    assert h.name == "Waving hand" && h.path == "👋🏽" && h.icon == "emoji:👋🏽" && h.key == glyph_key("👋")
+    // The next time it is the one marked and chosen, and yellow is still there.
+    ask_tones(mut d)
+    assert chosen_name(d.s) == "Medium" && chosen_hit(d.s).about == "✓" && drawn_as(d.s) == "👋|👋🏻|👋🏼|👋🏽|👋🏾|👋🏿"
+    go_down_to(mut d, "Yellow")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.tone == 0u64 && chosen_hit(d.s).path == "👋"
+}
+
+test "Escape goes back one step from the tones: what was typed, the tones, the list" {
+    let d = waving()
+    ask_tones(mut d)
+    types(mut d, "dar")
+    assert rows_said(d.s) == "Medium-Dark|Dark"
+    types(mut d, "zz")
+    assert d.s.mac.rows.is_empty() && d.s.mac.note == "No such tone"
+    press(mut d, ui.KeyIn.Escape)
+    assert d.s.actions.toning && d.s.mac.rows.len() == 6u64
+    press(mut d, ui.KeyIn.Escape)
+    assert d.s.actions.on && !d.s.actions.toning && chosen_name(d.s) == "Copy"
+    press(mut d, ui.KeyIn.Escape)
+    assert !d.s.actions.on && d.s.want_open && d.s.tone == 0u64 && d.s.query == ":waving hand"
+}
+
+test "what takes no tone does not offer one" {
+    for typed in [":fire", ":arrow", ":family man woman"] {
+        let d = asking(typed)
+        command_k(mut d)
+        assert !rows_said(d.s).contains("Skin Tone")
+    }
+}
+
+test "Enter and Command Enter use the tone, and what was learned stays with the emoji" {
+    let d = waving()
+    let key = glyph_key("👋")
+    d.s.now = NOW_A
+    learn_habit(mut d.s, key)
+    d.s.tone = 1u64
+    mac_show(mut d.s)
+    assert glyphs_of(d.s)[0u64] == "👋🏻" && chosen_hit(d.s).key == key
+    press(mut d, ui.KeyIn.Enter)
+    let MacOrder.Open { key: opened } = d.s.mac.orders[0u64] else { assert false; return }
+    let .Some(i) = mac_hit(d.s, opened) else { assert false; return }
+    assert opened == key && d.s.mac.hits[i].path == "👋🏻"
+    // Still one, the same: another tone neither loses it nor makes a second.
+    assert d.s.habits.len() == 1u64 && d.s.habits[0u64].key == key && d.s.habits[0u64].times == 2u64
+    let e = asking(":")
+    e.s.habits = [Habit { typed: ":", key, times: 1u64, at: NOW_A }]
+    e.s.tone = 5u64
+    mac_show(mut e.s)
+    assert glyphs_of(e.s).len() == 1u64 && glyphs_of(e.s)[0u64] == "👋🏿"
+    let p = waving()
+    p.s.tone = 2u64
+    mac_show(mut p.s)
+    command(mut p, ui.KeyIn.Enter)
+    assert p.s.putting.paste && p.s.putting.text == "👋🏼"
+}
+
+test "the tone is remembered, written only once one was chosen" {
+    let p = Prefs {}
+    keep_choices(mut p, State {})
+    assert pref(p, "tono") is .None
+    keep_choices(mut p, State { tone: 4u64 })
+    assert (pref(p, "tono") ?? "") == "4"
+    let s = State {}
+    restore_choices(mut s, p)
+    assert s.tone == 4u64
+    keep_choices(mut p, State {})
+    assert (pref(p, "tono") ?? "") == "0"
+    for unknown in ["0", "6", "99", "-1", "dark", ""] {
+        let back = State { tone: 2u64 }
+        restore_choices(mut back, parse_prefs("tono=${unknown}"))
+        assert back.tone == 0u64
+    }
+}
+
+test "a picture drawn in an earlier tone is not kept, and the others are" {
+    let emoji = MacIcon { key: 1u64, image: ui.ImageId.none(), side: 64u64, seen: true, toned: 3u64 }
+    assert !stale_tone(emoji, 2u64) && stale_tone(emoji, 3u64) && stale_tone(emoji, 0u64)
+    let app = MacIcon { key: 2u64, image: ui.ImageId.none(), side: 64u64, seen: true }
+    assert !stale_tone(app, 0u64) && !stale_tone(app, 5u64)
+}

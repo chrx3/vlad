@@ -668,6 +668,14 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The table (`emoji.blood`) has every emoji macOS 26 draws, but for skin tones:
   Vlad's own names first, and for the rest those of Unicode (`LICENSE-UNICODE`).
   The flags are made from the code of each country. **[test]**
+- One skin tone, yellow or one of Unicode's five, for every emoji that takes
+  one: the rows, Enter and ⌘⏎ use it. A sequence that Unicode does not have is
+  never made: two people holding hands or with a heart take the same, families
+  stay yellow. **[test]** Each is drawn as one picture (`tools/check_search.m`).
+- It is chosen in ⌘K of such an emoji: "Skin Tone…" turns the list into the six,
+  drawn with it, the present one marked and chosen. Enter keeps it and goes back,
+  copying nothing; Esc goes back one step. What was learned stays with the emoji,
+  whatever its tone. **[test]**
 
 ### A colour typed
 

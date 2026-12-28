@@ -192,7 +192,9 @@ fn glyphs_common() -> Vec<u64> {
 // ---- the rows ----
 
 fn put_glyph(mut s: State, i: u64, mut y: f32) {
-    let at = add_own(mut s, glyph_hit(s.tongue, i))
+    let h = glyph_hit(s.tongue, i)
+    tone_hit(mut h, s.tone)
+    let at = add_own(mut s, h)
     put_row(mut s, at, mut y)
 }
 

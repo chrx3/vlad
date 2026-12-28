@@ -209,6 +209,7 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
     }
     quick_screens(mut out, t)
     snippet_screens(mut out, t)
+    tone_screens(mut out, t)
     // The other commands, kept awake and asking to be chosen again, and what is
     // said of how each went.
     for (english, spanish, asking) in [
@@ -294,6 +295,28 @@ fn action_screens(mut out: Vec<str>, t: Tongue) {
     for typed in ["cd", "", "ef", "ab"] {
         let _ = actions_take(mut s, Msg.Query(typed.clone()), mut cmds)
         written(mut out, s)
+    }
+}
+
+/// The tones of skin: the action of an emoji and the list of them.
+fn tone_screens(mut out: Vec<str>, t: Tongue) {
+    let s = open_at(t, plain_clips())
+    launch_on(mut s)
+    s.turn = Spring { x: 1.0 }
+    s.size.w = Spring { x: LAUNCH_W }
+    s.size.h = Spring { x: LAUNCH_H }
+    s.query = say(t, ":waving hand", ":mano saludando")
+    launch_answer(mut s, MAC_DONE, "")
+    let cmds = ui.Cmds<Msg>.new()
+    let _ = actions_take(mut s, Msg.Actions, mut cmds)
+    written(mut out, s)
+    let _ = actions_take(mut s, Msg.Act { code: ACT_TONE }, mut cmds)
+    assert s.actions.toning
+    out.push(actions_hint(s))
+    for typed in ["", "zzz"] {
+        let _ = actions_take(mut s, Msg.Query(typed.clone()), mut cmds)
+        written(mut out, s)
+        for h in s.mac.hits { out.push(mac_spoken(t, h, s.mac.home, s.now)) }
     }
 }
 

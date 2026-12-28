@@ -465,7 +465,7 @@ static NSData *picture(NSString *name, size_t side) {
 // Emoji, signs and samples of colour, at the two scales of a screen.
 static void glyphs(void) {
     int bad = 0;
-    for (NSString *name in @[@"emoji:🔥", @"emoji:❤️", @"emoji:👨‍👩‍👧‍👦", @"emoji:🇨🇱", @"emoji:🧑‍💻", @"emoji:→", @"emoji:⌘", @"emoji:…", @"emoji:√", @"emoji:—", @"emoji:·", @"tint:FF5733", @"tint:000000", @"tint:FFFFFF", @"tint:FF573380"]) {
+    for (NSString *name in @[@"emoji:🔥", @"emoji:❤️", @"emoji:👨‍👩‍👧‍👦", @"emoji:🇨🇱", @"emoji:🧑‍💻", @"emoji:👋🏽", @"emoji:☝🏿", @"emoji:🧑🏻‍🤝‍🧑🏻", @"emoji:👩🏾‍❤️‍👨🏾", @"emoji:→", @"emoji:⌘", @"emoji:…", @"emoji:√", @"emoji:—", @"emoji:·", @"tint:FF5733", @"tint:000000", @"tint:FFFFFF", @"tint:FF573380"]) {
         for (size_t side = 32; side <= 64; side += 32) {
             NSData *data = picture(name, side);
             const uint8_t *p = data.bytes;
@@ -481,6 +481,16 @@ static void glyphs(void) {
         }
     }
     check(!bad, "emoji, signs and samples are whole at 1x and 2x");
+    // A tone of skin is drawn in its own colours, as one picture: were the
+    // sequence not known, the modifier would come out beside a yellow one.
+    int same = 0;
+    for (NSArray<NSString *> *two in @[@[@"emoji:👋", @"emoji:👋🏿"], @[@"emoji:☝️", @"emoji:☝🏿"], @[@"emoji:🧑‍🤝‍🧑", @"emoji:🧑🏿‍🤝‍🧑🏿"]]) {
+        NSData *yellow = picture(two[0], 64), *dark = picture(two[1], 64);
+        int apart = 0;
+        for (size_t i = 0; yellow && dark && i < 64 * 64 * 4; i += 4) apart += abs(((const uint8_t *)yellow.bytes)[i] - ((const uint8_t *)dark.bytes)[i]) > 24;
+        if (apart < 200) { same++; printf("     %s: %d pixels apart\n", two[1].UTF8String, apart); }
+    }
+    check(!same, "an emoji in a tone is drawn in it");
     NSData *data = picture(@"tint:FF5733", 64);
     const uint8_t *middle = (const uint8_t *)data.bytes + (32 * 64 + 32) * 4;
     check(data && abs(middle[0] - 255) < 3 && abs(middle[1] - 87) < 3 && abs(middle[2] - 51) < 3 && middle[3] == 255, "a sample is of the colour asked");

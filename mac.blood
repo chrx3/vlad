@@ -64,6 +64,8 @@ pub struct MacIcon {
     /// Pixels on a side, or 0 for the picture of a name with emoji.
     side: u64
     seen: bool
+    /// Of an emoji, the tone of skin it was drawn in, plus one.
+    toned: u64 = 0
 }
 
 pub struct Mac {
