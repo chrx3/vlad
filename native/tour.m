@@ -2017,6 +2017,8 @@ static void tour_close(BOOL open) {
     // Already going, if it was closed as it should.
     vlad_sound_off(0.3, nil);
     vlad_tell(VLAD_TOUR, SAY_OVER, open);
+    // Skipped, it asks for nothing: each thing is asked for when it is needed.
+    if (open) vlad_ask_all();
 }
 
 static VladTourWindow *tour_new(NSRect frame, NSSize notch, CGFloat scale, NSUInteger combo, BOOL unseen) {

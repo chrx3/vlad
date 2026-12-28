@@ -249,6 +249,22 @@ static void allow_ask(void);
 // Opens the place where the screen is allowed, with the card beside it.
 void vlad_ask_screen(void) { allow_afresh(^{ allow_ask(); }); }
 
+// All that macOS asks for, one after the other, so that none of it comes up in the
+// middle of something else. A folder is asked for by looking into it, which waits
+// for the answer; what was already answered is not asked again.
+void vlad_ask_all(void) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        @autoreleasepool {
+            NSSearchPathDirectory folders[] = {NSDesktopDirectory, NSDocumentDirectory, NSDownloadsDirectory};
+            for (int i = 0; i < 3; i++) {
+                NSString *at = NSSearchPathForDirectoriesInDomains(folders[i], NSUserDomainMask, YES).firstObject;
+                if (at) [NSFileManager.defaultManager contentsOfDirectoryAtPath:at error:nil];
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ if (!vlad_sees_screen()) vlad_ask_screen(); });
+    });
+}
+
 static void allow_ask(void) {
     [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"]];
     allow_close();

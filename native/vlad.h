@@ -235,6 +235,7 @@ void vlad_edit_leave(void (^then)(void));
 BOOL vlad_is_allow(NSWindow *window);
 BOOL vlad_sees_screen(void);
 void vlad_ask_screen(void);
+void vlad_ask_all(void);
 // For tools/check_sheet.m: built and never put on screen, and where it would go.
 NSWindow *vlad_allow_new(NSString *why);
 NSRect vlad_allow_place(NSRect window, NSRect screen);

@@ -538,8 +538,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   (§17). What went wrong, and the text of an area, are told by the docked
   island. Given up, it says nothing. **[test]**
 - With Reduce Motion it does not fly: it fades in where it hangs.
-- Its permission is asked for the first time one is taken, never before. System
-  Settings opens on its list, and beside it goes a card with Vlad's icon to be
+- Its permission is asked for at the end of the tour, after those of the Desktop,
+  Documents and Downloads, so that all of it is answered at once. Skipped, or if
+  it is missing later, it is asked for when one is taken. System Settings opens on its list, and beside it goes a card with Vlad's icon to be
   dragged there. The card is of the glass of the settings, never covers the
   list, follows that window, hides when another app comes to the front and
   leaves when it is allowed, when the window closes or with its ✕. **[test]**
