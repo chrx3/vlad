@@ -214,6 +214,7 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
         ("volume", "volumen", ""), ("mute", "silenciar", ""), ("dark mode", "modo oscuro", ""), ("hidden", "ocultos", ""), ("eject", "expulsar", "")
         ("trash", "papelera", ""), ("screen saver", "protector", ""), ("hide", "ocultar", ""), ("awake", "despierto", "")
         ("restart", "reiniciar", "restart"), ("shut down", "apagar", "shutdown"), ("log out", "cerrar", "logout")
+        ("window", "ventana", "")
     ] {
         let s = open_at(t, plain_clips())
         launch_on(mut s)
@@ -227,7 +228,7 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
         written(mut out, s)
         for h in s.mac.hits { out.push(mac_spoken(t, h, s.mac.home, s.now)) }
     }
-    for what in 1u64..=20u64 { for n in 0u64..3u64 { out.push(said_words(t, SAID_DEED + what * 1000u64 + n)) } }
+    for what in 1u64..=24u64 { for n in 0u64..3u64 { out.push(said_words(t, SAID_DEED + what * 1000u64 + n)) } }
     for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Site, MacKind.Web, MacKind.Glyph, MacKind.Tint] {
         out.push(mac_menu(t, kind))
         out.push(mac_kind_word(t, kind))

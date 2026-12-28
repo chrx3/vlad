@@ -32,7 +32,8 @@ enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DE
     VLAD_DEED_MIC_MUTED = 5, VLAD_DEED_MIC_ON = 6, VLAD_DEED_NO_MIC = 7, VLAD_DEED_SHOWN = 8, VLAD_DEED_HIDDEN = 9,
     VLAD_DEED_FINDER_LATER = 10, VLAD_DEED_EJECTED = 11, VLAD_DEED_NO_DISKS = 12, VLAD_DEED_DISK_BUSY = 13,
     VLAD_DEED_AWAKE = 14, VLAD_DEED_SLEEPS = 15, VLAD_DEED_NOT_AWAKE = 16, VLAD_DEED_NOT_ALLOWED = 17,
-    VLAD_DEED_NO_APPEARANCE = 18, VLAD_DEED_FAILED = 19, VLAD_DEED_NO_REACH = 20 };
+    VLAD_DEED_NO_APPEARANCE = 18, VLAD_DEED_FAILED = 19, VLAD_DEED_NO_REACH = 20,
+    VLAD_DEED_NO_WINDOW = 21, VLAD_DEED_FIXED_WINDOW = 22, VLAD_DEED_ONE_DISPLAY = 23, VLAD_DEED_NOTHING_TO_RESTORE = 24 };
 // Out, with its version as one number; none newer; nobody answered; how much of it
 // is here, of 100; it could not be; only by hand, and its page is open; and that
 // this one is the new one.
@@ -151,6 +152,26 @@ float vlad_volume_step(float now, int way);
 BOOL vlad_may_eject(NSDictionary<NSURLResourceKey, id> *is, NSString *path);
 uint32_t vlad_power_event(NSString *what);
 BOOL vlad_awake(void);
+
+// place.m: moving the window in front. 0 if it is not one of its commands.
+uint64_t vlad_place_run(NSString *what);
+// The rest is for tools/check_place.m. Frames count from the top left.
+void vlad_place_pretend(BOOL (^with)(NSString *what));
+CGRect vlad_place_flip(CGRect r, CGFloat tall);
+NSInteger vlad_place_screen(CGRect window, const CGRect *areas, NSInteger n);
+NSInteger vlad_place_next(NSInteger at, const CGRect *areas, NSInteger n);
+CGRect vlad_place_inside(CGRect r, CGRect area);
+CGRect vlad_place_frame(NSString *what, CGRect window, CGRect area);
+CGRect vlad_place_moved(CGRect window, CGRect from, CGRect to);
+@interface VladPlaces : NSObject
+- (instancetype)initWithRoom:(NSUInteger)room;
+@property(readonly) NSUInteger count;
+- (void)keep:(CGRect)frame of:(id)window;
+- (BOOL)frame:(CGRect *)frame of:(id)window;
+- (void)forget:(id)window;
+- (void)prune:(BOOL (^)(id window))gone;
+@end
+uint64_t vlad_place_window(AXUIElementRef app, id window, NSString *what, const CGRect *areas, NSInteger n, VladPlaces *kept);
 
 // shot.m: "area", "words" or "screen".
 uint64_t vlad_shoot(NSString *what);

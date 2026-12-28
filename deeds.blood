@@ -26,6 +26,11 @@ const DEED_NOT_ALLOWED: u64 = 17u64
 const DEED_NO_APPEARANCE: u64 = 18u64
 const DEED_FAILED: u64 = 19u64
 const DEED_NO_REACH: u64 = 20u64
+/// Why a window was not moved: see "native/place.m".
+const DEED_NO_WINDOW: u64 = 21u64
+const DEED_FIXED_WINDOW: u64 = 22u64
+const DEED_ONE_DISPLAY: u64 = 23u64
+const DEED_NOTHING_TO_RESTORE: u64 = 24u64
 /// What a row or the notch says of how one went: this and what was told.
 pub const SAID_DEED: u64 = 100000u64
 
@@ -280,6 +285,10 @@ pub fn deed_words(t: Tongue, said: u64) -> str {
         DEED_NOT_ALLOWED => say(t, "Allow Vlad in Settings › Automation", "Permite Vlad en Ajustes › Automatización")
         DEED_NO_REACH => say(t, "Allow Vlad in Settings › Accessibility", "Permite Vlad en Ajustes › Accesibilidad")
         DEED_NO_APPEARANCE => say(t, "Couldn't change the appearance", "No se pudo cambiar la apariencia")
+        DEED_NO_WINDOW => say(t, "No window to move", "No hay ventana que mover")
+        DEED_FIXED_WINDOW => say(t, "That window can't be moved", "Esa ventana no se puede mover")
+        DEED_ONE_DISPLAY => say(t, "There is only one display", "Solo hay una pantalla")
+        DEED_NOTHING_TO_RESTORE => say(t, "Nothing to restore", "No hay nada que restaurar")
         _ => say(t, "Couldn't do that", "No se pudo hacer")
     }
 }
