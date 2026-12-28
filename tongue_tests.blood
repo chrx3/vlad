@@ -205,7 +205,10 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
         s.size.w = Spring { x: LAUNCH_W }
         s.size.h = Spring { x: LAUNCH_H }
         written(mut out, s)
-        for h in s.mac.hits { out.push(mac_spoken(t, h, s.mac.home, s.now)) }
+        // With ":" the whole table is there: a few speak for the words of Vlad,
+        // and the rest are the names and words of Unicode.
+        let most = if query == ":" { 24u64 } else { s.mac.hits.len() }
+        for i in 0u64..most { out.push(mac_spoken(t, s.mac.hits[i], s.mac.home, s.now)) }
     }
     quick_screens(mut out, t)
     snippet_screens(mut out, t)

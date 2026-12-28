@@ -526,8 +526,9 @@ static NSImage *mac_glyph(NSString *name, size_t side) {
 }
 
 // An emoji, large and in its colours, with no plate; a sign, such as "→" or "⌘",
-// in white on the plate of the symbols. Centred by its ink, and never cut.
-static NSImage *mac_emoji(NSString *text, size_t side) {
+// in white on the plate of the symbols, but for a cell of the grid, which is
+// one already. Centred by its ink, and never cut.
+static NSImage *mac_emoji(NSString *text, size_t side, BOOL plate) {
     return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect r) {
         CGContextRef to = NSGraphicsContext.currentContext.CGContext;
         CTLineRef (^set)(CGFloat) = ^CTLineRef(CGFloat size) {
@@ -542,11 +543,13 @@ static NSImage *mac_emoji(NSString *text, size_t side) {
             if (font && (CTFontGetSymbolicTraits(font) & kCTFontColorGlyphsTrait)) colour = YES;
         }
         if (!colour) {
-            CGFloat inset = round(side * 0.09);
-            [[NSColor colorWithWhite:1 alpha:0.16] setFill];
-            [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(r, inset, inset) xRadius:side * 0.2 yRadius:side * 0.2] fill];
+            if (plate) {
+                CGFloat inset = round(side * 0.09);
+                [[NSColor colorWithWhite:1 alpha:0.16] setFill];
+                [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(r, inset, inset) xRadius:side * 0.2 yRadius:side * 0.2] fill];
+            }
             CFRelease(line);
-            line = set(side * 0.56);
+            line = set(side * (plate ? 0.56 : 0.64));
         }
         CGContextSetTextMatrix(to, CGAffineTransformIdentity);
         CGContextSetTextPosition(to, 0, 0);
@@ -609,7 +612,8 @@ static NSData *mac_draw_icon(NSString *path, size_t side) {
         file = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:[path substringFromIndex:4]].path;
         if (!file) return nil;
     }
-    NSImage *icon = [path hasPrefix:@"emoji:"] ? mac_emoji([path substringFromIndex:6], side)
+    NSImage *icon = [path hasPrefix:@"emoji:"] ? mac_emoji([path substringFromIndex:6], side, YES)
+        : [path hasPrefix:@"cell:"] ? mac_emoji([path substringFromIndex:5], side, NO)
         : [path hasPrefix:@"tint:"] ? mac_swatch([path substringFromIndex:5], side)
         : [path hasPrefix:@"glyph:"] ? mac_glyph([path substringFromIndex:6], side) : [path hasPrefix:@"symbol:"] ? mac_symbol([path substringFromIndex:7], side) : [NSWorkspace.sharedWorkspace iconForFile:file];
     if (!icon) return nil;

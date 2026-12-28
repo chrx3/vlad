@@ -696,15 +696,29 @@ checks the ones marked **[test]**; the rest are checked by looking.
 
 ### Emoji and signs
 
-- After ":" the list is only of emoji and signs, in English and in Spanish, with
-  or without accents. ":" alone shows the most chosen, or some common ones.
+- After ":" there are only emoji and signs, found in English and in Spanish, with
+  or without accents, and they are a grid, not rows. ":" alone shows the most
+  chosen, up to two lines, and then all the rest by group, each with its name;
+  none is there twice. Words show what answers them, the best first, 320 cells at
+  most: all the flags fit, and past that one types another letter. **[test]**
+- Square cells in 8 columns, fewer where the list is narrow (52 pt at least),
+  spread from edge to edge with 6 pt between them. The emoji, at 40 pt, is in the
+  middle of a soft veil (8 %, and more under the pointer); the chosen one has the
+  frame of a row around it. Pictures are only loaded near what is in view.
   **[test]**
+- A cell has no words: the foot says the name of the chosen one, cut short if
+  long, and VoiceOver reads it on the cell. "Copied" is a tick over the cell.
+- While the grid shows, ← → ↑ ↓ are its own: up and down go to the nearest cell
+  of the next line, of its group or another, Page Up and Page Down by what fits,
+  and the edges go round. With no grid, ← → move in the text of the field as
+  anywhere. ⌘1 to ⌘9 go to the first cells in view. **[test]**
 - Without it, a whole word of theirs or its start, of 3 letters or more, adds at
   most 3 after the best results. Enter never takes one of those by itself: a
   word still goes to the web. **[test]**
 - Enter copies and closes. What is chosen is learned as any row. **[test]**
-- The emoji is the icon of its row, in its colours and with no plate; a sign is
-  white on the plate of the symbols. Whole at 1x and 2x. **[test]**
+- Among other results the emoji is the icon of its row, in its colours and with
+  no plate; a sign is white on the plate of the symbols. In a cell, which is a
+  plate already, a sign has none. Whole at 1x and 2x. **[test]**
   (`tools/check_search.m`)
 - The table (`emoji.blood`) has every emoji macOS 26 draws, but for skin tones:
   Vlad's own names first, and for the rest those of Unicode (`LICENSE-UNICODE`).

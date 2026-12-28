@@ -116,22 +116,129 @@ test "one that came along is never taken by surprise: a word still goes to the w
     assert d.s.mac.hits[j].kind == MacKind.Glyph
 }
 
-test "a colon alone shows the most chosen, or some common ones" {
+test "a colon alone shows the most chosen on top, and then all the rest by group" {
     let d = asking(":")
-    assert d.s.mac.rows.len() == GLYPHS_COMMON.len() && glyphs_of(d.s)[0u64] == "😂" && d.s.mac.heads[0u64].text == "Emoji and Symbols"
-    let s = State { query: ":", now: NOW_A }
+    // Nothing chosen yet: the whole table by group, no group twice.
+    assert d.s.mac.rows.len() == glyph_count() && d.s.mac.heads.len() == GROUPS_OF_GLYPHS
+    assert d.s.mac.heads[0u64].text == "Smileys & Emotion" && d.s.mac.heads[9u64].text == "Flags"
+    assert glyphs_of(d.s)[0u64] == "😂"
     let fire = glyph_key("🔥")
     let arrow = glyph_key("→")
-    learn_habit(mut s, fire)
-    s.now += 1000u64
-    learn_habit(mut s, arrow)
-    // One chosen after a lone colon does not take the place of another.
-    assert s.habits.len() == 2u64
-    let used = glyphs_used(s)
-    assert used.len() == 2u64 && glyph_at(used[0u64]) == "→" && glyph_at(used[1u64]) == "🔥"
-    learn_habit(mut s, fire)
-    used = glyphs_used(s)
-    assert glyph_at(used[0u64]) == "🔥"
+    learn_habit(mut d.s, fire)
+    d.s.now += 1000u64
+    learn_habit(mut d.s, arrow)
+    rearrange(mut d.s)
+    // One chosen after a lone colon does not take the place of another, and
+    // none of them is shown twice.
+    assert d.s.habits.len() == 2u64 && d.s.mac.rows.len() == glyph_count()
+    assert d.s.mac.heads[0u64].text == "Most Used" && glyphs_of(d.s)[0u64] == "→" && glyphs_of(d.s)[1u64] == "🔥" && glyphs_of(d.s)[2u64] == "😂"
+    assert d.s.mac.rows[2u64].y > d.s.mac.rows[0u64].y
+    learn_habit(mut d.s, fire)
+    rearrange(mut d.s)
+    assert glyphs_of(d.s)[0u64] == "🔥"
+}
+
+test "the groups are those of the table, whose stretches start where it says" {
+    // The first of each stretch, so that the table cannot shift them unseen.
+    let at = ["😂", "👍", "❤️", "🐶", "🍇", "🎉", "🚗", "⌚", "✅", "🫠", "🤚", "🐵", "🍈", "🌏", "🎇", "🥼", "🏧", "🎌"]
+    for k in 0u64..GROUP_FROM.len() { assert glyph_at(GLYPH_SIGNS.len() + GROUP_FROM[k]) == at[k] }
+    assert glyph_group(0u64) == 8u64 && glyph_group(GLYPH_SIGNS.len()) == 0u64 && glyph_group(glyph_count() - 1u64) == 9u64
+    for g in 0u64..GROUPS_OF_GLYPHS { assert group_name(Tongue.English, g) != group_name(Tongue.Spanish, g) }
+}
+
+/// The cells of the launcher, in order.
+fn grid_cells(s: State) -> Vec<MacRow> { [r for r in s.mac.rows if r.look == MacLook.Cell] }
+
+fn grid_chosen(s: State) -> u64 {
+    let .Some(i) = mac_row_of(s, s.mac.picked) else { return 99999u64 }
+    i
+}
+
+test "the cells are square, in 8 columns from edge to edge, fewer where it is narrow" {
+    let d = asking(":")
+    let lw = list_w(d.s, d.s.mosaic.w)
+    let cells = grid_cells(d.s)
+    assert cells.len() == d.s.mac.rows.len()
+    let first = cells[0u64]
+    assert first.w == first.h && first.h == std.f32.floor(first.h) && first.x == 0.0
+    assert cells[7u64].y == first.y && cells[8u64].y == first.y + first.h + GRID_GAP && cells[8u64].x == 0.0
+    assert cells[7u64].x + cells[7u64].w == lw
+    for k in 1u64..8u64 { assert cells[k].x - cells[k - 1u64].x >= first.w + GRID_GAP - 1.0 }
+    assert grid_cols(lw) == 8u64 && grid_cols(300.0) == 5u64 && grid_cols(10.0) == 1u64
+}
+
+test "a search fills the grid with the best first, up to its most" {
+    let d = asking(":a")
+    assert grid_on(d.s) && d.s.mac.rows.len() == GRID_FOUND && d.s.mac.heads.is_empty()
+    let flags = asking(":flag")
+    assert flags.s.mac.rows.len() > GLYPH_FLAGS.len()
+    // Along other results they are rows, as before.
+    let mixed = asking("fire")
+    assert !grid_on(mixed.s) && glyphs_of(mixed.s).len() == 3u64
+    for r in mixed.s.mac.rows { assert r.look == MacLook.Line }
+}
+
+test "the arrows move in the grid, up and down to the nearest cell of any group" {
+    let d = asking(":")
+    let cells = grid_cells(d.s)
+    assert grid_chosen(d.s) == 0u64
+    press(mut d, ui.KeyIn.Right)
+    press(mut d, ui.KeyIn.Right)
+    assert grid_chosen(d.s) == 2u64
+    press(mut d, ui.KeyIn.Down)
+    assert grid_chosen(d.s) == 10u64
+    press(mut d, ui.KeyIn.Up)
+    press(mut d, ui.KeyIn.Left)
+    assert grid_chosen(d.s) == 1u64
+    // The edges go round: up from the first line to the last, and left to the end.
+    press(mut d, ui.KeyIn.Up)
+    let bottom = cells[cells.len() - 1u64].y
+    assert cells[grid_chosen(d.s)].y == bottom && cells[grid_chosen(d.s)].x == cells[1u64].x
+    press(mut d, ui.KeyIn.Down)
+    assert grid_chosen(d.s) == 1u64
+    press(mut d, ui.KeyIn.Left)
+    press(mut d, ui.KeyIn.Left)
+    assert grid_chosen(d.s) == cells.len() - 1u64
+    // From the last line of a group to the first of the next, and the choice is
+    // followed into view.
+    let second = 0u64
+    for i in 1u64..cells.len() { if cells[i].y - cells[i - 1u64].y > cells[0u64].h + GRID_GAP { second = i; break } }
+    assert second > 0u64
+    let above = second - 1u64
+    while cells[above - 1u64].y == cells[second - 1u64].y { above -= 1u64 }
+    mac_choose_at(mut d.s, above)
+    press(mut d, ui.KeyIn.Down)
+    assert grid_chosen(d.s) == second
+    assert d.s.scroll_goal > 0.0
+    // A page is as many lines as fit.
+    mac_choose_at(mut d.s, 0u64)
+    press(mut d, ui.KeyIn.PageDown)
+    let paged = grid_chosen(d.s)
+    assert cells[paged].x == 0.0 && cells[paged].y > cells[0u64].h * 3.0 && cells[paged].y < view_h(d.s) + 100.0
+    press(mut d, ui.KeyIn.PageUp)
+    assert grid_chosen(d.s) == 0u64
+}
+
+test "left and right are the text's when there is no grid" {
+    let d = asking("mail")
+    let was = d.s.mac.picked
+    press(mut d, ui.KeyIn.Right)
+    press(mut d, ui.KeyIn.Left)
+    assert d.s.mac.picked == was && d.s.keys.finding
+    let none = asking(":zzzz")
+    press(mut none, ui.KeyIn.Left)
+    assert none.s.keys.finding
+}
+
+test "Command and a number take the first cells in view" {
+    let d = asking(":")
+    let keys = launch_numbered(d.s)
+    assert keys.len() == 9u64 && keys[0u64] == glyph_key("😂") && keys[8u64] == d.s.mac.hits[d.s.mac.rows[8u64].hit].key
+}
+
+test "the picture of a cell is another than that of a row of the same one" {
+    let key = glyph_key("🔥")
+    assert grid_icon_key(key) != key && grid_icon_key(key) == grid_icon_key(grid_icon_key(key))
 }
 
 test "what was chosen after some letters comes first the next time" {
@@ -147,4 +254,20 @@ test "nothing found says so, and the search of the Mac is not asked for it" {
     assert d.s.mac.rows.is_empty() && launch_wanted(d.s) == ONLY_APPS
     let .Some((title, _under)) = mac_empty(d.s) else { assert false; return }
     assert title == "No Emoji or Symbol"
+}
+
+test "a press on a cell is its emoji, and Command K gives the arrows back" {
+    let d = asking(":")
+    let cells = grid_cells(d.s)
+    let l = layout(d.s)
+    let b = if on_edge(d.s) { l.edge } else { l.drop }
+    let (from, _wide) = row_span(d.s, cells[9u64], b.w)
+    let y = b.y + head_of(d.s) + mac_top(d.s) + cells[9u64].y - scrolled(d.s, b)
+    assert mac_at(d.s, b.x + from + cells[9u64].w / 2.0, y + cells[9u64].h / 2.0) == d.s.mac.hits[cells[9u64].hit].key
+    press(mut d, ui.KeyIn.Right)
+    let chosen = d.s.mac.picked
+    command_k(mut d)
+    assert d.s.actions.on && !grid_on(d.s)
+    press(mut d, ui.KeyIn.Escape)
+    assert grid_on(d.s) && d.s.mac.picked == chosen
 }

@@ -475,7 +475,7 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     }
     // Emoji and signs, alone and along the rest, and a colour typed.
     for (query, name) in [
-        (say(t, ":fire", ":fuego"), "87-lanzador-emoji"), (":", "88-lanzador-emoji-comunes"), (say(t, ":arrow", ":flecha"), "89-lanzador-simbolos")
+        (say(t, ":fire", ":fuego"), "87-lanzador-emoji"), (":", "88-lanzador-emoji-todos"), (say(t, ":arrow", ":flecha"), "89-lanzador-simbolos")
         (say(t, "mail", "correo"), "90-lanzador-emoji-al-final"), (":zzzz", "91-lanzador-sin-emoji"), ("#FF5733", "92-lanzador-color"), ("#000", "93-lanzador-negro"), ("#FFFFFF80", "94-lanzador-blanco")
     ] {
         shot(launch_sample(query, t), "${dir}/${name}.png")
@@ -489,10 +489,11 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
         small.screen.notch_w = 180.0
         small.screen.notch_h = 32.0
         rearrange(mut small)
-        for hit in small.mac.hits { await_icon(icon_of(hit), 64u64) }
+        grid_await(small)
         settle_all(mut small)
         shot(move small, "${dir}/${name}.png")
     }
+    grid_shots(dir, t)
     // Kept awake, asking before turning off and telling how a command went.
     let awake = launch_sample(say(t, "awake", "despierto"), t)
     awake.deeds.awake = awake.now + 2520000u64
@@ -667,9 +668,75 @@ fn launch_sample(query: str, t: Tongue) -> State needs { Native } {
     s.mac.asked = mac_wanted(s)
     s.mac.state = MAC_DONE
     rearrange(mut s)
-    for hit in s.mac.hits { await_icon(icon_of(hit), 64u64) }
+    grid_await(s)
     settle_all(mut s)
     s
+}
+
+/// The pictures of the rows and cells in view or near it: with ":" there are
+/// too many to wait for them all.
+fn grid_await(s: State) needs { Native } {
+    let far = s.scroll_goal + view_h(s) + 200.0
+    for r in s.mac.rows {
+        let y = mac_top(s) + r.y
+        if y > far || y + r.h < s.scroll_goal - 200.0 { continue }
+        let h = s.mac.hits[r.hit]
+        if r.look == MacLook.Cell { await_icon("cell:${h.path}", GRID_ICON.to_u32_sat().to_u64() * 2u64) }
+        else { await_icon(icon_of(h), 64u64) }
+    }
+}
+
+/// The grid of emoji: the most chosen on top, a tone, the numbers, a copy, the
+/// keyboard further down and the least size.
+fn grid_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    let used = launch_sample(":", t)
+    for glyph in ["🔥", "✅", "→", "❤️", "👋", "🇨🇱", "©"] { learn_habit(mut used, mac_key("vlad:glyph:${glyph}")) }
+    grid_retake(mut used)
+    shot(move used, "${dir}/100-cuadricula-usados.png")
+    let tone = launch_sample(say(t, ":hand", ":mano"), t)
+    tone.tone = 4u64
+    grid_retake(mut tone)
+    launch_move(mut tone, Way.Down)
+    launch_move(mut tone, Way.Right)
+    grid_retake(mut tone)
+    shot(move tone, "${dir}/101-cuadricula-tono.png")
+    let numbers = launch_sample(say(t, ":arrow", ":flecha"), t)
+    numbers.keys.cmd = true
+    shot(move numbers, "${dir}/102-cuadricula-numeros.png")
+    let copied = launch_sample(say(t, ":heart", ":corazón"), t)
+    launch_move(mut copied, Way.Right)
+    copied.copied = copied.mac.picked
+    copied.said = SAID_COPIED
+    grid_retake(mut copied)
+    shot(move copied, "${dir}/103-cuadricula-copiado.png")
+    // Far down, where the signs of text and the flags are.
+    let far = launch_sample(":", t)
+    for i in 1u64..far.mac.rows.len() {
+        if far.mac.hits[far.mac.rows[i].hit].path == "→" {
+            mac_choose_at(mut far, i)
+            far.keys.finding = false
+            break
+        }
+    }
+    grid_retake(mut far)
+    shot(move far, "${dir}/104-cuadricula-signos.png")
+    for (query, name) in [(":", "105-cuadricula-minimo"), (":zzzz", "106-cuadricula-nada-minimo"), (say(t, ":smile", ":sonrisa"), "107-cuadricula-busca-minimo")] {
+        let small = launch_sample(query, t)
+        small.screen = Screen { notch_w: 180.0, notch_h: 32.0, vw: MIN_W + 40.0, vh: MIN_H + 40.0, center_x: (MIN_W + 40.0) / 2.0, top: MIN_H + 40.0 }
+        snap_size(mut small)
+        rearrange(mut small)
+        grid_retake(mut small)
+        shot(move small, "${dir}/${name}.png")
+    }
+}
+
+/// Still, where the list was taken, with the pictures of what is there.
+fn grid_retake(mut s: State) needs { Native } {
+    mac_show(mut s)
+    s.scroll = Spring { x: s.scroll_goal }
+    grid_await(s)
+    settle_all(mut s)
+    s.scroll = Spring { x: s.scroll_goal }
 }
 
 /// The converter: choosing, going, done, failed and with files held over.

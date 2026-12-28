@@ -1,10 +1,11 @@
 namespace vlad
 
-// Emoji and signs in the launcher: ":fuego" or ":fire" lists only them, and a
-// word of three letters or more adds a few after the best results. Enter copies
-// one. The table is at the end. Pure.
+// Emoji and signs in the launcher: ":fuego" or ":fire" shows only them, in a
+// grid, and a word of three letters or more adds a few rows after the best
+// results. Enter copies one. The table is at the end. Pure.
 
-/// How many go along with the other results, and how many fill their own list.
+/// How many go along with the other results, and how many of the most chosen
+/// are told apart.
 const GLYPHS_ALONG: u64 = 3u64
 const GLYPHS_MOST: u64 = 48u64
 /// Letters it takes for them to show without being asked for with ":".
@@ -179,16 +180,6 @@ fn glyphs_used(s: State) -> Vec<u64> {
     out
 }
 
-/// Where the common ones are in the table, in their order and in one pass.
-fn glyphs_common() -> Vec<u64> {
-    let at: Vec<u64> = [0u64 for _glyph in GLYPHS_COMMON]
-    for i in 0u64..glyph_count() {
-        let glyph = glyph_at(i)
-        for k in 0u64..at.len() { if GLYPHS_COMMON[k] == glyph { at[k] = i } }
-    }
-    at
-}
-
 // ---- the rows ----
 
 fn put_glyph(mut s: State, i: u64, mut y: f32) {
@@ -198,23 +189,36 @@ fn put_glyph(mut s: State, i: u64, mut y: f32) {
     put_row(mut s, at, mut y)
 }
 
-/// The launcher with ":" typed: only them. Alone, the ones most chosen, or some
-/// common ones. Nothing found takes no room: the middle says so.
+/// The launcher with ":" typed: only them, in a grid. Alone, the ones most
+/// chosen and then all the rest by group. Nothing found takes no room: the
+/// middle says so.
 pub fn compose_glyphs(mut s: State, words: str, mut y: f32) -> f32 {
     let t = s.tongue
-    let found: Vec<u64> = []
-    if words.is_empty() {
-        found = glyphs_used(s)
-        let used = !found.is_empty()
-        if !used { found = glyphs_common() }
-        put_head(mut s, if used { say(t, "Most Used", "Más usados") } else { say(t, "Emoji and Symbols", "Emojis y símbolos") }, mut y)
-    } else {
-        found = glyphs_found(s, words)
+    let lw = list_w(s, s.mosaic.w)
+    let cols = grid_cols(lw)
+    if !words.is_empty() {
+        let found = glyphs_found(s, words)
+        if found.is_empty() { return 0.0 }
+        put_cells(mut s, found, GRID_FOUND, lw, cols, mut y)
+        return y
     }
-    if found.is_empty() { return 0.0 }
-    for k in 0u64..found.len() {
-        if k == GLYPHS_MOST { break }
-        put_glyph(mut s, found[k], mut y)
+    let shown: Vec<bool> = [false for _i in 0u64..glyph_count()]
+    let used: Vec<u64> = []
+    for i in glyphs_used(s) {
+        if used.len() == GRID_USED * cols { break }
+        used.push(i)
+        shown[i] = true
+    }
+    if !used.is_empty() {
+        put_head(mut s, say(t, "Most Used", "Más usados"), mut y)
+        put_cells(mut s, used, GRID_USED * cols, lw, cols, mut y)
+    }
+    let groups: Vec<Vec<u64>> = [[] for _g in 0u64..GROUPS_OF_GLYPHS]
+    for i in 0u64..glyph_count() { if !shown[i] { groups[glyph_group(i)].push(i) } }
+    for g in 0u64..GROUPS_OF_GLYPHS {
+        if groups[g].is_empty() { continue }
+        put_head(mut s, group_name(t, g), mut y)
+        put_cells(mut s, groups[g], glyph_count(), lw, cols, mut y)
     }
     y
 }
@@ -242,12 +246,194 @@ pub fn first_sure(s: State) -> u64 {
     0u64
 }
 
-// ---- data ----
+// ---- the groups ----
 
-const GLYPHS_COMMON: [str; 24] = [
-    "😂", "❤️", "👍", "🙏", "😊", "🔥", "🎉", "✅", "🤣", "😍", "😭", "🥰",
-    "👀", "✨", "💪", "👏", "🤔", "😅", "🚀", "👌", "❌", "→", "✓", "•",
-]
+const GROUPS_OF_GLYPHS: u64 = 10u64
+/// The pictures come kept together in the table, Vlad's own first and then
+/// those of Unicode: where each stretch starts, and which group it is.
+const GROUP_FROM: [u64; 18] = [0u64, 93u64, 156u64, 182u64, 278u64, 350u64, 395u64, 439u64, 579u64, 623u64, 672u64, 996u64, 1084u64, 1143u64, 1286u64, 1335u64, 1462u64, 1642u64]
+const GROUP_IS: [u64; 18] = [0u64, 1u64, 0u64, 2u64, 3u64, 4u64, 5u64, 6u64, 7u64, 0u64, 1u64, 2u64, 3u64, 5u64, 4u64, 6u64, 7u64, 9u64]
+
+/// The group of an entry: the signs of text are one, and the flags another.
+pub fn glyph_group(i: u64) -> u64 {
+    if i < GLYPH_SIGNS.len() { return 8u64 }
+    let j = i - GLYPH_SIGNS.len()
+    if j >= GLYPH_PICTURES.len() { return 9u64 }
+    let g = 0u64
+    for k in 0u64..GROUP_FROM.len() { if j >= GROUP_FROM[k] { g = GROUP_IS[k] } }
+    g
+}
+
+pub fn group_name(t: Tongue, g: u64) -> str {
+    if g == 0u64 { say(t, "Smileys & Emotion", "Caras y emociones") }
+    else if g == 1u64 { say(t, "People", "Personas") }
+    else if g == 2u64 { say(t, "Animals & Nature", "Animales y naturaleza") }
+    else if g == 3u64 { say(t, "Food & Drink", "Comida y bebida") }
+    else if g == 4u64 { say(t, "Activities", "Actividades") }
+    else if g == 5u64 { say(t, "Travel & Places", "Viajes y lugares") }
+    else if g == 6u64 { say(t, "Objects", "Objetos") }
+    else if g == 7u64 { say(t, "Symbols", "Símbolos") }
+    else if g == 8u64 { say(t, "Text Signs", "Signos de texto") }
+    else { say(t, "Flags", "Banderas") }
+}
+
+// ---- the grid ----
+
+/// Square cells, spread over the list: 8 columns, fewer if it is narrow.
+const GRID_COLS: u64 = 8u64
+const GRID_LEAST: f32 = 52.0
+const GRID_GAP: f32 = 6.0
+/// The picture of an emoji in its cell, in points.
+pub const GRID_ICON: f32 = 40.0
+/// Pictures kept on the graphics card while it shows: more than are in view.
+pub const GRID_KEPT: u64 = 128u64
+/// Most cells a search makes: 40 lines. Past that one types another letter, and
+/// all the flags fit. ":" alone is the whole table, once, and no more: making
+/// it takes what a search does.
+const GRID_FOUND: u64 = 320u64
+/// Lines of the most chosen.
+const GRID_USED: u64 = 2u64
+
+fn grid_cols(lw: f32) -> u64 {
+    let n = std.f32.floor((lw + GRID_GAP) / (GRID_LEAST + GRID_GAP)).to_u32_sat().to_u64()
+    if n < 1u64 { 1u64 } else if n > GRID_COLS { GRID_COLS } else { n }
+}
+
+/// Up to "most" of them, line by line, from edge to edge of the list.
+fn put_cells(mut s: State, list: Vec<u64>, most: u64, lw: f32, cols: u64, mut y: f32) {
+    let n = if list.len() < most { list.len() } else { most }
+    if n == 0u64 { return }
+    let side = std.f32.floor((lw - (cols - 1u64).to_f32() * GRID_GAP) / cols.to_f32())
+    for k in 0u64..n {
+        let h = glyph_hit(s.tongue, list[k])
+        tone_hit(mut h, s.tone)
+        let at = add_own(mut s, h)
+        let x = if cols > 1u64 { std.f32.floor((k % cols).to_f32() * (lw - side) / (cols - 1u64).to_f32()) } else { 0.0 }
+        s.mac.rows.push(MacRow { hit: at, y: y + (k / cols).to_f32() * (side + GRID_GAP), h: side, x, w: side, look: MacLook.Cell })
+    }
+    // With the air of one more gap, before the name of the next group.
+    y += ((n - 1u64) / cols + 1u64).to_f32() * (side + GRID_GAP)
+}
+
+/// The list is one of cells: only then are left and right the grid's.
+pub fn grid_on(s: State) -> bool { s.launch && !s.mac.rows.is_empty() && s.mac.rows[0u64].look == MacLook.Cell }
+
+/// What names the picture of a cell, apart from that of a row of the same one.
+pub fn grid_icon_key(key: u64) -> u64 { key | 9223372036854775808u64 }
+
+/// Left and right move in the grid while it shows; the rest of the time they are
+/// the text's: see "launch_arrows".
+pub fn grid_arrows(s: State, mut v: ui.View<Msg>, owned: bool) {
+    if !grid_on(s) { return }
+    bind(mut v, owned, ui.KeyIn.Left, ui.Mods {}, Msg.Nav(Way.Left))
+    bind(mut v, owned, ui.KeyIn.Right, ui.Mods {}, Msg.Nav(Way.Right))
+}
+
+/// Left and right go one by one, up and down to the nearest cell of the next
+/// line, of its group or another, and the page keys by what fits. The edges go
+/// round, as in the lists.
+pub fn grid_move(mut s: State, way: Way) {
+    let n = s.mac.rows.len()
+    let .Some(i) = mac_row_of(s, s.mac.picked) else {
+        mac_choose_at(mut s, 0u64)
+        return
+    }
+    // Where each line starts, and which is the present one.
+    let lines: Vec<u64> = []
+    let line = 0u64
+    for k in 0u64..n {
+        if k == 0u64 || s.mac.rows[k].y != s.mac.rows[k - 1u64].y { lines.push(k) }
+        if k == i { line = lines.len() - 1u64 }
+    }
+    let last = lines.len() - 1u64
+    let fits = std.f32.floor(view_h(s) / (s.mac.rows[i].h + GRID_GAP)).to_u32_sat().to_u64()
+    let jump = if fits > 0u64 { fits } else { 1u64 }
+    let to = match way {
+        .Left => { mac_choose_at(mut s, if i > 0u64 { i - 1u64 } else { n - 1u64 }); return }
+        .Right => { mac_choose_at(mut s, if i + 1u64 < n { i + 1u64 } else { 0u64 }); return }
+        .Home => { mac_choose_at(mut s, 0u64); return }
+        .End => { mac_choose_at(mut s, n - 1u64); return }
+        .Up => if line > 0u64 { line - 1u64 } else { last }
+        .Down => if line < last { line + 1u64 } else { 0u64 }
+        .PageUp => if line > jump { line - jump } else { 0u64 }
+        .PageDown => if line + jump < last { line + jump } else { last }
+    }
+    let x = s.mac.rows[i].x
+    let best = lines[to]
+    let end = if to < last { lines[to + 1u64] } else { n }
+    for k in lines[to]..end {
+        if magnitude(s.mac.rows[k].x - x) < magnitude(s.mac.rows[best].x - x) { best = k }
+    }
+    mac_choose_at(mut s, best)
+}
+
+/// What the foot says of the chosen one: a cell bears no name, so it does.
+pub fn grid_name(s: State, mut v: ui.View<Msg>, h: MacHit, width: f32) -> str {
+    if !grid_on(s) { return quick_kind(s.tongue, h) }
+    // What the three actions leave: the same ones stay as the choice moves.
+    let (end, cut) = fit_end(mut v, h.name, ui.Font.sized(12.0, ui.FACE_REGULAR), most(width - 340.0, 60.0))
+    if cut { "${h.name[0u64..end]}…" } else { h.name.clone() }
+}
+
+/// One cell: the emoji on a soft veil. It is run, pulled and scrolled like a
+/// row, and the frame of the chosen one goes around it.
+pub fn grid_cell(s: State, mut v: ui.View<Msg>, h: MacHit, r: MacRow, width: f32, y: f32, live: bool, number: u64) {
+    let key = h.key
+    // While the glass grows they widen with it, as the cards and their mark do.
+    let k = width / s.mosaic.w
+    let x = whole((MAC_SIDE + r.x) * k)
+    let w = whole(r.w * k)
+    let plate = v.style(ui.Style { bg: .Some(veil(0.08)), radius: 14.0 })
+    let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.12)), radius: 14.0 }
+    v.col("${key}-at", place_at(x, y)) { mut v =>
+        v.stack("${key}", ui.Box { w: .Fixed(w), h: .Fixed(r.h) }) { mut v =>
+            v.col("plate", ui.Box { style: plate, w: .Fixed(w), h: .Fixed(r.h) }) { mut v => v.decorative() }
+            if live {
+                named(mut v, "cell", mac_spoken(s.tongue, h, s.mac.home, s.now), w, r.h, face, Msg.MacOpen { key })
+                v.on_drag { e => mac_drag_msg(key, e) }
+                if s.typing && s.mac.picked == key { v.describe(ui.SELECTED, say(s.tongue, "selected", "elegida")) }
+            }
+            if mac_icon_of(s, grid_icon_key(key)) is .Some(image) {
+                v.col("icon-at", place_at(whole((w - GRID_ICON) / 2.0), whole((r.h - GRID_ICON) / 2.0))) { mut v =>
+                    v.image_styled("icon", ui.Size { w: GRID_ICON, h: GRID_ICON }, image, v.style(ui.Style { fade_enter: true }))
+                    v.decorative()
+                }
+            }
+            // With Command held, the number that copies it.
+            if number > 0u64 {
+                let tag = v.style(ui.Style { bg: .Some(shade(0.6)), radius: 6.0 })
+                let ink = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(10.5, ui.FACE_SEMIBOLD, .Center) })
+                v.col("number-at", place_at(3.0, 3.0)) { mut v =>
+                    v.col("number", ui.Box { style: tag, w: .Fixed(24.0), h: .Fixed(15.0), justify: .Center }) { mut v =>
+                        v.decorative()
+                        v.text_box("t", "⌘${number}", .Fill, .Hug, ink)
+                    }
+                }
+            }
+            // Its words would not fit: a tick says it was copied, and a mark
+            // that it was not. VoiceOver is told in words: see "news_of".
+            if s.copied == key {
+                let over = v.style(ui.Style { bg: .Some(shade(0.72)), radius: 14.0, fade_enter: true, fade_exit: true })
+                let done = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(24.0, ui.FACE_BOLD, .Center) })
+                v.col("done", ui.Box { style: over, w: .Fixed(w), h: .Fixed(r.h), justify: .Center }) { mut v =>
+                    v.decorative()
+                    v.text_box("t", if s.said == SAID_COPIED { "✓" } else { "!" }, .Fill, .Hug, done)
+                }
+            }
+        }
+        // The wheel over a cell goes on to the list, as over a row.
+        if live {
+            v.on_input { move e =>
+                match e.kind {
+                    .Wheel { dy, precise, .. } => .Send(Msg.Scroll { dy, precise })
+                    _ => .Pass
+                }
+            }
+        }
+    }
+}
+
+// ---- data ----
 
 const GLYPH_SIGNS: [str; 91] = [
     "→|Right arrow|next to|Flecha derecha|siguiente hacia",

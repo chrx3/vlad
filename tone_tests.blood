@@ -111,7 +111,9 @@ test "Enter and Command Enter use the tone, and what was learned stays with the 
     e.s.habits = [Habit { typed: ":", key, times: 1u64, at: NOW_A }]
     e.s.tone = 5u64
     mac_show(mut e.s)
-    assert glyphs_of(e.s).len() == 1u64 && glyphs_of(e.s)[0u64] == "👋🏿"
+    // On top, and not again among the people.
+    assert glyphs_of(e.s).len() == glyph_count() && glyphs_of(e.s)[0u64] == "👋🏿" && e.s.mac.heads[0u64].text == "Most Used"
+    assert [g.clone() for g in glyphs_of(e.s) if g == "👋🏿"].len() == 1u64
     let p = waving()
     p.s.tone = 2u64
     mac_show(mut p.s)

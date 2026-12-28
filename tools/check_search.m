@@ -481,6 +481,27 @@ static void glyphs(void) {
         }
     }
     check(!bad, "emoji, signs and samples are whole at 1x and 2x");
+    // In a cell of the grid, which is a plate already, a sign has none of its
+    // own and nothing is cut at its larger size.
+    int plated = 0;
+    for (NSString *what in @[@"→", @"©", @"…", @"🔥", @"🇨🇱"]) {
+        for (size_t side = 40; side <= 80; side += 40) {
+            NSData *data = picture([@"cell:" stringByAppendingString:what], side);
+            const uint8_t *p = data.bytes;
+            int inked = 0, edge = 0;
+            for (size_t i = 0; data && i < side * side; i++) {
+                size_t x = i % side, y = i / side;
+                if (p[i * 4 + 3] < 8) continue;
+                inked++;
+                edge += x == 0 || y == 0 || x == side - 1 || y == side - 1;
+            }
+            // A plate would ink the point a sixth of the way in from a corner.
+            size_t near = side / 6;
+            BOOL bare = data && p[(near * side + near) * 4 + 3] < 8;
+            if (inked < 4 || edge || (!bare && what.length < 2)) { plated++; printf("     %s in a cell at %zu: %d inked, %d on the edge, bare %d\n", what.UTF8String, side, inked, edge, bare); }
+        }
+    }
+    check(!plated, "in a cell of the grid a sign has no plate and nothing is cut");
     // A tone of skin is drawn in its own colours, as one picture: were the
     // sequence not known, the modifier would come out beside a yellow one.
     int same = 0;

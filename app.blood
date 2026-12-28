@@ -1094,7 +1094,7 @@ fn search(s: State, mut v: ui.View<Msg>, b: Pane) {
             })
             v.field("search", empty, value, ui.FieldSpec { w: .Fixed(at.search_w), h: .Fixed(at.search_h), style: ink }, |move text| Msg.Query(move text))
             // The field edits with these keys unless they are bound to it.
-            if s.want_open && !covered(s) { if s.launch { launch_arrows(mut v, true) } else { edit_keys(s, mut v, true) } }
+            if s.want_open && !covered(s) { if s.launch { launch_arrows(mut v, true); grid_arrows(s, mut v, true) } else { edit_keys(s, mut v, true) } }
             deed_field(s, mut v)
         } else {
             let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.12)), corners: .Capsule }
