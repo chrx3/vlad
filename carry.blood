@@ -284,6 +284,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         cmds.quit()
     } else if what == HEARD_REACH {
         s.reached.fresh = true
+    } else if what == HEARD_RUNNING {
+        s.quit.fresh = true
     } else if what == HEARD_DEED {
         deed_heard(mut s, a, b, mut cmds)
     } else if what == HEARD_SHEET {

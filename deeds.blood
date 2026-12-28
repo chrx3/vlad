@@ -146,6 +146,7 @@ pub fn deed_ask(mut s: State) {
     let t = s.tongue
     for i in 0u64..s.mac.hits.len() {
         if s.mac.hits[i].key != s.deeds.armed { continue }
+        if quit_asking(mut s, i) { continue }
         let code = s.mac.hits[i].path.clone()
         s.mac.hits[i].name = if code == "restart" { say(t, "Press Enter again to restart", "Enter otra vez para reiniciar") }
             else if code == "shutdown" { say(t, "Press Enter again to shut down", "Enter otra vez para apagar") }
@@ -162,6 +163,19 @@ pub fn deed_disarm(mut s: State) -> bool {
     true
 }
 
+/// The row of that key asks to be chosen again.
+pub fn deed_arm(mut s: State, key: u64) {
+    s.deeds.armed = key
+    s.deeds.sure = false
+    s.deeds.asks += 1u64
+    s.deeds.wait = true
+    s.mac.picked = key
+    s.keys.finding = false
+    // The pointer may rest where it is: moving it takes the question back.
+    s.keys.sample = true
+    mac_show(mut s)
+}
+
 /// Before a command runs. True when there is nothing else to do: it only asked,
 /// or it was sent from here and the panel stays.
 pub fn deed_holds(mut s: State, i: u64) -> bool {
@@ -175,15 +189,7 @@ pub fn deed_holds(mut s: State, i: u64) -> bool {
     if !ours { return false }
     if turns_off(code) {
         if s.deeds.armed != key {
-            s.deeds.armed = key
-            s.deeds.sure = false
-            s.deeds.asks += 1u64
-            s.deeds.wait = true
-            s.mac.picked = key
-            s.keys.finding = false
-            // The pointer may rest where it is: moving it takes the question back.
-            s.keys.sample = true
-            mac_show(mut s)
+            deed_arm(mut s, key)
             return true
         }
         if !s.deeds.sure { return true }
@@ -268,6 +274,7 @@ pub fn deed_words(t: Tongue, said: u64) -> str {
     let a = said - SAID_DEED
     let what = a / 1000u64
     let n = a % 1000u64
+    if quit_words(t, what) is .Some(words) { return words }
     match what {
         DEED_VOLUME => say(t, "Volume ${n}%", "Volumen al ${n} %")
         DEED_MUTED => say(t, "Sound muted", "Sonido silenciado")

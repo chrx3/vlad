@@ -39,7 +39,7 @@ const RUN_SETTINGS: str = "settings"
 pub fn is_file(kind: MacKind) -> bool {
     match kind {
         .App | .Folder | .Document | .Image | .Other => true
-        .Setting | .Sum | .Command | .Clip | .Site | .Web | .Glyph | .Tint | .Snippet | .Window | .Item => false
+        .Setting | .Sum | .Command | .Clip | .Site | .Web | .Glyph | .Tint | .Snippet | .Window | .Item | .Running => false
     }
 }
 
@@ -50,6 +50,7 @@ pub fn launch_on(mut s: State) {
     // The chance to take back a deletion went with the history.
     lose(mut s)
     s.launch = true
+    s.quit.read = false
     s.welcome = false
     s.convert.on = false
     s.aside = Aside.None
@@ -343,6 +344,7 @@ pub fn launch_compose(mut s: State) -> f32 {
         add_system(mut s)
         add_reach(mut s)
         add_windows(mut s)
+        let _ = add_quitting(mut s, typed)
         deed_ask(mut s)
         add_favourites(mut s, mut y)
         let recent: Vec<MacHit> = [h.clone() for h in s.mac.recent if !is_starred(s, h.key)]
@@ -360,6 +362,8 @@ pub fn launch_compose(mut s: State) -> f32 {
     add_system(mut s)
     add_reach(mut s)
     add_windows(mut s)
+    let quitting = add_quitting(mut s, typed)
+    let later = logging_out(typed)
     let whole_alias = add_aliased(mut s, fold(typed))
     let order: Vec<u64> = []
     for i in mac_order(s) {
@@ -370,6 +374,8 @@ pub fn launch_compose(mut s: State) -> f32 {
     deed_ask(mut s)
     // Its alias typed whole, a row goes before everything.
     if whole_alias is .Some(at) { put_row(mut s, at, mut y) }
+    // Those to quit lead, but not while logging out is being typed.
+    if !later { for at in quitting { put_row(mut s, at, mut y) } }
     let near = add_snippets(mut s, typed, mut y)
     quick_first(mut s, typed, mut order, mut y)
     add_tint(mut s, typed, mut y)
@@ -389,6 +395,7 @@ pub fn launch_compose(mut s: State) -> f32 {
     for i in 0u64..order.len() {
         if i == LAUNCH_BEST { break }
         put_row(mut s, order[i], mut y)
+        if later && i == 0u64 { for at in quitting { put_row(mut s, at, mut y) } }
     }
     quick_aside(mut s, typed, mut y)
     put_snippets(mut s, near, sure, mut y)
@@ -402,7 +409,7 @@ pub fn launch_compose(mut s: State) -> f32 {
         put_row(mut s, order[i], mut y)
     }
     quick_web(mut s, typed, mut y)
-    let waiting = order.is_empty() && whole_alias is .None && !launch_settled(s)
+    let waiting = order.is_empty() && quitting.is_empty() && whole_alias is .None && !launch_settled(s)
     if s.mac.state == MAC_OFF || waiting {
         s.mac.note = if waiting { searching_words(t) } else { mac_note(s, 1u64) }
         s.mac.note_y = y
@@ -503,6 +510,7 @@ pub fn launch_run(mut s: State, i: u64) -> bool {
     if quick_run(mut s, i) { return true }
     if snippet_run(mut s, i) { return true }
     if deed_holds(mut s, i) { return true }
+    if quit_run(mut s, i) { return true }
     if reach_run(mut s, i) { return true }
     let kind = s.mac.hits[i].kind
     if kind == MacKind.Command {
@@ -527,6 +535,7 @@ pub fn open_word(t: Tongue, kind: MacKind) -> str {
         .Sum | .Clip | .Glyph | .Tint | .Snippet => say(t, "Copy", "Copiar")
         .Command | .Item => say(t, "Run", "Ejecutar")
         .Window => say(t, "Switch", "Cambiar")
+        .Running => say(t, "Quit", "Cerrar")
         .Web => say(t, "Search", "Buscar")
         _ => say(t, "Open", "Abrir")
     }

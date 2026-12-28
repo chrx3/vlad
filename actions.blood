@@ -48,13 +48,16 @@ fn copies_text(kind: MacKind) -> bool { kind == MacKind.Sum || kind == MacKind.C
 pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
     let t = s.tongue
     let out: Vec<Action> = []
-    let opens = if h.kind == MacKind.Command { "play" } else if h.kind == MacKind.Web { "magnifyingglass" } else if copies_text(h.kind) { "doc.on.doc" } else { "arrow.up.forward.app" }
+    let opens = if h.kind == MacKind.Running { "xmark.circle" } else if h.kind == MacKind.Command { "play" } else if h.kind == MacKind.Web { "magnifyingglass" } else if copies_text(h.kind) { "doc.on.doc" } else { "arrow.up.forward.app" }
     out.push(action(ACT_MAC_OPEN, quick_word(t, h), "⏎", opens))
     if is_file(h.kind) {
         out.push(action(ACT_MAC_REVEAL, say(t, "Show in Finder", "Mostrar en el Finder"), "⌘⏎", "folder"))
         out.push(action(ACT_MAC_LOOK, say(t, "Quick Look", "Vista rápida"), "⌘Y", "eye"))
         out.push(action(ACT_MAC_COPY, say(t, "Copy", "Copiar"), "⌘C", "doc.on.doc"))
         out.push(action(ACT_MAC_PATH, say(t, "Copy Path", "Copiar ruta"), "⌥⌘C", "text.quote"))
+        if h.kind == MacKind.App && quit_running(s, h.path) is .Some(_) { out.push(action(ACT_QUIT, say(t, "Quit", "Cerrar"), "", "xmark.circle")) }
+    } else if h.kind == MacKind.Running {
+        out.push(action(ACT_QUIT_FORCE, say(t, "Force Quit…", "Forzar cierre…"), "", "xmark.octagon"))
     } else if h.kind == MacKind.Site || h.kind == MacKind.Web {
         out.push(action(ACT_MAC_COPY, say(t, "Copy Address", "Copiar dirección"), "⌘C", "link"))
     } else if copies_text(h.kind) {
@@ -226,6 +229,8 @@ fn action_run(mut s: State, h: MacHit, code: u64, mut cmds: ui.Cmds<Msg>) {
         if mac_row_of(s, h.key) is .Some(i) { follow_span(mut s, mac_top(s) + s.mac.rows[i].y, MAC_ROW) }
     } else if code == ACT_SNIPPET_DROP {
         drop_snippet(mut s, h.path)
+    } else if code == ACT_QUIT || code == ACT_QUIT_FORCE {
+        quit_act(mut s, h, code, mut cmds)
     } else if code == ACT_PASTE {
         let _ = paste_row(mut s, h.key)
     } else if code == ACT_MAC_LOOK {

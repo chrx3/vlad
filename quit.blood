@@ -1,0 +1,273 @@
+namespace vlad
+
+// Quitting apps from the launcher: "quit" or "cerrar" and a name. The apps are
+// read by native/quit.m when the launcher opens and when one opens or closes,
+// never for a key typed. Quitting asks the app, as its menu does, so that it can
+// ask to save; forcing it, and quitting all of them, take two choices (see
+// deeds.blood). All of it is pure but "feed_quit".
+
+/// As in native/vlad.h: apps opened or closed, and what is told of one.
+pub const HEARD_RUNNING: u64 = 36u64
+const QUIT_STILL: u64 = 40u64
+const QUIT_GONE: u64 = 41u64
+// Of the list of actions.
+pub const ACT_QUIT: u64 = 80u64
+pub const ACT_QUIT_FORCE: u64 = 81u64
+const DO_QUIT_ALL: str = "quit.all"
+/// How "native/quit.m" is told to go about it.
+const QUIT_ASK: u64 = 0u64
+const QUIT_FORCE: u64 = 1u64
+/// The most apps a name brings, the most read and the bytes they take.
+const QUIT_SHOWN: u64 = 5u64
+const QUIT_MOST: u64 = 200u64
+const QUIT_BYTES: u64 = 65536u64
+
+/// An app that is open.
+pub struct Running {
+    /// What tells it apart from any other that ever has its process number: that
+    /// number, when it started and its bundle, with tabs between.
+    who: str
+    name: str
+    /// Where it is, empty if unknown.
+    path: str
+}
+
+/// What the native side is asked to do with one.
+pub struct QuitOrder {
+    who: str
+    force: bool
+}
+
+pub struct Quit {
+    /// The one in front first, as they were when the launcher opened.
+    apps: Vec<Running> = []
+    read: bool = false
+    /// Apps opened or closed since.
+    fresh: bool = false
+    orders: Vec<QuitOrder> = []
+}
+
+// ---- what is typed ----
+
+/// What follows "quit", "cerrar" or "salir de", empty when nothing does.
+pub fn quit_verb(typed: str) -> Option<str> {
+    let small = fold(typed.trim())
+    for verb in ["quit", "cerrar", "salir de"] {
+        if small == verb { return .Some("") }
+        if small.starts_with("${verb} ") { return .Some(small[verb.len() + 1u64..small.len()].clone()) }
+    }
+    .None
+}
+
+/// "quit all", "cerrar todas las apps": all of them, said whole.
+pub fn quits_all(typed: str) -> bool {
+    let .Some(rest) = quit_verb(typed) else { return false }
+    let every = false
+    for word in rest.split(" ") {
+        if word.is_empty() { continue }
+        if word == "all" || word == "todas" || word == "todo" { every = true; continue }
+        let goes = false
+        for other in ["apps", "aplicaciones", "las", "the"] { if other.starts_with(word) { goes = true } }
+        if !goes { return false }
+    }
+    every
+}
+
+/// "cerrar ses…" is logging out, and that stays first.
+pub fn logging_out(typed: str) -> bool {
+    let small = fold(typed.trim())
+    small.len() > 7u64 && "cerrar sesion".starts_with(small)
+}
+
+// ---- the rows ----
+
+fn quit_all_key() -> u64 { mac_key("vlad:${DO_QUIT_ALL}") }
+
+fn quit_key(who: str) -> u64 { mac_key("vlad:quit:${who}") }
+
+/// Their rows, among what the launcher looks through, and those that go on top
+/// for what was typed.
+pub fn add_quitting(mut s: State, typed: str) -> Vec<u64> {
+    let t = s.tongue
+    let out: Vec<u64> = []
+    let all = quits_all(typed)
+    // A favorite or one with an alias is there to be found.
+    if all || favourite_at(s, quit_all_key()) is .Some(_) {
+        let at = add_own(mut s, MacHit {
+            key: quit_all_key(), kind: MacKind.Command, name: say(t, "Quit All Apps", "Cerrar todas las apps")
+            other: say(t, "Cerrar todas las apps", "Quit All Apps"), path: DO_QUIT_ALL.clone(), icon: "symbol:xmark.square"
+            about: say(t, "Asks twice. Apps can ask to save", "Pide confirmar. Las apps piden guardar")
+        })
+        if all { out.push(at) }
+    }
+    if all { return out }
+    let .Some(rest) = quit_verb(typed) else { return out }
+    let words = mac_words(rest)
+    let keys: Vec<u64> = []
+    for i in 0u64..s.quit.apps.len() {
+        let tier = if words.is_empty() { TIER_EXACT } else { app_tier(s.quit.apps[i].name, words) }
+        // The place breaks ties: the order they are in.
+        if tier != TIER_NONE { keys.push(tier * 1000u64 + (999u64 - i)) }
+    }
+    keys.sort()
+    let most = if words.is_empty() { keys.len() } else if keys.len() < QUIT_SHOWN { keys.len() } else { QUIT_SHOWN }
+    for n in 0u64..most {
+        let i = 999u64 - keys[keys.len() - 1u64 - n] % 1000u64
+        let name = s.quit.apps[i].name.clone()
+        let who = s.quit.apps[i].who.clone()
+        let path = s.quit.apps[i].path.clone()
+        out.push(add_own(mut s, MacHit {
+            key: quit_key(who), kind: MacKind.Running, name: say(t, "Quit ${name}", "Cerrar ${name}"), path: who
+            icon: if path.is_empty() { "symbol:xmark.circle" } else { path }
+            about: say(t, "It can ask you to save first", "Puede pedirte que guardes antes")
+        }))
+    }
+    out
+}
+
+/// Those that are not found by their name among the rest: they are placed on top.
+pub fn quit_stray(s: State, i: u64) -> bool {
+    let h = s.mac.hits[i]
+    if h.kind == MacKind.Running { return true }
+    if h.kind != MacKind.Command || h.path != DO_QUIT_ALL { return false }
+    let alias = alias_of(s, h.key)
+    alias.is_empty() || !alias.starts_with(fold(s.query.trim()))
+}
+
+/// The open app that is at that place, if one is.
+pub fn quit_running(s: State, path: str) -> Option<str> {
+    if path.is_empty() { return .None }
+    for a in s.quit.apps { if a.path == path { return .Some(a.who.clone()) } }
+    .None
+}
+
+/// What the armed row says, if it is one of these: see "deed_ask".
+pub fn quit_asking(mut s: State, i: u64) -> bool {
+    let t = s.tongue
+    let h = s.mac.hits[i]
+    if h.kind == MacKind.Running {
+        let name = ""
+        for a in s.quit.apps { if a.who == h.path { name = a.name.clone() } }
+        // The picture of a name with emoji would not follow.
+        s.mac.hits[i].name = if has_emoji(name) || name.is_empty() { say(t, "Press Enter again to force quit", "Enter otra vez para forzar el cierre") }
+            else { say(t, "Press Enter again to force quit ${name}", "Enter otra vez para forzar ${name}") }
+        s.mac.hits[i].about = say(t, "Unsaved changes are lost", "Se pierde lo que no guardaste")
+        return true
+    }
+    if h.kind != MacKind.Command || h.path != DO_QUIT_ALL { return false }
+    s.mac.hits[i].name = say(t, "Press Enter again to quit all apps", "Enter otra vez para cerrar todas")
+    s.mac.hits[i].about = say(t, "Any other key cancels", "Cualquier otra tecla lo cancela")
+    true
+}
+
+// ---- what is done ----
+
+/// The launcher gets out of the way. A floating drop has no notch to say in what
+/// goes wrong: it stays, and the row says it.
+fn quit_leave(mut s: State) {
+    if s.mode == Mode.Floating && !s.lent {
+        mac_show(mut s)
+        return
+    }
+    drop_keys(mut s)
+    set_open(mut s, false)
+}
+
+/// Before a row runs: true if it was one of these. An armed row of an app is one
+/// to be forced.
+pub fn quit_run(mut s: State, i: u64) -> bool {
+    let kind = s.mac.hits[i].kind
+    let all = kind == MacKind.Command && s.mac.hits[i].path == DO_QUIT_ALL
+    if kind != MacKind.Running && !all { return false }
+    let key = s.mac.hits[i].key
+    let who = s.mac.hits[i].path.clone()
+    let armed = s.deeds.armed == key
+    if armed && !s.deeds.sure { return true }
+    if all && !armed {
+        deed_arm(mut s, key)
+        return true
+    }
+    s.deeds.armed = 0u64
+    s.deeds.ran = key
+    if all {
+        for a in s.quit.apps { s.quit.orders.push(QuitOrder { who: a.who.clone(), force: false }) }
+    } else {
+        s.quit.orders.push(QuitOrder { who, force: armed })
+    }
+    quit_leave(mut s)
+    true
+}
+
+/// "Quit" on the row of an open app, or "Force Quit" on one of the rows above,
+/// which only asks.
+pub fn quit_act(mut s: State, h: MacHit, code: u64, mut cmds: ui.Cmds<Msg>) {
+    s.deeds.ran = h.key
+    if code == ACT_QUIT {
+        let .Some(who) = quit_running(s, h.path) else { return }
+        s.quit.orders.push(QuitOrder { who, force: false })
+        quit_leave(mut s)
+    } else if mac_row_of(s, h.key) is .Some(_) {
+        deed_arm(mut s, h.key)
+    } else {
+        // It closed while the list of actions was open.
+        quit_leave(mut s)
+        deed_heard(mut s, QUIT_GONE * 1000u64, 0u64, mut cmds)
+    }
+}
+
+pub fn quit_words(t: Tongue, what: u64) -> Option<str> {
+    if what == QUIT_STILL { return .Some(say(t, "That app is still open", "Esa app sigue abierta")) }
+    if what == QUIT_GONE { return .Some(say(t, "That app is already closed", "Esa app ya está cerrada")) }
+    .None
+}
+
+// ---- what comes back ----
+
+/// Takes in the open apps, one per line: process, start, bundle, name and place.
+/// While the launcher stays open those already there keep their order, and one
+/// about to be forced stays even if it has gone: choosing it again says so.
+pub fn quit_read(mut s: State, text: str) {
+    let next: Vec<Running> = []
+    for line in text.split("\n") {
+        let f = line.split("\t")
+        if f.len() != 5u64 || number(f[0u64]) == 0u64 || f[3u64].is_empty() || next.len() == QUIT_MOST { continue }
+        next.push(Running { who: "${f[0u64]}\t${f[1u64]}\t${f[2u64]}", name: f[3u64].clone(), path: f[4u64].clone() })
+    }
+    if s.quit.read {
+        let kept: Vec<Running> = []
+        for old in s.quit.apps {
+            let here = false
+            for n in next { if n.who == old.who { here = true } }
+            if here || s.deeds.armed == quit_key(old.who) { kept.push(old.clone()) }
+        }
+        for n in next {
+            let had = false
+            for k in kept { if k.who == n.who { had = true } }
+            if !had { kept.push(n.clone()) }
+        }
+        next = move kept
+    }
+    s.quit.apps = move next
+    s.quit.read = true
+    s.quit.fresh = false
+    if s.launch { mac_show(mut s) }
+}
+
+/// Does what was asked, and reads the open apps while the launcher is open. Says
+/// whether there is something new to draw.
+pub fn feed_quit(mut s: State) -> bool needs { Native } {
+    for o in std.mem.replace(mut s.quit.orders, []) {
+        let _ = Native.quit_app(if o.force { QUIT_FORCE } else { QUIT_ASK }, std.bytes.of_str(o.who))
+    }
+    if !(s.launch && s.want_open) {
+        s.quit.apps = []
+        s.quit.read = false
+        return false
+    }
+    if s.quit.read && !s.quit.fresh { return false }
+    let buf = std.Vec.with_capacity<u8>(QUIT_BYTES)
+    for _i in 0u64..QUIT_BYTES { buf.push(0u8) }
+    let n = Native.running(mut buf.items.slice_mut(0u64, QUIT_BYTES))
+    quit_read(mut s, std.text.from_utf8_lossy(buf.view_of()[0u64..n]))
+    true
+}
