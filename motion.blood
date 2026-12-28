@@ -133,6 +133,8 @@ pub struct State {
     putting: Putting = Putting {}
     /// Texts of one's own found by a name: see snippets.blood.
     snippets: Snippets = Snippets {}
+    /// What was jotted down: see notes.blood.
+    notes: Notes = Notes {}
     /// The windows or the menus of other apps, when the launcher lists them.
     reached: Reach = Reach {}
     recipes: Recipes = Recipes {}
@@ -295,6 +297,10 @@ pub enum Order {
     Put
     /// The snippets changed.
     Snippets
+    /// The notes changed.
+    Notes
+    /// What was written is kept as a note.
+    Note
     /// A copy is kept as a snippet.
     Keep
     Convert(ConvertOrder)

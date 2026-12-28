@@ -212,6 +212,7 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
     }
     quick_screens(mut out, t)
     snippet_screens(mut out, t)
+    note_screens(mut out, t)
     tone_screens(mut out, t)
     // The other commands, kept awake and asking to be chosen again, and what is
     // said of how each went.
@@ -233,14 +234,14 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
         written(mut out, s)
         for h in s.mac.hits { out.push(mac_spoken(t, h, s.mac.home, s.now)) }
     }
-    for said in [SAID_KEPT, SAID_TOO_LONG, SAID_NO_ROOM] { out.push(said_words(t, said)) }
+    for said in [SAID_KEPT, SAID_TOO_LONG, SAID_NO_ROOM, SAID_NOTE, SAID_NOTE_UNSAVED] { out.push(said_words(t, said)) }
     for what in 1u64..=25u64 { for n in 0u64..3u64 { out.push(said_words(t, SAID_DEED + what * 1000u64 + n)) } }
     for what in 30u64..=32u64 { out.push(said_words(t, SAID_DEED + what * 1000u64)) }
     for what in 40u64..=41u64 { out.push(said_words(t, SAID_DEED + what * 1000u64)) }
     reach_screens(mut out, t)
     recipe_screens(mut out, t)
     quit_screens(mut out, t)
-    for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Site, MacKind.Web, MacKind.Glyph, MacKind.Tint, MacKind.Snippet, MacKind.Window, MacKind.Item, MacKind.Running] {
+    for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Site, MacKind.Web, MacKind.Glyph, MacKind.Tint, MacKind.Snippet, MacKind.Note, MacKind.Window, MacKind.Item, MacKind.Running] {
         out.push(mac_menu(t, kind))
         out.push(mac_kind_word(t, kind))
     }
@@ -443,6 +444,43 @@ fn quick_screens(mut out: Vec<str>, t: Tongue) {
             out.push(quick_menu(t, h))
             out.push(quick_word(t, h))
             out.push(quick_kind(t, h))
+        }
+    }
+}
+
+/// Notes: offered, saved, listed, found, their list and the writing over one.
+fn note_screens(mut out: Vec<str>, t: Tongue) {
+    let asked = say(t, "notes ", "notas ")
+    let offered = say(t, "note 1 2 3", "nota 1 2 3")
+    for (query, kept) in [(offered.clone(), 1u64), (offered.clone(), 500u64), (asked.clone(), 1u64), (asked.clone(), 0u64), ("alpha", 1u64)] {
+        let s = open_at(t, plain_clips())
+        launch_on(mut s)
+        s.turn = Spring { x: 1.0 }
+        for i in 0u64..kept { s.notes.list.push(Note { at: i + 1u64, pinned: i == 0u64, text: "https://a.cl alpha" }) }
+        s.query = query.clone()
+        launch_answer(mut s, MAC_DONE, "")
+        s.size.w = Spring { x: LAUNCH_W }
+        s.size.h = Spring { x: LAUNCH_H }
+        for h in s.mac.hits {
+            if h.kind != MacKind.Note && !about_notes(h) { continue }
+            out.push(mac_spoken(t, h, s.mac.home, s.now))
+            out.push(quick_menu(t, h))
+            out.push(quick_word(t, h))
+            out.push(quick_kind(t, h))
+        }
+        for h in s.mac.heads { out.push(h.text.clone()) }
+        // Only one of them is drawn: a walk has little time.
+        if query != "alpha" { continue }
+        written(mut out, s)
+        let cmds = ui.Cmds<Msg>.new()
+        let _ = actions_take(mut s, Msg.Actions, mut cmds)
+        written(mut out, s)
+        let _ = actions_take(mut s, Msg.Act { code: ACT_NOTE_EDIT }, mut cmds)
+        out.push(actions_hint(s))
+        for typed in ["", "uno", "1".repeat(5001u64)] {
+            let _ = actions_take(mut s, Msg.Query(typed.clone()), mut cmds)
+            out.push(s.actions.note.clone())
+            for r in s.actions.rows { out.push(s.mac.hits[r.hit].name.clone()) }
         }
     }
 }

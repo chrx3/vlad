@@ -356,7 +356,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   interface: `historial.log`, `ajustes` and its keys and values, `costumbres`,
   `favoritos`,
   `conversiones`,
-  `atajos`, `conversiones`, `temporizadores`,
+  `atajos`, `conversiones`, `temporizadores`, `notas`,
   `images/`, `texts/` and `arrastre/`.
 
 ## 10. Accessibility
@@ -718,6 +718,23 @@ checks the ones marked **[test]**; the rest are checked by looking.
   sleep is told once on waking, saying how long ago. No system notification.
   **[test]** (`tools/check_timer.m`)
 
+- A note is jotted down by "note buy bread" or "nota comprar pan": only the word
+  at the start, a space and something after it. "Save Note" is the first row,
+  but for a file whose name starts with all that was typed. Enter saves, the row
+  says so and the launcher waits for another. **[test]**
+- "notes" or "notas" lists them, the pinned first and then the newest, each with
+  when it was written; alone, after an app of that name, and with a space, first.
+  What follows filters. A search finds at most 3 by their text, under apps, files
+  and copies. **[test]** A note has no favorite nor alias.
+- Enter copies a note and ⌘⏎ pastes it. ⌘K edits it in the field of the menu,
+  pins it or deletes it, and deleting asks on the row. **[test]**
+- The field is one line: the line breaks of a pasted text show as spaces and come
+  back on saving if it is what was last copied. Editing keeps those outside what
+  changed. **[test]**
+- Notes live in "notas", whole or not at all, for this user only, up to 500 of up
+  to 5,000 characters. A broken line is left out alone, none is deleted to make
+  room and clearing the history leaves them. **[test]**
+
 ### Answers
 
 - An answer (a sum, a unit, a day, an hour or a colour typed) is not one more
@@ -737,7 +754,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
 
 ### The panel beside the list
 
-- With a copy, a snippet or a file chosen for 0.12 s the list narrows to the
+- With a copy, a snippet, a note or a file chosen for 0.12 s the list narrows to the
   left of 270 pt and the panel shows it on the right. Between two of those it
   changes at once; on any other row the list is whole again. Running down the
   list does not open and shut it. The frame of the chosen row changes width

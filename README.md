@@ -157,7 +157,8 @@ Type and press Enter:
 | A sum: `200+19%`, `(3+4)*2`, `sqrt(16)`, or one of the questions below | Copies the answer |
 | Something you copied | Copies it again |
 | The name of a snippet of yours, or its start | Copies its text, with what it has between braces filled in |
-| An answer, a copy, an emoji, a color or a snippet, with ⌘Enter | Copies it, closes and pastes it in the app you were in (needs Accessibility) |
+| `note buy bread` · `notes` | Saves a note; lists them, and what you type next filters them. ⌘K edits, pins or deletes one. Plain text, on your Mac only |
+| An answer, a copy, an emoji, a color, a snippet or a note, with ⌘Enter | Copies it, closes and pastes it in the app you were in (needs Accessibility) |
 | A web address: `github.com` | Opens it in your browser |
 | `:fire` or `:fuego` | Shows the emoji and signs (`→`, `⌘`, `€`) in a grid to copy one; `:` alone shows them all by group. A plain word shows a few under the rest |
 | ⌘K on an emoji of people or hands › Skin Tone… | Chooses one tone for all of them, kept for next time |

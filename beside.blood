@@ -1,6 +1,6 @@
 namespace vlad
 
-// What the chosen copy, snippet or file of the launcher holds, on a panel to the
+// What the chosen copy, snippet, note or file of the launcher holds, on a panel to the
 // right of its list, which narrows for it: its content, and under it a few lines
 // of data. A copy says what the history already holds, and of a file only the
 // picture and the facts macOS gives (native/beside.m): Vlad does not read it.
@@ -88,10 +88,10 @@ pub struct FileFacts {
 
 // ---- which row has one ----
 
-/// A copy, a snippet or a file: the rest says all it has on its row.
+/// A copy, a snippet, a note or a file: the rest says all it has on its row.
 fn beside_worthy(kind: MacKind) -> bool {
     match kind {
-        .Clip | .Snippet | .Folder | .Document | .Image | .Other => true
+        .Clip | .Snippet | .Note | .Folder | .Document | .Image | .Other => true
         .App | .Setting | .Sum | .Command | .Site | .Web | .Glyph | .Tint | .Window | .Item | .Running => false
     }
 }
@@ -336,6 +336,13 @@ pub fn beside_read(s: State, key: u64, w: f32, tall: f32) -> BesideShown needs {
         let .Some(at) = snippet_at(s.snippets.list, h.path) else { return out }
         let text = s.snippets.list[at].text.clone()
         out.facts = [(say(t, "Type", "Tipo"), say(t, "Snippet", "Fragmento")), (say(t, "Characters", "Caracteres"), beside_count(t, beside_letters(text)))]
+        out.look = BesideLook.Text
+        let as_clip = Clip { id: key, at: 0u64, kind: Kind.Text, bytes: 0u64, look: Look.Plain }
+        out.sheet = beside_sheet(t, as_clip, text, w, beside_content(tall, out.facts.len()))
+    } else if h.kind == MacKind.Note {
+        let text = note_text(s, h.path)
+        if text.is_empty() { return out }
+        out.facts = [(say(t, "Written", "Escrita"), mac_date(t, number(h.path), s.now)), (say(t, "Characters", "Caracteres"), beside_count(t, beside_letters(text)))]
         out.look = BesideLook.Text
         let as_clip = Clip { id: key, at: 0u64, kind: Kind.Text, bytes: 0u64, look: Look.Plain }
         out.sheet = beside_sheet(t, as_clip, text, w, beside_content(tall, out.facts.len()))

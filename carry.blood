@@ -49,6 +49,9 @@ pub const SAID_GONE: u64 = 7u64
 pub const SAID_KEPT: u64 = 8u64
 pub const SAID_TOO_LONG: u64 = 9u64
 pub const SAID_NO_ROOM: u64 = 10u64
+// Of a note: see notes.blood.
+pub const SAID_NOTE: u64 = 20u64
+pub const SAID_NOTE_UNSAVED: u64 = 21u64
 
 /// A reading this slow is the first one, which readies the model.
 pub const SLOW_MS: i64 = 2000i64
@@ -64,6 +67,8 @@ pub fn said_words(t: Tongue, said: u64) -> str {
     else if said == SAID_KEPT { say(t, "Snippet saved", "Fragmento guardado") }
     else if said == SAID_TOO_LONG { say(t, "Too long for a snippet", "Muy largo para fragmento") }
     else if said == SAID_NO_ROOM { say(t, "No room for another snippet", "No caben más fragmentos") }
+    else if said == SAID_NOTE { say(t, "Note saved", "Nota guardada") }
+    else if said == SAID_NOTE_UNSAVED { say(t, "Couldn't save", "No se pudo guardar") }
     else if said >= SAID_DEED { deed_words(t, said) }
     else if said >= ACT_CUT { improve_words(t, said) }
     else { say(t, "Copied", "Copiado") }

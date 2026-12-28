@@ -692,6 +692,66 @@ fn action_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     settle_all(mut s)
     shot(move s, "${dir}/67-lanzador-poner-alias.png")
     corner_shots(dir, t)
+    note_shots(dir, t)
+}
+
+/// Notes: offered, saved, listed beside its panel, its menu, written over,
+/// asking to be deleted, found by a search, none yet and at the least size.
+fn note_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    let offer = say(t, "note buy bread and coffee", "nota comprar pan y café")
+    let listed = say(t, "notes ", "notas ")
+    let found = say(t, "boiler", "caldera")
+    for (name, typed, what, small) in [
+        ("nota-1-guardar", offer.clone(), "", false), ("nota-2-guardada", offer.clone(), "saved", false), ("nota-3-lista", listed.clone(), "", false)
+        ("nota-4-menu", listed.clone(), "menu", false), ("nota-5-editar", listed.clone(), "edit", false), ("nota-6-borrar", listed.clone(), "drop", false)
+        ("nota-7-busqueda", found.clone(), "", false), ("nota-8-sin-notas", listed.clone(), "none", false), ("nota-9-minimo", listed.clone(), "", true), ("nota-9b-minimo-guardar", offer.clone(), "", true)
+    ] {
+        let s = launch_sample(typed, t)
+        s.front.app = "Safari"
+        let day = 86400000u64
+        if what != "none" {
+            s.notes.list = [
+                Note { at: s.now - 40u64 * day, pinned: false, text: say(t, "Ideas for the garden: lemon tree, two chairs, a lamp that is not too bright", "Ideas para el jardín: un limonero, dos sillas y una lámpara que no encandile") }
+                Note { at: s.now - 2u64 * day, pinned: true, text: say(t, "Door code of the building: ask at the desk", "Clave de la puerta del edificio: preguntar en conserjería") }
+                Note { at: s.now - day, pinned: false, text: say(t, "Ask the plumber about the boiler 🔧", "Preguntar al gásfiter por la caldera 🔧") }
+                Note { at: s.now - 600000u64, pinned: false, text: say(t, "Shopping\n\nBread and coffee\nOranges\nSoap for the dishes", "Compras\n\nPan y café\nNaranjas\nLavalozas") }
+            ]
+        }
+        if small {
+            s.screen = Screen { vw: MIN_W, vh: MIN_H, center_x: MIN_W / 2.0, top: MIN_H }
+            snap_size(mut s)
+        }
+        rearrange(mut s)
+        let cmds = ui.Cmds<Msg>.new()
+        if what == "saved" {
+            for r in s.mac.rows {
+                if s.mac.hits[r.hit].path == NOTE_NEW {
+                    let _ = note_run(mut s, r.hit)
+                    break
+                }
+            }
+        }
+        // The one with more lines, so that the panel shows it.
+        if what != "saved" {
+            for r in s.mac.rows {
+                if s.mac.hits[r.hit].kind == MacKind.Note && (s.mac.hits[r.hit].name.starts_with(say(t, "Shopping", "Compras")) || typed == found) {
+                    s.mac.picked = s.mac.hits[r.hit].key
+                    s.keys.finding = false
+                    break
+                }
+            }
+        }
+        mac_show(mut s)
+        if what == "menu" || what == "edit" || what == "drop" { let _ = actions_take(mut s, Msg.Actions, mut cmds) }
+        if what == "edit" { let _ = actions_take(mut s, Msg.Act { code: ACT_NOTE_EDIT }, mut cmds) }
+        if what == "drop" { let _ = actions_take(mut s, Msg.Act { code: ACT_NOTE_DROP }, mut cmds) }
+        for h in s.mac.hits { await_icon(icon_of(h), 64u64) }
+        settle_all(mut s)
+        s.beside.on = beside_row(s) != 0u64
+        s.beside.key = beside_row(s)
+        s.beside.open = Spring { x: if s.beside.on { 1.0 } else { 0.0 } }
+        shot(move s, "${dir}/${name}.png")
+    }
 }
 
 /// The menu of ⌘K over each kind of thing, and the foot that says where it pastes.

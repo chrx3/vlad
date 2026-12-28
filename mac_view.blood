@@ -176,6 +176,8 @@ fn in_apps(path: str, home: str) -> bool {
 /// What a line of the launcher says after the name: only what neither the name
 /// nor the kind at its end already say.
 pub fn line_detail(t: Tongue, h: MacHit, home: str) -> str {
+    // A note says when at its end.
+    if h.kind == MacKind.Note { return "" }
     if h.kind == MacKind.Glyph {
         let words: Vec<str> = [w.clone() for w in h.about.split(", ") if fold(w) != fold(h.name)]
         return std.text.join(words, ", ")
@@ -222,9 +224,9 @@ fn fit_detail(mut v: ui.View<Msg>, s: State, h: MacHit, font: ui.Font, room: f32
     if cut { "${said[0u64..upto].trim()}…" } else { said }
 }
 
-/// What a row of the launcher says at its end: what kind of thing it is, or the
-/// shortcut of a menu item, if it has one.
-fn end_word(t: Tongue, h: MacHit) -> str { if h.kind == MacKind.Item { h.other.clone() } else { quick_kind(t, h) } }
+/// What a row of the launcher says at its end: what kind of thing it is, the
+/// shortcut of a menu item, if it has one, or when a note was written.
+fn end_word(t: Tongue, h: MacHit) -> str { if h.kind == MacKind.Item || h.kind == MacKind.Note { h.other.clone() } else { quick_kind(t, h) } }
 
 /// At the end of a row of the launcher, that word; with Command held, the
 /// number that opens it.

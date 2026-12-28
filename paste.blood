@@ -28,6 +28,7 @@ pub fn paste_row(mut s: State, key: u64) -> bool {
     launch_learn(mut s, i)
     s.putting = if kind == MacKind.Clip { Putting { clip: number(path), paste: true } }
         else if kind == MacKind.Snippet { Putting { snippet: move path, paste: true } }
+        else if kind == MacKind.Note { Putting { text: note_text(s, path), paste: true } }
         else { Putting { text: move path, paste: true } }
     put_away(mut s, key)
     true

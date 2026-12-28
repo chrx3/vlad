@@ -25,11 +25,11 @@ test "Command and K list what can be done with the chosen row, over the results"
     command_k(mut d)
     assert d.s.actions.on && d.s.want_open && d.s.launch && d.s.typing && d.s.mac.orders.is_empty()
     assert rows_said(d.s) == "Open|Show in Finder|Quick Look|Copy|Copy Path|Add to Favorites|Set Alias…"
-    assert about_whom(d.s.tongue, d.s.actions.over ?? return) == "Safari" && chosen_name(d.s) == "Open" && d.s.mac.rows.len() == 13u64
+    assert about_whom(d.s.tongue, d.s.actions.over ?? return) == "Safari" && chosen_name(d.s) == "Open" && d.s.mac.rows.len() == 14u64
     // Its keys are beside each.
     assert d.s.mac.hits[d.s.actions.rows[1u64].hit].about == "⌘⏎"
     command_k(mut d)
-    assert !d.s.actions.on && d.s.want_open && chosen_name(d.s) == "Safari" && d.s.mac.rows.len() == 13u64
+    assert !d.s.actions.on && d.s.want_open && chosen_name(d.s) == "Safari" && d.s.mac.rows.len() == 14u64
 }
 
 test "each kind of row has its own list" {

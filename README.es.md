@@ -160,7 +160,8 @@ comandos. Escribe y aprieta Enter:
 | Un cálculo: `12*1,19`, `200+19%`, `raíz de 16`, o una de las preguntas de abajo | Copia el resultado |
 | Algo que copiaste | Lo copia de nuevo |
 | El nombre de un fragmento tuyo, o su principio | Copia su texto, con lo que lleva entre llaves ya puesto |
-| Un resultado, una copia, un emoji, un color o un fragmento, con ⌘Enter | Lo copia, cierra y lo pega en la app en la que estabas (necesita Accesibilidad) |
+| `nota comprar pan` · `notas` | Guarda una nota; las muestra, y lo que escribas después las filtra. ⌘K edita, fija o borra una. Texto simple, solo en tu Mac |
+| Un resultado, una copia, un emoji, un color, un fragmento o una nota, con ⌘Enter | Lo copia, cierra y lo pega en la app en la que estabas (necesita Accesibilidad) |
 | Una dirección web: `github.com` | La abre en tu navegador |
 | `:fuego` o `:fire` | Muestra los emojis y símbolos (`→`, `⌘`, `€`) en una cuadrícula para copiar uno; `:` solo los muestra todos por grupo. Una palabra suelta muestra unos pocos bajo lo demás |
 | ⌘K sobre un emoji de personas o manos › Tono de piel… | Elige un tono para todos, y se recuerda |

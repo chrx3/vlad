@@ -1,0 +1,467 @@
+namespace vlad
+
+// Notes jotted down from the launcher and found again: "note buy bread" keeps
+// one, "notes" lists them, and a search finds them by their text. Plain text
+// only. Pure but for the file "notas" and the copy it reads.
+
+pub struct Note {
+    /// When it was written, on the clock of the history. It names it too.
+    at: u64
+    pinned: bool
+    text: str
+}
+
+pub struct Notes {
+    /// In the order they were written.
+    list: Vec<Note> = []
+    /// What is to be kept, and the note it replaces, zero for a new one: see
+    /// "Order.Note".
+    pending: str = ""
+    edit: u64 = 0u64
+    /// The query left after saving one, while the launcher waits for another.
+    ready: str = ""
+    /// One was saved: its row says so only for a moment.
+    told: bool = false
+}
+
+const NOTES_MOST: u64 = 500u64
+/// In characters.
+const NOTE_LONG: u64 = 5000u64
+/// The most of them a search shows among other results.
+const NOTES_FOUND: u64 = 3u64
+
+pub const ACT_NOTE_EDIT: u64 = 85u64
+pub const ACT_NOTE_PIN: u64 = 86u64
+pub const ACT_NOTE_DROP: u64 = 87u64
+/// The row that keeps what was written over a note.
+pub const ACT_NOTE_SAVE: u64 = 88u64
+
+/// The command that lists them.
+pub const RUN_NOTES: str = "notes"
+/// "path" of the rows about notes that are not one: no id starts so.
+const NOTE_NEW: str = "note:new"
+const NOTE_AGAIN: str = "note:again"
+const NOTE_HELP: str = "note:help"
+const NOTE_FULL: str = "note:full"
+
+// ---- the text ----
+
+/// As a note is kept: its lines end in "\n", and no other control is left.
+fn note_clean(text: str) -> str {
+    let out = ""
+    let cr = false
+    for ch in text.chars() {
+        let c: u32 = ch
+        if c == 10u32 && cr {
+            cr = false
+            continue
+        }
+        cr = c == 13u32
+        if cr || c == 10u32 || c == 0x2028u32 || c == 0x2029u32 || c == 0x85u32 { out.push("\n") }
+        else if c == 9u32 || (c >= 32u32 && (c < 127u32 || c >= 160u32)) { std.text.push_scalar(mut out, c) }
+    }
+    out
+}
+
+/// As the field shows it, on one line: byte by byte as long as the text.
+pub fn note_flat(text: str) -> str { text.replace("\n", " ").replace("\t", " ") }
+
+/// The field turns the lines of what is pasted into spaces. Where what was typed
+/// holds the last copy, its lines come back.
+pub fn note_restore(typed: str, clip: str) -> str {
+    let lines = note_clean(clip).trim().clone()
+    if !lines.contains("\n") { return typed.clone() }
+    typed.replace(note_flat(lines), lines)
+}
+
+/// A note with what was changed in the field put in: the lines outside the
+/// change stay.
+pub fn note_splice(old: str, new: str) -> str {
+    let a = note_flat(old)
+    let b = note_flat(new)
+    let short = if a.len() < b.len() { a.len() } else { b.len() }
+    let p = 0u64
+    while p < short && a.byte(p) == b.byte(p) { p += 1u64 }
+    p = a.floor_char_boundary(p)
+    let q = 0u64
+    while q < short - p && a.byte(a.len() - 1u64 - q) == b.byte(b.len() - 1u64 - q) { q += 1u64 }
+    while q > 0u64 && a.floor_char_boundary(a.len() - q) != a.len() - q { q -= 1u64 }
+    "${old[0u64..p]}${new[p..new.len() - q]}${old[old.len() - q..old.len()]}".trim().clone()
+}
+
+fn note_chars(text: str) -> u64 {
+    let n = 0u64
+    for _ch in text.chars() { n += 1u64 }
+    n
+}
+
+fn note_at(list: Vec<Note>, id: u64) -> Option<u64> {
+    for i in 0u64..list.len() { if list[i].at == id { return .Some(i) } }
+    .None
+}
+
+/// The text of the note of a row, empty if it is gone.
+pub fn note_text(s: State, path: str) -> str {
+    let .Some(i) = note_at(s.notes.list, number(path)) else { return "" }
+    s.notes.list[i].text.clone()
+}
+
+// ---- what is asked ----
+
+/// The first word of the query and what follows the space after it.
+fn note_split(query: str) -> (str, str) {
+    let parts = query.split(" ")
+    let word = parts[0u64].clone()
+    let rest = if query.len() > word.len() { query[word.len() + 1u64..query.len()].trim().clone() } else { "" }
+    (word, rest)
+}
+
+/// What "note buy bread" is to keep.
+pub fn note_body(query: str) -> Option<str> {
+    let (word, rest) = note_split(query)
+    let key = fold(word)
+    if (key != "nota" && key != "note") || rest.is_empty() { return .None }
+    .Some(rest)
+}
+
+/// Whether the notes are asked for, what filters them, and whether they lead:
+/// with only the word, an app called so stays first.
+fn notes_asked(query: str) -> Option<(str, bool)> {
+    let (word, rest) = note_split(query)
+    let key = fold(word)
+    if key != "notas" && key != "notes" { return .None }
+    .Some((rest, query.len() > word.len()))
+}
+
+// ---- the rows ----
+
+pub fn about_notes(h: MacHit) -> bool { h.kind == MacKind.Command && h.path.starts_with("note:") }
+
+/// What Enter does with a row about notes.
+pub fn note_verb(t: Tongue, h: MacHit) -> str {
+    if h.path == NOTE_NEW { say(t, "Save", "Guardar") } else { say(t, "Write", "Escribir") }
+}
+
+/// A note that asks, on its row, to be deleted.
+pub fn note_asking(h: MacHit) -> bool { h.kind == MacKind.Note && h.icon == "symbol:trash" }
+
+fn note_hit(s: State, n: Note) -> MacHit {
+    let t = s.tongue
+    let when = mac_date(t, n.at, s.now)
+    let about = if n.pinned { say(t, "Pinned · ${when}", "Fijada · ${when}") } else { when }
+    let icon = if n.pinned { "symbol:pin" } else { "symbol:note.text" }
+    let hit = MacHit {
+        key: mac_key("vlad:note:${n.at}"), kind: MacKind.Note, name: gist(n.text, 0u64), path: "${n.at}", icon, about, other: mac_date(t, n.at, s.now)
+    }
+    if s.deeds.armed == hit.key {
+        hit.icon = "symbol:trash"
+        hit.about = say(t, "⏎ again to delete it", "⏎ otra vez para borrarla")
+    }
+    hit
+}
+
+/// The pinned ones and then the rest, the newest first, those holding every word
+/// of "filter", "most" at most.
+fn note_hits(s: State, filter: str, most: u64) -> Vec<MacHit> {
+    let query = fold(filter)
+    let out: Vec<MacHit> = []
+    for pinned in [true, false] {
+        let i = s.notes.list.len()
+        while i > 0u64 && out.len() < most {
+            i -= 1u64
+            if s.notes.list[i].pinned == pinned && has_words(s.notes.list[i].text, query) { out.push(note_hit(s, s.notes.list[i])) }
+        }
+    }
+    out
+}
+
+fn note_row(path: str, key: str, move name: str, move about: str, icon: str) -> MacHit {
+    MacHit { key: mac_key("vlad:note:${key}"), kind: MacKind.Command, name, path: path.clone(), icon: icon.clone(), about }
+}
+
+/// The offer to keep what was written, or why it cannot be.
+fn note_offer(s: State, body: str) -> MacHit {
+    let t = s.tongue
+    if s.notes.list.len() >= NOTES_MOST {
+        return note_row(NOTE_FULL, "full", say(t, "No room for another note", "No caben más notas"), say(t, "Delete one first: 500 at most", "Borra una antes: 500 como máximo"), "symbol:note.text")
+    }
+    if note_chars(body) > NOTE_LONG {
+        return note_row(NOTE_FULL, "full", say(t, "Too long for a note", "Muy largo para una nota"), say(t, "5,000 characters at most", "5.000 caracteres como máximo"), "symbol:note.text")
+    }
+    note_row(NOTE_NEW, "new", say(t, "Save Note", "Guardar nota"), gist(body, 0u64), "symbol:square.and.pencil")
+}
+
+fn help_note(s: State) -> MacHit {
+    let t = s.tongue
+    note_row(NOTE_HELP, "help", say(t, "Create a Note", "Crear una nota"), say(t, "Type: note buy bread", "Escribe: nota comprar pan"), "symbol:square.and.pencil")
+}
+
+fn put_notes(mut s: State, list: Vec<MacHit>, mut y: f32) {
+    if list.is_empty() { return }
+    put_head(mut s, say(s.tongue, "Notes", "Notas"), mut y)
+    for h in list {
+        let at = add_own(mut s, h.clone())
+        put_row(mut s, at, mut y)
+    }
+}
+
+/// What "note …" and "notes …" ask for by name goes before the results, but for
+/// a file whose name starts with all that was typed.
+pub fn note_first(mut s: State, typed: str, mut order: Vec<u64>, mut y: f32) {
+    if s.query != s.notes.ready { s.notes.ready = "" }
+    let again = !s.notes.ready.is_empty()
+    let body = note_body(s.query)
+    let asked = notes_asked(s.query)
+    let led = if asked is .Some((_, led)) { led } else { false }
+    if !again && body is .None && !led { return }
+    // A web shortcut of one's own with that word keeps it.
+    let (word, rest) = note_split(s.query)
+    if spot_of(s, word) is .Some(_) { return }
+    // The word alone is not the name of a file: the list is what it asks for.
+    if !rest.is_empty() && named_whole(s, typed, order) is .Some(i) {
+        put_row(mut s, order[i], mut y)
+        let _ = try { let _gone = order.remove(i)?; true } catch { _ => false }
+    }
+    if again {
+        // The key of the offer: what says "Note saved" stays on its row.
+        let h = note_row(NOTE_AGAIN, "new", say(s.tongue, "Write another note", "Escribe otra nota"), say(s.tongue, "⏎ saves it", "⏎ la guarda"), "symbol:square.and.pencil")
+        let at = add_own(mut s, move h)
+        put_row(mut s, at, mut y)
+    } else if body is .Some(text) {
+        let h = note_offer(s, text)
+        let at = add_own(mut s, move h)
+        put_row(mut s, at, mut y)
+    } else if asked is .Some((filter, _)) {
+        if s.notes.list.is_empty() && filter.is_empty() {
+            let h = help_note(s)
+            let at = add_own(mut s, move h)
+            put_row(mut s, at, mut y)
+        }
+        put_notes(mut s, note_hits(s, filter, NOTES_MOST), mut y)
+        // What the Mac found is not taken for notes.
+        if !order.is_empty() { put_head(mut s, say(s.tongue, "On Your Mac", "En tu Mac"), mut y) }
+    }
+}
+
+/// With only the word, the list goes under what answers it.
+pub fn note_listed(mut s: State, mut y: f32) {
+    let .Some((_, led)) = notes_asked(s.query) else { return }
+    if led { return }
+    if s.notes.list.is_empty() {
+        let h = help_note(s)
+        let at = add_own(mut s, move h)
+        put_row(mut s, at, mut y)
+    }
+    put_notes(mut s, note_hits(s, "", NOTES_MOST), mut y)
+}
+
+/// A search finds a few by their text, under the apps, files and copies.
+pub fn note_found(mut s: State, typed: str, mut y: f32) {
+    if note_chars(typed) < MAC_LETTERS || note_body(s.query) is .Some(_) || notes_asked(s.query) is .Some(_) { return }
+    put_notes(mut s, note_hits(s, typed, NOTES_FOUND), mut y)
+}
+
+/// Nothing is put among the notes listed first, or under one just saved.
+pub fn note_quiet(s: State) -> bool {
+    if !s.notes.ready.is_empty() && s.query == s.notes.ready { return true }
+    if notes_asked(s.query) is .Some((_, led)) { return led }
+    false
+}
+
+/// The command that lists them says nothing more while they are listed.
+pub fn note_stray(s: State, i: u64) -> bool { s.mac.hits[i].kind == MacKind.Command && s.mac.hits[i].path == RUN_NOTES && (note_quiet(s) || notes_asked(s.query) is .Some(_)) }
+
+// ---- what is done ----
+
+/// What is typed from now on, as if it had been.
+fn note_query(mut s: State, move text: str) {
+    s.query = move text
+    s.keys.finding = true
+    s.mac.picked = 0u64
+    s.scroll_goal = 0.0
+    mac_show(mut s)
+}
+
+/// Does what Enter does on a row about notes. False for any other row.
+pub fn note_run(mut s: State, i: u64) -> bool {
+    let kind = s.mac.hits[i].kind
+    let path = s.mac.hits[i].path.clone()
+    let key = s.mac.hits[i].key
+    if kind == MacKind.Note {
+        if s.deeds.armed == key {
+            if !s.deeds.sure { return true }
+            s.deeds.armed = 0u64
+            drop_note(mut s, number(path))
+            return true
+        }
+        s.deeds.armed = 0u64
+        s.putting = Putting { text: note_text(s, path) }
+        put_away(mut s, key)
+        return true
+    }
+    if kind != MacKind.Command { return false }
+    let spanish = s.tongue == Tongue.Spanish
+    if path == RUN_NOTES {
+        note_query(mut s, if spanish { "notas " } else { "notes " })
+    } else if path == NOTE_HELP {
+        note_query(mut s, if spanish { "nota " } else { "note " })
+    } else if path == NOTE_NEW {
+        let (word, rest) = note_split(s.query)
+        s.notes.pending = rest
+        s.notes.edit = 0u64
+        s.orders.push(Order.Note)
+        s.notes.ready = "${word} "
+        note_query(mut s, "${word} ")
+        note_say(mut s, key)
+    } else if path != NOTE_AGAIN && path != NOTE_FULL {
+        return false
+    }
+    true
+}
+
+/// Its row says it was saved.
+fn note_say(mut s: State, key: u64) {
+    s.copied = key
+    s.said = SAID_NOTE
+    s.notes.told = true
+}
+
+/// And stops saying it a moment later.
+pub fn note_after(mut s: State, mut cmds: ui.Cmds<Msg>) {
+    if std.mem.replace(mut s.notes.told, false) { cmds.after(std.time.millis(1600), Msg.Forget) }
+}
+
+/// The note on the panel beside the list is laid out again.
+fn note_changed(mut s: State) {
+    s.beside.shown.w = 0.0
+    mac_show(mut s)
+}
+
+pub fn pin_note(mut s: State, id: u64) {
+    let .Some(i) = note_at(s.notes.list, id) else { return }
+    s.notes.list[i].pinned = !s.notes.list[i].pinned
+    s.orders.push(Order.Notes)
+    note_changed(mut s)
+}
+
+pub fn drop_note(mut s: State, id: u64) {
+    let left: Vec<Note> = []
+    for n in s.notes.list { if n.at != id { left.push(Note { at: n.at, pinned: n.pinned, text: n.text.clone() }) } }
+    s.notes.list = move left
+    s.orders.push(Order.Notes)
+    note_changed(mut s)
+}
+
+pub fn note_pinned(s: State, path: str) -> bool {
+    let .Some(i) = note_at(s.notes.list, number(path)) else { return false }
+    s.notes.list[i].pinned
+}
+
+/// What the list of ⌘K says while a note is written over: whether it can be kept.
+pub fn note_editable(s: State) -> bool {
+    !s.actions.text.trim().is_empty() && note_chars(s.actions.text.trim()) <= NOTE_LONG
+}
+
+/// And what it says under it.
+pub fn note_edit_note(s: State) -> str {
+    let t = s.tongue
+    if s.actions.text.trim().is_empty() { say(t, "A note can't be empty", "Una nota no puede quedar vacía") }
+    else if !note_editable(s) { say(t, "5,000 characters at most", "5.000 caracteres como máximo") }
+    else { "" }
+}
+
+/// Asks for what was written to take the place of the note. False if it cannot.
+pub fn keep_note(mut s: State) -> bool {
+    let .Some(over) = s.actions.over else { return false }
+    if !note_editable(s) || note_at(s.notes.list, number(over.path)) is .None { return false }
+    s.notes.edit = number(over.path)
+    s.notes.pending = s.actions.text.trim().clone()
+    s.orders.push(Order.Note)
+    true
+}
+
+/// Does "Order.Note": keeps what was written, with the lines it had when pasted.
+/// Its row says if it could not be saved.
+pub fn note_obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio } {
+    let typed = std.mem.replace(mut s.notes.pending, "")
+    let edit = s.notes.edit
+    s.notes.edit = 0u64
+    let text = note_restore(typed, last_copied(s, home))
+    if edit == 0u64 {
+        if s.notes.list.len() >= NOTES_MOST || text.is_empty() { return }
+        s.now = Native.now()
+        let at = s.now
+        while note_at(s.notes.list, at) is .Some(_) { at += 1u64 }
+        s.notes.list.push(Note { at, pinned: false, text })
+    } else {
+        let .Some(i) = note_at(s.notes.list, edit) else { return }
+        let whole = note_splice(s.notes.list[i].text, text)
+        s.notes.list[i].text = move whole
+    }
+    if !save_notes(home, s.notes.list) {
+        std.sys.Stdio.eprintln("vlad: could not save the notes")
+        s.said = SAID_NOTE_UNSAVED
+    }
+    note_changed(mut s)
+}
+
+// ---- the file ----
+
+pub fn notes_text(list: Vec<Note>) -> str {
+    let out = ""
+    for n in list {
+        let pinned: u64 = if n.pinned { 1u64 } else { 0u64 }
+        out.push("${n.at}\t${pinned}\t")
+        escape(n.text, mut out)
+        out.push("\n")
+    }
+    out
+}
+
+/// A line that is not understood is left out. No note is dropped for being one
+/// too many or too long.
+pub fn parse_notes(text: str) -> Vec<Note> {
+    let out: Vec<Note> = []
+    for line in text.split("\n") {
+        let f = line.split("\t")
+        if f.len() != 3u64 || !all_digits(f[0u64]) || (f[1u64] != "0" && f[1u64] != "1") { continue }
+        let at = number(f[0u64])
+        let body = unescape(f[2u64])
+        if at == 0u64 || body.trim().is_empty() || note_at(out, at) is .Some(_) { continue }
+        out.push(Note { at, pinned: f[1u64] == "1", text: body })
+    }
+    out
+}
+
+pub fn load_notes(home: str) -> Vec<Note> needs { std.sys.Fs } {
+    if home.is_empty() { return [] }
+    let raw: Vec<u8> = try { std.sys.Fs.read("${home}/notas")? } catch { _ => [] }
+    parse_notes(std.text.from_utf8_lossy(raw.view_of()))
+}
+
+/// Whole and swapped, and only this user's to read. With nothing to keep there
+/// is no file.
+pub fn save_notes(home: str, list: Vec<Note>) -> bool needs { std.sys.Fs } {
+    if home.is_empty() { return true }
+    let path = "${home}/notas"
+    let fresh = "${path}.nuevo"
+    if list.is_empty() {
+        return try {
+            if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+            true
+        } catch { _ => false }
+    }
+    let _ = try { std.sys.Fs.remove(fresh)?; true } catch { _ => false }
+    let whole = try {
+        let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(fresh), .Append, 384u32)?
+        let wrote = try {
+            std.sys.Fs.write_all(fd, std.bytes.of_str(notes_text(list)))?
+            std.sys.Fs.sync(fd, std.os.SyncMode.Ordered)?
+            true
+        } catch { _ => false }
+        std.sys.Fs.close(move fd)?
+        wrote
+    } catch { _ => false }
+    if !whole { return false }
+    try { std.sys.Fs.rename(fresh, path)?; true } catch { _ => false }
+}
