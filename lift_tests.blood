@@ -1,0 +1,84 @@
+namespace vlad
+
+// Holding on a subject of the preview: where native/lift.m is told to watch, and
+// what the panel does with what it hears. The rest is in tools/check_lift.m.
+
+fn lift_said(mut s: State, how: u64) {
+    let cmds = ui.Cmds<Msg>.new()
+    hear(mut s, HEARD_LIFT, how, 0u64, mut cmds)
+}
+
+/// An open panel with the preview of an image at rest, and a text behind it.
+fn lift_seen() -> State {
+    let s = State { now: 20810u64 * DAY + 60000000u64 }
+    let at = s.now - 10000u64
+    s.history.clips.push(Clip { id: 1u64, at, kind: Kind.Text, bytes: 4u64, text: "nota", cuts: [0u32, 4u32] })
+    s.history.clips.push(Clip { id: 2u64, at, kind: Kind.Image, bytes: 6u64, w: 800u64, h: 600u64 })
+    set_open(mut s, true)
+    s.edge = Spring { x: 1.0 }
+    s.open = Spring { x: 1.0 }
+    s.bar = Spring { x: 1.0 }
+    snap_size(mut s)
+    rearrange(mut s)
+    open_peek(mut s, 2u64)
+    s.peek.grow = Spring { x: 1.0 }
+    s
+}
+
+test "the preview of an image at rest is where a subject can be held" {
+    let s = lift_seen()
+    let .Some(at) = lift_place(s) else {
+        assert false
+        return
+    }
+    let l = layout(s)
+    let b = l.edge
+    assert at[2u64] > 100.0 && at[3u64] > 100.0
+    assert magnitude(at[2u64] / at[3u64] - 800.0 / 600.0) < 0.02
+    assert at[0u64] >= b.x && at[0u64] + at[2u64] <= b.x + b.w
+    assert at[1u64] >= b.y + head_of(s) && at[1u64] + at[3u64] <= b.y + b.h
+    // On its way, under a menu, of a text or with no preview there is none.
+    s.peek.grow = Spring { x: 0.6 }
+    assert lift_place(s) is .None
+    s.peek.grow = Spring { x: 1.0 }
+    s.menu = true
+    assert lift_place(s) is .None
+    s.menu = false
+    open_peek(mut s, 1u64)
+    assert lift_place(s) is .None
+    close_peek(mut s)
+    assert lift_place(s) is .None
+}
+
+test "lifted, the panel stays and the picture's own press is dropped" {
+    let s = lift_seen()
+    s.peek.words = Words { id: 2u64, list: [Written { line: 0u64, x: 0.1, y: 0.1, w: 0.2, h: 0.1, text: "sol" }], clicks: 1u32, to: 1u64 }
+    lift_said(mut s, 1u64)
+    assert s.lifted && s.let_go && s.peek.words.clicks == 0u32 && s.peek.words.to == 0u64
+    s.visited = true
+    s.hover = false
+    for _i in 0u64..300u64 { step(mut s, Input { px: 0.0, py: 0.0, down: false, screen: s.screen }, 0.0083) }
+    assert s.want_open
+    lift_said(mut s, 2u64)
+    assert !s.lifted && s.want_open
+    lift_said(mut s, 1u64)
+    lift_said(mut s, 3u64)
+    assert !s.want_open && !s.lifted
+}
+
+test "an image offers to lift its subject, from its menu and to VoiceOver" {
+    let s = lift_seen()
+    assert menu_text(s, 1u64).contains("28\tLift Subject\n")
+    assert !menu_text(s, 0u64).contains("Lift Subject")
+    s.tongue = Tongue.Spanish
+    assert menu_text(s, 1u64).contains("28\tRecortar sujeto\n")
+    s.tongue = Tongue.English
+    // Picked on a card, its preview opens and the subject is asked for.
+    close_peek(mut s)
+    let cmds = ui.Cmds<Msg>.new()
+    hear(mut s, HEARD_MENU_DONE, 2u64, ACT_LIFT, mut cmds)
+    assert s.peek.on && s.peek.id == 2u64 && s.lift_wanted == 2u64 && s.orders.is_empty()
+    s.lift_wanted = 0u64
+    update(mut s, Msg.Lift, mut cmds)
+    assert s.lift_wanted == 2u64
+}

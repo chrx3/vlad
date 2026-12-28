@@ -112,6 +112,8 @@ pub enum Msg {
     Past(PastMsg)
     /// The text of the image in the preview: see "select.blood".
     Words(WordsMsg)
+    /// Lifts the subject of the image on show, for who cannot hold: see lift.blood.
+    Lift
 }
 
 fn search_id() -> ui.Id { ui.key("surface").child("search-at").child("search") }
@@ -546,6 +548,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Past(what) => past_msg(mut s, what, mut cmds)
         // Only of the launcher: see "actions_take".
         .Actions | .Act { .. } => {}
+        .Lift => if s.peek.on { s.lift_wanted = s.peek.id }
         .Words(what) => {
             if words_msg(mut s, what) {
                 take_keys(mut s)

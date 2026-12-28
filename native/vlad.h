@@ -32,7 +32,9 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
     VLAD_DEED = 30,
     VLAD_RECIPES = 32,
     // It is time to look at the timers: see timer.m.
-    VLAD_TIMER = 34 };
+    VLAD_TIMER = 34,
+    // A subject came away from the image of the preview, or went back: see lift.m.
+    VLAD_LIFT = 41 };
 // What is told of one, as a thousand times this and a number; and with it, until
 // when the Mac is kept awake, 0 until it is let go. As in deeds.blood.
 enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DEED_NO_VOLUME = 4,
@@ -349,6 +351,8 @@ NSArray<NSString *> *vlad_chime_held(BOOL *engine);
 NSString *vlad_reach_clean(NSString *text);
 
 // drag.m
+/// The source of the drags out of the island: it gets out of their way.
+id<NSDraggingSource> vlad_drag_source(void);
 void vlad_tell(uint64_t what, uint64_t a, uint64_t b);
 void vlad_later(void (^what)(void));
 NSString *vlad_named(NSString *from, NSString *to);
@@ -367,6 +371,15 @@ typedef enum { VLAD_POLISH_FAILED = 0, VLAD_POLISH_DONE = 1, VLAD_NO_SUBJECT = 2
 CGImageRef vlad_picture_open(NSString *path, double *dpi) CF_RETURNS_RETAINED;
 /// A picture as a PNG, with the "dpi" it had and nothing else about it.
 NSData *vlad_picture_png(CGImageRef image, double dpi);
+/// What stands out in a picture, as Vision sees it, with the request that saw it.
+/// Nil, and why, if it finds nothing or cannot look.
+@class VNInstanceMaskObservation, VNImageRequestHandler;
+VNInstanceMaskObservation *vlad_subjects(CGImageRef image, VNImageRequestHandler **used, VladPolished *how);
+/// Some of them as a mask of the size of "image", from 0 to 1.
+CVPixelBufferRef vlad_subject_mask(VNInstanceMaskObservation *seen, VNImageRequestHandler *used, NSIndexSet *which, CGImageRef image) CF_RETURNS_RETAINED;
+/// What a mask leaves of a picture, with clean edges; "trim" keeps only the box it
+/// takes, which "box" says in pixels from the top left.
+CGImageRef vlad_cut_mask(CGImageRef image, CVPixelBufferRef mask, BOOL trim, CGRect *box, VladPolished *how) CF_RETURNS_RETAINED;
 /// The subjects of a picture with soft clean edges, and nothing around them;
 /// "trim" leaves only the box they take. NULL, and why, if it finds none.
 CGImageRef vlad_cut_out(CGImageRef image, BOOL trim, VladPolished *how) CF_RETURNS_RETAINED;
@@ -428,6 +441,39 @@ void vlad_landing_end(void);
 /// For tools/check_convert.m too: nil if none of it can be converted.
 NSView *vlad_landing_new(NSArray<NSPasteboardItem *> *items, BOOL loose, NSSize size, CGFloat top, BOOL apart);
 BOOL vlad_landing_take(NSView *view);
+
+// lift.m: holding on what a picture shows, it comes away from it (DESIGN.md §20).
+// What the host hears: OFF, nothing came away and the press is still its own; UP,
+// something did, and the gesture is no longer its own; DONE, it went back; SAVING,
+// where to save it is about to be asked: a host over the screen steps aside.
+typedef enum { VLAD_LIFT_OFF = 0, VLAD_LIFT_UP = 1, VLAD_LIFT_DONE = 2, VLAD_LIFT_SAVING = 3 } VladLiftSaid;
+/// The left button went down at "at", on a picture seen whole at "shown" (screen
+/// points, corners of "radius") in the window "over". "image" is what is seen,
+/// upright; "file", if any, is read away from the main thread and gives the pixels
+/// that are copied. Either may be nil. From here on it watches the events itself:
+/// one that moves or lets go soon is left to the host.
+void vlad_lift_press(CGImageRef image, NSString *file, NSRect shown, CGFloat radius, NSPoint at, NSWindow *over, void (^said)(VladLiftSaid));
+/// The same, in the coordinates of a view.
+void vlad_lift_press_in(CGImageRef image, NSString *file, NSView *view, NSRect shown, CGFloat radius, NSPoint at, void (^said)(VladLiftSaid));
+/// Without holding, for who cannot: the largest subject comes away with its card.
+void vlad_lift_show(CGImageRef image, NSString *file, NSRect shown, CGFloat radius, NSWindow *over, void (^said)(VladLiftSaid));
+void vlad_lift_end(void);
+/// The card of what came away has the keyboard.
+BOOL vlad_lifting(void);
+/// For the preview of the history: see "vlad_lift_zone" in lift.m.
+uint64_t vlad_lift_zone(const uint8_t *path, size_t n, const float *place, size_t cap, uint64_t show);
+// The rest is for tools/check_lift.m and the pictures: nothing is put on screen,
+// dragged or opened from here on.
+void vlad_lift_unseen(int calm, int solid, int strong);
+NSEvent *vlad_lift_take(NSEvent *e);
+id vlad_lift_current(void);
+NSWindow *vlad_lift_stage(void);
+NSWindow *vlad_lift_card(void);
+NSWindow *vlad_lift_notice(void);
+NSRect vlad_lift_subject(void);
+NSString *vlad_lift_opened(void);
+NSString *vlad_lift_toasted(void);
+NSPasteboardItem *vlad_lift_carried(void);
 
 // timer.m: milliseconds of UTC, and a single wake by the clock of the wall.
 uint64_t vlad_timer_now(void);

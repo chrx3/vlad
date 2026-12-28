@@ -96,24 +96,25 @@ CGImageRef vlad_resize_to(CGImageRef image, size_t longest, BOOL larger) {
 // What is less seen than this is taken for nothing, and more, for whole.
 static const float FAINT = 0.02f, SOLID = 0.98f;
 
-// The subjects of a picture as a mask of its size, from 0 to 1. NULL with
-// VLAD_NO_SUBJECT if there are none, and with VLAD_POLISH_FAILED if it could not look.
-static CVPixelBufferRef polish_subject(CGImageRef image, VladPolished *how) CF_RETURNS_RETAINED {
+VNInstanceMaskObservation *vlad_subjects(CGImageRef image, VNImageRequestHandler **used, VladPolished *how) {
     VNGenerateForegroundInstanceMaskRequest *look = [[VNGenerateForegroundInstanceMaskRequest alloc] init];
     VNImageRequestHandler *in = [[VNImageRequestHandler alloc] initWithCGImage:image orientation:kCGImagePropertyOrientationUp options:@{}];
     *how = VLAD_POLISH_FAILED;
-    if (![in performRequests:@[look] error:nil]) return NULL;
+    if (![in performRequests:@[look] error:nil]) return nil;
     VNInstanceMaskObservation *seen = look.results.firstObject;
     if (!seen.allInstances.count) {
         *how = VLAD_NO_SUBJECT;
-        return NULL;
+        return nil;
     }
-    CVPixelBufferRef mask = [seen generateScaledMaskForImageForInstances:seen.allInstances fromRequestHandler:in error:nil];
+    if (used) *used = in;
+    *how = VLAD_POLISH_DONE;
+    return seen;
+}
+
+CVPixelBufferRef vlad_subject_mask(VNInstanceMaskObservation *seen, VNImageRequestHandler *in, NSIndexSet *which, CGImageRef image) {
+    CVPixelBufferRef mask = [seen generateScaledMaskForImageForInstances:which fromRequestHandler:in error:nil];
     if (mask && CVPixelBufferGetWidth(mask) == CGImageGetWidth(image) && CVPixelBufferGetHeight(mask) == CGImageGetHeight(image)
-        && CVPixelBufferGetPixelFormatType(mask) == kCVPixelFormatType_OneComponent32Float) {
-        *how = VLAD_POLISH_DONE;
-        return mask;
-    }
+        && CVPixelBufferGetPixelFormatType(mask) == kCVPixelFormatType_OneComponent32Float) return mask;
     if (mask) CVPixelBufferRelease(mask);
     return NULL;
 }
@@ -153,16 +154,14 @@ static void polish_edges(const uint8_t *from, uint8_t *to, size_t bytes, const f
     });
 }
 
-CGImageRef vlad_cut_out(CGImageRef image, BOOL trim, VladPolished *how) {
+CGImageRef vlad_cut_mask(CGImageRef image, CVPixelBufferRef mask, BOOL trim, CGRect *box, VladPolished *how) {
     VladPolished went = VLAD_POLISH_FAILED;
     if (!how) how = &went;
     *how = VLAD_POLISH_FAILED;
-    if (!image) return NULL;
     size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
     CGColorSpaceRef space = polish_space(image);
     CGContextRef whole = polish_canvas(space, w, h, 8, YES);
-    CVPixelBufferRef mask = whole ? polish_subject(image, how) : NULL;
-    CGContextRef out = mask ? polish_canvas(space, w, h, 8, YES) : NULL;
+    CGContextRef out = whole ? polish_canvas(space, w, h, 8, YES) : NULL;
     CGColorSpaceRelease(space);
     CGImageRef done = NULL;
     if (out) {
@@ -188,16 +187,34 @@ CGImageRef vlad_cut_out(CGImageRef image, BOOL trim, VladPolished *how) {
         // Next to nothing, or next to all of it, is no subject with a background.
         if (all < 0.0005 || all > 0.998) *how = VLAD_NO_SUBJECT;
         else done = CGBitmapContextCreateImage(out);
+        CGRect taken = done ? CGRectMake(left, top, right - left + 1, bottom - top + 1) : CGRectZero;
+        if (box) *box = taken;
         if (done && trim) {
-            CGImageRef cut = CGImageCreateWithImageInRect(done, CGRectMake(left, top, right - left + 1, bottom - top + 1));
+            CGImageRef cut = CGImageCreateWithImageInRect(done, taken);
             CGImageRelease(done);
             done = cut;
         }
-        if (!done && *how == VLAD_POLISH_DONE) *how = VLAD_POLISH_FAILED;
-    } else if (*how == VLAD_POLISH_DONE) *how = VLAD_POLISH_FAILED;
+        if (done) *how = VLAD_POLISH_DONE;
+    }
     if (whole) CGContextRelease(whole);
     if (out) CGContextRelease(out);
-    if (mask) CVPixelBufferRelease(mask);
+    return done;
+}
+
+CGImageRef vlad_cut_out(CGImageRef image, BOOL trim, VladPolished *how) {
+    VladPolished went = VLAD_POLISH_FAILED;
+    if (!how) how = &went;
+    *how = VLAD_POLISH_FAILED;
+    // A picture too large for a canvas is not even looked at.
+    if (!image || (double)CGImageGetWidth(image) * CGImageGetHeight(image) > POLISH_MOST) return NULL;
+    VNImageRequestHandler *in = nil;
+    VNInstanceMaskObservation *seen = vlad_subjects(image, &in, how);
+    if (!seen) return NULL;
+    CVPixelBufferRef mask = vlad_subject_mask(seen, in, seen.allInstances, image);
+    *how = VLAD_POLISH_FAILED;
+    if (!mask) return NULL;
+    CGImageRef done = vlad_cut_mask(image, mask, trim, NULL, how);
+    CVPixelBufferRelease(mask);
     return done;
 }
 

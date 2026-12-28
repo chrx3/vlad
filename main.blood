@@ -57,6 +57,8 @@ extern service Native {
     fn read_text(id: u64, path: [u8]) -> u64 = "vlad_read_text";
     fn polish(id: u64, path: [u8], what: u64, part: u64) -> u64 = "vlad_polish";
     fn polished(id: u64, keep: u64) -> u64 = "vlad_polished";
+    // Holding on a subject of the preview: see lift.blood.
+    fn lift_zone(path: [u8], place: [f32], show: u64) -> u64 = "vlad_lift_zone";
     // What is written in the images: see read.blood.
     fn reader() -> u64 = "vlad_reader";
     fn read_start() -> u64 = "vlad_read_start";
@@ -416,6 +418,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
         }
         if read_sheet(mut s, home) { r.invalidate(ui.app.MAIN) }
         feed_reading(mut s, home)
+        feed_lift(mut s, home)
         if turn_timers(mut s, home) { r.invalidate(ui.app.MAIN) }
         let fitted = fit_text(mut s)
         if glancing(s) { s.now = Native.now() }
@@ -451,6 +454,19 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let why = if s.quit_pressed { "the Quit button" } else { "the window or the app was closed" }
     std.sys.Stdio.eprintln("vlad: exit, ${why}")
     0u8
+}
+
+/// Tells native/lift.m where the image of the preview is, if it can be held.
+fn feed_lift(mut s: State, home: str) needs { Native } {
+    if !s.peek.on { s.lift_wanted = 0u64 }
+    let at: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    let path = ""
+    if lift_place(s) is .Some(place) {
+        at = place
+        path = image_path(home, s.peek.id)
+    }
+    let wanted = !path.is_empty() && s.lift_wanted == s.peek.id
+    if Native.lift_zone(std.bytes.of_str(path), at, if wanted { 1u64 } else { 0u64 }) == 1u64 && wanted { s.lift_wanted = 0u64 }
 }
 
 /// Says what time it is to the timers, writes them and asks to be woken. Says

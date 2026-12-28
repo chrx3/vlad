@@ -150,6 +150,10 @@ pub struct State {
     menu: bool = false
     /// The window has to drop its press: the release will go elsewhere.
     let_go: bool = false
+    /// A subject of the image in the preview is up, and the one whose subject was
+    /// asked for from a menu: see lift.blood.
+    lifted: bool = false
+    lift_wanted: u64 = 0u64
     /// The button that deletes old images asks once more.
     sweeping: bool = false
     now: u64 = 0u64
@@ -1091,7 +1095,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     // Close by itself once the pointer has visited and then left, unless the
     // keyboard is in use (see "keys_hold"), a copy is on its way out, a menu is
     // open or the settings are, so that what they change is in sight.
-    if s.want_open && s.visited && !s.hover && !s.pressed && !s.lens.held && !keys_hold(s) && !s.carrying && !s.menu && !s.settings && s.size.held == Grip.None && s.peek.words.clicks == 0u32 {
+    if s.want_open && s.visited && !s.hover && !s.pressed && !s.lens.held && !keys_hold(s) && !s.lifted && !s.carrying && !s.menu && !s.settings && s.size.held == Grip.None && s.peek.words.clicks == 0u32 {
         s.away += most(real_dt, s.elapsed)
         if s.away > 1.2 { set_open(mut s, false) }
     } else {

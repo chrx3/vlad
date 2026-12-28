@@ -53,6 +53,11 @@ clang -fobjc-arc -Inative tools/check_timer.m native/*.m -o "$work/timer" $frame
 clang -fobjc-arc -Inative tools/check_polish.m native/*.m -o "$work/polish" $frameworks
 mkdir "$work/polished"
 VLAD_HOME="$work/polished/history" VLAD_WORK="$work/polished" VLAD_BOARD="vlad-check-polish-$$" "$work/polish"
+# Holding on a subject of a picture: pictures made there, nothing shown or opened.
+# With VLAD_SHOTS set it also draws PNGs into that folder.
+clang -fobjc-arc -Inative tools/check_lift.m native/*.m -o "$work/lift" $frameworks -framework Metal
+mkdir "$work/lifted"
+VLAD_HOME="$work/lifted/history" VLAD_WORK="$work/lifted" VLAD_BOARD="vlad-check-lift-$$" "$work/lift"
 # With VLAD_SHOTS set, circle to search also draws PNGs into that folder.
 clang -fobjc-arc -Inative tools/check_circle.m native/*.m -o "$work/check_circle" $frameworks
 VLAD_HOME="$work/circle" VLAD_BOARD="vlad-circle-$$" "$work/check_circle"

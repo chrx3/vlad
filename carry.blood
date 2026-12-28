@@ -146,6 +146,7 @@ pub fn menu_of(t: Tongue, c: Clip) -> Vec<Choice> {
     if c.kind == Kind.Image {
         items.push(Choice { code: ACT_SAVE, label: tool_name(t, ACT_SAVE) })
         items.push(Choice { code: ACT_READ, label: tool_name(t, ACT_READ) })
+        items.push(Choice { code: ACT_LIFT, label: say(t, "Lift Subject", "Recortar sujeto") })
         code_choices(t, c, mut items)
     }
     items.push(Choice { code: ACT_PIN, label: if c.pinned { say(t, "Unpin", "Soltar") } else { say(t, "Pin", "Fijar") } })
@@ -276,6 +277,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         circle_heard(mut s, a, b)
     } else if what == HEARD_TOUR {
         tour_heard(mut s, a, b, mut cmds)
+    } else if what == HEARD_LIFT {
+        lift_heard(mut s, a)
     } else if what == HEARD_POLISHED {
         improve_heard(mut s, a, b, mut cmds)
     } else if what == HEARD_UPDATE {
@@ -329,6 +332,9 @@ fn choose(mut s: State, id: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
         open_peek(mut s, id)
     } else if code == ACT_EDIT {
         edit_card(mut s, id)
+    } else if code == ACT_LIFT {
+        open_peek(mut s, id)
+        s.lift_wanted = id
     } else if improves(code) {
         improve_card(mut s, id, code)
     } else if code >= ACT_CONVERT {

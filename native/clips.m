@@ -687,8 +687,9 @@ uint64_t vlad_keys(uint64_t on) {
     NSPanel *panel = vlad_panel();
     if (typing == (on != 0)) {
         if (!typing) return 1;
-        // Lent for a moment, to choose what goes in a picture.
-        if (panel.isKeyWindow || vlad_picking()) {
+        // Lent for a moment, to choose what goes in a picture or to the card of
+        // what was lifted from one.
+        if (panel.isKeyWindow || vlad_picking() || vlad_lifting()) {
             had = YES;
             return 1;
         }
