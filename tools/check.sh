@@ -36,6 +36,9 @@ clang -fobjc-arc -Inative tools/check_search.m native/*.m -o "$work/search" $fra
 # The windows and the menus of other apps: made up, nothing of them is read.
 clang -fobjc-arc -Inative tools/check_reach.m native/*.m -o "$work/reach" $frameworks
 "$work/reach"
+# The shortcuts of the Shortcuts app: scripts of its own in place of the tool.
+clang -fobjc-arc -Inative tools/check_recipe.m native/*.m -o "$work/recipe" $frameworks
+"$work/recipe"
 # Moving windows: the arithmetic, and only windows of its own.
 clang -fobjc-arc -Inative tools/check_place.m native/*.m -o "$work/place" $frameworks
 "$work/place"

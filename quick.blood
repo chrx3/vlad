@@ -320,6 +320,7 @@ fn about_quicks(h: MacHit) -> bool { h.kind == MacKind.Command && h.path.starts_
 /// What kind of thing a row says it is.
 pub fn quick_kind(t: Tongue, h: MacHit) -> str {
     if about_quicks(h) { return say(t, "Shortcut", "Atajo") }
+    if is_recipe(h) { return say(t, "Apple Shortcut", "Atajo de Apple") }
     if about_snippets(h) { return say(t, "Snippet", "Fragmento") }
     if h.kind == MacKind.Web && h.path.starts_with("dict://") { return say(t, "Offline", "Sin red") }
     hit_word(t, h)

@@ -58,6 +58,7 @@ pub fn launch_on(mut s: State) {
     s.filter = Filter.All
     s.actions = Actions {}
     reach_leave(mut s)
+    s.recipes.ask = true
     s.keys.picked = 0u64
     s.scroll_goal = 0.0
     reset_peek(mut s)
@@ -343,6 +344,7 @@ pub fn launch_compose(mut s: State) -> f32 {
         add_system(mut s)
         add_reach(mut s)
         add_windows(mut s)
+        add_recipes(mut s)
         deed_ask(mut s)
         add_favourites(mut s, mut y)
         let recent: Vec<MacHit> = [h.clone() for h in s.mac.recent if !is_starred(s, h.key)]
@@ -360,6 +362,7 @@ pub fn launch_compose(mut s: State) -> f32 {
     add_system(mut s)
     add_reach(mut s)
     add_windows(mut s)
+    add_recipes(mut s)
     let whole_alias = add_aliased(mut s, fold(typed))
     let order: Vec<u64> = []
     for i in mac_order(s) {
@@ -504,6 +507,7 @@ pub fn launch_run(mut s: State, i: u64) -> bool {
     if snippet_run(mut s, i) { return true }
     if deed_holds(mut s, i) { return true }
     if reach_run(mut s, i) { return true }
+    if recipe_run(mut s, i) { return true }
     let kind = s.mac.hits[i].kind
     if kind == MacKind.Command {
         let code = s.mac.hits[i].path.clone()
@@ -600,7 +604,7 @@ pub fn launch_foot(s: State, mut v: ui.View<Msg>, width: f32, tall: f32) {
                 line_at(mut v, "kind", 24.0, 9.0, quick_kind(s.tongue, s.mac.hits[i]), 12.0, ui.FACE_REGULAR, 0.72)
                 v.decorative()
                 // What does not fit beside that word is left to the list of ⌘K.
-                let least = 32.0 + whole(v.measure_text(mac_kind_word(s.tongue, kind), ui.Font.sized(12.0, ui.FACE_REGULAR)))
+                let least = 32.0 + whole(v.measure_text(quick_kind(s.tongue, s.mac.hits[i]), ui.Font.sized(12.0, ui.FACE_REGULAR)))
                 let right = width - 18.0
                 let does = quick_word(s.tongue, s.mac.hits[i])
                 let said = say(s.tongue, "${does} the chosen one", "${does} lo elegido")

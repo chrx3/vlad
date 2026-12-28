@@ -233,6 +233,7 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
     for what in 1u64..=25u64 { for n in 0u64..3u64 { out.push(said_words(t, SAID_DEED + what * 1000u64 + n)) } }
     for what in 30u64..=32u64 { out.push(said_words(t, SAID_DEED + what * 1000u64)) }
     reach_screens(mut out, t)
+    recipe_screens(mut out, t)
     for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Site, MacKind.Web, MacKind.Glyph, MacKind.Tint, MacKind.Snippet, MacKind.Window, MacKind.Item] {
         out.push(mac_menu(t, kind))
         out.push(mac_kind_word(t, kind))
@@ -263,6 +264,28 @@ fn reach_screens(mut out: Vec<str>, t: Tongue) {
         let _ = reach_take(mut s, Msg.Query("zzz"), mut cmds)
         written(mut out, s)
     }
+}
+
+/// A shortcut of the Shortcuts app: its row, its actions and how one went. Its
+/// name is made up and says nothing in either language.
+fn recipe_screens(mut out: Vec<str>, t: Tongue) {
+    let s = open_at(t, plain_clips())
+    launch_on(mut s)
+    s.turn = Spring { x: 1.0 }
+    s.size.w = Spring { x: LAUNCH_W }
+    s.size.h = Spring { x: LAUNCH_H }
+    s.query = "uno"
+    launch_answer(mut s, MAC_DONE, "")
+    let _ = recipes_read(mut s, "1\n00000000-0000-0000-0000-000000000001\tUno\n")
+    written(mut out, s)
+    for h in s.mac.hits {
+        out.push(mac_spoken(t, h, s.mac.home, s.now))
+        out.push(quick_kind(t, h))
+    }
+    let cmds = ui.Cmds<Msg>.new()
+    let _ = actions_take(mut s, Msg.Actions, mut cmds)
+    written(mut out, s)
+    for what in 45u64..=46u64 { out.push(said_words(t, SAID_DEED + what * 1000u64)) }
 }
 
 /// The favorites, the list of actions of a row and its alias.

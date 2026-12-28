@@ -131,6 +131,7 @@ pub struct State {
     snippets: Snippets = Snippets {}
     /// The windows or the menus of other apps, when the launcher lists them.
     reached: Reach = Reach {}
+    recipes: Recipes = Recipes {}
     /// The images being worked on: see polish.blood.
     works: Vec<Work> = []
     rising: u64 = 0u64

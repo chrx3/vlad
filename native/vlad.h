@@ -27,7 +27,8 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
     // What was asked of the windows or the menus is read: see reach.m.
     VLAD_REACH = 26,
     // How a command of the launcher went: see system.m.
-    VLAD_DEED = 30 };
+    VLAD_DEED = 30,
+    VLAD_RECIPES = 32 };
 // What is told of one, as a thousand times this and a number; and with it, until
 // when the Mac is kept awake, 0 until it is let go. As in deeds.blood.
 enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DEED_NO_VOLUME = 4,
@@ -38,7 +39,9 @@ enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DE
     VLAD_DEED_NO_WINDOW = 21, VLAD_DEED_FIXED_WINDOW = 22, VLAD_DEED_ONE_DISPLAY = 23, VLAD_DEED_NOTHING_TO_RESTORE = 24,
     VLAD_DEED_PASTE_BY_HAND = 25,
     // Of the windows and the menus: see reach.m.
-    VLAD_DEED_WINDOW_GONE = 30, VLAD_DEED_NO_ITEM = 31, VLAD_DEED_NO_READ = 32 };
+    VLAD_DEED_WINDOW_GONE = 30, VLAD_DEED_NO_ITEM = 31, VLAD_DEED_NO_READ = 32,
+    // Of the Shortcuts app: see recipe.m.
+    VLAD_DEED_RECIPE_DONE = 45, VLAD_DEED_RECIPE_FAILED = 46 };
 // Out, with its version as one number; none newer; nobody answered; how much of it
 // is here, of 100; it could not be; only by hand, and its page is open; and that
 // this one is the new one.
