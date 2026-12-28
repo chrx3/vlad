@@ -31,6 +31,8 @@ pub struct Actions {
     naming: bool = false
     /// Writing the name of the snippet it is kept as; "naming" is on too.
     keeping: bool = false
+    /// The list is of the tones of skin: see "tone.blood".
+    toning: bool = false
     /// What was typed: the filter, or the alias.
     text: str = ""
     /// How the list of results was, to go back to it.
@@ -64,6 +66,7 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
         if h.kind == MacKind.Snippet { out.push(action(ACT_SNIPPET_DROP, say(t, "Delete Snippet", "Borrar fragmento"), "", "trash")) }
     }
     if is_recipe(h) { out.push(action(ACT_RECIPE_OPEN, say(t, "Open in Shortcuts", "Abrir en Atajos"), "", "arrow.up.forward.app")) }
+    if h.kind == MacKind.Glyph && takes_tone(h.path) { out.push(action(ACT_TONE, say(t, "Skin Tone…", "Tono de piel…"), "", "hand.raised")) }
     if h.other.starts_with(OWN) { out.push(action(ACT_QUICK_DELETE, say(t, "Delete Shortcut", "Borrar atajo"), "", "trash")) }
     // A row about making a shortcut is not one to come back to.
     if can_keep(h.kind) && !about_quicks(h) && !about_snippets(h) {
@@ -90,7 +93,8 @@ pub fn field_text(s: State) -> str { if s.reached.on { s.reached.text.clone() } 
 
 /// What the empty field asks for.
 pub fn actions_hint(s: State) -> str {
-    if s.actions.keeping { say(s.tongue, "Name the snippet", "Ponle nombre al fragmento") }
+    if s.actions.toning { say(s.tongue, "Filter tones", "Filtra los tonos") }
+    else if s.actions.keeping { say(s.tongue, "Name the snippet", "Ponle nombre al fragmento") }
     else if s.actions.naming { say(s.tongue, "Type a short name", "Escribe un nombre corto") } else { say(s.tongue, "Filter actions", "Filtra las acciones") }
 }
 
@@ -138,7 +142,7 @@ pub fn actions_compose(mut s: State) -> f32 {
     if mac_hit(s, h.key) is .None { let _ = add_own(mut s, h.clone()) }
     let y: f32 = 4.0
     put_head(mut s, about_whom(t, h), mut y)
-    let list = if s.actions.naming { naming_actions(s, h) } else { actions_of(s, h) }
+    let list = if s.actions.naming { naming_actions(s, h) } else if s.actions.toning { tone_actions(s, h) } else { actions_of(s, h) }
     let shown = 0u64
     for a in list {
         if !s.actions.naming && !answers(a.label, s.actions.text) { continue }
@@ -157,7 +161,7 @@ pub fn actions_compose(mut s: State) -> f32 {
         else if shown == 0u64 { say(t, "Small letters and numbers, up to 16", "Minúsculas y números, hasta 16") }
         else { "" }
     } else if shown == 0u64 {
-        say(t, "No such action", "No hay esa acción")
+        if s.actions.toning { say(t, "No such tone", "No hay ese tono") } else { say(t, "No such action", "No hay esa acción") }
     } else { "" }
     if !note.is_empty() {
         s.mac.note = move note
@@ -208,6 +212,9 @@ fn actions_back(mut s: State) {
     } else if !s.actions.text.is_empty() {
         s.actions.text = ""
         list_again(mut s)
+    } else if s.actions.toning {
+        s.actions.toning = false
+        list_again(mut s)
     } else {
         back_to_list(mut s, key, s.actions.finding)
     }
@@ -250,6 +257,11 @@ fn act_on_row(mut s: State, code: u64, mut cmds: ui.Cmds<Msg>) {
     if code == ACT_SNIPPET_SAVE {
         if !s.actions.on { actions_open(mut s) }
         actions_name_snippet(mut s)
+        return
+    }
+    if code == ACT_TONE {
+        if !s.actions.on { actions_open(mut s) }
+        tone_ask(mut s)
         return
     }
     if code == ACT_MAC_ALIAS {
@@ -300,7 +312,8 @@ fn take_action(mut s: State, key: u64, mut cmds: ui.Cmds<Msg>) {
     let .Some(i) = mac_hit(s, key) else { return }
     if mac_row_of(s, key) is .None { return }
     let code = number(s.mac.hits[i].path)
-    if code == ACT_SNIPPET_NAME { keep_it(mut s, mut cmds) }
+    if s.actions.toning { tone_choose(mut s, code) }
+    else if code == ACT_SNIPPET_NAME { keep_it(mut s, mut cmds) }
     else if code == ACT_MAC_NAME { name_it(mut s) } else { act_on_row(mut s, code, mut cmds) }
 }
 

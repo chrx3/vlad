@@ -79,6 +79,8 @@ pub struct State {
     tongue: Tongue = Tongue.English
     /// What was chosen in "Apariencia": see "skin.blood".
     skin: Skin = Skin {}
+    /// The tone of skin of the emoji, 0 for none: see "tone.blood".
+    tone: u64 = 0
     /// Files being turned into another format: see "convert.blood".
     convert: Converter = Converter {}
     /// The hub or the list of what was converted, over the rest: see "past.blood".
