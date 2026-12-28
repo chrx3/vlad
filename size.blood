@@ -86,6 +86,13 @@ pub fn fitted(s: State) -> (f32, f32) {
     let k = limits(s.screen, s.mode == Mode.Docked)
     // The launcher has a size of its own, and leaves the chosen one alone.
     if s.launch { return (clamp(LAUNCH_W, k.lo_w, k.hi_w), clamp(LAUNCH_H, k.lo_h, k.hi_h)) }
+    if on_hub(s) { return (clamp(HUB_W, k.lo_w, k.hi_w), clamp(hub_h(s), k.lo_h, k.hi_h)) }
+    chosen_size(s)
+}
+
+/// The one the history has, on this screen.
+pub fn chosen_size(s: State) -> (f32, f32) {
+    let k = limits(s.screen, s.mode == Mode.Docked)
     (clamp(s.size.want_w, k.lo_w, k.hi_w), clamp(s.size.want_h, k.lo_h, k.hi_h))
 }
 
@@ -155,7 +162,7 @@ pub fn grip_at(b: Pane, head: f32, x: f32, y: f32) -> Grip {
 }
 
 /// The grips answer once the panel has finished opening.
-pub fn grips_ready(s: State) -> bool { s.want_open && !s.launch && openness(s) > 0.9 && !s.pressed }
+pub fn grips_ready(s: State) -> bool { s.want_open && !s.launch && !on_hub(s) && openness(s) > 0.9 && !s.pressed }
 
 /// The corner the pointer is coming to.
 fn corner_near(b: Pane, x: f32, y: f32) -> Grip {
@@ -247,14 +254,14 @@ fn ask_size(mut s: State, w: f32, h: f32) {
 }
 
 pub fn step_size(mut s: State, by: f32) {
-    if !s.want_open { return }
+    if !s.want_open || on_hub(s) { return }
     let k = limits(s.screen, s.mode == Mode.Docked)
     let (w, h) = fitted(s)
     ask_size(mut s, clamp(w + by * STEP_W, k.lo_w, k.hi_w), clamp(h + by * STEP_H, k.lo_h, k.hi_h))
 }
 
 pub fn natural_size(mut s: State) {
-    if !s.want_open { return }
+    if !s.want_open || on_hub(s) { return }
     s.size.asked = Grip.None
     s.size.held = Grip.None
     ask_size(mut s, PANEL_W, PANEL_H)

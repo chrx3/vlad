@@ -116,16 +116,17 @@ fn holds_together(s: State) -> bool {
     let l = layout(s)
     let b = if on_edge(s) { l.edge } else { l.drop }
     let pads = pads_of(s, l)
-    for i in 0u64..5u64 {
+    for i in 0u64..6u64 {
         let k = i * 5u64
         if pads[k + 4u64] > 0.02 && !inside(b, pads[k], pads[k + 1u64], pads[k + 2u64], pads[k + 3u64]) { return false }
     }
     // Nor under the notch, where nothing can be seen.
     if on_edge(s) && s.screen.notch_h > 0.0 && pads[4u64] > 0.02 {
         let mid = b.x + b.w / 2.0
-        if pads[0u64] + pads[2u64] > mid - s.screen.notch_w / 2.0 || pads[5u64] < mid + s.screen.notch_w / 2.0 { return false }
+        if pads[0u64] + pads[2u64] > mid - s.screen.notch_w / 2.0 { return false }
+        for i in 1u64..6u64 { if pads[i * 5u64 + 4u64] > 0.02 && pads[i * 5u64] < mid + s.screen.notch_w / 2.0 { return false } }
     }
-    pads[29u64] <= 0.02 || inside(l.bar, pads[25u64], pads[26u64], pads[27u64], pads[28u64])
+    pads[34u64] <= 0.02 || inside(l.bar, pads[30u64], pads[31u64], pads[32u64], pads[33u64])
 }
 
 test "opening and closing, the controls never leave the glass" {

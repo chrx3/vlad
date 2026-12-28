@@ -1,0 +1,261 @@
+namespace vlad
+
+// The files already converted: "PPTX name → PDF", the latest first. They are kept
+// in "conversiones", in the folder of the history. The view is in
+// past_view.blood.
+
+/// What the body shows over the history or the converter.
+@derive(Copy, Eq) pub enum Aside { None, Hub, Past }
+
+pub struct Turned {
+    /// When it ended, which is also what tells it from the others.
+    at: u64
+    /// The formats, as an extension in capitals. Of files of several, none.
+    from: str
+    to: str
+    /// How many files went in, and what the first is called.
+    count: u64
+    name: str
+    /// Where what came out was left.
+    paths: Vec<str>
+    /// It was not there the last time it was looked for.
+    gone: bool = false
+}
+
+pub struct Past {
+    list: Vec<Turned> = []
+    scroll: f32 = 0.0
+    /// The first click on "Clear" only asks.
+    asking: bool = false
+    /// The row under a held button, zero if none, and whether it was pulled away.
+    held: u64 = 0u64
+    pulled: bool = false
+    /// It was opened from the hub, and goes back there.
+    from_hub: bool = false
+}
+
+@derive(Copy)
+pub enum PastMsg {
+    Show
+    Back
+    Clear
+    Reveal { at: u64 }
+    Grab { at: u64 }
+    Pull
+    Release { inside: bool }
+    LetGo
+}
+
+/// What needs the system.
+@derive(Copy)
+pub enum PastOrder {
+    /// Sees which results are still where they were left.
+    Look
+    /// A job ended with something to show for it.
+    Record { job: u64 }
+    Reveal { at: u64 }
+    Drag { at: u64 }
+    Save
+}
+
+const PAST_KEPT: u64 = 100u64
+
+/// The body shows something else than the history.
+pub fn covered(s: State) -> bool { s.aside != Aside.None || converting(s) }
+
+/// Shows the hub or the list, over whatever the panel had.
+pub fn show_aside(mut s: State, what: Aside) {
+    launch_off(mut s)
+    s.past.from_hub = what == Aside.Past && s.aside == Aside.Hub
+    s.past.asking = false
+    s.past.scroll = 0.0
+    s.aside = what
+    if what == Aside.Hub { s.convert.on = false }
+    s.welcome = false
+    s.sweeping = false
+    s.keys.picked = 0u64
+    s.keys.finding = false
+    close_peek(mut s)
+    if what == Aside.Past { s.orders.push(Order.Past(.Look)) }
+}
+
+/// One step back: a question, the list and then the hub.
+pub fn aside_back(mut s: State) {
+    if s.past.asking {
+        s.past.asking = false
+        return
+    }
+    let home = s.past.from_hub || (s.rooted && !s.convert.on)
+    if home { show_aside(mut s, Aside.Hub) } else { s.aside = Aside.None }
+    // What ended under it is in sight now.
+    if s.aside == Aside.None && s.convert.on { s.convert.unseen = false }
+}
+
+pub fn past_msg(mut s: State, what: PastMsg, mut cmds: ui.Cmds<Msg>) {
+    let asked = s.past.asking
+    s.past.asking = false
+    match what {
+        .Show => show_aside(mut s, Aside.Past)
+        .Back => aside_back(mut s)
+        .Clear => if asked {
+            s.past.list.clear()
+            s.past.scroll = 0.0
+            s.orders.push(Order.Past(.Save))
+        } else {
+            s.past.asking = true
+        }
+        .Reveal { at } => s.orders.push(Order.Past(.Reveal { at }))
+        .Grab { at } => {
+            s.past.held = at
+            s.past.pulled = false
+            s.carrying = false
+        }
+        .Pull => if s.past.held != 0u64 && !s.past.pulled {
+            s.past.pulled = true
+            s.carrying = true
+            // The system takes the pointer: Blood will not see the release.
+            s.let_go = true
+            s.orders.push(Order.Past(.Drag { at: s.past.held }))
+        }
+        .Release { inside } => {
+            if s.past.held != 0u64 && !s.past.pulled && inside { s.orders.push(Order.Past(.Reveal { at: s.past.held })) }
+            s.past.held = 0u64
+        }
+        .LetGo => s.past.held = 0u64
+    }
+    if s.typing { cmds.focus(search_id()) }
+}
+
+pub fn past_at(s: State, at: u64) -> Option<u64> {
+    for i in 0u64..s.past.list.len() { if s.past.list[i].at == at { return .Some(i) } }
+    .None
+}
+
+/// Takes in what the native side says of a job: "from<tab>to<tab>count<tab>name"
+/// and then a path in each part. Says whether there was anything.
+pub fn take_record(mut s: State, text: str, now: u64) -> bool {
+    let newest = if s.past.list.is_empty() { 0u64 } else { s.past.list[0u64].at }
+    // Two in the same instant, or a clock set back, still are two.
+    let at = if now > newest { now } else { newest + 1u64 }
+    let .Some(one) = parse_turned("${at}\t${text.split("\n")[0u64]}") else { return false }
+    let next: Vec<Turned> = [move one]
+    for t in s.past.list {
+        if next.len() == PAST_KEPT { break }
+        next.push(t.clone())
+    }
+    s.past.list = move next
+    true
+}
+
+fn parse_turned(line: str) -> Option<Turned> {
+    let f = line.split("\t")
+    if f.len() < 6u64 { return .None }
+    let at = number(f[0u64])
+    let count = number(f[3u64])
+    if at == 0u64 || count == 0u64 || f[2u64].is_empty() || f[4u64].is_empty() { return .None }
+    let paths: Vec<str> = []
+    for i in 5u64..f.len() { if f[i].starts_with("/") { paths.push(f[i].clone()) } }
+    if paths.is_empty() { return .None }
+    .Some(Turned { at, from: f[1u64].clone(), to: f[2u64].clone(), count, name: f[4u64].clone(), paths })
+}
+
+pub fn past_text(list: Vec<Turned>) -> str {
+    let out = ""
+    for t in list {
+        out.push("${t.at}\t${t.from}\t${t.to}\t${t.count}\t${t.name}")
+        for p in t.paths { out.push("\t${p}") }
+        out.push("\n")
+    }
+    out
+}
+
+/// A line that is not understood is left out.
+pub fn parse_past(text: str) -> Vec<Turned> {
+    let out: Vec<Turned> = []
+    for line in text.split("\n") {
+        if out.len() == PAST_KEPT { break }
+        if parse_turned(line) is .Some(t) { out.push(t.clone()) }
+    }
+    out
+}
+
+/// When it was, and that it is no longer there if so.
+pub fn turned_when(t: Tongue, one: Turned, now: u64) -> str {
+    if one.gone { return say(t, "No longer where it was saved", "Ya no está donde se guardó") }
+    let when = "${day_name(t, one.at / DAY, now / DAY)}, ${hour(one.at)}"
+    if one.count > 1u64 { "${when} · ${say(t, "${one.count} files", "${one.count} archivos")}" } else { when }
+}
+
+pub fn turned_from(t: Tongue, one: Turned) -> str { if one.from.is_empty() { say(t, "MIXED", "VARIOS") } else { one.from.clone() } }
+
+// ---- files ----
+
+pub fn load_past(home: str) -> Vec<Turned> needs { std.sys.Fs } {
+    if home.is_empty() { return [] }
+    let raw: Vec<u8> = try { std.sys.Fs.read("${home}/conversiones")? } catch { _ => [] }
+    parse_past(std.text.from_utf8_lossy(raw.view_of()))
+}
+
+/// Whole and swapped, as the settings. With nothing to keep there is no file.
+pub fn save_past(home: str, list: Vec<Turned>) -> bool needs { std.sys.Fs } {
+    if home.is_empty() { return true }
+    try {
+        let path = "${home}/conversiones"
+        if list.is_empty() {
+            if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+        } else {
+            std.sys.Fs.write("${path}.nuevo", std.bytes.of_str(past_text(list)))?
+            std.sys.Fs.rename("${path}.nuevo", path)?
+        }
+        true
+    } catch { _ => false }
+}
+
+/// One path in each line, as the native side takes them.
+fn path_lines(paths: Vec<str>) -> str {
+    let out = ""
+    for p in paths { out.push("${p}\n") }
+    out
+}
+
+fn is_there(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.exists(path)? } catch { _ => false } }
+
+fn read_record(job: u64) -> str needs { Native } {
+    let room = OFFER_ROOM
+    loop {
+        let buf = blank(room)
+        let n = Native.convert_record(job, mut buf.items.slice_mut(0u64, room))
+        // With many results it says how much room it needs.
+        if n > room {
+            room = n
+            continue
+        }
+        return std.text.from_utf8_lossy(buf.view_of()[0u64..n])
+    }
+}
+
+pub fn past_obey(mut s: State, home: str, what: PastOrder) needs { Native, std.sys.Fs, std.sys.Stdio } {
+    match what {
+        .Look => for i in 0u64..s.past.list.len() { s.past.list[i].gone = !is_there(s.past.list[i].paths[0u64]) }
+        .Record { job } => if take_record(mut s, read_record(job), Native.now()) { keep_past(s, home) }
+        .Save => keep_past(s, home)
+        .Reveal { at } => if past_at(s, at) is .Some(i) {
+            let all = path_lines(s.past.list[i].paths)
+            s.past.list[i].gone = Native.reveal(std.bytes.of_str(all), std.bytes.of_str("")) != 1u64
+        }
+        .Drag { at } => {
+            let gone = true
+            if past_at(s, at) is .Some(i) {
+                gone = !is_there(s.past.list[i].paths[0u64])
+                s.past.list[i].gone = gone
+                let all = path_lines(s.past.list[i].paths)
+                if !gone { gone = Native.drag(kind_code(Kind.Files), std.bytes.of_str(all), std.bytes.of_str(""), std.bytes.of_str("")) != 1u64 }
+            }
+            if gone { s.carrying = false }
+        }
+    }
+}
+
+fn keep_past(s: State, home: str) needs { std.sys.Fs, std.sys.Stdio } {
+    if !save_past(home, s.past.list) { complain("could not save what was converted") }
+}

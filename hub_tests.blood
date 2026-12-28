@@ -1,0 +1,143 @@
+namespace vlad
+
+// The hub as what the island opens on, and how it turns into a page.
+
+fn still_input(s: State) -> Input {
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    Input { px: l.frame.x + b.x + b.w / 2.0, py: l.frame.y + l.frame.h - b.y - b.h / 2.0, down: false, screen: s.screen }
+}
+
+fn frames(mut s: State, n: u64) { for _i in 0u64..n { step(mut s, still_input(s), 0.0083) } }
+
+/// Opened with a click, and still.
+fn at_home(sc: Screen, floating: bool) -> State {
+    let s = varied(sc, floating, 60u64)
+    set_open(mut s, false)
+    for _i in 0u64..500u64 { step(mut s, Input { px: 5.0, py: 5.0, down: false, screen: s.screen }, 0.0083) }
+    s.orders.clear()
+    home_up(mut s)
+    frames(mut s, 500u64)
+    s
+}
+
+test "a click opens the hub, at its own size and with no filters; the shortcut, the copies" {
+    for sc in [BIG, notched()] {
+        for floating in [false, true] {
+            let s = at_home(sc, floating)
+            assert s.want_open && on_hub(s) && !animating(s)
+            assert panel_w(s) == HUB_W && panel_h(s) == HUB_H && s.bar.x < 0.01 && s.zoom.x == 0.0
+            assert holds_together(s) && fits_window(s) && on_the_screen(s)
+            send(mut s, Msg.Escape)
+            assert !s.want_open
+        }
+    }
+    let t = State {}
+    send(mut t, Msg.Toggle)
+    assert t.want_open && !on_hub(t)
+    let k = State {}
+    send(mut k, Msg.Knock)
+    assert k.want_open && on_hub(k)
+}
+
+test "from the hub to the copies and back the glass and the tile go together, and can be caught halfway" {
+    for floating in [false, true] {
+        let s = at_home(notched(), floating)
+        send(mut s, Msg.Hub)
+        let last = 0.0
+        for _i in 0u64..40u64 {
+            frames(mut s, 1u64)
+            let l = layout(s)
+            let b = if on_edge(s) { l.edge } else { l.drop }
+            let z = zoom_box(s, b, b.h - head_of(s))
+            assert z.x >= 0.0 && z.y >= 0.0 && z.x + z.w <= b.w && z.y + z.h <= b.h - head_of(s)
+            // The glass goes a hair past its size, and comes back.
+            assert z.w * z.h >= last * 0.96
+            assert page_part(s) < 0.01 || tiles_part(s) < 0.01
+            last = z.w * z.h
+            assert holds_together(s) && fits_window(s)
+            // The cards have their places from the start: they are not dealt again.
+            assert s.mosaic.w == PANEL_W && page_show(s) == 1.0
+        }
+        // Caught: it goes back from where it is.
+        let at = s.zoom.x
+        send(mut s, Msg.Hub)
+        frames(mut s, 1u64)
+        assert magnitude(s.zoom.x - at) < 0.15
+        frames(mut s, 500u64)
+        assert on_hub(s) && s.zoom.x == 0.0 && !animating(s) && panel_w(s) == HUB_W
+        send(mut s, Msg.Hub)
+        frames(mut s, 500u64)
+        assert s.zoom.x == 1.0 && !animating(s) && panel_w(s) == PANEL_W && s.bar.x > 0.99 && !s.from_hub
+        send(mut s, Msg.Escape)
+        assert s.want_open && on_hub(s)
+    }
+}
+
+test "what began at the hub goes back to it, one step at a time" {
+    let s = at_home(BIG, false)
+    send(mut s, Msg.Past(.Show))
+    frames(mut s, 200u64)
+    assert s.zoom_tile == TILE_PAST
+    send(mut s, Msg.Past(.Back))
+    assert on_hub(s)
+    send(mut s, Msg.Query("a"))
+    assert !on_hub(s) && s.want_open
+    send(mut s, Msg.Escape)
+    assert s.query.is_empty() && !on_hub(s)
+    send(mut s, Msg.Escape)
+    assert on_hub(s)
+    // A file dropped on it, and back.
+    let cmds = ui.Cmds<Msg>.new()
+    hear(mut s, HEARD_DROPPED, 1u64, 0u64, mut cmds)
+    assert s.convert.on && !on_hub(s)
+    send(mut s, Msg.Convert(.Close))
+    assert on_hub(s) && !s.convert.on
+}
+
+test "the tiles fit, whole and apart, whatever the size and with the pill under them" {
+    for w in [MIN_W, HUB_W] {
+        for room in [MIN_H - FLOAT_HEAD, HUB_H - FLOAT_HEAD] {
+            for i in 0u64..TILES {
+                let z = tile_at(w, room, i)
+                assert z.x >= TILE_SIDE && z.x + z.w <= w - TILE_SIDE && z.y >= 0.0 && z.y + z.h <= room - 8.0
+                for n in [z.x, z.y, z.w, z.h] { assert n == whole(n) }
+                for j in 0u64..i {
+                    let o = tile_at(w, room, j)
+                    assert z.x >= o.x + o.w + 9.0 || o.x >= z.x + z.w + 9.0 || z.y >= o.y + o.h + 9.0 || o.y >= z.y + z.h + 9.0
+                }
+            }
+        }
+    }
+    let s = at_home(BIG, false)
+    s.unsaved = true
+    frames(mut s, 300u64)
+    let b = layout(s).edge
+    let room = b.h - head_of(s)
+    let low = tile_at(b.w, hub_room(s, room), 5u64)
+    assert low.y + low.h < pill_box(s, b).y
+}
+
+test "a latest copy is copied from the hub, and nothing moves under the pointer" {
+    let s = at_home(BIG, false)
+    let b = layout(s).edge
+    let list = recents(s, tile_at(b.w, b.h - head_of(s), 0u64).h)
+    assert list.len() >= 3u64 && list[0u64] == s.history.clips.len() - 1u64
+    let id = s.history.clips[list[1u64]].id
+    send(mut s, Msg.Grab { id })
+    send(mut s, Msg.Release { inside: true })
+    assert s.copied == id && on_hub(s) && s.orders.len() == 1u64 && s.orders[0u64] is .Copy { .. }
+    assert spoke(listen(s), "Copied") || notice_of(s, id) is .Some(_)
+}
+
+test "with less motion the hub and its pages only fade" {
+    let s = at_home(BIG, false)
+    s.calm = true
+    send(mut s, Msg.Hub)
+    for _i in 0u64..200u64 {
+        frames(mut s, 1u64)
+        let (dx, dy) = pushed(s, HUB_W, 300.0, 4u64)
+        assert dx == 0.0 && dy == 0.0 && s.zoom.x <= 1.001
+    }
+    assert !animating(s)
+}

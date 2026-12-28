@@ -52,6 +52,7 @@ pub fn launch_on(mut s: State) {
     s.launch = true
     s.welcome = false
     s.convert.on = false
+    s.aside = Aside.None
     s.sweeping = false
     s.query = ""
     s.filter = Filter.All

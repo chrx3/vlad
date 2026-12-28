@@ -141,8 +141,9 @@ static NSEvent *vlad_press;
 
 @implementation VladDrag
 - (NSDragOperation)draggingSession:(NSDraggingSession *)session sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
-    // Copy and nothing else: the Finder must never move what it is given.
-    return context == NSDraggingContextOutsideApplication ? NSDragOperationCopy : NSDragOperationNone;
+    // Copy and nothing else: the Finder must never move what it is given. Inside
+    // Vlad only landing.m takes it.
+    return NSDragOperationCopy;
 }
 
 // Once out of the panel it gets out of the way, to show what is behind. Blood
@@ -160,10 +161,13 @@ static NSEvent *vlad_press;
 
 - (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)operation {
     BOOL gone = self.gone;
+    BOOL landed = vlad_landing_landed();
     vlad_tell(VLAD_DRAG_DONE, gone, 0);
+    // After that, which closes the panel: a drop opens it again.
+    vlad_landing_end();
     if (!gone) return;
     // Blood needs a moment to draw itself closed before it shows again.
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((landed ? 0.08 : 0.3) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         vlad_panel().alphaValue = 1;
     });
 }
@@ -235,6 +239,8 @@ uint64_t vlad_drag(uint64_t kind, const uint8_t *what, size_t n, const uint8_t *
             }
             source.gone = NO;
             [root beginDraggingSessionWithItems:carried event:press source:source];
+            // The copy of an image is in a folder of Vlad's, not in one of the person's.
+            vlad_landing_show(items, kind == VLAD_IMAGE, nil);
         });
         return 1;
     }

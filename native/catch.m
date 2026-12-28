@@ -551,6 +551,7 @@ static VladCatch *catch_now;
     NSDraggingItem *one = [[NSDraggingItem alloc] initWithPasteboardWriter:item];
     [one setDraggingFrame:r contents:seen];
     [self beginDraggingSessionWithItems:@[one] event:e source:self];
+    vlad_landing_show(@[item], YES, self.window.screen);
     // It is in the hand now: the black goes back without it.
     [self put:SEEN at:0];
     [self put:AROUND at:-8];
@@ -560,11 +561,13 @@ static VladCatch *catch_now;
 }
 
 - (NSDragOperation)draggingSession:(NSDraggingSession *)session sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
-    // Copy and nothing else: the Finder must never move what it is given.
-    return context == NSDraggingContextOutsideApplication ? NSDragOperationCopy : NSDragOperationNone;
+    // Copy and nothing else: the Finder must never move what it is given. Inside
+    // Vlad only landing.m takes it.
+    return NSDragOperationCopy;
 }
 - (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)operation {
     _dragging = _over = NO;
+    vlad_landing_end();
     // Taken away while in the hand, by another picture.
     if (catch_now != self) {
         [self gone];

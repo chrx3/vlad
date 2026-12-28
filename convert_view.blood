@@ -75,7 +75,7 @@ fn pill(t: Tongue, mut v: ui.View<Msg>, at: u64, o: Offer, x: f32, y: f32) {
 /// What is chosen, over the formats.
 fn chosen_head(s: State, mut v: ui.View<Msg>, b: Pane) {
     let c = s.convert
-    let room = b.w - 2.0 * EDGE_PAD - 90.0
+    let room = b.w - 2.0 * EDGE_PAD - 90.0 - 92.0
     let title = cut_to(c.name, room, 14.0)
     line_at(mut v, "what", EDGE_PAD, 8.0, title, 14.0, ui.FACE_SEMIBOLD, 1.0)
     let under = if c.count > 1u64 {
@@ -85,6 +85,12 @@ fn chosen_head(s: State, mut v: ui.View<Msg>, b: Pane) {
     }
     line_at(mut v, "how", EDGE_PAD, 27.0, under, 12.0, ui.FACE_REGULAR, 0.62)
     word_button(mut v, "back", b.w - EDGE_PAD - 80.0, 11.0, 80.0, back_word(s.tongue), back_name(s.tongue), Msg.Convert(.Close))
+    past_button(mut v, s.tongue, b.w - EDGE_PAD - 80.0 - 92.0, 11.0)
+}
+
+/// To what was converted before.
+fn past_button(mut v: ui.View<Msg>, t: Tongue, x: f32, y: f32) {
+    word_button(mut v, "past", x, y, 84.0, say(t, "History", "Historial"), say(t, "Converted Files", "Archivos convertidos"), Msg.Past(.Show))
 }
 
 fn back_word(t: Tongue) -> str { say(t, "Back", "Volver") }
@@ -98,7 +104,8 @@ fn choosing(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
             else { say(s.tongue, "Try an image, a document, a PDF, data, audio or video.", "Prueba con una imagen, un documento, un PDF, datos, audio o video.") }
         middle(mut v, "no", EDGE_PAD, whole(room / 2.0) - 40.0, b.w - 2.0 * EDGE_PAD, say(s.tongue, "Can't Convert", "No se puede convertir"), 15.0, ui.FACE_SEMIBOLD, 1.0)
         middle(mut v, "why", EDGE_PAD, whole(room / 2.0) - 16.0, b.w - 2.0 * EDGE_PAD, why, 12.5, ui.FACE_REGULAR, 0.72)
-        word_button(mut v, "back", whole(b.w / 2.0) - 45.0, whole(room / 2.0) + 30.0, 90.0, back_word(s.tongue), back_name(s.tongue), Msg.Convert(.Close))
+        past_button(mut v, s.tongue, whole(b.w / 2.0) - 91.0, whole(room / 2.0) + 30.0)
+        word_button(mut v, "back", whole(b.w / 2.0) + 1.0, whole(room / 2.0) + 30.0, 90.0, back_word(s.tongue), back_name(s.tongue), Msg.Convert(.Close))
         return
     }
     chosen_head(s, mut v, b)
@@ -175,10 +182,11 @@ fn done(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
             }
         }
     }
-    let left = whole((b.w - 268.0) / 2.0)
+    let left = whole((b.w - 360.0) / 2.0)
     let reveal = say(s.tongue, "Show in Finder", "Mostrar en el Finder")
     word_button(mut v, "reveal", left, top + 140.0, 170.0, reveal.clone(), reveal, Msg.Convert(.Reveal))
-    word_button(mut v, "back", left + 178.0, top + 140.0, 90.0, back_word(s.tongue), back_name(s.tongue), Msg.Convert(.Close))
+    past_button(mut v, s.tongue, left + 178.0, top + 140.0)
+    word_button(mut v, "back", left + 270.0, top + 140.0, 90.0, back_word(s.tongue), back_name(s.tongue), Msg.Convert(.Close))
 }
 
 fn failed(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {

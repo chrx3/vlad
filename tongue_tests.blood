@@ -237,6 +237,16 @@ fn converter_screens(mut out: Vec<str>, t: Tongue) {
         written(mut out, s)
         out.push(convert_words(s))
     }
+    for what in [Aside.Hub, Aside.Past] {
+        for many in [0u64, 1u64, 2u64] {
+            let s = open_at(t, plain_clips())
+            for i in 0u64..many { let _ = take_record(mut s, "\tPDF\t${i + 1u64}\tuno\t/tmp/uno.pdf", s.now + i) }
+            if many == 2u64 { s.past.list[0u64].gone = true }
+            s.aside = what
+            s.past.asking = many == 2u64
+            written(mut out, s)
+        }
+    }
     let over = open_at(t, plain_clips())
     over.convert.over = true
     written(mut out, over)

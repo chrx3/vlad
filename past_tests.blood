@@ -1,0 +1,139 @@
+namespace vlad
+
+// The hub and the list of what was converted: what is kept, and what clicks do.
+
+const RECORD: str = "PPTX\tPDF\t1\tInforme\t/tmp/Informe.pdf\n"
+
+test "what was converted is kept with its formats, the latest first and up to a point" {
+    let s = four()
+    assert take_record(mut s, RECORD, s.now)
+    assert take_record(mut s, "\tPNG\t3\tfoto\t/tmp/a.png\t/tmp/b.png\n", s.now)
+    assert s.past.list.len() == 2u64 && s.past.list[0u64].at == s.past.list[1u64].at + 1u64
+    assert s.past.list[0u64].paths.len() == 2u64 && turned_from(Tongue.Spanish, s.past.list[0u64]) == "VARIOS"
+    let back = parse_past(past_text(s.past.list))
+    assert back.len() == 2u64 && back[1u64].name == "Informe" && back[1u64].from == "PPTX" && back[1u64].to == "PDF" && back[0u64].from.is_empty()
+    for _i in 0u64..150u64 { let _ = take_record(mut s, RECORD, s.now) }
+    assert s.past.list.len() == 100u64 && parse_past(past_text(s.past.list)).len() == 100u64
+    assert !take_record(mut s, "", s.now) && s.past.list.len() == 100u64
+}
+
+test "a broken line of the list is left out" {
+    assert parse_past("x\n5\tA\tB\t1\tuno\n0\tA\tB\t1\tuno\t/a\n7\tA\tB\t0\tuno\t/a\n8\tA\tB\t1\tuno\trelativo\n9\tA\tB\t1\tuno\t/a\n9\tA").len() == 1u64
+}
+
+test "the hub leads to all Vlad does, and Escape undoes one step at a time" {
+    let s = four()
+    update_one(mut s, Msg.Hub)
+    assert s.aside == Aside.Hub && covered(s) && s.want_open
+    update_one(mut s, Msg.Past(.Show))
+    assert s.aside == Aside.Past && s.orders.len() == 1u64 && s.orders[0u64] is .Past(.Look)
+    update_one(mut s, Msg.Past(.Clear))
+    assert s.past.asking
+    update_one(mut s, Msg.Escape)
+    assert !s.past.asking && s.aside == Aside.Past
+    update_one(mut s, Msg.Escape)
+    assert s.aside == Aside.Hub
+    update_one(mut s, Msg.Hub)
+    assert s.aside == Aside.None && s.want_open
+    for (msg, open) in [(0u64, true), (1u64, false), (2u64, true), (3u64, false), (4u64, false), (5u64, true)] {
+        let t = four()
+        update_one(mut t, Msg.Hub)
+        update_one(mut t, tile_msg(msg))
+        assert t.want_open == open && (!open || !on_hub(t))
+    }
+    update_one(mut s, Msg.Hub)
+    update_one(mut s, Msg.Pick(Filter.Texts))
+    assert s.aside == Aside.None
+    update_one(mut s, Msg.Hub)
+    // Closing it holds what it had, and opened again it starts over.
+    set_open(mut s, false)
+    assert on_hub(s)
+    set_open(mut s, true)
+    assert s.aside == Aside.None
+}
+
+test "from the converter the list goes back to it, and a drop takes its place" {
+    let s = dropped()
+    update_one(mut s, Msg.Past(.Show))
+    assert s.aside == Aside.Past && s.convert.on
+    update_one(mut s, Msg.Past(.Back))
+    assert s.aside == Aside.None && s.convert.on && s.convert.stage == Stage.Choosing
+    update_one(mut s, Msg.Past(.Show))
+    told(mut s, HEARD_DROP_OVER, 1u64, 0u64)
+    assert page_of(s) == 2u64
+    told(mut s, HEARD_DROPPED, 1u64, 0u64)
+    assert s.aside == Aside.None && s.convert.on
+}
+
+test "choosing files shows the one going on instead of starting another" {
+    let s = converting_it()
+    update_one(mut s, Msg.Hub)
+    update_one(mut s, Msg.Convert(.Pick))
+    assert s.want_open && s.convert.on && s.aside == Aside.None && s.orders.is_empty()
+}
+
+test "clearing the list asks first, and anything else is a no" {
+    let s = four()
+    let _ = take_record(mut s, RECORD, s.now)
+    update_one(mut s, Msg.Past(.Show))
+    update_one(mut s, Msg.Past(.Clear))
+    update_one(mut s, Msg.Past(.LetGo))
+    update_one(mut s, Msg.Past(.Clear))
+    assert s.past.list.len() == 1u64 && s.past.asking
+    s.orders.clear()
+    update_one(mut s, Msg.Past(.Clear))
+    assert s.past.list.is_empty() && s.orders.len() == 1u64 && s.orders[0u64] is .Past(.Save)
+}
+
+test "a row is shown in the Finder on release, or pulled away" {
+    let s = four()
+    let _ = take_record(mut s, RECORD, s.now)
+    let at = s.past.list[0u64].at
+    update_one(mut s, Msg.Past(.Grab { at }))
+    update_one(mut s, Msg.Past(.Release { inside: false }))
+    assert s.orders.is_empty()
+    update_one(mut s, Msg.Past(.Grab { at }))
+    update_one(mut s, Msg.Past(.Release { inside: true }))
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Past(.Reveal { .. })
+    s.orders.clear()
+    update_one(mut s, Msg.Past(.Grab { at }))
+    update_one(mut s, Msg.Past(.Pull))
+    update_one(mut s, Msg.Past(.Pull))
+    assert s.carrying && s.let_go && s.orders.len() == 1u64 && s.orders[0u64] is .Past(.Drag { .. })
+}
+
+test "the list scrolls inside what there is, and only what is in view is drawn" {
+    let s = four()
+    for _i in 0u64..100u64 { let _ = take_record(mut s, RECORD, s.now) }
+    update_one(mut s, Msg.Past(.Show))
+    past_scroll(mut s, 0.0 - 500.0)
+    assert s.past.scroll == 0.0
+    let h = listen(s)
+    let rows = 0u64
+    for w in h.said { if w.contains("Informe") { rows += 1u64 } }
+    assert h.mute == 0u64 && rows > 2u64 && rows < 20u64
+    past_scroll(mut s, 100000.0)
+    let last = s.past.scroll
+    past_scroll(mut s, 50.0)
+    assert last > 1000.0 && s.past.scroll == last
+}
+
+test "the hub has a name for each of its buttons" {
+    let s = four()
+    update_one(mut s, Msg.Hub)
+    let h = listen(s)
+    assert h.mute == 0u64
+    for one in tiles(s) { assert spoke(h, "${one.said}, button") }
+}
+
+test "the list goes to its own file, and cleared the file goes too" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("vlad-")?
+        let home = dir.path().clone()
+        let list = parse_past("9\tPPTX\tPDF\t1\tInforme\t/tmp/a.pdf\t/tmp/b.pdf")
+        assert load_past(home).is_empty()
+        assert save_past(home, list) && past_text(load_past(home)) == past_text(list)
+        assert save_past(home, []) && load_past(home).is_empty() && !there("${home}/conversiones")
+        std.r#test.TempDir.close(move dir)?
+    }
+}

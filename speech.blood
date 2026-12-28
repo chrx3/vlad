@@ -109,7 +109,7 @@ pub fn news_of(s: State, mut t: Told) -> str {
         if words != 0u64 && words != t.words { add(mut out, "${chosen_words(s.tongue, s.peek.words)}.") }
         t.words = words
     }
-    let row = if s.typing && s.want_open && !converting(s) { s.mac.picked } else { 0u64 }
+    let row = if s.typing && s.want_open && !covered(s) { s.mac.picked } else { 0u64 }
     if row != 0u64 && row != t.row && mac_hit(s, row) is .Some(i) {
         add(mut out, mac_spoken(s.tongue, s.mac.hits[i], s.mac.home, s.now))
     }

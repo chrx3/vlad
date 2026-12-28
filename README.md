@@ -94,7 +94,8 @@ already open and you open it again, it shows its panel. To start it with your Ma
 
 | Action | How |
 |---|---|
-| Open or close | Control + Option + V (⌃⌥V), or click the island; a click outside closes it |
+| Open Vlad | Click the island: your latest copies, the converter and everything else. A click outside closes it |
+| Open or close the clipboard | Control + Option + V (⌃⌥V) |
 | See the last copy without opening | Rest the pointer on the docked island |
 | Hide the island until you need it | Settings → Appearance → Floating Pill; it comes out when the pointer goes up to it |
 | Hear a soft drop when you copy, open or close | Settings → General → Sounds (off until you turn it on) |
@@ -104,6 +105,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Draw on an image | The pencil on a screenshot that hangs from the notch, or right click a card and Edit |
 | Circle to search | Control + Option + F (⌃⌥F), and draw around what you want; a click takes a line of text. Then Enter copies, S searches, T translates, I copies the image and O opens the link |
 | Copy a colour as RGB, HSL or SwiftUI | Right click its card → Copy As |
+| Go back to the start | The four squares at the top, or Esc |
 | Open or close the launcher | Option + Space (⌥Space) |
 | Copy again | Click a card |
 | Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |
@@ -212,8 +214,10 @@ searches the web or opens an address.
 
 ## Convert files
 
-Drop one or more files on the island and choose a format, or right click a card and go to
-**Convert to**.
+Drop one or more files on the island and choose a format. A card or a screenshot dragged out of
+Vlad can be dropped there too, on **Drop to Convert**. Or right click a card and go to
+**Convert to**. **History** lists what you have converted: click a row to see the file in the
+Finder, or drag it out. The list, with the names and places of the files, stays on your Mac.
 
 | From | To |
 |---|---|

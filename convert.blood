@@ -77,6 +77,8 @@ pub enum ConvertMsg {
     Close
     /// Back to the formats.
     Again
+    /// Asks for files with the system's panel.
+    Pick
     Reveal
     /// The result is held, pulled away from where it was, or let go.
     Grab
@@ -88,6 +90,7 @@ pub enum ConvertMsg {
 /// What needs the system.
 @derive(Copy)
 pub enum ConvertOrder {
+    Pick
     /// Reads what was dropped.
     Load
     /// Converts a card to the i-th format of its menu.
@@ -110,7 +113,11 @@ pub fn convert_opened(mut s: State, open: bool) {
     if s.convert.over { s.carrying = false }
     s.convert.over = false
     s.convert.held = false
+    s.past.held = 0u64
+    // What it holds leaves with it.
     if !open { return }
+    s.aside = Aside.None
+    s.rooted = false
     let c = s.convert.stage
     s.convert.on = c == Stage.Working || s.convert.unseen || (s.convert.on && c == Stage.Choosing)
     s.convert.unseen = false
@@ -119,6 +126,7 @@ pub fn convert_opened(mut s: State, open: bool) {
 /// Shows the view, over whatever the panel had.
 fn show_converter(mut s: State) {
     launch_off(mut s)
+    s.aside = Aside.None
     s.convert.on = true
     s.convert.unseen = false
     s.welcome = false
@@ -148,7 +156,12 @@ pub fn convert_msg(mut s: State, what: ConvertMsg, mut cmds: ui.Cmds<Msg>) {
             s.convert.job = 0u64
             s.convert.stage = Stage.Choosing
         }
-        .Close => s.convert.on = false
+        .Close => if !go_home(mut s) { s.convert.on = false }
+        // One at a time: the one going on shows how it goes.
+        .Pick => if s.convert.stage == Stage.Working { show_converter(mut s) } else {
+            set_open(mut s, false)
+            s.orders.push(Order.Convert(.Pick))
+        }
         .Again => s.convert.stage = Stage.Choosing
         .Reveal => s.orders.push(Order.Convert(.Reveal { job: s.convert.job }))
         .Grab => {
@@ -189,7 +202,7 @@ pub fn convert_card(mut s: State, id: u64, at: u64) {
 pub fn convert_heard(mut s: State, what: u64, a: u64, b: u64) {
     if what == HEARD_DROP_OVER {
         if a == 1u64 {
-            set_open(mut s, true)
+            home_up(mut s)
             launch_off(mut s)
             s.welcome = false
             close_peek(mut s)
@@ -204,6 +217,7 @@ pub fn convert_heard(mut s: State, what: u64, a: u64, b: u64) {
         }
     } else if what == HEARD_DROPPED {
         set_open(mut s, true)
+        s.rooted = true
         s.convert.over = false
         s.carrying = false
         s.visited = true
@@ -220,6 +234,8 @@ pub fn convert_heard(mut s: State, what: u64, a: u64, b: u64) {
         if a == s.convert.job && s.convert.stage == Stage.Working { s.convert.percent = if b > 100u64 { 100u64 } else { b } }
     } else if what == HEARD_CONVERTED {
         if a == s.convert.job && s.convert.stage == Stage.Working { s.orders.push(Order.Convert(.Finish { job: a, status: b })) }
+        // Also of one nobody watches any more: its files are there.
+        if b == DONE_ALL || b == DONE_SOME { s.orders.push(Order.Past(.Record { job: a })) }
     }
 }
 
@@ -288,7 +304,7 @@ pub fn take_result(mut s: State, status: u64, text: str) {
     s.convert.stage = if s.convert.made > 0u64 { Stage.Done } else { Stage.Failed }
     if s.convert.made > 0u64 { ring(mut s, RING_FILE) }
     // The island says it is ready, when there is no panel to show it.
-    if !s.want_open || !s.convert.on {
+    if !s.want_open || !s.convert.on || s.aside != Aside.None {
         s.convert.unseen = true
         pulse(mut s)
     }
@@ -303,7 +319,7 @@ pub fn where_words(t: Tongue, made: u64, downloads: bool) -> str {
 
 /// What a screen reader hears of the converter, empty when there is nothing.
 pub fn convert_words(s: State) -> str {
-    if !s.convert.on { return "" }
+    if !s.convert.on || s.aside != Aside.None { return "" }
     match s.convert.stage {
         .Choosing => if s.convert.offers.is_empty() { "" } else { say(s.tongue, "Convert ${s.convert.name}. Choose a format.", "Convertir ${s.convert.name}. Elige un formato.") }
         .Working => say(s.tongue, "Converting to ${s.convert.to}.", "Convirtiendo a ${s.convert.to}.")

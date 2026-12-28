@@ -98,7 +98,8 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 
 | Acción | Cómo |
 |---|---|
-| Abrir o cerrar | Control + Opción + V (⌃⌥V), o clic en la isla; un clic afuera la cierra |
+| Abrir Vlad | Clic en la isla: tus últimas copias, el convertidor y todo lo demás. Un clic afuera la cierra |
+| Abrir o cerrar el portapapeles | Control + Opción + V (⌃⌥V) |
 | Ver la última copia sin abrir | Deja el puntero sobre la isla acoplada |
 | Esconder la isla hasta que la necesites | Ajustes → Apariencia → Píldora flotante; sale al acercar el puntero |
 | Oír una gota suave al copiar, abrir o cerrar | Ajustes → General → Sonidos (apagados hasta que los enciendas) |
@@ -108,6 +109,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Dibujar en una imagen | El lápiz de la captura que cuelga del notch, o clic derecho en una tarjeta → Editar |
 | Rodear para buscar | Control + Opción + F (⌃⌥F), y dibuja alrededor de lo que quieras; un clic toma una línea de texto. Después Enter copia, S busca, T traduce, I copia la imagen y O abre el enlace |
 | Copiar un color como RGB, HSL o SwiftUI | Clic derecho en su tarjeta → Copiar como |
+| Volver al inicio | Los cuatro cuadrados de arriba, o Esc |
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
 | Copiar de nuevo | Clic en una tarjeta |
 | Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |
@@ -215,8 +217,9 @@ lo manda afuera si eliges la fila que busca en la web o la que abre una direcci�
 
 ## Convertir archivos
 
-Suelta uno o varios archivos sobre la isla y elige un formato, o haz clic derecho en una
-tarjeta y entra en **Convertir a**.
+Suelta uno o varios archivos sobre la isla y elige un formato. También puedes arrastrar una tarjeta o una
+captura de Vlad hasta **Suelta para convertir**, o hacer clic derecho en una tarjeta y entrar en **Convertir a**. **Historial** muestra lo que ya convertiste: haz clic en una fila para ver el
+archivo en el Finder, o arrástralo. La lista, con los nombres y las rutas, se queda en tu Mac.
 
 | De | A |
 |---|---|

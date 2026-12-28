@@ -71,6 +71,8 @@ void vlad_sheet_pretend(int calm, int solid);
 // pointer.m
 NSPanel *vlad_panel(void);
 BOOL vlad_over(NSPoint p, CGFloat margin);
+/// The body in use, on the screen. Its top can be past the edge.
+NSRect vlad_body(void);
 /// The island is open, as history or as launcher.
 BOOL vlad_is_open(void);
 /// From here on Vlad may change the pointer without being the app in front.
@@ -342,3 +344,14 @@ void vlad_land_on(NSView *view);
 void vlad_select_files(NSArray<NSString *> *paths);
 void vlad_select_loose(NSArray<NSString *> *paths);
 BOOL vlad_carries(NSPasteboard *board, NSInteger settled);
+/// There is some format these can go to.
+BOOL vlad_converts(NSArray<NSString *> *paths);
+
+// landing.m: where what is dragged out of Vlad is dropped to be converted. With
+// no screen, it comes out of the panel.
+void vlad_landing_show(NSArray<NSPasteboardItem *> *items, BOOL loose, NSScreen *screen);
+BOOL vlad_landing_landed(void);
+void vlad_landing_end(void);
+/// For tools/check_convert.m too: nil if none of it can be converted.
+NSView *vlad_landing_new(NSArray<NSPasteboardItem *> *items, BOOL loose, NSSize size, CGFloat top, BOOL apart);
+BOOL vlad_landing_take(NSView *view);

@@ -141,6 +141,9 @@ test "the camera of the panel closes it and takes the picture, and never lands o
                 opened(mut s, width, 460.0)
                 let at = spots(s, body_of(s))
                 assert at.camera + ACTION <= at.gear
+                assert at.gear + ACTION <= at.hub && at.hub + ACTION <= at.mode && at.tools > 0.9
+                if at.gears > 0.01 && on_edge(s) { assert at.gear >= body_of(s).w / 2.0 + sc.notch_w / 2.0 }
+                if on_edge(s) { assert at.hub >= body_of(s).w / 2.0 + sc.notch_w / 2.0 }
                 if at.snaps > 0.01 {
                     assert at.camera >= at.search_x + at.search_w
                     if on_edge(s) { assert at.camera >= body_of(s).w / 2.0 + sc.notch_w / 2.0 }

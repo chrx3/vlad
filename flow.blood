@@ -179,20 +179,26 @@ fn holds_card(s: State, id: u64) -> bool {
     false
 }
 
-/// What the panel holds: the history, the welcome or a conversion.
-pub fn page_of(s: State) -> u64 { if converting(s) { 2u64 } else if s.welcome { 1u64 } else { 0u64 } }
+/// What the panel holds: the history, the welcome, a conversion, the hub or the
+/// list of what was converted.
+pub fn page_of(s: State) -> u64 {
+    if s.convert.over { 2u64 } else if s.aside == Aside.Hub { 3u64 } else if s.aside == Aside.Past { 4u64 } else if converting(s) { 2u64 } else if s.welcome { 1u64 } else { 0u64 }
+}
 
 /// How visible what the panel holds is, after it changed for something else.
 pub fn page_show(s: State) -> f32 {
-    if s.flow.page != page_of(s) { return if openness(s) > 0.5 { 0.02 } else { 1.0 } }
+    if s.flow.page != page_of(s) && !turns_page(s) { return if openness(s) > 0.5 { 0.02 } else { 1.0 } }
     most(smooth(s.flow.turn.x), 0.02)
 }
+
+/// The hub and a page grow out of each other, they do not fade: see "hub.blood".
+fn turns_page(s: State) -> bool { !s.convert.over && s.want_open && zooming(s) }
 
 pub fn flow_step(mut s: State, dt: f32) {
     let page = page_of(s)
     if s.flow.page != page {
         s.flow.page = page
-        s.flow.turn = Spring { x: if openness(s) > 0.5 { 0.0 } else { 1.0 } }
+        s.flow.turn = Spring { x: if openness(s) > 0.5 && !turns_page(s) { 0.0 } else { 1.0 } }
     }
     s.flow.turn = if resting(s.flow.turn, 1.0, 0.004) { Spring { x: 1.0 } } else { pull_to(s.flow.turn, 1.0, 300.0, 35.0, dt) }
     if !flowing(s) { return }

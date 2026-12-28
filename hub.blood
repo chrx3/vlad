@@ -1,0 +1,369 @@
+namespace vlad
+
+// The hub: what the island opens on. The latest copies, the converter and the
+// rest of what Vlad does. A tile that is pressed grows until it is the page it
+// leads to, and going back it shrinks into its place. All of it follows one
+// spring, "State.zoom": 0 is the hub and 1 a page, so it can be caught halfway.
+
+pub const HUB_W: f32 = 560.0
+pub const HUB_H: f32 = 376.0
+/// Room under the tiles for the pill, when it has something to say.
+const HUB_PILL: f32 = 58.0
+
+pub const TILES: u64 = 6u64
+/// The tiles that lead to a page of the panel.
+const TILE_CLIPS: u64 = 0u64
+const TILE_CONVERT: u64 = 1u64
+const TILE_PAST: u64 = 2u64
+
+const TILE_GAP: f32 = 10.0
+const TILE_SIDE: f32 = 15.0
+const TILE_LOW: f32 = 62.0
+pub const TILE_R: f32 = 18.0
+/// A copy in the first tile.
+const RECENT_H: f32 = 40.0
+const RECENT_Y: f32 = 56.0
+const RECENTS_MOST: u64 = 4u64
+
+pub struct Tile {
+    icon: str
+    name: str
+    hint: str
+    /// What a screen reader hears.
+    said: str
+}
+
+// ---- opening it, and going from it to a page and back ----
+
+pub fn on_hub(s: State) -> bool { s.aside == Aside.Hub }
+
+/// Opens the island on the hub, where it is. Something being converted, or that
+/// ended unseen, goes first.
+pub fn home_up(mut s: State) {
+    if s.want_open { return }
+    open_up(mut s)
+    s.rooted = true
+    if s.convert.on || s.launch { return }
+    s.aside = Aside.Hub
+    if openness(s) < 0.02 { snap_size(mut s) }
+    rearrange(mut s)
+}
+
+/// From a page to the hub, if that is where it began. Says whether it was.
+pub fn go_home(mut s: State) -> bool {
+    if !s.rooted || s.launch || on_hub(s) { return false }
+    show_aside(mut s, Aside.Hub)
+    true
+}
+
+fn zoom_goal(s: State) -> f32 { if on_hub(s) { 0.0 } else { 1.0 } }
+
+/// One is growing out of the other.
+pub fn zooming(s: State) -> bool { !resting(s.zoom, zoom_goal(s), 0.003) }
+
+/// The tile of the page that shows.
+fn tile_now(s: State) -> u64 { if s.aside == Aside.Past { TILE_PAST } else if s.convert.on { TILE_CONVERT } else { TILE_CLIPS } }
+
+pub fn hub_step(mut s: State, dt: f32) {
+    let to = zoom_goal(s)
+    if !on_hub(s) { s.zoom_tile = tile_now(s) }
+    // Out of sight there is nothing to grow out of.
+    if !roomy(s) || openness(s) < 0.3 {
+        s.zoom = Spring { x: to }
+    } else {
+        s.zoom = settle(s, s.zoom, to, 210.0, 27.0, dt)
+        if resting(s.zoom, to, 0.003) { s.zoom = Spring { x: to } }
+    }
+    // Until the glass gets to its size the cards keep the places they will have.
+    s.from_hub = (on_hub(s) || (s.from_hub && !size_settled(s))) && !s.launch && s.size.held == Grip.None
+}
+
+/// The width the cards are laid out for: on the hub, that of the history.
+pub fn cards_w(s: State) -> f32 {
+    if (on_hub(s) || s.from_hub) && !s.launch { whole(chosen_size(s).0 / 2.0) * 2.0 } else { panel_w(s) }
+}
+
+/// How much of the page shows, and of the tiles. Never both: the words of one
+/// would be read through those of the other.
+pub fn page_part(s: State) -> f32 { smooth((clamp01(s.zoom.x) - 0.42) / 0.5) }
+pub fn tiles_part(s: State) -> f32 { 1.0 - smooth(clamp01(s.zoom.x) / 0.4) }
+
+/// The tiles come in one after the other as the island opens.
+fn tile_in(s: State, i: u64) -> f32 { smooth((openness(s) - 0.4 - 0.05 * i.to_f32()) / 0.35) }
+
+// ---- where things go ----
+
+/// The height for the tiles.
+pub fn hub_room(s: State, room: f32) -> f32 {
+    let (said, _act) = pill_says(s)
+    if said.is_empty() { room } else { room - HUB_PILL }
+}
+
+pub fn hub_h(s: State) -> f32 {
+    let (said, _act) = pill_says(s)
+    if said.is_empty() { HUB_H } else { HUB_H + HUB_PILL }
+}
+
+/// The copies and, beside them, the converter over what it did; under them, three
+/// in a row.
+pub fn tile_at(w: f32, room: f32, i: u64) -> Pane {
+    let full = w - 2.0 * TILE_SIDE
+    let high = room - 4.0 - TILE_GAP - TILE_LOW - TILE_SIDE
+    let right = whole((full - TILE_GAP) * 0.4)
+    let left = full - TILE_GAP - right
+    let half = whole((high - TILE_GAP) / 2.0)
+    match i {
+        0u64 => Pane { x: TILE_SIDE, y: 4.0, w: left, h: high, r: TILE_R }
+        1u64 => Pane { x: TILE_SIDE + left + TILE_GAP, y: 4.0, w: right, h: half, r: TILE_R }
+        2u64 => Pane { x: TILE_SIDE + left + TILE_GAP, y: 4.0 + half + TILE_GAP, w: right, h: high - half - TILE_GAP, r: TILE_R }
+        _ => {
+            let each = whole((full - 2.0 * TILE_GAP) / 3.0 - 0.5)
+            let k = (i - 3u64).to_f32()
+            Pane { x: TILE_SIDE + k * (each + TILE_GAP), y: 4.0 + high + TILE_GAP, w: if i == 5u64 { full - 2.0 * (each + TILE_GAP) } else { each }, h: TILE_LOW, r: TILE_R }
+        }
+    }
+}
+
+/// How far a tile is pushed by the one that grows.
+fn pushed(s: State, w: f32, room: f32, i: u64) -> (f32, f32) {
+    if s.calm || i == s.zoom_tile { return (0.0, 0.0) }
+    let from = tile_at(w, room, s.zoom_tile)
+    let to = tile_at(w, room, i)
+    let dx = to.x + to.w / 2.0 - from.x - from.w / 2.0
+    let dy = to.y + to.h / 2.0 - from.y - from.h / 2.0
+    let far = most(distance(dx, dy), 1.0)
+    let by = 44.0 * clamp01(s.zoom.x)
+    (whole(dx / far * by), whole(dy / far * by))
+}
+
+/// The latest copies, the newest first, that fit in a tile this tall.
+pub fn recents(s: State, h: f32) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let i = s.history.clips.len()
+    let y = RECENT_Y
+    while i > 0u64 && out.len() < RECENTS_MOST && y + RECENT_H + 6.0 <= h {
+        i -= 1u64
+        out.push(i)
+        y += RECENT_H
+    }
+    out
+}
+
+// ---- what it says ----
+
+pub fn tiles(s: State) -> Vec<Tile> {
+    let t = s.tongue
+    let kept = s.history.clips.len()
+    let copies = if s.history.paused { say(t, "Paused", "En pausa") } else if kept == 1u64 { say(t, "1 copy", "1 copia") } else { say(t, "${kept} copies", "${kept} copias") }
+    let going = s.convert.stage == Stage.Working
+    let convert = if going { percent(t, s.convert.percent) } else { say(t, "Choose or drop files", "Elige o suelta archivos") }
+    let last = if s.past.list.is_empty() { say(t, "None yet", "Aún no hay") } else { s.past.list[0u64].name.clone() }
+    let launcher = if s.hotkey == HOTKEY_NONE { say(t, "Apps and files", "Apps y archivos") } else { hotkey_name(t, s.hotkey) }
+    [
+        Tile { icon: "glyph:doc.on.clipboard", name: say(t, "Clipboard", "Portapapeles"), hint: copies, said: say(t, "Clipboard history", "Historial del portapapeles") }
+        Tile { icon: "glyph:arrow.triangle.2.circlepath", name: if going { say(t, "Converting…", "Convirtiendo…") } else { say(t, "Convert", "Convertir") }, hint: convert, said: say(t, "Convert files", "Convertir archivos") }
+        Tile { icon: "glyph:clock.arrow.circlepath", name: say(t, "Conversions", "Conversiones"), hint: last, said: say(t, "Converted files", "Archivos convertidos") }
+        Tile { icon: "glyph:camera.viewfinder", name: say(t, "Screenshot", "Capturar"), hint: "⌃⌥S", said: say(t, "Take a Screenshot", "Capturar un área") }
+        Tile { icon: "glyph:lasso", name: say(t, "Circle", "Rodear"), hint: "⌃⌥F", said: say(t, "Circle to search", "Rodear para buscar") }
+        Tile { icon: "glyph:command", name: say(t, "Launcher", "Lanzador"), hint: launcher, said: say(t, "Launcher", "Lanzador") }
+    ]
+}
+
+fn tile_msg(i: u64) -> Msg {
+    match i {
+        0u64 => Msg.Hub
+        1u64 => Msg.Convert(.Pick)
+        2u64 => Msg.Past(.Show)
+        3u64 => Msg.Snap
+        4u64 => Msg.Circle
+        _ => Msg.Launcher
+    }
+}
+
+/// The icons it needs, besides those of the cards.
+pub fn hub_icons(s: State) -> Vec<str> {
+    let out: Vec<str> = [one.icon.clone() for one in tiles(s)]
+    for i in recents(s, 1000.0) { if !s.history.clips[i].bundle.is_empty() { out.push(s.history.clips[i].bundle.clone()) } }
+    out
+}
+
+// ---- the view ----
+
+/// A line cut where its room ends.
+fn fit_line(mut v: ui.View<Msg>, key: str, x: f32, y: f32, text: str, size: f32, weight: u8, alpha: f32, room: f32) {
+    let (upto, cut) = fit_end(mut v, text, ui.Font.sized(size, weight), room)
+    line_at(mut v, key, x, y, if cut { "${text[0u64..upto]}…" } else { text.clone() }, size, weight, alpha)
+    v.decorative()
+}
+
+fn tile_icon(s: State, mut v: ui.View<Msg>, icon: str, x: f32, y: f32) {
+    let plate = v.style(ui.Style { bg: .Some(veil(0.2)), corners: .Circle })
+    v.col("plate-at", place_at(x, y)) { mut v =>
+        v.col("plate", ui.Box { style: plate, w: .Fixed(32.0), h: .Fixed(32.0) }) { mut v => v.decorative() }
+    }
+    if source_icon(s, icon) is .Some(glyph) {
+        v.col("glyph-at", place_at(x + 7.0, y + 7.0)) { mut v =>
+            v.image_styled("glyph", ui.Size { w: SOURCE, h: SOURCE }, glyph, v.style(ui.Style { fade_enter: true }))
+            v.decorative()
+        }
+    }
+}
+
+/// One of the latest copies: a click copies it, a pull takes it.
+fn recent_row(s: State, mut v: ui.View<Msg>, c: Clip, y: f32, w: f32) {
+    let id = c.id
+    let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.14)), pressed_bg: .Some(veil(0.22)), radius: 11.0 }
+    v.col("c${id}-at", place_at(6.0, y)) { mut v =>
+        v.stack("c${id}", ui.Box { w: .Fixed(w), h: .Fixed(RECENT_H - 2.0) }) { mut v =>
+            named(mut v, "press", card_name(s.tongue, c, false), w, RECENT_H - 2.0, face, Msg.Copy { id })
+            v.on_drag { e => drag_msg(id, e) }
+            let picture: Option<Thumb> = if c.kind == Kind.Image { thumb_of(s, id) } else { .None }
+            if picture is .Some(t) {
+                let round = v.style(ui.Style { radius: 5.0, clip_children: true })
+                v.col("small-at", place_at(7.0, 8.0)) { mut v =>
+                    v.image_styled("small", ui.Size { w: 32.0, h: 22.0 }, t.image, round)
+                    v.decorative()
+                }
+            } else if c.kind == Kind.Text && c.look == Look.Color {
+                let swatch = v.style(ui.Style { bg: .Some(colour_of(c.text)), corners: .Circle, border_w: 1.0, border: .Some(veil(0.3)) })
+                v.col("swatch-at", place_at(14.0, 10.0)) { mut v =>
+                    v.col("swatch", ui.Box { style: swatch, w: .Fixed(18.0), h: .Fixed(18.0) }) { mut v => v.decorative() }
+                }
+            } else if source_icon(s, c.bundle) is .Some(image) {
+                v.col("app-at", place_at(14.0, 10.0)) { mut v =>
+                    v.image_styled("app", ui.Size { w: SOURCE, h: SOURCE }, image, v.style(ui.Style { fade_enter: true }))
+                    v.decorative()
+                }
+            }
+            // What was just done with it takes the place of the hour.
+            let said = if notice_of(s, id) is .Some(what) { said_words(s.tongue, what) } else if c.at / DAY == s.now / DAY { hour(c.at) } else { "" }
+            let end = w - 10.0
+            if !said.is_empty() {
+                end -= whole(v.measure_text(said, ui.Font.sized(11.0, ui.FACE_REGULAR))) + 1.0
+                line_at(mut v, "hour", end, 11.0, said, 11.0, ui.FACE_REGULAR, 0.72)
+                v.decorative()
+            }
+            fit_line(mut v, "words", 47.0, 10.0, glance_words(s.tongue, c), 13.0, ui.FACE_REGULAR, 0.96, end - 8.0 - 47.0)
+        }
+    }
+}
+
+fn tile_face(s: State, mut v: ui.View<Msg>, one: Tile, i: u64, z: Pane) {
+    let low = i > TILE_PAST
+    tile_icon(s, mut v, one.icon, if low { 14.0 } else { 12.0 }, if low { whole((z.h - 32.0) / 2.0) } else { 12.0 })
+    if low {
+        fit_line(mut v, "name", 56.0, 13.0, one.name, 13.0, ui.FACE_SEMIBOLD, 1.0, z.w - 64.0)
+        fit_line(mut v, "hint", 56.0, 31.0, one.hint, 11.0, ui.FACE_REGULAR, 0.72, z.w - 64.0)
+        return
+    }
+    if i == TILE_CLIPS {
+        fit_line(mut v, "name", 54.0, 11.0, one.name, 14.5, ui.FACE_SEMIBOLD, 1.0, z.w - 66.0)
+        fit_line(mut v, "hint", 54.0, 29.0, one.hint, 11.0, ui.FACE_REGULAR, 0.72, z.w - 66.0)
+        let list = recents(s, z.h)
+        for k in 0u64..list.len() { recent_row(s, mut v, s.history.clips[list[k]], RECENT_Y + k.to_f32() * RECENT_H, z.w - 12.0) }
+        if list.is_empty() && s.history.clips.is_empty() {
+            fit_line(mut v, "none", 16.0, RECENT_Y + 8.0, say(s.tongue, "What you copy shows up here", "Lo que copies aparecerá aquí"), 12.5, ui.FACE_REGULAR, 0.72, z.w - 28.0)
+        }
+        return
+    }
+    let going = i == TILE_CONVERT && s.convert.stage == Stage.Working
+    let up: f32 = if going { 8.0 } else { 0.0 }
+    fit_line(mut v, "name", 14.0, z.h - 46.0 - up, one.name, 13.5, ui.FACE_SEMIBOLD, 1.0, z.w - 26.0)
+    fit_line(mut v, "hint", 14.0, z.h - 28.0 - up, one.hint, 11.0, ui.FACE_REGULAR, 0.72, z.w - 26.0)
+    if i == TILE_PAST && !s.past.list.is_empty() && z.w > 172.0 {
+        // The last one, as in its row: "PPTX → PDF".
+        let last = s.past.list[0u64]
+        badge(mut v, "to", z.w - 12.0 - BADGE_W, 17.0, last.to, true)
+        line_at(mut v, "arrow", z.w - BADGE_W - 30.0, 19.0, "→", 12.0, ui.FACE_MEDIUM, 0.72)
+        v.decorative()
+        badge(mut v, "from", z.w - 2.0 * BADGE_W - 35.0, 17.0, turned_from(s.tongue, last), false)
+    }
+    if going {
+        let wide = z.w - 28.0
+        let track = v.style(ui.Style { bg: .Some(veil(0.16)), corners: .Capsule })
+        let ink = v.style(ui.Style { bg: .Some(veil(0.9)), corners: .Capsule })
+        v.col("track-at", place_at(14.0, z.h - 15.0)) { mut v =>
+            v.col("track", ui.Box { style: track, w: .Fixed(wide), h: .Fixed(4.0) }) { mut v => v.decorative() }
+        }
+        v.col("done-at", place_at(14.0, z.h - 15.0)) { mut v =>
+            v.col("done", ui.Box { style: ink, w: .Fixed(most(whole(wide * s.convert.percent.to_f32() / 100.0), 4.0)), h: .Fixed(4.0) }) { mut v => v.decorative() }
+        }
+    }
+}
+
+fn hub_view(s: State, mut v: ui.View<Msg>, b: Pane, whole_room: f32) {
+    let room = hub_room(s, whole_room)
+    let all = tiles(s)
+    let away = clamp01(s.zoom.x)
+    v.stack("hub", ui.Box { w: .Fixed(b.w), h: .Fixed(whole_room) }) { mut v =>
+        for i in 0u64..all.len() {
+            let z = tile_at(b.w, room, i)
+            // Still growing.
+            if z.w < 70.0 || z.h < 50.0 { continue }
+            let (dx, dy) = pushed(s, b.w, room, i)
+            let comes = tile_in(s, i)
+            let rise = if s.calm { 0.0 } else { whole((1.0 - comes) * 20.0) }
+            // Never quite 0, or a screen reader would not find it.
+            let shown = v.style(ui.Style { opacity: most(comes * tiles_part(s), UNSEEN) })
+            // The one that grows leaves its face to the plate: see "zoom_plate".
+            let bare = i == s.zoom_tile && away > 0.0 && !s.calm
+            let face = ui.Style { bg: .Some(veil(if bare { 0.0 } else { 0.13 })), hover_bg: .Some(veil(if bare { 0.0 } else { 0.2 })), pressed_bg: .Some(veil(0.28)), radius: z.r }
+            v.col("tile${i}-at", place_at(most(z.x + dx, 0.0), most(z.y + dy + rise, 0.0))) { mut v =>
+                v.stack("tile${i}", ui.Box { style: shown, w: .Fixed(z.w), h: .Fixed(z.h) }) { mut v =>
+                    named(mut v, "press", all[i].said, z.w, z.h, face, tile_msg(i))
+                    tile_face(s, mut v, all[i], i, z)
+                }
+            }
+        }
+    }
+}
+
+/// The tile on its way to being the whole body.
+pub fn zoom_box(s: State, b: Pane, room: f32) -> Pane {
+    let z = tile_at(b.w, hub_room(s, room), s.zoom_tile)
+    let k = clamp01(s.zoom.x)
+    let x = whole(mix(z.x, 0.0, k))
+    let y = whole(mix(z.y, 0.0, k))
+    Pane { x, y, w: whole(mix(z.x + z.w, b.w, k)) - x, h: whole(mix(z.y + z.h, room, k)) - y, r: mix(z.r, b.r, k) }
+}
+
+fn zoom_plate(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
+    let k = clamp01(s.zoom.x)
+    if s.calm || k <= 0.0 || k >= 1.0 { return }
+    let z = zoom_box(s, b, room)
+    if z.w < 4.0 || z.h < 4.0 { return }
+    let face = v.style(ui.Style { bg: .Some(veil(0.13 * (1.0 - smooth((k - 0.45) / 0.55)))), radius: z.r })
+    v.col("zoom-at", place_at(z.x, z.y)) { mut v =>
+        v.col("zoom", ui.Box { style: face, w: .Fixed(z.w), h: .Fixed(z.h) }) { mut v => v.decorative() }
+    }
+}
+
+/// The page a tile leads to, coming up as the tile grows.
+fn page_view(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
+    let k = clamp01(s.zoom.x)
+    let up = if s.calm { 0.0 } else { whole((1.0 - k) * 18.0) }
+    let seen = v.style(ui.Style { opacity: most(page_part(s), UNSEEN) })
+    v.col("page-at", place_at(0.0, up)) { mut v =>
+        v.stack("page", ui.Box { style: seen, w: .Fixed(b.w), h: .Fixed(room) }) { mut v =>
+            let which = if on_hub(s) { s.zoom_tile } else { tile_now(s) }
+            if which == TILE_PAST { past_view(s, mut v, b, room) }
+            else if which == TILE_CONVERT { convert_view(s, mut v, b, room) }
+            else { clips_view(s, mut v, b) }
+        }
+    }
+}
+
+/// The hub, a page, or one growing out of the other: what is on its way in goes
+/// last, and takes the clicks.
+fn pages(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
+    let both = zooming(s) && roomy(s)
+    if on_hub(s) {
+        if both && page_part(s) > 0.01 { page_view(s, mut v, b, room) }
+        zoom_plate(s, mut v, b, room)
+        hub_view(s, mut v, b, room)
+    } else {
+        if both && tiles_part(s) > 0.01 { hub_view(s, mut v, b, room) }
+        zoom_plate(s, mut v, b, room)
+        page_view(s, mut v, b, room)
+    }
+}

@@ -75,7 +75,7 @@ fn coming_words(t: Tongue, part: u64) -> str {
 /// What the pill of the panel says, and what a click on it does. Empty if there
 /// is nothing to say, or if it would be in the way of something else.
 pub fn update_says(s: State) -> (str, str) {
-    if s.newer.out == 0u64 || s.welcome || converting(s) || s.peek.on { return ("", "") }
+    if s.newer.out == 0u64 || s.welcome || (covered(s) && !(on_hub(s) && !s.convert.over)) || s.peek.on { return ("", "") }
     match s.newer.step {
         .Coming { part } => return (coming_words(s.tongue, part), "")
         .ByHand => return ("", "")

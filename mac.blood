@@ -149,7 +149,7 @@ pub fn mac_showing(s: State) -> bool {
 
 /// What the native side should be looking for now, empty for nothing.
 pub fn mac_wanted(s: State) -> str {
-    if !s.want_open || s.welcome || converting(s) { return "" }
+    if !s.want_open || s.welcome || covered(s) { return "" }
     if s.launch { return launch_wanted(s) }
     if mac_showing(s) { s.query.trim().clone() } else { "" }
 }
@@ -800,7 +800,7 @@ fn to_first(mut s: State) -> bool {
 /// The row that Enter opens: the chosen one, or the first while searching with
 /// no copy to take.
 pub fn mac_taken(s: State) -> u64 {
-    if s.welcome || converting(s) || s.peek.on { return 0u64 }
+    if s.welcome || covered(s) || s.peek.on { return 0u64 }
     if mac_row_of(s, s.mac.picked) is .Some(_) { return s.mac.picked }
     if !s.launch && s.keys.picked == 0u64 && s.mosaic.cards.is_empty() && !s.mac.rows.is_empty() && (s.keys.finding || !s.query.is_empty()) {
         return mac_key_at(s, 0u64)
@@ -868,7 +868,7 @@ pub fn mac_pull(mut s: State) {
 
 /// The row under a point of the window, from its top left. Zero if none.
 pub fn mac_at(s: State, x: f32, y: f32) -> u64 {
-    if !s.want_open || s.welcome || converting(s) || s.peek.on || s.mac.rows.is_empty() { return 0u64 }
+    if !s.want_open || s.welcome || covered(s) || s.peek.on || s.mac.rows.is_empty() { return 0u64 }
     let l = layout(s)
     let b = if on_edge(s) { l.edge } else { l.drop }
     let head = head_of(s)

@@ -88,6 +88,8 @@ extern service Native {
     fn convert_result(job: u64, mut out: [u8]) -> u64 = "vlad_convert_result";
     fn convert_reveal(job: u64) -> u64 = "vlad_convert_reveal";
     fn convert_drag(job: u64) -> u64 = "vlad_convert_drag";
+    fn convert_record(job: u64, mut out: [u8]) -> u64 = "vlad_convert_record";
+    fn convert_pick() -> u64 = "vlad_convert_pick";
     fn convert_quit() -> u64 = "vlad_convert_quit";
     fn drop_ready() -> u64 = "vlad_drop_ready";
     fn tongue(spanish: u64) -> u64 = "vlad_tongue";
@@ -253,6 +255,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     rest_as(mut s, s.skin.pill)
     s.linger = 2.0
     s.habits = load_habits(home)
+    s.past.list = load_past(home)
     // The native side writes in the same language: see "native/tongue.m".
     let spoken = tell_tongue(s.tongue)
     let _ = Native.edit_look(s.brush)

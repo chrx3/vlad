@@ -23,6 +23,7 @@ uint64_t vlad_offer(uint8_t *out, size_t cap);
 uint64_t vlad_targets(uint64_t kind, const uint8_t *what, size_t n, uint8_t *out, size_t cap);
 uint64_t vlad_convert(const uint8_t *format, size_t n);
 uint64_t vlad_convert_result(uint64_t job, uint8_t *out, size_t cap);
+uint64_t vlad_convert_record(uint64_t job, uint8_t *out, size_t cap);
 uint64_t vlad_convert_quit(void);
 uint64_t vlad_heard(uint64_t *out, size_t cap);
 extern BOOL (*vlad_land_inside)(NSPoint, CGFloat);
@@ -1429,6 +1430,12 @@ static void check_bridge(void) {
     NSString *result = [[NSString alloc] initWithBytes:out length:n encoding:NSUTF8StringEncoding];
     expect(ended == VLAD_DONE_ALL && [result isEqualToString:@"1\t1\tTexto 2026-12-23 09.05.docx\n\n"], [@"it ends in Downloads: " stringByAppendingString:result ?: @""]);
     NSString *made = [downloads stringByAppendingPathComponent:@"Texto 2026-12-23 09.05.docx"];
+    n = vlad_convert_record(job, out, sizeof out);
+    NSString *record = [[NSString alloc] initWithBytes:out length:n encoding:NSUTF8StringEncoding];
+    NSString *kept = [NSString stringWithFormat:@"MD\tDOCX\t1\tTexto 2026-12-23 09.05\t%@\n", made];
+    expect([record isEqualToString:kept], [@"it is written down with its formats and where it is: " stringByAppendingString:record ?: @""]);
+    out[0] = 7;
+    expect(vlad_convert_record(job, out, 5) == n && out[0] == 7, @"without room for it, it says how much it takes and writes nothing");
     expect(says(words_of(made), @"Canción") && ![words_of(made) containsString:@"##"], @"Markdown of a card arrives formatted");
 
     // Quitting halfway: the copied text does not stay behind.
@@ -1489,7 +1496,28 @@ static void check_drop(void) {
     drag.draggingSource = view;
     expect([to draggingEntered:info] == NSDragOperationNone && ![to performDragOperation:info] && !vlad_heard(news, 3),
         @"a card of Vlad's own dropped on the island does nothing");
+
+    // While it is carried, there is a place for it.
+    NSString *shot = [work stringByAppendingPathComponent:@"de-png/foto.png"];
+    NSPasteboardItem *card = [NSPasteboardItem new], *words = [NSPasteboardItem new];
+    [card setString:[NSURL fileURLWithPath:shot].absoluteString forType:NSPasteboardTypeFileURL];
+    [words setString:@"hola" forType:NSPasteboardTypeString];
+    NSSize room = NSMakeSize(236, 46);
+    expect(!vlad_landing_new(@[words], NO, room, 0, NO), @"a text of Vlad's has nowhere to land");
+    NSView *landing = vlad_landing_new(@[card], YES, room, 0, NO);
+    id<NSDraggingDestination> land = (id)landing;
+    expect([land draggingEntered:info] == NSDragOperationNone && ![land performDragOperation:info] && !vlad_landing_take(landing),
+        @"a card pulled from right under it is not dropped at once");
+    [land draggingExited:info];
+    expect([land draggingEntered:info] == NSDragOperationCopy && [land performDragOperation:info] && !vlad_heard(news, 3),
+        @"an image of Vlad's is taken there, and told when the drag is over");
+    expect(vlad_landing_take(landing) && vlad_heard(news, 3) && news[0] == VLAD_DROPPED && news[1] == 1, @"and it arrives as a drop");
+    uint8_t mine[4096];
+    uint64_t much = vlad_offer(mine, sizeof mine);
+    NSString *can = [[NSString alloc] initWithBytes:mine length:much encoding:NSUTF8StringEncoding];
+    expect([can hasPrefix:@"1\tfoto\n"] && [can containsString:@"\njpg\t"], @"and can be converted");
     drag.draggingSource = nil;
+    expect([land draggingEntered:info] == NSDragOperationNone, @"what comes from other apps goes to the island");
     expect([to performDragOperation:info] && vlad_heard(news, 3) && news[0] == VLAD_DROPPED && news[1] == 2, @"a drop arrives");
     uint8_t out[4096];
     uint64_t n = vlad_offer(out, sizeof out);

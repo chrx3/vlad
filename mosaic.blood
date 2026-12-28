@@ -215,7 +215,7 @@ pub fn reflow(mut s: State, width: f32) {
 /// Lays out again when the size of the panel asks for it. While it moves, the
 /// cards only stretch until the columns or the text width change.
 pub fn refit(mut s: State) {
-    let width = panel_w(s)
+    let width = cards_w(s)
     if width != s.mosaic.w {
         let n = columns(width)
         if !resizing(s) || n != s.mosaic.cols || text_w(col_w(width, n)) != text_w(s.mosaic.col) { reflow(mut s, width) }

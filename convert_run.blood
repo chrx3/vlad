@@ -60,6 +60,7 @@ fn begin_card(mut s: State, home: str, id: u64, at: u64) needs { Native, std.sys
 
 pub fn convert_obey(mut s: State, home: str, what: ConvertOrder) needs { Native, std.sys.Fs, std.sys.Stdio } {
     match what {
+        .Pick => { let _ = Native.convert_pick() }
         .Load => read_offer(mut s)
         .Card { id, at } => begin_card(mut s, home, id, at)
         .Start { at } => begin(mut s, at)

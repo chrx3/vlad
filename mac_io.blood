@@ -219,6 +219,7 @@ pub fn load_sources(mut s: State, scale: u64, mut w: ui.Window) -> bool needs { 
         if bundle.is_empty() || want.contains(bundle) || has_source(s, bundle) { continue }
         want.push(bundle.clone())
     }
+    if roomy(s) && (on_hub(s) || zooming(s)) { for icon in hub_icons(s) { if !want.contains(icon) && !has_source(s, icon) { want.push(icon.clone()) } } }
     let new = false
     for bundle in want {
         let rgba = std.Vec.with_capacity<u8>(side * side * 4u64)

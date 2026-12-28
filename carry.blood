@@ -179,7 +179,7 @@ pub fn image_name(t: Tongue, at: u64) -> str {
 
 /// The card under a point of the window, from its top left. Zero if none.
 pub fn card_at(s: State, x: f32, y: f32) -> u64 {
-    if !s.want_open || s.welcome || converting(s) { return 0u64 }
+    if !s.want_open || s.welcome || covered(s) { return 0u64 }
     let l = layout(s)
     let b = if on_edge(s) { l.edge } else { l.drop }
     let head = head_of(s)

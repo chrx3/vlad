@@ -272,8 +272,8 @@ static void paint_history(VladTourPane *pane, NSRect r) {
     tour_pad(NSMakeRect(side, 16 * g, 176 * g, 28 * g), 14 * g, tour_white(0.22));
     tour_symbol(@"magnifyingglass", 12.5 * g, NSColor.whiteColor, NSMakePoint(side + 16 * g, 30 * g));
     [vlad_say(@"Search", @"Buscar") drawAtPoint:NSMakePoint(side + 30 * g, 21.5 * g) withAttributes:tour_look(13 * g, NSFontWeightRegular, tour_white(0.9))];
-    NSArray *tools = @[@"power", @"arrow.up.to.line", @"gearshape.fill", @"camera.viewfinder"];
-    for (int i = 0; i < 4; i++) {
+    NSArray *tools = @[@"power", @"arrow.up.to.line", @"square.grid.2x2.fill", @"gearshape.fill", @"camera.viewfinder"];
+    for (int i = 0; i < 5; i++) {
         NSPoint m = NSMakePoint(NSWidth(r) - side - 14 * g - i * 34 * g, 30 * g);
         tour_pad(NSMakeRect(m.x - 14 * g, m.y - 14 * g, 28 * g, 28 * g), 14 * g, tour_white(0.22));
         tour_symbol(tools[i], 12 * g, NSColor.whiteColor, m);

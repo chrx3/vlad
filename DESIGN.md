@@ -30,7 +30,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The button, dragging and the magnet follow that same path.
 - Any path can be caught halfway. **[test]**
 - The filter bar also comes out of the body and goes back into it.
-- The history opens where the island is: hanging from the edge, one with the
+- The panel opens where the island is: hanging from the edge, one with the
   notch, or around the drop. So do files held over it. **[test]**
 - The launcher always opens in the middle of the screen. Docked, it comes out of
   the edge for it and goes back in: it is still a docked island. Called with the
@@ -328,6 +328,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   understood is kept. It is written when a change ends. **[test]**
 - In `costumbres`, beside it, what the launcher learned (see §14). With nothing
   learned there is no file. **[test]**
+- In `conversiones`, beside them, the last 100 conversions: a line for each with
+  when, from, to, how many files, the name and where the results are. Cleared,
+  there is no file. **[test]**
 - What is as it came is not written. A value that is broken or out of range
   leaves only its own setting as it came. **[test]**
 - The line breaks in the log are always those of the original card (172 pt of
@@ -340,6 +343,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   still to be read. Deleting the image takes both out of the disk. **[test]**
 - The names on disk are in Spanish and stay so, whatever the language of the
   interface: `historial.log`, `ajustes` and its keys and values, `costumbres`,
+  `conversiones`,
   `images/`, `texts/` and `arrastre/`.
 
 ## 10. Accessibility
@@ -391,7 +395,11 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - With files over it, the island opens and shows "Drop to Convert", and does not
   close while they are there. The empty part of the window lets them through, as
   it does clicks. A photo with no file, as from Photos or a web page, counts as
-  one, and what comes out goes to Downloads. A card of Vlad's dropped on the island does nothing. **[test]**
+  one, and what comes out goes to Downloads. A card of Vlad's dropped on the panel does nothing. **[test]**
+- While an image or a file of Vlad's is dragged, or a picture of the screen, a
+  black plate comes out of the island with "Drop to Convert", and takes the
+  colour of Vlad under the pointer. It goes when the button is let go. A text, or
+  what has no other format, brings none out. **[test]** (`tools/check_convert.m`)
 - The formats are pills of 96×40 in centred rows; all of them fit at 460×320.
   **[test]**
 - What loses something says so in the pill itself. What cannot be done is not
@@ -421,6 +429,43 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The original is not touched, nothing is overwritten and no half file is left:
   not with a full disk, nor on cancelling or quitting. **[test]**
   (`tools/check_convert.m`)
+
+### What was converted
+
+- "History", in the converter, lists the last 100: the format it was, the name
+  and, after an arrow, the format it became, with when under the name. Files of
+  several formats say "Mixed". Only what made something is there, also if nobody
+  was watching when it ended. **[test]**
+- A click shows the result in the Finder and a pull takes it. What is no longer
+  where it was left is dimmed and says so.
+- "Clear" asks first, forgets the list and touches no file. **[test]**
+- Rows of 46 pt on a card veil, and only those in view are drawn. Where they
+  are is looked at once, on opening the list. **[test]**
+
+### The hub
+
+- A click on the island opens the hub, on the edge and on the drop, and so does
+  opening Vlad again. ⌃⌥V goes straight to the copies, with the keyboard. What is
+  being converted, or ended unseen, goes first. **[test]**
+- It has a size of its own (560×376) and no filters: they come out with the
+  copies. It is not pulled by its edges. **[test]**
+- The latest copies in a large tile, each one copied with a click or pulled out as
+  its card is; beside it, the converter, with how far it is, over what it did
+  last; under them, screenshot, circle and launcher with their shortcuts. The tiles
+  never touch each other nor the pill. **[test]**
+- They come in one after the other as the island opens.
+- A tile that leads to a page grows until it is the body, pushing the others
+  away, while the glass goes to its new size; back, it shrinks into its place.
+  One spring moves all of it (`State.zoom`) and it can be caught halfway. The words
+  of the hub and those of the page are never seen at once. **[test]**
+- The cards have their places from the start: the glass widens over them and
+  nothing is dealt again. **[test]**
+- With Reduce Motion nothing grows or is pushed: it fades. **[test]**
+- Esc and "Back" undo one step, down to the hub, and there Esc closes. Opened with
+  ⌃⌥V, Esc closes from the copies. The button of the four squares goes to the
+  hub, and there it is that of the copies. **[test]**
+- "Convert" asks for files with the system's panel; if one is being converted, it
+  shows that one. **[test]**
 
 ### Improving an image
 
@@ -543,7 +588,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Beside the ✕ there is a pencil, which opens it in the editor (§18). While it is
   open those 6 s do not count, and then they start again. **[test]**
 - The camera at the top of the panel does the same as ⌃⌥S. Beside a notch it is
-  the first button to go if there is no room for the four. **[test]**
+  the first button to go if there is no room for the five, and then the gear: both
+  are in the hub, which never goes. **[test]**
 - The panel leaves before, so as not to be in the picture. ⌃⌥S leaves it
   as it is: it may be what is wanted. **[test]**
 - What comes out is a copy like any other: on the clipboard and in the history,

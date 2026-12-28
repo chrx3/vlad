@@ -73,7 +73,7 @@ pub fn lens_goal(s: State) -> (f32, f32) {
 fn lens_shows(s: State) -> f32 {
     let (left, right) = lens_goal(s)
     let going = magnitude(s.tab_left.x - left) > 3.0 || magnitude(s.tab_right.x - right) > 3.0
-    if s.want_open && s.bar.x > 0.9 && !converting(s) && (s.lens.held || s.lens.stay > 0.0 || going) { 1.0 } else { 0.0 }
+    if s.want_open && s.bar.x > 0.9 && !covered(s) && (s.lens.held || s.lens.stay > 0.0 || going) { 1.0 } else { 0.0 }
 }
 
 pub fn lens_step(mut s: State, io: Input, dt: f32) {

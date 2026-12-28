@@ -1,0 +1,116 @@
+namespace vlad
+
+// The list of what was converted. It takes the body, as the converter does.
+
+pub const TURNED_H: f32 = 46.0
+const TURNED_STEP: f32 = 52.0
+/// Where the rows start, under the title.
+pub const PAST_Y: f32 = 50.0
+const BADGE_W: f32 = 50.0
+const ROW_SIDE: f32 = 14.0
+
+fn past_room(room: f32) -> f32 { most(room - PAST_Y, 0.0) }
+
+/// How far the list is scrolled, inside what there is.
+pub fn past_top(s: State, room: f32) -> f32 {
+    let last = most(s.past.list.len().to_f32() * TURNED_STEP + 8.0 - past_room(room), 0.0)
+    clamp(s.past.scroll, 0.0, last)
+}
+
+pub fn past_scroll(mut s: State, dy: f32) {
+    let room = view_h(s)
+    s.past.scroll = past_top(s, room) + dy
+    s.past.scroll = past_top(s, room)
+}
+
+pub fn past_drag(at: u64, e: ui.DragEvent) -> Option<Msg> {
+    match e.kind {
+        .Start => .Some(Msg.Past(.Grab { at }))
+        .Move => if distance(e.dx, e.dy) > PULL { .Some(Msg.Past(.Pull)) } else { .None }
+        .End => {
+            let r = e.rect
+            .Some(Msg.Past(.Release { inside: e.x >= r.x && e.y >= r.y && e.x < r.x + r.w && e.y < r.y + r.h }))
+        }
+        .Cancel => .Some(Msg.Past(.LetGo))
+    }
+}
+
+/// A format on a small plate.
+fn badge(mut v: ui.View<Msg>, key: str, x: f32, y: f32, text: str, strong: bool) {
+    let plate = v.style(ui.Style { bg: .Some(veil(if strong { 0.30 } else { 0.18 })), radius: 7.0 })
+    let ink = v.style(ui.Style { color: .Some(white(if strong { 1.0 } else { 0.86 })), font: ui.Font.aligned(10.5, ui.FACE_BOLD, .Center) })
+    v.col("${key}-at", place_at(x, y)) { mut v =>
+        v.col(key, ui.Box { style: plate, w: .Fixed(BADGE_W), h: .Fixed(22.0), justify: .Center }) { mut v =>
+            v.decorative()
+            v.text_box("t", cut_to(text, 42.0, 10.5), .Fill, .Hug, ink)
+        }
+    }
+}
+
+fn turned_row(s: State, mut v: ui.View<Msg>, one: Turned, y: f32, w: f32) {
+    let t = s.tongue
+    let from = turned_from(t, one)
+    let when = turned_when(t, one, s.now)
+    let said = say(t, "${one.name}, from ${from} to ${one.to}. ${when}. Show in Finder or drag", "${one.name}, de ${from} a ${one.to}. ${when}. Mostrar en el Finder o arrastrar")
+    let face = ui.Style { bg: .Some(veil(0.13)), hover_bg: .Some(veil(0.22)), radius: 13.0 }
+    let dim: f32 = if one.gone { 0.55 } else { 1.0 }
+    let shown = v.style(ui.Style { opacity: dim })
+    let at = one.at
+    v.col("r${at}-at", place_at(ROW_SIDE, y)) { mut v =>
+        v.stack("r${at}", ui.Box { style: shown, w: .Fixed(w), h: .Fixed(TURNED_H) }) { mut v =>
+            named(mut v, "press", said, w, TURNED_H, face, Msg.Past(.Reveal { at }))
+            v.on_drag { e => past_drag(at, e) }
+            badge(mut v, "from", 12.0, 12.0, from, false)
+            v.decorative()
+            badge(mut v, "to", w - 12.0 - BADGE_W, 12.0, one.to, true)
+            v.decorative()
+            line_at(mut v, "arrow", w - BADGE_W - 34.0, 14.0, "→", 13.0, ui.FACE_MEDIUM, 0.72)
+            v.decorative()
+            let x = 12.0 + BADGE_W + 11.0
+            let font = ui.Font.sized(13.0, ui.FACE_MEDIUM)
+            let (upto, cut) = fit_end(mut v, one.name, font, w - BADGE_W - 42.0 - x)
+            line_at(mut v, "name", x, 7.0, if cut { "${one.name[0u64..upto]}…" } else { one.name.clone() }, 13.0, ui.FACE_MEDIUM, 1.0)
+            v.decorative()
+            line_at(mut v, "when", x, 24.0, when, 11.0, ui.FACE_REGULAR, 0.72)
+            v.decorative()
+        }
+    }
+}
+
+fn past_view(s: State, mut v: ui.View<Msg>, b: Pane, room: f32) {
+    let t = s.tongue
+    let count = s.past.list.len()
+    let full = b.w - 2.0 * EDGE_PAD
+    v.stack("past", ui.Box { w: .Fixed(b.w), h: .Fixed(room) }) { mut v =>
+        line_at(mut v, "title", EDGE_PAD, 6.0, say(t, "Conversions", "Conversiones"), 14.0, ui.FACE_SEMIBOLD, 1.0)
+        let under = if s.past.asking { say(t, "Clear the list? The files stay.", "¿Vaciar la lista? Los archivos se quedan.") }
+            else if count == 0u64 { "" }
+            else { say(t, "Click to find it, or drag it", "Clic para encontrarlo, o arrástralo") }
+        if !under.is_empty() { line_at(mut v, "how", EDGE_PAD, 25.0, under, 12.0, ui.FACE_REGULAR, 0.72) }
+        word_button(mut v, "back", b.w - EDGE_PAD - 72.0, 9.0, 72.0, back_word(t), say(t, "Back", "Volver"), Msg.Past(.Back))
+        if count == 0u64 {
+            let mid = whole(room / 2.0)
+            middle(mut v, "none", EDGE_PAD, mid - 30.0, full, say(t, "Nothing Converted Yet", "Todavía no has convertido nada"), 15.0, ui.FACE_SEMIBOLD, 1.0)
+            middle(mut v, "drop", EDGE_PAD, mid - 6.0, full, say(t, "Drop a file on the island, or choose one.", "Suelta un archivo sobre la isla, o elígelo."), 12.5, ui.FACE_REGULAR, 0.72)
+            let choose = say(t, "Choose Files…", "Elegir archivos…")
+            word_button(mut v, "choose", whole(b.w / 2.0) - 70.0, mid + 26.0, 140.0, choose.clone(), choose, Msg.Convert(.Pick))
+            return
+        }
+        let clear = if s.past.asking { say(t, "Yes, Clear", "Sí, vaciar") } else { say(t, "Clear", "Vaciar") }
+        word_button(mut v, "clear", b.w - EDGE_PAD - 72.0 - 8.0 - 80.0, 9.0, 80.0, clear, say(t, "Clear the List", "Vaciar la lista"), Msg.Past(.Clear))
+        let from = past_top(s, room)
+        let tall = past_room(room)
+        // Only a list can start above its box: see "history".
+        v.col("rows-at", place_at(0.0, PAST_Y)) { mut v =>
+            let g = v.open_list("rows", ui.Box { w: .Fixed(b.w), h: .Fixed(tall) }, ui.ListAt { first: 0u64, end: 1u64, anchor: 0u64, top: 0.0 - from, count: 1u64, ..ui.ListAt.none() })
+            v.stack("all", ui.Box { w: .Fixed(b.w), h: .Fixed(count.to_f32() * TURNED_STEP + 8.0) }) { mut v =>
+                for i in 0u64..count {
+                    let y = i.to_f32() * TURNED_STEP
+                    if y + TURNED_H < from || y > from + tall { continue }
+                    turned_row(s, mut v, s.past.list[i], y, b.w - 2.0 * ROW_SIDE)
+                }
+            }
+            v.end(move g)
+        }
+    }
+}

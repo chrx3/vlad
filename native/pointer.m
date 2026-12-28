@@ -92,7 +92,7 @@ uint64_t vlad_hold(uint64_t on) {
     return 1;
 }
 
-enum { PANES = 3, PANE = 7, PADS = 6, PAD = 5, GIVEN = PANES * PANE + 6 };
+enum { PANES = 3, PANE = 7, PADS = 7, PAD = 5, GIVEN = PANES * PANE + 6 };
 
 // The panes on screen, as last given to vlad_glass.
 static float vlad_panes[PANES * PANE];
@@ -110,6 +110,12 @@ BOOL vlad_over(NSPoint p, CGFloat margin) {
     }
     float *c = vlad_call;
     return c[2] > 0 && x >= c[0] && x < c[0] + c[2] && y >= c[1] && y < c[1] + c[3];
+}
+
+NSRect vlad_body(void) {
+    NSRect f = vlad_panel().frame;
+    float *g = vlad_panes + (vlad_panes[PANE + 6] > 0.5f ? PANE : 0);
+    return NSMakeRect(NSMinX(f) + g[0], NSMaxY(f) - g[1] - g[3], g[2], g[3]);
 }
 
 // Its body is never this tall but when it is open.
@@ -590,12 +596,12 @@ uint64_t vlad_pads(const float *in, size_t cap) {
 // the pads, below Blood's view, which still takes the clicks.
 // in: symbol, center x, center y, point size and strength of each, from the top left.
 uint64_t vlad_icons(const float *in, size_t cap) {
-    enum { ICONS = 8, ICON = 5 };
+    enum { ICONS = 9, ICON = 5 };
     // In the order of the ICON_* constants of paint.blood.
     static NSString *const names[] = {
         @"doc.on.clipboard", @"magnifyingglass", @"gearshape.fill",
         @"pip.exit", @"arrow.up.to.line", @"power", @"chevron.left", @"doc.on.doc",
-        @"camera.viewfinder",
+        @"camera.viewfinder", @"square.grid.2x2.fill",
     };
     static CALayer *layers[ICONS];
     static float shown[ICONS][3];

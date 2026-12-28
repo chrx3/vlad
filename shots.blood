@@ -502,9 +502,65 @@ fn converter_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.S
     let failed = converter_at(MIN_W, MIN_H, documents, t)
     take_result(mut failed, DONE_NONE, say(t, "0\t0\t\nsigned and scanned contract.pdf: The PDF has no text: it looks scanned\n", "0\t0\t\ncontrato firmado y escaneado.pdf: El PDF no tiene texto: parece escaneado\n"))
     shot(move failed, "${dir}/51-no-se-pudo-minimo.png")
+    shot(hub_sample(t), "${dir}/75-centro.png")
+    let going = hub_sample(t)
+    going.convert.stage = Stage.Working
+    going.convert.percent = 62u64
+    going.newer.out = 5000u64
+    snap_size(mut going)
+    shot(move going, "${dir}/76-centro-aviso.png")
+    // On the way from the hub to the copies and to the list of conversions.
+    for (at, past, name) in [(0.25f32, false, "80-centro-abriendo"), (0.7f32, false, "81-centro-abriendo"), (0.45f32, true, "82-centro-conversiones")] {
+        let s = hub_sample(t)
+        s.zoom_tile = if past { TILE_PAST } else { TILE_CLIPS }
+        s.aside = if past { Aside.Past } else { Aside.None }
+        s.zoom = Spring { x: at }
+        s.size.w = Spring { x: mix(HUB_W, PANEL_W, at) }
+        s.size.h = Spring { x: mix(HUB_H, PANEL_H, at) }
+        s.from_hub = true
+        shot(move s, "${dir}/${name}.png")
+    }
+    for (w, h, asking, name) in [(MIN_W, MIN_H, true, "77-conversiones-minimo"), (PANEL_W, PANEL_H, false, "78-conversiones")] {
+        let s = sized(w, h, t)
+        s.past.list = past_samples(s.now, t)
+        s.past.asking = asking
+        s.aside = Aside.Past
+        shot(move s, "${dir}/${name}.png")
+    }
+    let none = sized(MIN_W, MIN_H, t)
+    none.aside = Aside.Past
+    shot(move none, "${dir}/79-conversiones-ninguna.png")
     let over = sized(MIN_W, MIN_H, t)
     over.convert.over = true
     shot(move over, "${dir}/52-soltar-minimo.png")
+}
+
+/// The hub, with copies and conversions.
+fn hub_sample(t: Tongue) -> State needs { Native } {
+    let s = sized(PANEL_W, PANEL_H, t)
+    s.past.list = past_samples(s.now, t)
+    s.aside = Aside.Hub
+    s.rooted = true
+    s.zoom = Spring {}
+    s.bar = Spring {}
+    snap_size(mut s)
+    rearrange(mut s)
+    for icon in hub_icons(s) { await_icon(if icon.starts_with("glyph:") { icon.clone() } else { "app:${icon}" }, SOURCE.to_u32_sat().to_u64() * 2u64) }
+    s
+}
+
+fn past_samples(now: u64, t: Tongue) -> Vec<Turned> {
+    let out: Vec<Turned> = []
+    let rows = [
+        ("PPTX", "PDF", 1u64, say(t, "Quarterly sales report — south region (final version)", "Informe trimestral de ventas — región sur (versión final)")),
+        ("MP4", "GIF", 1u64, "demo"), ("", "PDF", 12u64, say(t, "Receipt", "Boleta")), ("XLSX", "CSV", 1u64, say(t, "Budget", "Presupuesto")),
+        ("HEIC", "JPG", 3u64, "IMG_2041"), ("MD", "DOCX", 1u64, say(t, "minutes", "acta")), ("WAV", "M4A", 1u64, say(t, "interview", "entrevista"))
+    ]
+    for i in 0u64..rows.len() {
+        let (from, to, count, name) = rows[i]
+        out.push(Turned { at: now - (i * i + 1u64) * 3000000u64, from: from.clone(), to: to.clone(), count, name: name.clone(), paths: ["/tmp/x"], gone: i == 3u64 })
+    }
+    out
 }
 
 fn converter_at(w: f32, h: f32, offer: str, t: Tongue) -> State needs { Native } {
