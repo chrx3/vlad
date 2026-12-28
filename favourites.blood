@@ -1,0 +1,252 @@
+namespace vlad
+
+// Favorites and aliases: the rows of the launcher that are fixed on top of it,
+// and the short names they also answer to. They are kept in "favoritos", in the
+// folder of the history, with what it takes to show each one again even if the
+// Mac does not bring it back.
+
+pub struct Favourite {
+    /// That of its row: see "mac_key".
+    key: u64
+    /// Among the favorites, in the order of the list; otherwise only its alias
+    /// is kept.
+    starred: bool
+    alias: str
+    kind: MacKind
+    path: str
+    name: str
+    other: str
+}
+
+/// The most rows kept, among favorites and aliases.
+pub const FAVOURITES_KEPT: u64 = 100u64
+pub const ALIAS_LONG: u64 = 16u64
+/// An alias that starts with what was typed goes over a name that does, and
+/// this much more.
+const ALIAS_POINTS: i64 = 7000i64
+
+// ---- pure ----
+
+/// Only for what stays the same from one day to another.
+pub fn can_keep(kind: MacKind) -> bool { is_file(kind) || kind == MacKind.Setting || kind == MacKind.Command }
+
+pub fn favourite_at(s: State, key: u64) -> Option<u64> {
+    for i in 0u64..s.favourites.len() { if s.favourites[i].key == key { return .Some(i) } }
+    .None
+}
+
+pub fn is_starred(s: State, key: u64) -> bool {
+    if favourite_at(s, key) is .Some(i) { s.favourites[i].starred } else { false }
+}
+
+pub fn alias_of(s: State, key: u64) -> str {
+    if favourite_at(s, key) is .Some(i) { s.favourites[i].alias.clone() } else { "" }
+}
+
+/// As an alias is written: small letters without accents, and numbers.
+pub fn alias_clean(text: str) -> str {
+    let small = fold(text)
+    let out = ""
+    for i in 0u64..small.len() {
+        let b = small.byte(i)
+        let plain = (b >= 48u8 && b <= 57u8) || (b >= 97u8 && b <= 122u8)
+        if plain && out.len() < ALIAS_LONG { std.text.push_scalar(mut out, b.to_u32()) }
+    }
+    out
+}
+
+/// The other row that already has that alias: no two have the same.
+pub fn alias_owner(s: State, alias: str, key: u64) -> Option<u64> {
+    if alias.is_empty() { return .None }
+    for i in 0u64..s.favourites.len() {
+        if s.favourites[i].key != key && s.favourites[i].alias == alias { return .Some(i) }
+    }
+    .None
+}
+
+/// Whether one more row can be kept, or this one already is.
+pub fn room_to_keep(s: State, key: u64) -> bool {
+    favourite_at(s, key) is .Some(_) || s.favourites.len() < FAVOURITES_KEPT
+}
+
+/// The favorite above or below, where "key" would go.
+fn beside(s: State, key: u64, up: bool) -> Option<u64> {
+    let .Some(at) = favourite_at(s, key) else { return .None }
+    if !s.favourites[at].starred { return .None }
+    let found: Option<u64> = .None
+    for i in 0u64..s.favourites.len() {
+        if !s.favourites[i].starred { continue }
+        if up && i < at { found = .Some(i) }
+        if !up && i > at { return .Some(i) }
+    }
+    found
+}
+
+pub fn can_shift(s: State, key: u64, up: bool) -> bool { beside(s, key, up) is .Some(_) }
+
+fn clean_field(text: str) -> str { text.replace("\t", " ").replace("\n", " ").replace("\r", " ") }
+
+fn favourite_of(h: MacHit, starred: bool, move alias: str) -> Favourite {
+    Favourite { key: h.key, starred, alias, kind: h.kind, path: clean_field(h.path), name: clean_field(h.name), other: clean_field(h.other) }
+}
+
+fn entry_copy(f: Favourite, starred: bool, move alias: str) -> Favourite {
+    Favourite { key: f.key, starred, alias, kind: f.kind, path: f.path.clone(), name: f.name.clone(), other: f.other.clone() }
+}
+
+/// Puts the entry of a row as it is from now on, at the end if it is new or has
+/// just become a favorite. One that is neither is let go of.
+fn keep_as(mut s: State, h: MacHit, starred: bool, move alias: str) {
+    let next: Vec<Favourite> = []
+    let done = false
+    let moved = starred && !is_starred(s, h.key)
+    for f in s.favourites {
+        if f.key != h.key {
+            next.push(entry_copy(f, f.starred, f.alias.clone()))
+        } else if !moved && (starred || !alias.is_empty()) {
+            next.push(favourite_of(h, starred, alias.clone()))
+            done = true
+        }
+    }
+    if !done && (starred || !alias.is_empty()) { next.push(favourite_of(h, starred, move alias)) }
+    s.favourites = move next
+    s.orders.push(Order.Favourites)
+}
+
+/// Makes a row a favorite, or takes it out of them. Its alias stays.
+pub fn star(mut s: State, h: MacHit) {
+    if !can_keep(h.kind) || !room_to_keep(s, h.key) { return }
+    let on = !is_starred(s, h.key)
+    let alias = alias_of(s, h.key)
+    keep_as(mut s, h, on, move alias)
+}
+
+/// Gives a row its alias, or takes it away with an empty one. False if it is
+/// that of another row or there is no room.
+pub fn name_row(mut s: State, h: MacHit, alias: str) -> bool {
+    if !can_keep(h.kind) || alias_owner(s, alias, h.key) is .Some(_) { return false }
+    if !alias.is_empty() && !room_to_keep(s, h.key) { return false }
+    let starred = is_starred(s, h.key)
+    keep_as(mut s, h, starred, alias.clone())
+    true
+}
+
+/// Swaps a favorite with the one above or below.
+pub fn shift_favourite(mut s: State, key: u64, up: bool) {
+    let .Some(at) = favourite_at(s, key) else { return }
+    let .Some(to) = beside(s, key, up) else { return }
+    let next: Vec<Favourite> = []
+    for i in 0u64..s.favourites.len() {
+        let from = if i == at { to } else if i == to { at } else { i }
+        let f = s.favourites[from]
+        next.push(entry_copy(f, f.starred, f.alias.clone()))
+    }
+    s.favourites = move next
+    s.orders.push(Order.Favourites)
+}
+
+// ---- the rows ----
+
+/// The row of an entry among those of this list, made again from what was kept
+/// if nothing brought it. A command that is no longer there has none.
+pub fn favourite_hit(mut s: State, at: u64) -> Option<u64> {
+    if mac_hit(s, s.favourites[at].key) is .Some(i) { return .Some(i) }
+    let f = s.favourites[at]
+    if f.kind == MacKind.Command { return .None }
+    let h = MacHit { key: f.key, kind: f.kind, name: f.name.clone(), other: f.other.clone(), path: f.path.clone() }
+    .Some(add_own(mut s, move h))
+}
+
+/// Brings in the rows whose alias starts with what was typed, and says which
+/// one has it whole.
+pub fn add_aliased(mut s: State, typed: str) -> Option<u64> {
+    let whole: Option<u64> = .None
+    if typed.is_empty() { return whole }
+    for i in 0u64..s.favourites.len() {
+        if !s.favourites[i].alias.starts_with(typed) { continue }
+        let exact = s.favourites[i].alias == typed
+        if favourite_hit(mut s, i) is .Some(at) {
+            if exact { whole = .Some(at) }
+        }
+    }
+    whole
+}
+
+/// The score of a row once its alias counts. Loose letters are not looked at.
+pub fn alias_score(s: State, typed: str, key: u64, score: i64) -> i64 {
+    if typed.is_empty() { return score }
+    if favourite_at(s, key) is .Some(i) {
+        if s.favourites[i].alias.starts_with(typed) { return (if score > 8000i64 { score } else { 8000i64 }) + ALIAS_POINTS }
+    }
+    score
+}
+
+// ---- files ----
+
+fn kind_number(kind: MacKind) -> u64 {
+    match kind {
+        .App => 0u64
+        .Setting => 1u64
+        .Folder => 2u64
+        .Document => 3u64
+        .Image => 4u64
+        .Other => 5u64
+        _ => 6u64
+    }
+}
+
+pub fn favourites_text(list: Vec<Favourite>) -> str {
+    let out = ""
+    for f in list {
+        let starred: u64 = if f.starred { 1u64 } else { 0u64 }
+        out.push("${starred}\t${f.alias}\t${kind_number(f.kind)}\t${f.key}\t${f.path}\t${f.name}\t${f.other}\n")
+    }
+    out
+}
+
+/// A line that is not understood is left out, and so is a second one of a row.
+/// Of two with the same alias, the first keeps it.
+pub fn parse_favourites(text: str) -> Vec<Favourite> {
+    let out: Vec<Favourite> = []
+    for line in text.split("\n") {
+        let f = line.split("\t")
+        if f.len() != 7u64 || (f[0u64] != "0" && f[0u64] != "1") || f[4u64].is_empty() || f[5u64].is_empty() { continue }
+        let kind = number(f[2u64])
+        let key = number(f[3u64])
+        if (kind == 0u64 && f[2u64] != "0") || kind > 6u64 || key < MAC_KEY || alias_clean(f[1u64]) != f[1u64] { continue }
+        let alias = f[1u64].clone()
+        let again = false
+        for had in out {
+            if had.key == key { again = true }
+            if had.alias == alias { alias = "" }
+        }
+        let starred = f[0u64] == "1"
+        if again || (!starred && alias.is_empty()) || out.len() == FAVOURITES_KEPT { continue }
+        out.push(Favourite {
+            key, starred, alias, kind: if kind == 6u64 { MacKind.Command } else { mac_kind_of(kind) }
+            path: f[4u64].clone(), name: f[5u64].clone(), other: f[6u64].clone()
+        })
+    }
+    out
+}
+
+pub fn load_favourites(home: str) -> Vec<Favourite> needs { std.sys.Fs } {
+    if home.is_empty() { return [] }
+    let raw: Vec<u8> = try { std.sys.Fs.read("${home}/favoritos")? } catch { _ => [] }
+    parse_favourites(std.text.from_utf8_lossy(raw.view_of()))
+}
+
+/// Whole and swapped, as "costumbres". With nothing to keep there is no file.
+pub fn save_favourites(home: str, list: Vec<Favourite>) -> bool needs { std.sys.Fs } {
+    if home.is_empty() { return true }
+    try {
+        let path = "${home}/favoritos"
+        if list.is_empty() {
+            if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+        } else {
+            std.sys.Fs.write("${path}.nuevo", std.bytes.of_str(favourites_text(list)))?
+            std.sys.Fs.rename("${path}.nuevo", path)?
+        }
+        true
+    } catch { _ => false }
+}

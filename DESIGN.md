@@ -328,6 +328,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   understood is kept. It is written when a change ends. **[test]**
 - In `costumbres`, beside it, what the launcher learned (see §14). With nothing
   learned there is no file. **[test]**
+- In `favoritos`, beside them, the favorites and aliases of the launcher (see
+  §14). With none there is no file. **[test]**
 - In `conversiones`, beside them, the last 100 conversions: a line for each with
   when, from, to, how many files, the name and where the results are. Cleared,
   there is no file. **[test]**
@@ -343,6 +345,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   still to be read. Deleting the image takes both out of the disk. **[test]**
 - The names on disk are in Spanish and stay so, whatever the language of the
   interface: `historial.log`, `ajustes` and its keys and values, `costumbres`,
+  `favoritos`,
   `conversiones`,
   `images/`, `texts/` and `arrastre/`.
 
@@ -566,6 +569,23 @@ checks the ones marked **[test]**; the rest are checked by looking.
   (`tools/check_search.m`)
 - Sums read and write numbers as the language of the interface does. What is not
   a whole sum shows nothing. **[test]**
+- ⌘K lists everything that can be done with the chosen row, each with its key, in
+  place of the results: the same island and the same rows, with no window nor
+  glass over glass. The field filters them. ↑ and ↓ choose, Enter does it, and
+  Esc goes back one step without closing the launcher. The foot shows ⌘K; where
+  it is narrow, "Copy" and "Show in Finder" give way and stay in the list.
+  **[test]**
+- ⌘⇧F makes an app, a folder, a file, a setting or a command a favorite. With the
+  field empty, "Favorites" goes first and none of them is repeated below. ⌥⌘↑ and
+  ⌥⌘↓ order them. One that is gone from the disk stays until it is taken out.
+  **[test]**
+- A row may have an alias: up to 16 small letters and numbers, written in the
+  same field, never that of another row. Typed whole, the row is first; its
+  start takes it up; loose letters do not count. It is found even if the search
+  of the Mac does not bring it, and shows as a small label after its name.
+  **[test]**
+- Favorites and aliases are in `favoritos`, in the folder of the history, up to
+  100 rows; a broken line is left out. **[test]**
 
 ## 15. Pictures of the screen
 

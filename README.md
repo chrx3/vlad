@@ -107,6 +107,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Copy a colour as RGB, HSL or SwiftUI | Right click its card → Copy As |
 | Go back to the start | The four squares at the top, or Esc |
 | Open or close the launcher | Option + Space (⌥Space) |
+| See all you can do with a row of the launcher | ⌘K |
 | Copy again | Click a card |
 | Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |
 | Pin or unpin | The pin, when the pointer is over it, or right click |
@@ -161,6 +162,11 @@ the path and Esc clears the text and then closes. ⌘C copies the chosen row and
 panel open: a file or an app itself, the answer of a sum, a copy, or the address of a site
 or a search (with text selected in the field, that text). ⌃⌥V goes from the launcher to
 the history.
+
+⌘K lists everything you can do with the chosen row; type to filter it, and Esc goes back.
+⌘⇧F keeps an app, a folder, a file, a setting or a command in **Favorites**, on top of the
+empty launcher; ⌥⌘↑ and ⌥⌘↓ order them. From ⌘K you can also give it an alias, a short name
+that always puts it first when you type it whole.
 
 It learns from you: what you choose after typing something comes first the next time.
 **Settings → General** forgets it all with one button, and there you also choose another

@@ -166,7 +166,7 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
             }
         }
         if has_emoji(s.mac.hits[at].name) {
-            let wide = mac_name_w(s, panel_w(s))
+            let wide = mac_name_w(s, panel_w(s)) - alias_room(s, key)
             let found = false
             for i in 0u64..s.mac.names.len() {
                 if s.mac.names[i].key == key && s.mac.names[i].side == wide.to_u32_sat().to_u64() {
