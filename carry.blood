@@ -98,16 +98,46 @@ pub struct Choice {
 /// part for one that hangs.
 fn choice_line(it: Choice) -> str { if it.under { "${it.code}\t${it.label}\t>\n" } else { "${it.code}\t${it.label}\n" } }
 
+/// A button of a card: what it does, as in the menu, and the symbol on it.
+pub struct Tool {
+    code: u64
+    icon: str
+}
+
+/// What a card has at hand beside the thumbtack and the cross, from right to left.
+/// All of it is in the menu too: see "menu_of".
+pub fn tools_of(c: Clip) -> Vec<Tool> {
+    let view = Tool { code: ACT_VIEW, icon: "glyph:eye" }
+    if c.kind == Kind.Image {
+        return [Tool { code: ACT_EDIT, icon: "glyph:pencil" }, view, Tool { code: ACT_READ, icon: "glyph:text.viewfinder" }, Tool { code: ACT_SAVE, icon: "glyph:square.and.arrow.down" }]
+    }
+    if c.kind != Kind.Text { return [view, Tool { code: ACT_REVEAL, icon: "glyph:folder" }] }
+    if link_of(c) is .Some(_) { return [view, Tool { code: ACT_OPEN, icon: "glyph:arrow.up.right" }] }
+    [view]
+}
+
+/// What a tool is called, in the menu and as a button.
+pub fn tool_name(t: Tongue, code: u64) -> str {
+    match code {
+        ACT_EDIT => say(t, "Edit", "Editar")
+        ACT_OPEN => say(t, "Open Link", "Abrir enlace")
+        ACT_REVEAL => say(t, "Show in Finder", "Mostrar en el Finder")
+        ACT_SAVE => say(t, "Save Image As…", "Guardar imagen como…")
+        ACT_READ => say(t, "Copy Text from Image", "Copiar el texto de la imagen")
+        _ => say(t, "View", "Ver")
+    }
+}
+
 /// What the menu of a copy offers.
 pub fn menu_of(t: Tongue, c: Clip) -> Vec<Choice> {
-    let items: Vec<Choice> = [Choice { code: ACT_COPY, label: say(t, "Copy", "Copiar") }, Choice { code: ACT_VIEW, label: say(t, "View", "Ver") }]
-    if c.kind == Kind.Image { items.push(Choice { code: ACT_EDIT, label: say(t, "Edit", "Editar") }) }
+    let items: Vec<Choice> = [Choice { code: ACT_COPY, label: say(t, "Copy", "Copiar") }, Choice { code: ACT_VIEW, label: tool_name(t, ACT_VIEW) }]
+    if c.kind == Kind.Image { items.push(Choice { code: ACT_EDIT, label: tool_name(t, ACT_EDIT) }) }
     for it in colour_choices(t, c) { items.push(it.clone()) }
-    if link_of(c) is .Some(_) { items.push(Choice { code: ACT_OPEN, label: say(t, "Open Link", "Abrir enlace") }) }
-    if c.kind != Kind.Text { items.push(Choice { code: ACT_REVEAL, label: say(t, "Show in Finder", "Mostrar en el Finder") }) }
+    if link_of(c) is .Some(_) { items.push(Choice { code: ACT_OPEN, label: tool_name(t, ACT_OPEN) }) }
+    if c.kind != Kind.Text { items.push(Choice { code: ACT_REVEAL, label: tool_name(t, ACT_REVEAL) }) }
     if c.kind == Kind.Image {
-        items.push(Choice { code: ACT_SAVE, label: say(t, "Save Image As…", "Guardar imagen como…") })
-        items.push(Choice { code: ACT_READ, label: say(t, "Copy Text from Image", "Copiar el texto de la imagen") })
+        items.push(Choice { code: ACT_SAVE, label: tool_name(t, ACT_SAVE) })
+        items.push(Choice { code: ACT_READ, label: tool_name(t, ACT_READ) })
         code_choices(t, c, mut items)
     }
     items.push(Choice { code: ACT_PIN, label: if c.pinned { say(t, "Unpin", "Soltar") } else { say(t, "Pin", "Fijar") } })

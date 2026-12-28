@@ -62,6 +62,8 @@ pub enum Msg {
     Welcome
     /// Brings the newer Vlad that is out: see update.blood.
     Update
+    /// A button of a card: what its menu does with that code.
+    Tool { id: u64, code: u64 }
     /// A reading of an image is taking long.
     Slow { id: u64 }
     // The keyboard: see keys.blood.
@@ -315,6 +317,10 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .Pin { id } => {
             pin_card(mut s, id)
+            refocus(s, mut cmds)
+        }
+        .Tool { id, code } => {
+            choose(mut s, id, code, mut cmds)
             refocus(s, mut cmds)
         }
         .PinChosen => {
@@ -766,6 +772,23 @@ fn card(s: State, mut v: ui.View<Msg>, c: Clip, x: f32, y: f32, w: f32, h: f32, 
                             v.decorative()
                         }
                     }
+                    // The rest of what is at hand, on to the left while there is room.
+                    let left = w - 86.0
+                    for it in tools_of(c) {
+                        if !live || left < 4.0 { break }
+                        v.col("tool${it.code}-at", place_at(left, 6.0)) { mut v =>
+                            v.stack("tool${it.code}", ui.Box { style: shows, w: .Fixed(24.0), h: .Fixed(24.0) }) { mut v =>
+                                named(mut v, "press", tool_name(s.tongue, it.code), 24.0, 24.0, cross, Msg.Tool { id, code: it.code })
+                                if source_icon(s, it.icon) is .Some(glyph) {
+                                    v.col("glyph-at", place_at(3.0, 3.0)) { mut v =>
+                                        v.image_styled("glyph", ui.Size { w: SOURCE, h: SOURCE }, glyph, ui.StyleId.none())
+                                        v.decorative()
+                                    }
+                                }
+                            }
+                        }
+                        left -= 28.0
+                    }
                 }
                 if number > 0u64 {
                     let tag = v.style(ui.Style { bg: .Some(shade(0.94)), corners: .Circle, border_w: 1.0, border: .Some(veil(0.35)) })
@@ -1022,6 +1045,8 @@ fn search(s: State, mut v: ui.View<Msg>, b: Pane) {
                 color: .Some(white(1.0)), font: ui.Font.sized(size, ui.FACE_REGULAR)
             })
             v.field("search", empty, s.query, ui.FieldSpec { w: .Fixed(at.search_w), h: .Fixed(at.search_h), style: ink }, |move text| Msg.Query(move text))
+            // The field edits with these keys unless they are bound to it.
+            if s.want_open && !converting(s) { if s.launch { launch_arrows(mut v, true) } else { edit_keys(s, mut v, true) } }
         } else {
             let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.12)), corners: .Capsule }
             let shown = v.style(ui.Style { opacity: at.show })
@@ -1045,8 +1070,6 @@ fn filter_name(t: Tongue, f: Filter) -> str {
         .Mac => "Mac"
     }
 }
-            // The field edits with these keys unless they are bound to it.
-            if s.want_open && !converting(s) { if s.launch { launch_arrows(mut v, true) } else { edit_keys(s, mut v, true) } }
 
 /// The filters spread out of the middle of the bar as it comes out of the body.
 fn filters(s: State, mut v: ui.View<Msg>, b: Pane) {

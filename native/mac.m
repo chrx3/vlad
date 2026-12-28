@@ -513,6 +513,18 @@ static NSImage *mac_symbol(NSString *name, size_t side) {
     }];
 }
 
+// The symbol of a button, alone: its face is drawn by Blood.
+static NSImage *mac_glyph(NSString *name, size_t side) {
+    return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect r) {
+        NSImageSymbolConfiguration *look = [[NSImageSymbolConfiguration configurationWithPointSize:side * 0.62 weight:NSFontWeightSemibold]
+            configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[NSColor.whiteColor]]];
+        NSImage *symbol = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil] imageWithSymbolConfiguration:look];
+        NSSize size = symbol.size;
+        [symbol drawInRect:NSMakeRect((side - size.width) / 2, (side - size.height) / 2, size.width, size.height)];
+        return symbol != nil;
+    }];
+}
+
 // The system draws them away from the main thread, at exact pixels, and a few
 // are kept here. The colours come out as Blood takes them: not multiplied.
 static NSData *mac_draw_icon(NSString *path, size_t side) {
@@ -522,7 +534,7 @@ static NSData *mac_draw_icon(NSString *path, size_t side) {
         file = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:[path substringFromIndex:4]].path;
         if (!file) return nil;
     }
-    NSImage *icon = [path hasPrefix:@"symbol:"] ? mac_symbol([path substringFromIndex:7], side) : [NSWorkspace.sharedWorkspace iconForFile:file];
+    NSImage *icon = [path hasPrefix:@"glyph:"] ? mac_glyph([path substringFromIndex:6], side) : [path hasPrefix:@"symbol:"] ? mac_symbol([path substringFromIndex:7], side) : [NSWorkspace.sharedWorkspace iconForFile:file];
     if (!icon) return nil;
     NSMutableData *data = [NSMutableData dataWithLength:side * side * 4];
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);

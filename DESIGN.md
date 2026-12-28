@@ -126,8 +126,12 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Right click or Control-click opens the menu of the card. What each kind offers
   is decided by `menu_of`. **[test]** With the menu open the panel does not
   close.
-- Delete and pin show only under the pointer. What deletes many things asks
-  first. **[test]**
+- The buttons of a card show only under the pointer, in a row from the right:
+  delete, pin and what its kind is most used for (`tools_of`): edit, view, copy
+  the text and save for an image; view and open for a link; view and show in the
+  Finder for files; view for a text. All of it is in the menu too, with the same
+  name, and all fit on the narrowest card. **[test]** What deletes many things
+  asks first. **[test]**
 - A deletion can be undone: the "Deleted · Undo" pill lasts 6 s, and nothing
   leaves the disk until it goes, something else is deleted, the panel closes or
   Vlad quits. All of it undoes, and it sits on the strip that fades. **[test]**

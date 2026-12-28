@@ -597,3 +597,20 @@ test "the welcome stays until it is read, and hides no card from a click" {
     click(mut scene, mut s, l.edge.x + l.edge.w / 2.0, l.edge.y + head_of(s) + top + 48.0 + 3.0 * WELCOME_ROW + 16.0)
     assert !s.welcome
 }
+
+test "the buttons of a card are in its menu, with the same name, and fit on the narrowest" {
+    let at = 20810u64 * DAY
+    let clips = [
+        Clip { id: 1u64, at, bytes: 4u64, kind: Kind.Text, text: "hola" }
+        Clip { id: 2u64, at, bytes: 4u64, kind: Kind.Text, text: "https://ejemplo.cl/uno", look: Look.Link }
+        Clip { id: 3u64, at, bytes: 4u64, kind: Kind.Image, w: 800u64, h: 200u64 }
+        Clip { id: 4u64, at, bytes: 4u64, kind: Kind.Files, text: "/tmp/uno.pdf" }
+    ]
+    for t in [Tongue.English, Tongue.Spanish] {
+        for c in clips {
+            let tools = tools_of(c)
+            assert !tools.is_empty() && CARD_MIN - 86.0 - 28.0 * (tools.len() - 1u64).to_f32() >= 4.0
+            for it in tools { assert menu_lines(t, c).contains("${it.code}\t${tool_name(t, it.code)}\n") }
+        }
+    }
+}

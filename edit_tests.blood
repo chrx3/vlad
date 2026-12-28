@@ -33,6 +33,29 @@ test "an image is edited from its menu, and the panel gives way" {
     assert d.s.orders[0u64] is .Edit { id: 1u64, .. }
 }
 
+test "the pencil of a card edits it, and the eye shows it" {
+    let s = closed(2u64, 420.0)
+    s.history.clips[0u64] = Clip { id: 1u64, at: s.history.clips[0u64].at, kind: Kind.Image, bytes: 9u64, w: 800u64, h: 600u64 }
+    s.screen = Screen { center_x: 960.0, top: 1080.0, notch_w: 185.0, notch_h: 32.0, vx: 0.0, vy: 0.0, vw: 1920.0, vh: 1050.0 }
+    let d = desk(move s)
+    shortcut(mut d)
+    still(mut d)
+    d.s.orders.clear()
+    let c = card_of(d.s, 1u64)
+    let l = layout(d.s)
+    let k = l.edge.w / d.s.mosaic.w
+    let right = l.edge.x + whole((c.x + c.w) * k)
+    let y = l.edge.y + head_of(d.s) + c.y - scrolled(d.s, l.edge) + 18.0
+    // The second from the thumbtack, and then the first.
+    click_at(mut d, right - 86.0 - 28.0 + 12.0, y)
+    assert d.s.peek.on && d.s.peek.id == 1u64
+    send(mut d.s, Msg.Escape)
+    still(mut d)
+    click_at(mut d, right - 86.0 + 12.0, y)
+    assert !d.s.want_open && d.s.orders.len() == 1u64
+    assert d.s.orders[0u64] is .Edit { id: 1u64, .. }
+}
+
 test "quitting goes by the editor first, and the panel gives way" {
     let d = gallery()
     d.s.orders.clear()

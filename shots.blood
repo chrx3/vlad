@@ -65,6 +65,11 @@ fn await_icon(what: str, side: u64) needs { Native } {
 fn await_sources(s: State) needs { Native } {
     let asked: Vec<str> = []
     for c in s.history.clips {
+        for it in tools_of(c) {
+            if asked.contains(it.icon) { continue }
+            asked.push(it.icon.clone())
+            await_icon(it.icon, SOURCE.to_u32_sat().to_u64() * 2u64)
+        }
         if c.bundle.is_empty() || asked.contains(c.bundle) { continue }
         asked.push(c.bundle.clone())
         await_icon("app:${c.bundle}", SOURCE.to_u32_sat().to_u64() * 2u64)
@@ -281,6 +286,14 @@ fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.
         sample_picture("${home}/images/90.png", [])
         sample_picture("${home}/images/91.png", note_words(t))
     }
+    // The pointer on an image, to see all its buttons on the narrowest card.
+    let near = sized(MIN_W, MIN_H, t)
+    near.history.clips.push(Clip { id: 90u64, at: near.now, kind: Kind.Image, bytes: 1200000u64, w: 1600u64, h: 1000u64, app: say(t, "Preview", "Vista Previa") })
+    rearrange(mut near)
+    let l = layout(near)
+    let c = near.mosaic.cards[0u64]
+    let over = (l.edge.x + c.x + 50.0, l.edge.y + head_of(near) + c.y + 60.0)
+    shot(move near, "${dir}/73-botones-imagen.png", .Some(over), home)
     peek_shot(PANEL_W, PANEL_H, copy_of(text, Look.Plain, Kind.Text, t), home, t, "${dir}/24-vista-texto.png")
     peek_shot(MIN_W, MIN_H, copy_of(text, Look.Plain, Kind.Text, t), home, t, "${dir}/25-vista-texto-minimo.png")
     peek_shot(PANEL_W, PANEL_H, copy_of(code, Look.Code, Kind.Text, t), home, t, "${dir}/26-vista-codigo.png")
