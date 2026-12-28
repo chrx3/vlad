@@ -353,7 +353,7 @@ pub fn launch_compose(mut s: State) -> f32 {
     }
     // Its alias typed whole, a row goes before everything.
     if whole_alias is .Some(at) { put_row(mut s, at, mut y) }
-    if sum_of(t, typed) is .Some(sum) {
+    if sum_of(t, typed, when_of(s)) is .Some(sum) {
         let at = add_own(mut s, MacHit {
             key: mac_key("vlad:sum"), kind: MacKind.Sum, name: sum.answer.clone(), path: sum.answer.clone(), icon: "symbol:equal", about: sum.said.clone()
         })

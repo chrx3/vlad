@@ -1,0 +1,90 @@
+namespace vlad
+
+// The questions in words of the calculator: units, percentages and bases, and
+// the functions of a sum.
+
+test "a unit is told in another one, in both languages" {
+    for (text, answer) in [
+        ("10 ft in m", "3.048 m"), ("10ft to m", "3.048 m"), ("10 feet to meters", "3.048 m"), ("5 km in miles", "3.1069 mi")
+        ("1 mile in km", "1.6093 km"), ("10 in in cm", "25.4 cm"), ("5 cm in in", "1.9685 in"), ("6' in cm", "182.88 cm")
+        ("150 lb to kg", "68.0389 kg"), ("16 oz in g", "453.5924 g"), ("2 tonnes in kg", "2000 kg")
+        ("72 f in c", "22.2222 °C"), ("72°F to °C", "22.2222 °C"), ("100 celsius to fahrenheit", "212 °F"), ("-40 c to f", "-40 °F"), ("0 c in k", "273.15 K")
+        ("2 cups in ml", "473.1765 ml"), ("1 gallon to liters", "3.7854 L"), ("1 liter in cups", "4.2268 cups"), ("8 fl oz in ml", "236.5882 ml")
+        ("1 ha in m2", "10000 m²"), ("500 sq ft to m²", "46.4515 m²"), ("1 acre in square meters", "4046.8564 m²")
+        ("100 km/h in mph", "62.1371 mph"), ("10 m/s to km/h", "36 km/h"), ("20 knots in km/h", "37.04 km/h")
+        ("90 min in h", "1.5 h"), ("2 weeks in days", "14 days"), ("1 day in hours", "24 h"), ("2 days in weeks", "0.285714 weeks")
+        ("1.5 GB in MB", "1500 MB"), ("1 GiB in MB", "1073.7418 MB"), ("2048 KiB in MiB", "2 MiB"), ("1 TB in GiB", "931.3226 GiB")
+        ("32 px in rem", "2 rem"), ("1.5rem to px", "24 px"), ("2 em in px", "32 px"), ("1,250 m in km", "1.25 km")
+        ("10 ft in m=", "3.048 m")
+    ] {
+        assert summed(Tongue.English, text) == answer
+    }
+    for (text, answer) in [
+        ("10 ft en m", "3,048 m"), ("10ft a m", "3,048 m"), ("5 km en millas", "3,1069 mi"), ("1,5 GB en MB", "1500 MB"), ("72 f a c", "22,2222 °C")
+        ("72 grados fahrenheit a celsius", "22,2222 °C"), ("3 pulgadas en cm", "7,62 cm"), ("2 libras en gramos", "907,1847 g")
+        ("1 galón en litros", "3,7854 L"), ("2 tazas en mililitros", "473,1765 ml"), ("1 metro cuadrado en pies cuadrados", "10,7639 ft²")
+        ("3 días en horas", "72 h"), ("14 días en semanas", "2 semanas"), ("1 semana en días", "7 días"), ("1.000 m en km", "1 km")
+        ("10 kilómetros por hora en m/s", "2,7778 m/s"), ("¿10 ft en m?", "3,048 m")
+    ] {
+        assert summed(Tongue.Spanish, text) == answer
+    }
+    assert understood(Tongue.English, "10ft to m") == "10 ft → m"
+    assert understood(Tongue.Spanish, "1,5 GB en MB") == "1,5 GB → MB"
+    assert understood(Tongue.Spanish, "1 taza a ml") == "1 taza → ml"
+}
+
+test "percentages of every day" {
+    for (text, answer, said) in [
+        ("20% off 80", "64", "80 − 20%, you save 16"), ("20 % off 80", "64", "80 − 20%, you save 16")
+        ("15% tip on 80", "92", "80 + 15%, the tip is 12"), ("52 as % of 900", "5.7778%", "52 of 900")
+        ("52 as a % of 900", "5.7778%", "52 of 900"), ("52 is what percent of 900", "5.7778%", "52 of 900")
+    ] {
+        assert summed(Tongue.English, text) == answer && understood(Tongue.English, text) == said
+    }
+    for (text, answer, said) in [
+        ("20% de descuento en 80", "64", "80 − 20 %, ahorras 16"), ("15% de propina en 80", "92", "80 + 15 %, la propina es 12")
+        ("52 es qué % de 900", "5,7778 %", "52 de 900"), ("52 es que porcentaje de 900", "5,7778 %", "52 de 900")
+        ("52 como % de 900", "5,7778 %", "52 de 900"), ("45 es qué por ciento de 90", "50 %", "45 de 90")
+    ] {
+        assert summed(Tongue.Spanish, text) == answer && understood(Tongue.Spanish, text) == said
+    }
+}
+
+test "a whole number in another base" {
+    for (text, answer) in [
+        ("255 in hex", "0xFF"), ("255 to binary", "0b11111111"), ("255 in octal", "0o377"), ("0xff in decimal", "255")
+        ("0xFF to binary", "0b11111111"), ("0b1010 to dec", "10"), ("0 in hex", "0x0"), ("1,000 to hex", "0x3E8")
+    ] {
+        assert summed(Tongue.English, text) == answer
+    }
+    assert summed(Tongue.Spanish, "255 en hexadecimal") == "0xFF" && understood(Tongue.Spanish, "255 en binario") == "255 → binario"
+    assert summed(Tongue.Spanish, "0xff en decimal") == "255" && understood(Tongue.Spanish, "0xff en decimal") == "0xFF → decimal"
+    assert summed(Tongue.Spanish, "1.000 a hex") == "0x3E8"
+}
+
+test "roots, rounding and pi are part of a sum" {
+    for (text, answer) in [
+        ("sqrt(16)", "4"), ("sqrt 16", "4"), ("√16", "4"), ("√(9+16)", "5"), ("square root of 81", "9"), ("sqrt 2", "1.4142135624")
+        ("round 3.7", "4"), ("round(3.2)", "3"), ("round(-2.5)", "-3"), ("round(10/3)", "3"), ("2*pi", "6.2831853072"), ("π*2", "6.2831853072")
+        ("sqrt 16 + 1", "5")
+    ] {
+        assert summed(Tongue.English, text) == answer
+    }
+    assert summed(Tongue.Spanish, "raíz de 16") == "4" && summed(Tongue.Spanish, "Raiz cuadrada de 16") == "4"
+    assert summed(Tongue.Spanish, "redondear 3,7") == "4" && understood(Tongue.Spanish, "redondear 3,7") == "redondear 3,7"
+    assert understood(Tongue.English, "sqrt(16)") == "√(16)"
+}
+
+test "a name of an app or a file is never a question" {
+    let names = [
+        "", "a", "in", "en", "to", "of", "m", "km", "ft", "pi", "π", "e", "mp3", "photo 2", "1password", "7 zip", "7zip", "Final 3 en 1", "3 en 1", "2 in 1", "4k", "4k to 1080p"
+        "5 a 10", "2 to 3", "10 ft", "10 ft in", "ft in m", "10 ft in kg", "10 ft in ft", "10 ft in m please", "about 10 ft in m", "1 m4a to mp3", "3d in 2d"
+        "100 mb free", "round 2", "redondear 4", "round", "sqrt", "raiz", "raíz cuadrada", "square 4", "sqrt -4", "pi 2", "2 pi", "picture 1"
+        "20% off", "off 80", "20 off 80", "20% en 80", "15% tip", "52 as of 900", "52 es que de 900", "52 as % of 0"
+        "255 en", "255 hex", "ff in hex", "255 in dec", "0xff in hex", "3.5 in hex", "-1 in hex", "99999999999999999999 in hex", "0b2 in decimal"
+        "windows 11", "iOS 18", "report 2024", "chapter 1 to 2", "v2.0 in", "10 things to do", "1 b", "5 min to go"
+    ]
+    for text in names {
+        for t in [Tongue.English, Tongue.Spanish] { assert summed(t, text).is_empty() }
+    }
+}

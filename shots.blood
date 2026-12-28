@@ -425,6 +425,13 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     shot(launch_sample("", t), "${dir}/53-lanzador.png")
     shot(launch_sample("ca", t), "${dir}/54-lanzador-buscar.png")
     shot(launch_sample(say(t, "200+19%", "12*1,19"), t), "${dir}/55-lanzador-calculo.png")
+    shot(launch_sample(say(t, "72 f in c", "1,5 GB en MB"), t), "${dir}/55-lanzador-unidades.png")
+    // The system would say how far ahead the places are.
+    let clock = launch_sample(say(t, "5pm london in santiago", "17:00 Londres en Santiago"), t)
+    if clock_ask(t, clock.query) is .Some(ask) { clock.zones = Zones { asked: clock_key(ask, clock.now), from: 0i64, to: -180i64 } }
+    mac_show(mut clock)
+    settle_all(mut clock)
+    shot(move clock, "${dir}/55-lanzador-hora.png")
     let numbers = launch_sample("ca", t)
     numbers.keys.cmd = true
     shot(move numbers, "${dir}/56-lanzador-numeros.png")

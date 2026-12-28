@@ -586,6 +586,12 @@ checks the ones marked **[test]**; the rest are checked by looking.
   **[test]**
 - Favorites and aliases are in `favoritos`, in the folder of the history, up to
   100 rows; a broken line is left out. **[test]**
+- The calculator also answers in words, in both languages: units, the
+  percentages of every day, roots, rounding, π, other bases, days and the time of
+  other places. All of the field has to be the question: the name of an app or a
+  file is never one. **[test]** Under the answer, what was understood. **[test]**
+- A time that falls on another day says so. **[test]** The zones and their summer
+  time are those of macOS (`tools/check_search.m`); no money, weather or network.
 
 ## 15. Pictures of the screen
 

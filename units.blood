@@ -1,0 +1,379 @@
+namespace vlad
+
+// What the calculator answers that is asked in words: a unit in another one, the
+// percentages of every day and a whole number in another base. All of the text
+// has to be the question, or there is no answer: a name of an app or of a file is
+// never taken for one. Pure.
+
+// ---- the words of a question ----
+
+fn is_digit_byte(b: u8) -> bool { b >= 48u8 && b <= 57u8 }
+
+/// What ends a word: a space, or a sign that stands by itself.
+fn alone(c: u32) -> bool {
+    c == 32u32 || c == 160u32 || c == 37u32 || c == 176u32 || c == 186u32 || c == 43u32 || c == 8722u32 || c == 45u32 || c == 61u32 || c == 63u32 || c == 191u32
+}
+
+/// A dot or a comma at the end of a word is punctuation: "p.m.", "march 31,".
+fn put_word(mut out: Vec<str>, move word: str) {
+    let end = word.len()
+    while end > 0u64 && (word.byte(end - 1u64) == 46u8 || word.byte(end - 1u64) == 44u8) { end -= 1u64 }
+    if end > 0u64 { out.push(word[0u64..end].clone()) }
+}
+
+/// The words of a question, in lower case and without accents. A number is apart
+/// from what is stuck to it: "10ft" is "10" and "ft", and "5:30pm" two as well.
+pub fn calc_words(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let word = ""
+    let number = false
+    for ch in fold(text).chars() {
+        // An accent that "fold" leaves: São Paulo.
+        let c: u32 = if ch == 227u32 || ch == 195u32 { 97u32 } else { ch }
+        if alone(c) {
+            put_word(mut out, std.mem.replace(mut word, ""))
+            if c != 32u32 && c != 160u32 {
+                let sign = ""
+                std.text.push_scalar(mut sign, if c == 8722u32 { 45u32 } else { c })
+                out.push(sign)
+            }
+            continue
+        }
+        let digit = c >= 48u32 && c <= 57u32
+        if word.is_empty() {
+            number = digit || c == 46u32 || c == 44u32
+        } else if number && !digit && c != 46u32 && c != 44u32 && c != 58u32 {
+            // "0xff" and "0b101" are one number.
+            if !(word == "0" && (c == 120u32 || c == 98u32 || c == 111u32)) { put_word(mut out, std.mem.replace(mut word, "")) }
+            number = false
+        }
+        std.text.push_scalar(mut word, c)
+    }
+    put_word(mut out, word)
+    out
+}
+
+/// The words from "from" to "to", with a space between them.
+pub fn words_between(w: Vec<str>, from: u64, to: u64) -> str {
+    let out = ""
+    for i in from..to {
+        if !out.is_empty() { out.push(" ") }
+        out.push(w[i])
+    }
+    out
+}
+
+fn one_of(word: str, list: str) -> bool {
+    for w in list.split(" ") { if w == word { return true } }
+    false
+}
+
+/// "percent", "por ciento"… are written as "%".
+fn with_percent(move w: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    let i = 0u64
+    while i < w.len() {
+        if one_of(w[i], "percent porciento porcentaje pct") {
+            out.push("%")
+        } else if w[i] == "por" && i + 1u64 < w.len() && w[i + 1u64] == "ciento" {
+            out.push("%")
+            i += 1u64
+        } else {
+            out.push(w[i].clone())
+        }
+        i += 1u64
+    }
+    out
+}
+
+// ---- units ----
+
+@derive(Copy, Eq) enum Measure { Length, Mass, Heat, Volume, Area, Speed, Time, Data, Screen }
+
+/// A unit: what a value in it is in the base of its measure is
+/// "(value + add) * factor".
+struct Unit {
+    measure: Measure
+    factor: f64
+    add: f64 = 0.0
+    /// What is written after the number, in each language, and after a number
+    /// that is not one.
+    one: str
+    many: str
+    uno: str
+    varios: str
+    /// How it may be called, without accents, one name to each "|".
+    names: str
+}
+
+fn unit(measure: Measure, factor: f64, symbol: str, names: str) -> Unit {
+    Unit { measure, factor, one: symbol.clone(), many: symbol.clone(), uno: symbol.clone(), varios: symbol.clone(), names: names.clone() }
+}
+
+fn units() -> Vec<Unit> {
+    let inch: f64 = 0.0254
+    let foot: f64 = 0.3048
+    let mile: f64 = 1609.344
+    let pound: f64 = 0.45359237
+    let gallon: f64 = 3.785411784
+    [
+        // Metres.
+        unit(Measure.Length, 0.001, "mm", "mm|millimeter|millimeters|millimetre|millimetres|milimetro|milimetros")
+        unit(Measure.Length, 0.01, "cm", "cm|cms|centimeter|centimeters|centimetre|centimetres|centimetro|centimetros")
+        unit(Measure.Length, 1.0, "m", "m|mt|mts|meter|meters|metre|metres|metro|metros")
+        unit(Measure.Length, 1000.0, "km", "km|kms|kilometer|kilometers|kilometre|kilometres|kilometro|kilometros")
+        unit(Measure.Length, inch, "in", "in|inch|inches|\"|pulgada|pulgadas|pulg")
+        unit(Measure.Length, foot, "ft", "ft|foot|feet|'|pie|pies")
+        unit(Measure.Length, foot * 3.0, "yd", "yd|yds|yard|yards|yarda|yardas")
+        unit(Measure.Length, mile, "mi", "mi|mile|miles|milla|millas")
+        unit(Measure.Length, 1852.0, "nmi", "nmi|nautical mile|nautical miles|milla nautica|millas nauticas")
+        // Kilograms.
+        unit(Measure.Mass, 0.000001, "mg", "mg|milligram|milligrams|miligramo|miligramos")
+        unit(Measure.Mass, 0.001, "g", "g|gr|grs|gram|grams|gramme|grammes|gramo|gramos")
+        unit(Measure.Mass, 1.0, "kg", "kg|kgs|kilo|kilos|kilogram|kilograms|kilogramo|kilogramos")
+        unit(Measure.Mass, 1000.0, "t", "t|ton|tons|tonne|tonnes|tonelada|toneladas")
+        unit(Measure.Mass, pound, "lb", "lb|lbs|pound|pounds|libra|libras")
+        unit(Measure.Mass, pound / 16.0, "oz", "oz|ounce|ounces|onza|onzas")
+        unit(Measure.Mass, pound * 14.0, "st", "st|stone|stones")
+        // Kelvin.
+        Unit { add: 273.15, ..unit(Measure.Heat, 1.0, "°C", "c|celsius|centigrade|centigrado|centigrados") }
+        Unit { add: 459.67, ..unit(Measure.Heat, 5.0 / 9.0, "°F", "f|fahrenheit|farenheit") }
+        unit(Measure.Heat, 1.0, "K", "k|kelvin|kelvins")
+        // Litres. Gallons, cups and the like are those of the United States.
+        unit(Measure.Volume, 0.001, "ml", "ml|milliliter|milliliters|millilitre|millilitres|mililitro|mililitros|cc")
+        unit(Measure.Volume, 0.01, "cl", "cl|centiliter|centiliters|centilitro|centilitros")
+        unit(Measure.Volume, 0.1, "dl", "dl|deciliter|deciliters|decilitro|decilitros")
+        unit(Measure.Volume, 1.0, "L", "l|lt|lts|liter|liters|litre|litres|litro|litros")
+        unit(Measure.Volume, 1000.0, "m³", "m3|m³|cubic meter|cubic meters|cubic metre|cubic metres|metro cubico|metros cubicos")
+        unit(Measure.Volume, gallon, "gal", "gal|gals|gallon|gallons|galon|galones")
+        unit(Measure.Volume, gallon / 4.0, "qt", "qt|qts|quart|quarts|cuarto de galon|cuartos de galon")
+        unit(Measure.Volume, gallon / 8.0, "pt", "pt|pint|pints|pinta|pintas")
+        Unit { many: "cups", uno: "taza", varios: "tazas", ..unit(Measure.Volume, gallon / 16.0, "cup", "cup|cups|taza|tazas") }
+        unit(Measure.Volume, gallon / 128.0, "fl oz", "fl oz|floz|fluid ounce|fluid ounces|onza liquida|onzas liquidas")
+        Unit { uno: "cda", varios: "cdas", ..unit(Measure.Volume, gallon / 256.0, "tbsp", "tbsp|tablespoon|tablespoons|cucharada|cucharadas") }
+        Unit { uno: "cdta", varios: "cdtas", ..unit(Measure.Volume, gallon / 768.0, "tsp", "tsp|teaspoon|teaspoons|cucharadita|cucharaditas") }
+        // Square metres.
+        unit(Measure.Area, 0.000001, "mm²", "mm2|mm²|sq mm|square millimeter|square millimeters|milimetro cuadrado|milimetros cuadrados")
+        unit(Measure.Area, 0.0001, "cm²", "cm2|cm²|sq cm|square centimeter|square centimeters|centimetro cuadrado|centimetros cuadrados")
+        unit(Measure.Area, 1.0, "m²", "m2|m²|sqm|sq m|square meter|square meters|square metre|square metres|metro cuadrado|metros cuadrados")
+        unit(Measure.Area, 1000000.0, "km²", "km2|km²|sq km|square kilometer|square kilometers|kilometro cuadrado|kilometros cuadrados")
+        unit(Measure.Area, 10000.0, "ha", "ha|hectare|hectares|hectarea|hectareas")
+        unit(Measure.Area, foot * foot * 43560.0, "ac", "ac|acre|acres")
+        unit(Measure.Area, inch * inch, "in²", "in2|in²|sq in|square inch|square inches|pulgada cuadrada|pulgadas cuadradas")
+        unit(Measure.Area, foot * foot, "ft²", "ft2|ft²|sqft|sq ft|square foot|square feet|pie cuadrado|pies cuadrados")
+        unit(Measure.Area, mile * mile, "mi²", "mi2|mi²|sq mi|square mile|square miles|milla cuadrada|millas cuadradas")
+        // Metres a second.
+        unit(Measure.Speed, 1.0, "m/s", "m/s|mps|meters per second|metres per second|metros por segundo")
+        unit(Measure.Speed, 1000.0 / 3600.0, "km/h", "km/h|kmh|kph|kilometers per hour|kilometres per hour|kilometros por hora")
+        unit(Measure.Speed, mile / 3600.0, "mph", "mph|mi/h|miles per hour|millas por hora")
+        unit(Measure.Speed, foot, "ft/s", "ft/s|fps|feet per second|pies por segundo")
+        Unit { uno: "nudo", varios: "nudos", ..unit(Measure.Speed, 1852.0 / 3600.0, "kn", "kn|kt|kts|knot|knots|nudo|nudos") }
+        // Seconds. Months and years are not all as long: they are left out.
+        unit(Measure.Time, 0.001, "ms", "ms|millisecond|milliseconds|milisegundo|milisegundos")
+        unit(Measure.Time, 1.0, "s", "s|sec|secs|seg|segs|second|seconds|segundo|segundos")
+        unit(Measure.Time, 60.0, "min", "min|mins|minute|minutes|minuto|minutos")
+        unit(Measure.Time, 3600.0, "h", "h|hr|hrs|hour|hours|hora|horas")
+        Unit { many: "days", uno: "día", varios: "días", ..unit(Measure.Time, 86400.0, "day", "d|day|days|dia|dias") }
+        Unit { many: "weeks", uno: "semana", varios: "semanas", ..unit(Measure.Time, 604800.0, "week", "week|weeks|wk|wks|semana|semanas|sem") }
+        // Bytes.
+        unit(Measure.Data, 1.0, "B", "b|byte|bytes")
+        unit(Measure.Data, 1000.0, "KB", "kb|kilobyte|kilobytes")
+        unit(Measure.Data, 1000000.0, "MB", "mb|megabyte|megabytes|mega|megas")
+        unit(Measure.Data, 1000000000.0, "GB", "gb|gigabyte|gigabytes|giga|gigas")
+        unit(Measure.Data, 1000000000000.0, "TB", "tb|terabyte|terabytes|tera|teras")
+        unit(Measure.Data, 1000000000000000.0, "PB", "pb|petabyte|petabytes")
+        unit(Measure.Data, 1024.0, "KiB", "kib|kibibyte|kibibytes")
+        unit(Measure.Data, 1048576.0, "MiB", "mib|mebibyte|mebibytes")
+        unit(Measure.Data, 1073741824.0, "GiB", "gib|gibibyte|gibibytes")
+        unit(Measure.Data, 1099511627776.0, "TiB", "tib|tebibyte|tebibytes")
+        // Pixels of a page, with letters of 16.
+        unit(Measure.Screen, 1.0, "px", "px|pixel|pixels|pixeles")
+        unit(Measure.Screen, 16.0, "rem", "rem|rems")
+        unit(Measure.Screen, 16.0, "em", "em|ems")
+    ]
+}
+
+/// The unit a few words name. "°f", "grados c" and "degrees celsius" are of heat.
+fn unit_named(all: Vec<Unit>, w: Vec<str>, from: u64, to: u64) -> Option<u64> {
+    let start = from
+    let degrees = false
+    while start < to && one_of(w[start], "° º grados degrees degree deg grado") {
+        degrees = true
+        start += 1u64
+        if start < to && w[start] == "de" { start += 1u64 }
+    }
+    if start >= to { return .None }
+    let name = words_between(w, start, to)
+    for i in 0u64..all.len() {
+        if degrees && all[i].measure != Measure.Heat { continue }
+        for n in all[i].names.split("|") { if n == name { return .Some(i) } }
+    }
+    .None
+}
+
+fn pow10(n: u64) -> f64 {
+    let out: f64 = 1.0
+    for _i in 0u64..n { out = out * 10.0 }
+    out
+}
+
+/// Four decimals say enough of a converted value; a small one keeps six figures.
+fn round_off(x: f64) -> f64 {
+    let size = if x < 0.0 { 0.0 - x } else { x }
+    if !(size < 1000000000000.0) || size == 0.0 { return x }
+    let places = 4u64
+    if size < 1.0 {
+        let lean = size
+        places = 6u64
+        while lean < 0.1 && places < 10u64 {
+            lean = lean * 10.0
+            places += 1u64
+        }
+    }
+    let scale = pow10(places)
+    let out = std.f64.floor(size * scale + 0.5) / scale
+    if x < 0.0 { 0.0 - out } else { out }
+}
+
+fn symbol_of(t: Tongue, u: Unit, one: bool) -> str {
+    say(t, if one { u.one } else { u.many }, if one { u.uno } else { u.varios })
+}
+
+/// "10 ft en m", "10ft to m" or "72 f a c".
+fn converted(t: Tongue, w: Vec<str>) -> Option<Sum> {
+    let at = if w.len() > 1u64 && w[0u64] == "-" { 1u64 } else { 0u64 }
+    if w.len() < at + 4u64 { return .None }
+    let .Some(n) = plain_number(t, w[at]) else { return .None }
+    let value = if at == 1u64 { 0.0 - n.v } else { n.v }
+    let all = units()
+    // "in" is a unit and a word between two: every place for it is tried.
+    for mid in at + 2u64..w.len() - 1u64 {
+        if !one_of(w[mid], "en a to in into as") { continue }
+        let .Some(a) = unit_named(all, w, at + 1u64, mid) else { continue }
+        let .Some(b) = unit_named(all, w, mid + 1u64, w.len()) else { continue }
+        if all[a].measure != all[b].measure || a == b { continue }
+        let out = round_off((value + all[a].add) * all[a].factor / all[b].factor - all[b].add)
+        let .Some(answer) = number_words(t, out) else { return .None }
+        let minus = if at == 1u64 { "−" } else { "" }
+        let said = "${minus}${n.shown} ${symbol_of(t, all[a], n.v == 1.0)} → ${symbol_of(t, all[b], false)}"
+        return .Some(Sum { said, answer: "${answer} ${symbol_of(t, all[b], out == 1.0)}" })
+    }
+    .None
+}
+
+// ---- percentages ----
+
+/// "42 %" is how Spanish writes it.
+fn percent_words(t: Tongue, number: str) -> str { say(t, "${number}%", "${number} %") }
+
+/// "20% off 80", "15% de propina en 80" and "52 es qué % de 900".
+fn percentage(t: Tongue, w: Vec<str>) -> Option<Sum> {
+    let n = w.len()
+    if n < 4u64 { return .None }
+    if w[1u64] == "%" {
+        // What is taken off or added, to the last word.
+        let .Some(share) = plain_number(t, w[0u64]) else { return .None }
+        let .Some(of) = plain_number(t, w[n - 1u64]) else { return .None }
+        let mid = words_between(w, 2u64, n - 1u64)
+        let off = one_of(mid, "off") || mid == "de descuento en" || mid == "de descuento de" || mid == "de descuento sobre" || mid == "descuento en" || mid == "de dto en" || mid == "discount on" || mid == "off of"
+        let tip = mid == "tip on" || mid == "tip of" || mid == "de propina en" || mid == "de propina de" || mid == "de propina sobre" || mid == "propina en"
+        if !off && !tip { return .None }
+        let part = of.v * share.v / 100.0
+        let .Some(answer) = number_words(t, round_off(if off { of.v - part } else { of.v + part })) else { return .None }
+        let .Some(worth) = number_words(t, round_off(part)) else { return .None }
+        let rate = percent_words(t, share.shown)
+        let said = if off {
+            say(t, "${of.shown} − ${rate}, you save ${worth}", "${of.shown} − ${rate}, ahorras ${worth}")
+        } else {
+            say(t, "${of.shown} + ${rate}, the tip is ${worth}", "${of.shown} + ${rate}, la propina es ${worth}")
+        }
+        return .Some(Sum { said, answer })
+    }
+    // What share one is of another: "52 … % … 900".
+    let .Some(part) = plain_number(t, w[0u64]) else { return .None }
+    let .Some(whole) = plain_number(t, w[n - 1u64]) else { return .None }
+    let mid = words_between(w, 1u64, n - 1u64)
+    let asked = mid == "as % of" || mid == "as a % of" || mid == "is what % of" || mid == "es que % de" || mid == "es que % del" || mid == "como % de" || mid == "es que % sobre"
+    if !asked || whole.v == 0.0 { return .None }
+    let .Some(answer) = number_words(t, round_off(part.v / whole.v * 100.0)) else { return .None }
+    let said = say(t, "${part.shown} of ${whole.shown}", "${part.shown} de ${whole.shown}")
+    .Some(Sum { said, answer: percent_words(t, answer) })
+}
+
+// ---- bases ----
+
+/// Whole numbers that a calculator can trust to the last one.
+const EXACT_MOST: u64 = 9007199254740992u64
+
+fn digit_of(b: u8) -> u64 {
+    if is_digit_byte(b) { (b - 48u8).to_u64() } else if b >= 97u8 && b <= 102u8 { (b - 87u8).to_u64() } else { 99u64 }
+}
+
+/// The digits of "text" from "from" on, in a base.
+fn whole_in(text: str, from: u64, base: u64) -> Option<u64> {
+    if from >= text.len() { return .None }
+    let out = 0u64
+    for i in from..text.len() {
+        let d = digit_of(text.byte(i))
+        if d >= base || out > EXACT_MOST / base { return .None }
+        out = out * base + d
+    }
+    if out > EXACT_MOST { .None } else { .Some(out) }
+}
+
+fn written_in(value: u64, base: u64) -> str {
+    let digits = "0123456789ABCDEF"
+    let back: Vec<u32> = []
+    let left = value
+    loop {
+        back.push(digits.byte(left % base).to_u32())
+        left = left / base
+        if left == 0u64 { break }
+    }
+    let out = if base == 16u64 { "0x" } else if base == 2u64 { "0b" } else if base == 8u64 { "0o" } else { "" }
+    let i = back.len()
+    while i > 0u64 {
+        i -= 1u64
+        std.text.push_scalar(mut out, back[i])
+    }
+    out
+}
+
+fn base_named(word: str) -> u64 {
+    if one_of(word, "hex hexadecimal") { 16u64 }
+    else if one_of(word, "binary binario bin") { 2u64 }
+    else if one_of(word, "decimal dec") { 10u64 }
+    else if one_of(word, "octal oct") { 8u64 }
+    else { 0u64 }
+}
+
+/// "255 en hex" or "0xff to decimal".
+fn rebased(t: Tongue, w: Vec<str>) -> Option<Sum> {
+    if w.len() != 3u64 || !one_of(w[1u64], "en a to in into as") { return .None }
+    let base = base_named(w[2u64])
+    if base == 0u64 { return .None }
+    let typed = w[0u64].clone()
+    let from = if typed.starts_with("0x") { 16u64 } else if typed.starts_with("0b") { 2u64 } else if typed.starts_with("0o") { 8u64 } else { 10u64 }
+    let value = if from != 10u64 {
+        let .Some(v) = whole_in(typed, 2u64, from) else { return .None }
+        v
+    } else {
+        // As the language writes it, with its thousands.
+        let .Some(n) = plain_number(t, typed) else { return .None }
+        let .Some(v) = whole_in(n.shown, 0u64, 10u64) else { return .None }
+        v
+    }
+    if from == base { return .None }
+    let shown = if from == 10u64 { "${value}" } else { written_in(value, from) }
+    let to = if base == 16u64 { "hex" } else if base == 2u64 { say(t, "binary", "binario") } else if base == 8u64 { "octal" } else { "decimal" }
+    .Some(Sum { said: "${shown} → ${to}", answer: written_in(value, base) })
+}
+
+/// The answer to a question of units, percentages or bases.
+pub fn asked_in_words(t: Tongue, text: str) -> Option<Sum> {
+    let w = with_percent(calc_words(text))
+    if w.is_empty() { return .None }
+    if rebased(t, w) is .Some(sum) { return .Some(sum) }
+    if percentage(t, w) is .Some(sum) { return .Some(sum) }
+    converted(t, w)
+}

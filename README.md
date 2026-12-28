@@ -149,7 +149,7 @@ Type and press Enter:
 | What you type | What Enter does |
 |---|---|
 | An app, a folder, a file or a system setting | Opens it; ⌘Enter shows it in the Finder |
-| A sum: `200+19%`, `(3+4)*2`, `2^10` | Copies the answer |
+| A sum: `200+19%`, `(3+4)*2`, `sqrt(16)`, or one of the questions below | Copies the answer |
 | Something you copied | Copies it again |
 | A web address: `github.com` | Opens it in your browser |
 | Take a Screenshot, Take a Full Screenshot, Copy Text from Screen, Pick a Color | Leaves it on the clipboard and in the history |
@@ -167,6 +167,16 @@ the history.
 ⌘⇧F keeps an app, a folder, a file, a setting or a command in **Favorites**, on top of the
 empty launcher; ⌥⌘↑ and ⌥⌘↓ order them. From ⌘K you can also give it an alias, a short name
 that always puts it first when you type it whole.
+
+The calculator also answers, in English or Spanish and with nothing sent anywhere:
+
+| Ask for | For example |
+|---|---|
+| Units (length, weight, temperature, volume, area, speed, time, data, px and rem) | `10 ft in m`, `72°F to °C`, `1.5 GB in MB`, `24 px in rem` |
+| Percentages | `20% off 80`, `15% tip on 80`, `52 as % of 900` |
+| Roots, rounding, π and other bases | `sqrt 16`, `round 3.7`, `2*pi`, `255 in hex`, `0xff in decimal` |
+| Days | `today + 45 days`, `days until 31 mar`, `days between 1 jan and 15 mar`, `monday in 3 weeks` |
+| The time elsewhere | `time in New York`, `5pm london in santiago` |
 
 It learns from you: what you choose after typing something comes first the next time.
 **Settings → General** forgets it all with one button, and there you also choose another

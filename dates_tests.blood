@@ -1,0 +1,156 @@
+namespace vlad
+
+// The questions of days and of the clock of other places. Now is always the same,
+// and what a place is ahead of UTC is given: no test depends on the day or the
+// Mac it runs on.
+
+/// Monday 28 December 2026 at 15:00 on the clock of the history.
+const THEN: u64 = 20815u64 * DAY + 54000000u64
+
+fn when_said(t: Tongue, text: str) -> str {
+    let .Some(sum) = sum_of(t, text, When { now: THEN }) else { return "" }
+    sum.answer.clone()
+}
+
+fn dated_as(t: Tongue, text: str) -> str {
+    let .Some(sum) = sum_of(t, text, When { now: THEN }) else { return "" }
+    sum.said.clone()
+}
+
+/// What was asked, with what the places are ahead, in minutes.
+fn at_places(t: Tongue, text: str, from: i64, to: i64) -> (str, str) {
+    let .Some(ask) = clock_ask(t, text) else { return ("", "") }
+    let zones = Zones { asked: clock_key(ask, THEN), from, to }
+    let .Some(sum) = sum_of(t, text, When { now: THEN, zones: move zones }) else { return ("", "") }
+    (sum.answer.clone(), sum.said.clone())
+}
+
+test "a day some time from another one" {
+    assert when_said(Tongue.English, "today + 45 days") == "Thursday, February 11, 2027"
+    assert when_said(Tongue.Spanish, "hoy + 45 días") == "Jueves, 11 de febrero de 2027"
+    assert dated_as(Tongue.Spanish, "hoy + 45 dias") == "hoy + 45 días" && dated_as(Tongue.English, "today + 1 day") == "today + 1 day"
+    assert when_said(Tongue.English, "today - 1 week") == "Monday, December 21, 2026"
+    assert when_said(Tongue.Spanish, "mañana + 3 semanas") == "Martes, 19 de enero de 2027"
+    assert when_said(Tongue.Spanish, "ayer + 1 día") == "Lunes, 28 de diciembre de 2026"
+    // Over the end of a year, and into a leap one.
+    assert when_said(Tongue.English, "31 dec 2027 + 1 day") == "Saturday, January 1, 2028"
+    assert when_said(Tongue.English, "28 feb 2028 + 1 day") == "Tuesday, February 29, 2028"
+    assert when_said(Tongue.English, "28 feb 2027 + 1 day") == "Monday, March 1, 2027"
+    // A month that is shorter ends where it ends.
+    assert when_said(Tongue.English, "31 jan 2027 + 1 month") == "Sunday, February 28, 2027"
+    assert when_said(Tongue.English, "31 jan 2028 + 1 month") == "Tuesday, February 29, 2028"
+    assert when_said(Tongue.English, "29 feb 2028 + 1 year") == "Wednesday, February 28, 2029"
+    assert when_said(Tongue.English, "2027-03-31 - 2 days + 1 week") == "Monday, April 5, 2027"
+    assert dated_as(Tongue.English, "march 31, 2027 + 1 day") == "Wednesday, March 31, 2027 + 1 day"
+}
+
+test "days until, since and between" {
+    assert when_said(Tongue.English, "days until 31 mar") == "93 days"
+    assert when_said(Tongue.Spanish, "días hasta 31 mar") == "93 días" && when_said(Tongue.Spanish, "dias hasta el 31 de marzo") == "93 días"
+    assert when_said(Tongue.Spanish, "¿cuántos días faltan para el 31 de marzo?") == "93 días"
+    assert when_said(Tongue.English, "how many days until march 31st") == "93 days"
+    assert dated_as(Tongue.English, "days until 31 mar") == "until Wednesday, March 31, 2027"
+    assert dated_as(Tongue.Spanish, "días hasta 31 mar") == "hasta el Miércoles, 31 de marzo de 2027"
+    assert when_said(Tongue.English, "days until tomorrow") == "1 day" && when_said(Tongue.English, "days until today") == "0 days"
+    assert when_said(Tongue.English, "days since 1 jan") == "361 days" && when_said(Tongue.Spanish, "días desde el 1 de enero") == "361 días"
+    assert when_said(Tongue.English, "days until 29 feb") == "428 days"
+    assert when_said(Tongue.Spanish, "días entre 1 ene y 15 mar") == "73 días"
+    assert when_said(Tongue.English, "days between 1 jan 2027 and 15 mar 2027") == "73 days"
+    assert when_said(Tongue.English, "days between 15 mar 2027 and 1 jan 2027") == "73 days"
+    assert when_said(Tongue.Spanish, "días entre 15 dic y 10 ene") == "26 días"
+    assert when_said(Tongue.English, "days between 28 feb 2028 and 1 mar 2028") == "2 days"
+}
+
+test "a day of the week some weeks from now" {
+    assert when_said(Tongue.Spanish, "lunes en 3 semanas") == "Lunes, 18 de enero de 2027"
+    assert when_said(Tongue.Spanish, "el viernes dentro de 1 semana") == "Viernes, 8 de enero de 2027"
+    assert when_said(Tongue.English, "monday in 3 weeks") == "Monday, January 18, 2027"
+    assert when_said(Tongue.English, "sunday in 1 week") == "Sunday, January 10, 2027"
+    assert dated_as(Tongue.Spanish, "lunes en 1 semana") == "Lunes en 1 semana"
+}
+
+test "what is not clearly about a day says nothing" {
+    let names = [
+        "today", "hoy", "31 mar", "march", "mar 2027", "2027-03-31", "days until", "days until safari", "days until 31", "days until 32 mar", "days until 30 feb"
+        "days until 31 mar 2020", "days since 31 mar 2027", "days between 1 jan", "today + 45", "today + 45 files", "today + days", "photo + 2 days", "lunes en 3", "lunes en 3 días"
+        "lunes", "in 3 weeks", "days of summer", "500 days of summer", "today - 100 years", "today + 9999999 days", "hora", "time", "time in", "time in safari", "hora en punto"
+        "new york", "5 london in santiago", "5pm london", "5pm in tokyo", "25:00 london in santiago", "13pm london in santiago", "17:00 photos in santiago", "17:99 london in santiago"
+    ]
+    for text in names {
+        for t in [Tongue.English, Tongue.Spanish] { assert when_said(t, text).is_empty() }
+    }
+    // Without knowing when it is there is no answer.
+    assert sum_of(Tongue.English, "today + 1 day").is_none()
+}
+
+test "the clock of another place is told with its day" {
+    let ask = clock_ask(Tongue.Spanish, "hora en Tokio") ?? ClockAsk { from: "", to: "", from_name: "", to_name: "", at: .None }
+    assert ask.from.is_empty() && ask.to == "Asia/Tokyo" && ask.to_name == "Tokio" && ask.at.is_none()
+    // Santiago in summer is 3 hours behind UTC: 15:00 there is 18:00 UTC.
+    let (hour_there, said) = at_places(Tongue.Spanish, "hora en Tokio", -180i64, 540i64)
+    assert hour_there == "03:00" && said == "Hora en Tokio, mañana"
+    let (same, plain) = at_places(Tongue.English, "What time is it in New York?", -180i64, -300i64)
+    assert same == "13:00" && plain == "Time in New York"
+    let (other, too) = at_places(Tongue.English, "time in new york", 540i64, -300i64)
+    assert other == "01:00" && too == "Time in New York"
+    let (before, yesterday) = at_places(Tongue.English, "time in los angeles", 720i64, -480i64)
+    assert before == "19:00" && yesterday == "Time in Los Angeles, yesterday"
+}
+
+test "a time of a place is told where it is wanted" {
+    for text in ["5pm london in santiago", "5 pm London to Santiago", "5 p.m. in London in Santiago", "17:00 Londres en Santiago", "17h londres a santiago", "17:00 de Londres a Santiago de Chile"] {
+        let ask = clock_ask(Tongue.English, text) ?? ClockAsk { from: "", to: "", from_name: "", to_name: "", at: .None }
+        assert ask.from == "Europe/London" && ask.to == "America/Santiago" && (ask.at ?? 0u64) == 1020u64
+    }
+    let (there, said) = at_places(Tongue.English, "5pm london in santiago", 0i64, -180i64)
+    assert there == "14:00" && said == "17:00 London → Santiago"
+    let (early, next) = at_places(Tongue.Spanish, "22:30 nueva york en londres", -300i64, 0i64)
+    assert early == "03:30" && next == "22:30 Nueva York → Londres, al día siguiente"
+    let (late, past) = at_places(Tongue.English, "1am tokyo in mexico city", 540i64, -360i64)
+    assert late == "10:00" && past == "01:00 Tokyo → Mexico City, the day before"
+    let (noon, half) = at_places(Tongue.English, "12pm mumbai in utc", 330i64, 0i64)
+    assert noon == "06:30" && half == "12:00 Mumbai → UTC"
+    let (night, midnight) = at_places(Tongue.English, "12am utc in sao paulo", 0i64, -180i64)
+    assert night == "21:00" && midnight == "00:00 UTC → São Paulo, the day before"
+}
+
+test "offsets of another question are not used" {
+    let ask = clock_ask(Tongue.English, "time in tokyo") ?? ClockAsk { from: "", to: "", from_name: "", to_name: "", at: .None }
+    let zones = Zones { asked: clock_key(ask, THEN), from: -180i64, to: 540i64 }
+    assert sum_of(Tongue.English, "time in london", When { now: THEN, zones: move zones }).is_none()
+    assert sum_of(Tongue.English, "time in tokyo", When { now: THEN }).is_none()
+}
+
+test "every city is found by its names, in both languages" {
+    for name in [
+        "santiago", "buenos aires", "montevideo", "asunción", "la paz", "lima", "quito", "bogotá", "medellín", "caracas", "panamá", "san josé", "managua"
+        "tegucigalpa", "san salvador", "guatemala", "ciudad de méxico", "monterrey", "cancún", "tijuana", "la habana", "santo domingo", "san juan", "são paulo"
+        "rio de janeiro", "isla de pascua", "nueva york", "los ángeles", "londres", "parís", "berlín", "moscú", "pekín", "tokio", "seúl", "sídney", "el cairo", "nueva delhi"
+    ] {
+        assert clock_ask(Tongue.Spanish, "hora en ${name}").is_some()
+    }
+    for c in cities() {
+        assert clock_ask(Tongue.English, "time in ${c.english}").is_some() && clock_ask(Tongue.Spanish, "hora en ${c.spanish}").is_some()
+    }
+}
+
+test "the launcher shows them in the row of a sum, with what was understood" {
+    let d = launched(0u64)
+    types(mut d, "10 ft in m")
+    assert row_kind(d.s, 0u64) == MacKind.Sum && row_name(d.s, 0u64) == "3.048 m"
+    assert d.s.mac.hits[d.s.mac.rows[0u64].hit].about == "10 ft → m"
+    press(mut d, ui.KeyIn.Enter)
+    let MacOrder.Open { key } = d.s.mac.orders[0u64] else { assert false; return }
+    let .Some(i) = mac_hit(d.s, key) else { assert false; return }
+    assert d.s.mac.hits[i].path == "3.048 m"
+    let clock = launched(0u64)
+    types(mut clock, "time in tokyo")
+    // Nothing until the system says how far ahead the places are.
+    assert row_kind(clock.s, 0u64) != MacKind.Sum
+    let ask = clock_ask(Tongue.English, clock.s.query) ?? ClockAsk { from: "", to: "", from_name: "", to_name: "", at: .None }
+    clock.s.zones = Zones { asked: clock_key(ask, clock.s.now), from: -180i64, to: 540i64 }
+    mac_show(mut clock.s)
+    assert row_kind(clock.s, 0u64) == MacKind.Sum && first_about(clock.s).starts_with("Time in Tokyo")
+}
+
+fn first_about(s: State) -> str { s.mac.hits[s.mac.rows[0u64].hit].about.clone() }
