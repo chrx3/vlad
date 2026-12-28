@@ -466,7 +466,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   copies. It is not pulled by its edges. **[test]**
 - The latest copies in a large tile, each one copied with a click or pulled out as
   its card is; beside it, the converter, with how far it is, over what it did
-  last; under them, screenshot, circle and launcher with their shortcuts. The tiles
+  last; under them, screenshot, read the screen and launcher with their shortcuts. The tiles
   never touch each other nor the pill. **[test]**
 - They come in one after the other as the island opens.
 - A tile that leads to a page grows until it is the body, pushing the others
@@ -876,7 +876,20 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The system's own shutter is silenced; with Sounds on it has Vlad's soft glass
   (§17). What went wrong, and the text of an area, are told by the docked
   island. Given up, it says nothing. **[test]**
-- With Reduce Motion it does not fly: it fades in where it hangs.
+- With Reduce Motion it does not fly: it fades in where it hangs, and leaves
+  after its time as the others do.
+- Once it hangs it is read, away from the main thread, and under it, inside the
+  same black, come those that apply of Copy Text, Search, Translate and Open
+  Link, or Copy Code and Open Link for a code, with where it goes in sight. With
+  nothing to say it hangs as before. The picture does not move for them, and
+  they give it as long again to be used. **[test]**
+- Neither the flight nor anything about the picture changes. The buttons rise in
+  one after another and then stay where they are; with Reduce Motion they only
+  fade.
+- Copy Text takes the picture's place on the clipboard and says so; the picture
+  stays in the history. Search and Translate send only the text, and only http,
+  https and mail open, as when the screen is read (§19). Once it goes, what was
+  read goes with it, and one already gone is not read. **[test]**
 - Its permission is asked for at the end of the tour, after those of the Desktop,
   Documents and Downloads, so that all of it is answered at once. Skipped, or if
   it is missing later, it is asked for when one is taken. System Settings opens on its list, and beside it goes a card with Vlad's icon to be
@@ -907,7 +920,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   `native/catch.m`), and what is drawn on an image is painted by the editor itself
   (`native/mark_draw.m`, `native/polish.m`).
 - Each tool has its step, in the order one meets them: copy, open, find, capture,
-  edit an image, circle to search, convert a file. What has no shortcut of its own,
+  edit an image, read the screen, convert a file. What has no shortcut of its own,
   like picking a color or copying text from the screen, is shown where it is found.
 - **Each step is tried, not told**: its real shortcut does it, a click on the
   keys does too, and one can go on without either. The shortcuts do nothing else
@@ -1053,40 +1066,45 @@ checks the ones marked **[test]**; the rest are checked by looking.
   one more step of undoing (`turnInto`), with its place after the tools
   (`whole`). It is all checked in `tools/check_mark.m`.
 
-## 19. Circle to search, and colours
+## 19. Read the screen, and colours
 
 - ⌃⌥F or its command. The picture is taken before there is anything of Vlad's on
-  the screen, and it stays under the line: what is circled is what is read. The
-  island hides for it, and neither the darkness nor the line is in what comes
-  out. **[test]**
-- The line is that of Appearance with a white edge, seen over anything. It goes
-  under the pointer with every point the hand gives, smoothed, and only its end is
-  drawn again each time: a long one is as quick as a short one.
-- Letting go closes it. Words with their middle inside are taken, and not all that
-  is in its rectangle; both sides of one that crosses itself are inside. A drag
-  along or across takes the lines it touches, and a click the line or the code
-  under it. A click on nothing says so and goes on. **[test]**
-- What was taken lights up. The card comes out of it: below, above or at a side,
-  never over it where there is room, never out of the screen or behind the notch,
-  and without changing sides as it grows. **[test]**
-- It comes with its text, or at once with "Reading…" if that takes longer than a
-  blink. Only what is around the line is read, and once more, wider, if something
-  is missing: a long and low strip is read badly. **[test]**
-- What is most likely wanted has the colour: Open Link with where it goes in
-  sight, or Copy, or Copy Image where there is no text. Each has a key of one
-  letter and Return always copies: nothing opens by surprise. **[test]**
-- Reading is done on the Mac. Only the text leaves it, and only with Search, as in
-  the launcher, or Translate, whose button says that it goes to the web. The
-  picture never does: the reader gets it in a file only this user can read, gone
-  as soon as it is read. A text that is still being read cannot be sent. **[test]**
-- Only http, https and mail addresses open, also those of a code, and what is shown
-  is their real host. **[test]**
-- White words over the card have 4.5 to 1 on a white page, whatever the glass does;
-  with Increase Contrast or without transparency, 7 to 1. **[test]**
+  the screen and stays frozen, barely darker: what is selected is what is there.
+  The island hides for it, and neither the darkness nor the light is in what
+  comes out. **[test]**
+- A line of light in the colour of Appearance goes down it once, in 0.8 s, and
+  the words are marked as it passes, with a soft veil; those read later fade in.
+  While something is still to be read it goes on, calmer, and never looks stuck.
+  With Reduce Motion there is no light. **[test]**
+- All of it is read on the Mac, in bands that share their edges: what is read
+  first can be selected at once, what comes after joins it, and nothing comes
+  twice where two meet. **[test]**
+- The main thread never waits for the reading.
+- Text is selected as on a page: a drag goes word by word in the order of
+  reading, a column or a side bar whole before the next, so that a drag down one
+  takes nothing of another; two clicks take the word, three its paragraph, Shift
+  and a click go on, ⌘A takes all and a click on nothing lets go. The pointer is
+  that of text over words. **[test]**
+- A drag that starts outside any word takes a rectangle: the words with their
+  middle in it, and its picture too (Copy Image). **[test]**
+- Links, mail addresses and codes are marked from the start, with a line or a
+  frame, and a click offers to open one, with its real host in sight. Nothing
+  opens by surprise, and only http, https and mail do. **[test]**
+- With something selected comes the card: below, above or at a side, never over
+  it where there is room, never out of the screen or behind the notch, and
+  without changing sides as it grows. **[test]**
+- What is most likely wanted has the colour: Open Link, or Copy, or Copy Image
+  where there is no text. Each has a key of one letter, and Return and ⌘C copy.
+  **[test]**
+- Only the text leaves the Mac, and only with Search, as in the launcher, or
+  Translate, whose button says that it goes to the web. The picture never does:
+  the reader gets it in a file only this user can read, gone as soon as it is
+  read. A text that is still being read cannot be sent. **[test]**
+- White words over the card have 4.5 to 1 on a white page, whatever the glass
+  does; with Increase Contrast or without transparency, 7 to 1. **[test]**
 - Esc and a right click end it, and so do another app, another desktop and the
   panel; the keyboard is back at once. Given up it says nothing, and nothing of
   it stays in memory. **[test]**
-- With Reduce Motion the line closes at once and the card fades in where it goes.
 - A colour is taken with the magnifier of the system, which needs no permission,
   and kept as `#RRGGBB` in sRGB: what a wide screen shows beyond that goes to the
   nearest. **[test]**

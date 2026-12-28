@@ -198,7 +198,7 @@ static void launcher(void) {
     int blank = 0;
     for (NSString *name in @[@"doc.on.clipboard", @"gearshape", @"lock", @"display", @"moon", @"doc.on.doc", @"link", @"paintpalette", @"equal", @"globe", @"safari",
         @"play.rectangle", @"chevron.left.forwardslash.chevron.right", @"book.closed", @"map", @"character.bubble",
-        @"magnifyingglass", @"text.bubble", @"character.book.closed", @"checkmark", @"plus",
+        @"magnifyingglass", @"text.bubble", @"character.book.closed", @"checkmark", @"plus", @"doc.text.viewfinder",
              @"speaker", @"speaker.wave.1", @"speaker.wave.2", @"speaker.wave.3", @"speaker.slash", @"mic.slash", @"circle.lefthalf.filled",
              @"eye", @"eye.slash", @"eject", @"trash", @"photo.tv", @"cup.and.saucer", @"cup.and.saucer.fill", @"moon.zzz",
              @"arrow.clockwise", @"power", @"rectangle.portrait.and.arrow.right"]) {

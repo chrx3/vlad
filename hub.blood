@@ -164,7 +164,7 @@ pub fn tiles(s: State) -> Vec<Tile> {
         Tile { icon: "glyph:arrow.triangle.2.circlepath", name: if going { say(t, "Converting…", "Convirtiendo…") } else { say(t, "Convert", "Convertir") }, hint: convert, said: say(t, "Convert files", "Convertir archivos") }
         Tile { icon: "glyph:clock.arrow.circlepath", name: say(t, "Conversions", "Conversiones"), hint: last, said: say(t, "Converted files", "Archivos convertidos") }
         Tile { icon: "glyph:camera.viewfinder", name: say(t, "Screenshot", "Capturar"), hint: "⌃⌥S", said: say(t, "Take a Screenshot", "Capturar un área") }
-        Tile { icon: "glyph:lasso", name: say(t, "Circle", "Rodear"), hint: "⌃⌥F", said: say(t, "Circle to search", "Rodear para buscar") }
+        Tile { icon: "glyph:doc.text.viewfinder", name: say(t, "Read the Screen", "Leer la pantalla"), hint: "⌃⌥F", said: say(t, "Read the Screen", "Leer la pantalla") }
         Tile { icon: "glyph:command", name: say(t, "Launcher", "Lanzador"), hint: launcher, said: say(t, "Launcher", "Lanzador") }
     ]
 }

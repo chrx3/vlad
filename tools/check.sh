@@ -3,7 +3,7 @@
 # at once…) with a private pasteboard and a temporary folder, the pace of the
 # drawing with a clear panel of two points, the window of the
 # settings without ever showing it, the editor of images the same way, the search
-# of the Mac against the index of the system, circle to search over pictures made
+# of the Mac against the index of the system, reading the screen over pictures made
 # there, what is read in the images, what improves an image or converts a file, and
 # how a newer version takes the place of this one.
 set -eu
@@ -58,7 +58,7 @@ VLAD_HOME="$work/polished/history" VLAD_WORK="$work/polished" VLAD_BOARD="vlad-c
 clang -fobjc-arc -Inative tools/check_lift.m native/*.m -o "$work/lift" $frameworks -framework Metal
 mkdir "$work/lifted"
 VLAD_HOME="$work/lifted/history" VLAD_WORK="$work/lifted" VLAD_BOARD="vlad-check-lift-$$" "$work/lift"
-# With VLAD_SHOTS set, circle to search also draws PNGs into that folder.
+# With VLAD_SHOTS set, reading the screen also draws PNGs into that folder.
 clang -fobjc-arc -Inative tools/check_circle.m native/*.m -o "$work/check_circle" $frameworks
 VLAD_HOME="$work/circle" VLAD_BOARD="vlad-circle-$$" "$work/check_circle"
 # Small apps of its own in that folder: nothing is asked of the network.

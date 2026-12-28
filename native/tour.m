@@ -484,44 +484,49 @@ static void paint_tools(VladTourPane *pane, NSRect r) {
     }
 }
 
-// A line drawn by hand around "r", and a bit more than once.
-static NSBezierPath *tour_loop(NSRect r, double far) {
-    enum { ALL = 120 };
-    NSBezierPath *path = [NSBezierPath bezierPath];
-    int n = MAX(1, (int)round(ALL * far));
-    for (int i = 0; i <= n; i++) {
-        double along = (double)i / ALL, t = -2.25 + along * (2 * M_PI + 0.42), c = cos(t), s = sin(t), off = 1 + 0.025 * sin(t * 2 + 0.6) - 0.05 * along;
-        NSPoint p = NSMakePoint(NSMidX(r) + copysign(pow(fabs(c), 0.58), c) * NSWidth(r) / 2 * off, NSMidY(r) + copysign(pow(fabs(s), 0.66), s) * NSHeight(r) / 2 * off);
-        if (i) [path lineToPoint:p];
-        else [path moveToPoint:p];
-    }
-    path.lineCapStyle = NSLineCapStyleRound;
-    path.lineJoinStyle = NSLineJoinStyleRound;
-    return path;
+// Where each word of a centred line of its own is, in the view it is in.
+static NSArray<NSValue *> *tour_word_rects(NSTextField *label) {
+    NSAttributedString *all = label.attributedStringValue;
+    NSString *text = all.string;
+    CGFloat x = NSMidX(label.frame) - all.size.width / 2;
+    NSMutableArray *rects = [NSMutableArray array];
+    [text enumerateSubstringsInRange:NSMakeRange(0, text.length) options:NSStringEnumerationByWords usingBlock:^(NSString *word, NSRange at, NSRange around, BOOL *stop) {
+        CGFloat from = [all attributedSubstringFromRange:NSMakeRange(0, at.location)].size.width;
+        CGFloat to = [all attributedSubstringFromRange:NSMakeRange(0, NSMaxRange(at))].size.width;
+        [rects addObject:[NSValue valueWithRect:NSMakeRect(x + from, NSMinY(label.frame), to - from, NSHeight(label.frame))]];
+    }];
+    return rects;
 }
 
-// As circle to search does it: see circle.m. "words" is where what it goes around is.
-static void paint_loop(VladTourPane *pane, NSRect r, NSRect words) {
-    CGFloat g = pane.unit;
-    double found = tour_smooth((pane.far - 1) / 0.25);
-    if (found > 0) tour_pad(NSInsetRect(words, -5 * g, 2 * g), 6 * g, [NSColor colorWithSRGBRed:0.90 green:0.16 blue:0.24 alpha:0.62 * found]);
-    if (pane.far <= 0) return;
-    NSBezierPath *line = tour_loop(NSInsetRect(r, 8 * g, 8 * g), MIN(1, pane.far));
-    line.lineWidth = 8.5 * g;
-    [tour_white(0.92) setStroke];
-    [line stroke];
-    line.lineWidth = 4.5 * g;
-    [vlad_rgb(VLAD_RED, 1) setStroke];
-    [line stroke];
+// As reading the screen does it: see circle.m. A light goes down and the words
+// are marked as it passes (up to 1), and then they are selected (up to 2).
+static void paint_read(VladTourPane *pane, NSRect r, NSArray<NSValue *> *words, NSArray<NSValue *> *chosen) {
+    CGFloat g = pane.unit, trail = 56 * g, line = NSMinY(r) + MIN(1, pane.far) * (NSHeight(r) + trail);
+    for (NSValue *one in words) {
+        NSRect word = one.rectValue;
+        // A pale veil: on this red, one of its own colour would not be seen.
+        if (NSMidY(word) < line) tour_pad(NSInsetRect(word, -3 * g, 2 * g), 5 * g, tour_white(0.16));
+    }
+    double taken = tour_smooth(pane.far - 1);
+    if (taken > 0 && chosen.count) {
+        NSRect all = NSUnionRect(chosen.firstObject.rectValue, chosen.lastObject.rectValue);
+        all.size.width *= taken;
+        tour_pad(NSInsetRect(all, -4 * g, 2 * g), 6 * g, vlad_rgb(VLAD_RED, 0.72));
+    }
+    if (pane.far <= 0 || pane.far >= 1) return;
+    NSGradient *light = [[NSGradient alloc] initWithStartingColor:vlad_rgb(VLAD_RED, 0) endingColor:vlad_rgb(VLAD_RED, 0.4)];
+    [light drawInRect:NSMakeRect(NSMinX(r), line - trail, NSWidth(r), trail) angle:pane.flipped ? 90 : -90];
+    tour_pad(NSMakeRect(NSMinX(r), line - g, NSWidth(r), 2 * g), g, tour_white(0.92));
 }
 
 static void paint_answer(VladTourPane *pane, NSRect r, NSString *words) {
     CGFloat g = pane.unit * 1.2, side = 14 * g, gap = 8 * g, w = (NSWidth(r) - 2 * side - gap) / 2, h = 34 * g;
     [words drawAtPoint:NSMakePoint(side + 4 * g, 14 * g) withAttributes:tour_look(13 * g, NSFontWeightRegular, NSColor.whiteColor)];
     NSArray *all = @[@[@"doc.on.doc", vlad_say(@"Copy", @"Copiar"), @"⏎"], @[@"magnifyingglass", vlad_say(@"Search the Web", @"Buscar en la web"), @"S"],
-        @[@"translate", vlad_say(@"Translate on the Web", @"Traducir en la web"), @"T"], @[@"photo", vlad_say(@"Copy Image", @"Copiar imagen"), @"I"]];
-    for (int i = 0; i < 4; i++) {
-        NSRect c = NSMakeRect(side + (i % 2) * (w + gap), 42 * g + (i / 2) * (h + gap), w, h);
+        @[@"translate", vlad_say(@"Translate on the Web", @"Traducir en la web"), @"T"]];
+    for (int i = 0; i < 3; i++) {
+        // The last one alone on its row, across.
+        NSRect c = NSMakeRect(side + (i % 2) * (w + gap), 42 * g + (i / 2) * (h + gap), i < 2 ? w : NSWidth(r) - 2 * side, h);
         tour_pad(c, 10 * g, i ? tour_white(0.15) : vlad_rgb(VLAD_RED, 1));
         tour_symbol(all[i][0], 12.5 * g, NSColor.whiteColor, NSMakePoint(c.origin.x + 20 * g, NSMidY(c)));
         NSDictionary *look = tour_look(12.5 * g, NSFontWeightMedium, NSColor.whiteColor), *key = tour_look(11 * g, NSFontWeightSemibold, tour_white(0.92));
@@ -1294,7 +1299,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
         case FIND: return @[vlad_say(@"Find anything", @"Encuentra lo que sea"), vlad_say(@"Apps, files, sums, your copies and my tools, in a single field.", @"Apps, archivos, cálculos, tus copias y mis herramientas, en un solo campo.")];
         case SHOOT: return @[vlad_say(@"Capture the screen", @"Captura la pantalla"), vlad_say(@"Drag over what you want: it goes straight to your copies.", @"Arrastra sobre lo que quieras: queda directo en tus copias.")];
         case MARK: return @[vlad_say(@"Fix up your images", @"Arregla tus imágenes"), vlad_say(@"Choose one and point, write, cover what's private or change its backdrop.", @"Elige una y señala, escribe, tapa lo privado o cámbiale el fondo.")];
-        case CIRCLE: return @[vlad_say(@"Circle to search", @"Rodea para buscar"), vlad_say(@"Draw around anything on screen to search, copy or translate it.", @"Dibuja alrededor de lo que veas para buscarlo, copiarlo o traducirlo.")];
+        case CIRCLE: return @[vlad_say(@"Read the screen", @"Leer la pantalla"), vlad_say(@"Select any text on screen, as on a page.", @"Selecciona cualquier texto de la pantalla, como en una página.")];
         case CONVERT: return @[vlad_say(@"Convert files", @"Convierte archivos"), vlad_say(@"Drag one up to me and choose a format. The original stays as it is.", @"Arrastra uno hasta mí y elige un formato. El original queda como estaba.")];
         default: return @[vlad_say(@"I live up here", @"Vivo aquí arriba"), vlad_say(@"Rest the pointer on me, or click. Everything stays on this Mac.", @"Deja el puntero sobre mí, o haz clic. Todo se queda en este Mac.")];
     }
@@ -1310,15 +1315,14 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     CGFloat h = NSHeight(self.bounds), top = round(h * 0.645);
     NSArray<NSString *> *words = [self wordsOf:step];
     [self say:words[0] size:50 * _g weight:NSFontWeightBold alpha:1 y:top after:0.10];
-    // Lower where a line will go around the title.
-    [self say:words[1] size:18 * _g weight:NSFontWeightRegular alpha:0.86 y:top + (step == CIRCLE ? 78 : 68) * _g after:0.17];
+    [self say:words[1] size:18 * _g weight:NSFontWeightRegular alpha:0.86 y:top + 68 * _g after:0.17];
     __weak VladTourView *me = self;
     NSArray *caps = [self capsOf:step];
     BOOL ends = step == HELLO || step == READY;
     if (caps.count) {
         NSString *spoken = step == COPY ? vlad_say(@"Copy: Command C", @"Copiar: Comando C") : step == OPEN ? vlad_say(@"Open: Control Option V", @"Abrir: Control Opción V")
             : step == FIND ? vlad_say(@"Search: the keys of the launcher", @"Buscar: las teclas del lanzador") : step == SHOOT ? vlad_say(@"Capture: Control Option S", @"Capturar: Control Opción S")
-            : step == MARK ? vlad_say(@"Edit: Command E", @"Editar: Comando E") : vlad_say(@"Circle to search: Control Option F", @"Rodear para buscar: Control Opción F");
+            : step == MARK ? vlad_say(@"Edit: Command E", @"Editar: Comando E") : vlad_say(@"Read the screen: Control Option F", @"Leer la pantalla: Control Opción F");
         _keys = [[VladTourKeys alloc] initWithCaps:caps side:round(58 * _g) spoken:spoken];
         [_keys setFrameOrigin:NSMakePoint(round(_cx - NSWidth(_keys.frame) / 2), round(top + 118 * _g))];
         _keys.fire = ^{ [me press]; };
@@ -1667,20 +1671,25 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     }
 }
 
-// Around the words of the step itself: it works on anything there is on screen.
+// On the words of the step itself: it works on anything there is on screen.
 - (void)do_circle {
     CGFloat g = _g;
-    NSView *title = _words.firstObject;
-    // The letters, without the air of their line, and room for the hand.
-    NSRect words = NSInsetRect(title.frame, 0, 7 * g), all = NSInsetRect(title.frame, -46 * g, -14 * g);
-    VladTourPane *line = [self pane:-1 size:all.size paint:^(VladTourPane *pane, NSRect r) { paint_loop(pane, r, NSOffsetRect(words, -all.origin.x, -all.origin.y)); }];
-    [line setFrameOrigin:all.origin];
-    [self addSubview:line positioned:NSWindowBelow relativeTo:title];
-    [self draw:line from:0 to:1 at:0.12 for:0.8];
-    [self draw:line from:1 to:1.25 at:1.0 for:0.2];
+    NSTextField *title = (NSTextField *)_words.firstObject, *about = (NSTextField *)_words[1];
+    NSRect all = NSInsetRect(NSUnionRect(title.frame, about.frame), -36 * g, -12 * g);
+    NSArray<NSValue *> *(^here)(NSArray<NSValue *> *) = ^(NSArray<NSValue *> *rects) {
+        NSMutableArray *moved = [NSMutableArray array];
+        for (NSValue *one in rects) [moved addObject:[NSValue valueWithRect:NSOffsetRect(one.rectValue, -all.origin.x, -all.origin.y)]];
+        return moved;
+    };
+    NSArray *chosen = here(tour_word_rects(title)), *words = [chosen arrayByAddingObjectsFromArray:here(tour_word_rects(about))];
+    VladTourPane *read = [self pane:-1 size:all.size paint:^(VladTourPane *pane, NSRect r) { paint_read(pane, r, words, chosen); }];
+    [read setFrameOrigin:all.origin];
+    [self addSubview:read positioned:NSWindowBelow relativeTo:title];
+    [self draw:read from:0 to:1 at:0.12 for:0.8];
+    [self draw:read from:1 to:2 at:1.1 for:0.5];
     NSString *said = [self wordsOf:CIRCLE][0];
     CGFloat w = 216 * 1.2 * g, h = 66 * 1.2 * g;
-    [self after:self.calm ? 0.2 : 1.05 do:^{
+    [self after:self.calm ? 0.2 : 1.75 do:^{
         [self sound:@"open" loud:0.3];
         [self pour:0 w:w h:h y:self->_mid + 10 * g r:24 * g ink:0.78];
         [self pane:0 size:NSMakeSize(w * 2, h * 2) paint:^(VladTourPane *pane, NSRect r) { paint_answer(pane, r, said); }];

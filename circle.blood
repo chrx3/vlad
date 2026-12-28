@@ -1,8 +1,9 @@
 namespace vlad
 
-// Circle to search: the addresses the text that was circled goes to. Drawing,
-// reading and the card are in native/circle.m. Only this text leaves the Mac,
-// never the picture, and only when Search or Translate is pressed.
+// Read the screen: the addresses the text that was selected goes to. Reading,
+// selecting and the card are in native/circle.m, and the buttons under a picture
+// of the screen in native/shot_more.m. Only this text leaves the Mac, never the
+// picture, and only when Search or Translate is pressed.
 
 /// What was asked for, as in native/vlad.h. BACK translates what is already in
 /// the language of the interface into the other one.
