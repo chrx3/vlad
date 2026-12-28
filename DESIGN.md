@@ -339,6 +339,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - In `temporizadores`, beside them, the timers: end, length and name on each
   line, written like `atajos`. A broken line is left out, one ended more than a
   day ago is dropped, and with none there is no file. **[test]**
+- In `recordatorios`, beside them and apart so that an older Vlad leaves them
+  alone, the reminders: the moment, what the clock was to read and the name, 100
+  at most, written like `atajos`. **[test]**
 - In `conversiones`, beside them, the last 100 conversions: a line for each with
   when, from, to, how many files, the name and where the results are. Cleared,
   there is no file. **[test]**
@@ -356,7 +359,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   interface: `historial.log`, `ajustes` and its keys and values, `costumbres`,
   `favoritos`,
   `conversiones`,
-  `atajos`, `conversiones`, `temporizadores`, `notas`,
+  `atajos`, `conversiones`, `temporizadores`, `recordatorios`, `notas`,
   `images/`, `texts/` and `arrastre/`.
 
 ## 10. Accessibility
@@ -703,6 +706,23 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - A time that falls on another day says so. **[test]** The zones and their summer
   time are those of macOS (`tools/check_search.m`); no money, weather or network.
 
+- Days are also called by name, in both languages: "next friday", "viernes
+  pasado", "in 3 weeks", "hace 2 meses", "pasado mañana", "end of month",
+  "primer lunes de marzo", "what day is aug 15", "semana 32". Their card says
+  the whole date and how far off it is, and they count in "days until" and in
+  sums of days. **[test]**
+- What is ambiguous is decided one way. "Next", "próximo", "que viene" and a day
+  of the week alone are the first one after today, so said on that day they are a
+  week off; "last" and "pasado" the last one before it; "this" and "este" may be
+  today. Without a year, a date and "primer lunes de marzo" are the next one, and
+  "semana 32" that of this year until it is over. Weeks are those of ISO 8601,
+  Monday to Sunday. **[test]**
+- A day of the week by itself may be the name of something, so its card goes
+  after everything else that answers, under "Date". A month alone says nothing.
+  **[test]**
+- Working days are Monday to Friday, and the card says that holidays are not
+  skipped. **[test]**
+
 - A duration is a timer: "10 min pasta", "timer 5", "1:30". The first row
   offers it and Enter starts it and closes. All of the field has to be it, so a
   conversion, a sum or the name of a file never is. From 1 s to 24 h, ten at
@@ -734,6 +754,30 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Notes live in "notas", whole or not at all, for this user only, up to 500 of up
   to 5,000 characters. A broken line is left out alone, none is deleted to make
   room and clearing the history leaves them. **[test]**
+
+### Reminders
+
+- A day or an hour with "recuérdame", "recordar", "recordarme" or "remind me" is
+  a reminder, at one end of the phrase or at both, and the rest is what it is
+  about. Without any of those words, or without a when, it is not one. **[test]**
+- The row says all of when before Enter takes it: "Tomorrow, Tuesday, December
+  29, 09:00", under the name if both do not fit. With no hour it proposes 09:00
+  and says it is a suggestion. An hour gone goes to the next day; a date gone,
+  or more than a year ahead, is not offered. **[test]**
+- "At 9" is 09:00 on the clock of that day, also across a change of hour
+  **[test]** (`tools/check_timer.m`) The moment is fixed then: it does not move
+  if the Mac changes of zone.
+- Once kept, the notch says "Reminder set" and for when. A far one does not take
+  the island: only in its last hour is it counted down as a timer is, and it
+  does not use up any of the ten timers. **[test]**
+- "reminders" or "recordatorios" lists them under what else answers by that word,
+  as the app of the Mac; "timer" lists them after the timers. Enter cancels, and
+  ⌘K and the menu of the row put it off 10 minutes, an hour or to the next day at
+  the same time. **[test]**
+- They sound as timers do. One that was due while Vlad was closed is told when it
+  opens, however long ago, saying when it was, and the pill of the panel keeps
+  saying it until it closes. **[test]** No system notification, no other app and
+  no permission.
 
 ### Answers
 

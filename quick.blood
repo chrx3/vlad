@@ -315,7 +315,7 @@ fn about_quicks(h: MacHit) -> bool { h.kind == MacKind.Command && h.path.starts_
 pub fn quick_kind(t: Tongue, h: MacHit) -> str {
     if about_quicks(h) { return say(t, "Shortcut", "Atajo") }
     if is_recipe(h) { return say(t, "Apple Shortcut", "Atajo de Apple") }
-    if about_timers(h) { return say(t, "Timer", "Temporizador") }
+    if about_timers(h) { return timer_kind(t, h) }
     if about_snippets(h) { return say(t, "Snippet", "Fragmento") }
     if about_notes(h) { return say(t, "Note", "Nota") }
     if h.kind == MacKind.Web && h.path.starts_with("dict://") { return say(t, "Offline", "Sin red") }
@@ -339,7 +339,8 @@ pub fn quick_word(t: Tongue, h: MacHit) -> str {
 /// to take it away.
 pub fn quick_menu(t: Tongue, h: MacHit) -> str {
     if about_timers(h) {
-        let more = if timer_running(h) { "${ACT_TIMER_ADD}\t${timer_add_words(t)}\n" } else { "" }
+        let more = ""
+        for (code, words, _icon) in timer_more(t, h) { more.push("${code}\t${words}\n") }
         return "${ACT_MAC_OPEN}\t${timer_verb(t, h)}\n${more}"
     }
     let own = h.other.starts_with(OWN)

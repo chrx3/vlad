@@ -24,7 +24,46 @@ pub fn feed_mac(mut s: State) -> bool needs { Native } {
     }
     if !roomy(s) && !s.mac.hits.is_empty() { mac_reset(mut s) }
     if feed_zones(mut s) { new = true }
+    if feed_remind(mut s) { new = true }
     new
+}
+
+/// The moment of the reminder being typed or put off to the next day: how far
+/// from UTC is the clock then is the system's to say. See "timers.blood".
+fn feed_remind(mut s: State) -> bool needs { Native } {
+    let none: Vec<u8> = []
+    if s.timers.moving != 0u64 {
+        let id = s.timers.moving
+        s.timers.moving = 0u64
+        for i in 0u64..s.timers.list.len() {
+            if s.timers.list[i].id != id { continue }
+            let ahead = Native.zone(none.items.slice(0u64, 0u64), s.timers.list[i].wall + DAY, 1u64)
+            remind_next_day(mut s, id, ahead.to_i64() - 1440i64)
+            break
+        }
+        mac_show(mut s)
+        return true
+    }
+    if !s.launch || (s.timers.seen == s.query && s.timers.minute == s.now / 60000u64) { return false }
+    s.timers.seen = s.query.clone()
+    s.timers.minute = s.now / 60000u64
+    if remind_asked(s.query, s.now) is .None { return false }
+    s.now = Native.now()
+    s.timers.minute = s.now / 60000u64
+    let .Some(asked) = remind_asked(s.query, s.now) else { return false }
+    let end = 0u64
+    let wall = asked.wall
+    if asked.after > 0u64 {
+        end = Native.timer_now() + asked.after * 1000u64
+        let ahead = Native.zone(none.items.slice(0u64, 0u64), end, 0u64)
+        wall = (end.to_i64() + (ahead.to_i64() - 1440i64) * 60000i64).to_u64()
+    } else {
+        let ahead = Native.zone(none.items.slice(0u64, 0u64), wall, 1u64)
+        end = remind_end(wall, ahead.to_i64() - 1440i64)
+    }
+    remind_offer(mut s, move asked, end, wall)
+    mac_show(mut s)
+    true
 }
 
 /// Asks the system how far from UTC are the places of the question in the field,

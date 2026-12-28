@@ -116,6 +116,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
 | Ver todo lo que se puede hacer con una fila del lanzador | ⌘K |
 | Poner un temporizador | En el lanzador, `10 min pasta`, `temporizador 5` o `1:30`; el notch cuenta lo que queda y avisa al terminar. `temporizador` lista los que corren |
+| Poner un recordatorio | `recuérdame llamar a Ana mañana a las 9`: la fila dice cuándo antes de apretar Enter, hasta a un año, sin permisos ni otra app. `recordatorios` los lista |
 | Copiar de nuevo | Clic en una tarjeta |
 | Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |
 | Fijar o soltar | El alfiler, al pasar el puntero, o clic derecho |
@@ -208,7 +209,7 @@ La calculadora también responde, en español o en inglés y sin enviar nada:
 | Unidades (longitud, peso, temperatura, volumen, superficie, velocidad, tiempo, datos, px y rem) | `10 ft en m`, `72 f a c`, `1,5 GB en MB`, `24 px en rem` |
 | Porcentajes | `20% de descuento en 80`, `15% de propina en 80`, `52 es qué % de 900` |
 | Raíces, redondeo, π y otras bases | `raíz de 16`, `redondear 3,7`, `2*pi`, `255 en hex`, `0xff en decimal` |
-| Fechas | `hoy + 45 días`, `días hasta 31 mar`, `días entre 1 ene y 15 mar`, `lunes en 3 semanas` |
+| Fechas | `hoy + 45 días`, `días hasta 31 mar`, `días entre 1 ene y 15 mar`, `próximo viernes`, `en 3 semanas`, `fin de mes`, `qué semana es`, `hoy + 10 días hábiles` |
 | La hora en otro lugar | `hora en Tokio`, `17:00 Londres en Santiago` |
 
 **Atajos web.** Vlad trae `g` Google, `yt` YouTube, `gh` GitHub, `w` Wikipedia, `maps`

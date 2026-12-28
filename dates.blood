@@ -151,6 +151,9 @@ struct TypedDate {
 
 /// "31 mar", "31 de marzo de 2027", "March 31, 2027", "2027-03-31" or "today".
 fn typed_date(w: Vec<str>, from: u64, to: u64, today: u64) -> Option<TypedDate> {
+    if named_day([w[i].clone() for i in from..to], today) is .Some(named) {
+        return .Some(TypedDate { day: .Some(named.day), y: 0u64, m: 0u64, d: 0u64 })
+    }
     let p: Vec<str> = []
     for i in from..to {
         let word = w[i].clone()
@@ -242,12 +245,338 @@ fn days_between(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
     .Some(Sum { said, answer: days_words(t, n), asked: cards_day(t, day), asked_is: long_date(t, day), answer_is, dated: true })
 }
 
-/// Days, weeks, months or years, from 1 to 4.
+// ---- days called by a name ----
+
+/// A day told by what it is, as "next friday" or "fin de mes".
+struct NamedDay {
+    day: u64
+    /// What was understood.
+    said: str
+    /// A day of the week by itself, which may also be the name of something.
+    bare: bool = false
+}
+
+const WEEKDAYS_EN: [str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+const WEEKDAYS_ES: [str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+const MONTHS_EN: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const MONTHS_ES: [str; 12] = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
+/// Monday is 0, as "weekday_named" less one.
+fn weekday_of(day: u64) -> u64 { (day + 3u64) % 7u64 }
+
+fn capital(text: str) -> str {
+    if text.is_empty() { return "" }
+    "${std.text.upper(text[0u64..1u64])}${text[1u64..text.len()]}"
+}
+
+/// The words but for those a date is said with and that mean nothing to it.
+fn without_fillers(w: Vec<str>) -> Vec<str> {
+    [x.clone() for x in w if placed(x, ["el the de del of st nd rd th º"]) == 0u64]
+}
+
+fn dates_named(day: u64, t: Tongue, english: str, spanish: str) -> Option<NamedDay> {
+    .Some(NamedDay { day, said: say(t, english, spanish) })
+}
+
+/// "next friday", "viernes pasado" or "este viernes": the one after today, the
+/// one before it, or today if it is that day.
+fn weekday_near(t: Tongue, w: Vec<str>, today: u64) -> Option<NamedDay> {
+    let p: Vec<str> = []
+    for i in 0u64..w.len() { if i > 0u64 || placed(w[i], ["el the on"]) == 0u64 { p.push(w[i].clone()) } }
+    let way = 0u64
+    let wanted = 0u64
+    let bare = false
+    if p.len() == 1u64 {
+        wanted = weekday_named(p[0u64])
+        way = 1u64
+        bare = true
+    } else if p.len() == 2u64 {
+        wanted = weekday_named(p[1u64])
+        way = placed(p[0u64], ["next proximo", "last past", "this este"])
+        if wanted == 0u64 {
+            wanted = weekday_named(p[0u64])
+            way = placed(p[1u64], ["", "pasado"])
+        }
+    } else if p.len() == 3u64 && p[1u64] == "que" && p[2u64] == "viene" {
+        wanted = weekday_named(p[0u64])
+        way = 1u64
+    }
+    if wanted == 0u64 || way == 0u64 { return .None }
+    let at = wanted - 1u64
+    let now = weekday_of(today)
+    let ahead = (at + 7u64 - now) % 7u64
+    let back = (now + 7u64 - at) % 7u64
+    let day = if way == 2u64 { today - if back == 0u64 { 7u64 } else { back } } else if way == 1u64 && ahead == 0u64 { today + 7u64 } else { today + ahead }
+    let (en, es) = (capital(WEEKDAYS_EN[at]), WEEKDAYS_ES[at])
+    let said = if way == 2u64 {
+        say(t, "Last ${en}", "${capital(es)} pasado")
+    } else if way == 3u64 {
+        say(t, "This ${en}", "Este ${es}")
+    } else {
+        say(t, "Next ${en}", "Próximo ${es}")
+    }
+    .Some(NamedDay { day, said, bare })
+}
+
+/// "first monday of march", "último día de febrero" or "last day of the month":
+/// the next one from today on, or that of the year that was typed.
+fn nth_day(t: Tongue, w: Vec<str>, today: u64) -> Option<NamedDay> {
+    let p = without_fillers(w)
+    if p.len() < 3u64 || p.len() > 4u64 { return .None }
+    let nth = placed(p[0u64], ["first primer primero primera 1st 1er", "second segundo segunda 2nd", "third tercer tercero tercera 3rd", "fourth cuarto cuarta 4th", "fifth quinto quinta 5th", "last ultimo ultima"])
+    // "1st" reads as "1" and "st", and the latter is a filler.
+    if nth == 0u64 { nth = placed(p[0u64], ["1", "2", "3", "4", "5"]) }
+    let weekday = weekday_named(p[1u64])
+    let any = placed(p[1u64], ["day dia"]) > 0u64
+    if nth == 0u64 || (weekday == 0u64 && !any) || (any && nth != 1u64 && nth != 6u64) { return .None }
+    let month = month_named(p[2u64])
+    let each = placed(p[2u64], ["month mes"]) > 0u64
+    let yearly = placed(p[2u64], ["year ano"]) > 0u64
+    if month == 0u64 && !each && !yearly { return .None }
+    if yearly && !any { return .None }
+    let typed = 0u64
+    if p.len() == 4u64 {
+        typed = short_whole(p[3u64]) ?? 0u64
+        if each || typed < 1970u64 || typed > 9999u64 { return .None }
+    }
+    let (year, now_month, _d) = civil(today)
+    let which_en = ["First", "Second", "Third", "Fourth", "Fifth", "Last"][nth - 1u64]
+    let which_es = ["Primer", "Segundo", "Tercer", "Cuarto", "Quinto", "Último"][nth - 1u64]
+    let of_en = if any { "day" } else { capital(WEEKDAYS_EN[weekday - 1u64]) }
+    let of_es = if any { "día" } else { WEEKDAYS_ES[weekday - 1u64] }
+    for i in 0u64..3u64 {
+        let y = if typed != 0u64 { typed } else if each { year + (now_month - 1u64 + i) / 12u64 } else { year + i }
+        let m = if each { (now_month - 1u64 + i) % 12u64 + 1u64 } else if yearly { if nth == 6u64 { 12u64 } else { 1u64 } } else { month }
+        let first = days_of(y, m, 1u64)
+        let last = first + month_days(y, m) - 1u64
+        let day = if any {
+            if nth == 6u64 { last } else { first }
+        } else if nth == 6u64 {
+            last - (weekday_of(last) + 8u64 - weekday) % 7u64
+        } else {
+            first + (weekday + 6u64 - weekday_of(first)) % 7u64 + (nth - 1u64) * 7u64
+        }
+        if day <= last && (typed != 0u64 || day >= today) {
+            let tail = if typed != 0u64 { " ${typed}" } else { "" }
+            let month_en = if each { "the month" } else if yearly { "the year" } else { MONTHS_EN[m - 1u64] }
+            let month_es = if each { "del mes" } else if yearly { "del año" } else { "de ${MONTHS_ES[m - 1u64]}" }
+            return dates_named(day, t, "${which_en} ${of_en} of ${month_en}${tail}", "${which_es} ${of_es} ${month_es}${tail}")
+        }
+        if typed != 0u64 { return .None }
+    }
+    .None
+}
+
+/// "a", "un" or a whole number: how many of a length of time.
+fn how_many(word: str) -> Option<u64> {
+    if placed(word, ["a an un una"]) > 0u64 { return .Some(1u64) }
+    short_whole(word)
+}
+
+/// "in 3 weeks", "dentro de 10 días", "hace 2 meses" or "2 days ago".
+fn days_from_now(t: Tongue, w: Vec<str>, today: u64) -> Option<NamedDay> {
+    let len = w.len()
+    if len < 3u64 || len > 4u64 { return .None }
+    let back = false
+    let at = 1u64
+    if len == 4u64 {
+        if w[0u64] != "dentro" || w[1u64] != "de" { return .None }
+        at = 2u64
+    } else if w[2u64] == "ago" {
+        back = true
+        at = 0u64
+    } else if w[0u64] == "hace" {
+        back = true
+    } else if placed(w[0u64], ["in en"]) == 0u64 {
+        return .None
+    }
+    let .Some(n) = how_many(w[at]) else { return .None }
+    let span = span_named(w[at + 1u64])
+    if span == 0u64 { return .None }
+    let .Some(day) = moved_by(today, span, n, back) else { return .None }
+    let long = span_words(t, span, n)
+    if back { return dates_named(day, t, "${long} ago", "Hace ${long}") }
+    dates_named(day, t, "In ${long}", "En ${long}")
+}
+
+/// Any of the days that have a name, when all the words say it. The words are
+/// in the language they were typed in; "t" is only for what is said back.
+fn named_day(w: Vec<str>, today: u64, t: Tongue = Tongue.English) -> Option<NamedDay> {
+    let p = with_business(w)
+    let lead = if p.len() > 1u64 && placed(p[0u64], ["el the"]) > 0u64 { 1u64 } else { 0u64 }
+    let all = words_between(p, lead, p.len())
+    if all == "anteayer" || all == "antes de ayer" || all == "day before yesterday" { return dates_named(today - 2u64, t, "Day before yesterday", "Anteayer") }
+    if all == "pasado manana" || all == "day after tomorrow" { return dates_named(today + 2u64, t, "Day after tomorrow", "Pasado mañana") }
+    let (y, m, _d) = civil(today)
+    if placed(all.replace(" ", "_"), ["fin_de_mes fin_del_mes final_de_mes end_of_month end_of_the_month"]) > 0u64 {
+        return dates_named(days_of(y, m, month_days(y, m)), t, "End of the month", "Fin de mes")
+    }
+    if placed(all.replace(" ", "_"), ["fin_de_ano fin_del_ano final_de_ano end_of_year end_of_the_year"]) > 0u64 {
+        return dates_named(days_of(y, 12u64, 31u64), t, "End of the year", "Fin de año")
+    }
+    if weekday_near(t, p, today) is .Some(found) { return .Some(found) }
+    if days_from_now(t, p, today) is .Some(found) { return .Some(found) }
+    nth_day(t, p, today)
+}
+
+/// The card of a day: all of its date and how far off it is.
+fn cards_of_day(t: Tongue, said: str, day: u64, today: u64) -> Sum {
+    Sum { said: said.clone(), answer: long_date(t, day), big: cards_short_date(t, day), answer_is: cards_day_from(t, day, today) }
+}
+
+/// What holidays do to a count of working days: nothing.
+fn cards_no_holidays(t: Tongue) -> str { say(t, "Mon to Fri, holidays not skipped", "Lun a vie, sin descontar feriados") }
+
+/// "next friday", "en 3 semanas" or "fin de mes" by themselves.
+fn day_called(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
+    let .Some(found) = named_day(w, today, t) else { return .None }
+    // A word alone may be the name of an app or a file: see "bare_day".
+    if found.bare { return .None }
+    let sum = cards_of_day(t, found.said.clone(), found.day, today)
+    if with_business(w).contains("bizdays") { sum.asked_is = cards_no_holidays(t) }
+    .Some(sum)
+}
+
+/// A day of the week by itself, "viernes" or "friday": the next one. It is not
+/// among the answers, as it may be the name of something: see cards.blood.
+pub fn bare_day(t: Tongue, text: str, when: When) -> Option<Sum> {
+    if when.now == 0u64 { return .None }
+    let today = when.now / DAY
+    let .Some(found) = weekday_near(t, calc_words(bare_question(text)), today) else { return .None }
+    if !found.bare { return .None }
+    .Some(cards_of_day(t, found.said.clone(), found.day, today))
+}
+
+/// "qué día es 15 de agosto" or "what day is aug 15".
+fn what_day(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
+    if w.len() < 3u64 { return .None }
+    let asks = words_between(w, 0u64, 3u64)
+    let which = placed(asks.replace(" ", "_"), ["que_dia_es que_dia_cae que_dia_sera what_day_is", "que_dia_fue what_day_was"])
+    if which == 0u64 { return .None }
+    let rest = words_between(w, 3u64, w.len())
+    let day = today
+    if !rest.is_empty() && rest != "it" && rest != "it today" {
+        let .Some(date) = typed_date(w, 3u64, w.len(), today) else { return .None }
+        let .Some(found) = day_of(date, today, which == 1u64) else { return .None }
+        day = found
+    }
+    let said = say(t, "What day is ${cards_short_date(t, day)}", "Qué día es el ${cards_short_date(t, day)}")
+    let asked = if day == today { say(t, "Today", "Hoy") } else { cards_day(t, day) }
+    .Some(Sum { said, answer: long_date(t, day), asked, big: cards_short_date(t, day), answer_is: cards_day_from(t, day, today) })
+}
+
+// ---- the weeks of the year ----
+
+/// The year and the number of the week of a day, as ISO 8601: from Monday, and
+/// the first one is that of the first Thursday.
+fn week_of(day: u64) -> (u64, u64) {
+    let thursday = day - weekday_of(day) + 3u64
+    let (y, _m, _d) = civil(thursday)
+    (y, (thursday - days_of(y, 1u64, 1u64)) / 7u64 + 1u64)
+}
+
+/// The Monday of a week, if that year has it.
+fn week_start(y: u64, n: u64) -> Option<u64> {
+    if n == 0u64 || n > 53u64 { return .None }
+    let fourth = days_of(y, 1u64, 4u64)
+    let monday = fourth - weekday_of(fourth) + (n - 1u64) * 7u64
+    if week_of(monday) == (y, n) { .Some(monday) } else { .None }
+}
+
+fn week_span(t: Tongue, monday: u64) -> str { "${cards_day(t, monday)} – ${cards_day(t, monday + 6u64)}" }
+
+/// "semana 32", "week 32 of 2027", "qué semana es" or "what week is it".
+fn weeks_asked(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
+    let len = w.len()
+    if len >= 2u64 && placed(w[0u64], ["week semana"]) > 0u64 {
+        let p = without_fillers(w)
+        if p.len() > 3u64 || p.len() < 2u64 { return .None }
+        let .Some(n) = short_whole(p[1u64]) else { return .None }
+        let (this, now) = week_of(today)
+        // Without a year, that of this one, or of the next once it is over.
+        let year = if n >= now { this } else { this + 1u64 }
+        if p.len() == 3u64 {
+            year = short_whole(p[2u64]) ?? 0u64
+            if year < 1971u64 || year > 9998u64 { return .None }
+        }
+        let .Some(monday) = week_start(year, n) else { return .None }
+        let said = say(t, "Week ${n} of ${year}", "Semana ${n} de ${year}")
+        let away = if monday > today {
+            say(t, "Mon to Sun, in ${days_words(t, monday - today)}", "Lun a dom, en ${days_words(t, monday - today)}")
+        } else if monday + 6u64 >= today {
+            say(t, "Mon to Sun, this week", "Lun a dom, esta semana")
+        } else {
+            say(t, "Mon to Sun, ${days_words(t, today - monday - 6u64)} ago", "Lun a dom, hace ${days_words(t, today - monday - 6u64)}")
+        }
+        let asked = say(t, "Week ${n}", "Semana ${n}")
+        return .Some(Sum { said, answer: "${long_date(t, monday)} – ${long_date(t, monday + 6u64)}", asked, big: week_span(t, monday), asked_is: "${year}", answer_is: away })
+    }
+    if len < 3u64 { return .None }
+    let asks = words_between(w, 0u64, 3u64).replace(" ", "_")
+    if asks != "que_semana_es" && asks != "what_week_is" { return .None }
+    let rest = words_between(w, 3u64, len)
+    let day = today
+    if !rest.is_empty() && rest != "it" && rest != "it today" && rest != "esta" {
+        let .Some(date) = typed_date(w, 3u64, len, today) else { return .None }
+        let .Some(found) = day_of(date, today, true) else { return .None }
+        day = found
+    }
+    let (year, n) = week_of(day)
+    let asked = if day == today { say(t, "Today", "Hoy") } else { cards_day(t, day) }
+    let answer = say(t, "Week ${n}", "Semana ${n}")
+    .Some(Sum { said: say(t, "Week of ${long_date(t, day)}", "Semana del ${long_date(t, day)}"), answer: "${answer}", asked, asked_is: long_date(t, day), answer_is: "${week_span(t, day - weekday_of(day))} ${year}", dated: true })
+}
+
+// ---- working days ----
+
+/// "business days" and "días hábiles" as one word.
+fn with_business(w: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    let i = 0u64
+    while i < w.len() {
+        let two = i + 1u64 < w.len()
+        if two && ((placed(w[i], ["business working"]) > 0u64 && placed(w[i + 1u64], ["day days"]) > 0u64) || (placed(w[i], ["dia dias"]) > 0u64 && placed(w[i + 1u64], ["habil habiles laborable laborables"]) > 0u64)) {
+            out.push("bizdays")
+            i += 2u64
+            continue
+        }
+        out.push(w[i].clone())
+        i += 1u64
+    }
+    out
+}
+
+/// Some Mondays to Fridays on, or back. The day started from does not count.
+fn business_on(day: u64, n: u64, back: bool) -> Option<u64> {
+    if n > 10000u64 || (back && day < 15000u64) { return .None }
+    let at = day
+    let left = n
+    while left > 0u64 {
+        at = if back { at - 1u64 } else { at + 1u64 }
+        if weekday_of(at) < 5u64 { left -= 1u64 }
+    }
+    .Some(at)
+}
+
+/// A day some days, weeks, months, years or working days from another.
+fn moved_by(day: u64, span: u64, n: u64, back: bool) -> Option<u64> {
+    if span == 5u64 { return business_on(day, n, back) }
+    if span <= 2u64 {
+        let by = if span == 1u64 { n } else { n * 7u64 }
+        if (back && by > day) || (!back && by > DAYS_MOST - day) { return .None }
+        return .Some(if back { day - by } else { day + by })
+    }
+    let by = n.to_i64() * if span == 3u64 { 1i64 } else { 12i64 }
+    months_on(day, if back { 0i64 - by } else { by })
+}
+
+/// Days, weeks, months or years, from 1 to 4, and working days, 5.
 fn span_named(word: str) -> u64 {
-    placed(word, ["day days dia dias d", "week weeks wk wks semana semanas sem", "month months mes meses", "year years ano anos"])
+    placed(word, ["day days dia dias d", "week weeks wk wks semana semanas sem", "month months mes meses", "year years ano anos", "bizdays"])
 }
 
 fn span_words(t: Tongue, span: u64, n: u64) -> str {
+    if span == 5u64 { return say(t, counted(n, "business day", "business days"), counted(n, "día hábil", "días hábiles")) }
     let one = ["day", "week", "month", "year", "día", "semana", "mes", "año"]
     let many = ["days", "weeks", "months", "years", "días", "semanas", "meses", "años"]
     let i = span - 1u64 + if t == Tongue.Spanish { 4u64 } else { 0u64 }
@@ -255,7 +584,8 @@ fn span_words(t: Tongue, span: u64, n: u64) -> str {
 }
 
 /// "hoy + 45 días" or "31 mar - 2 weeks".
-fn days_on(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
+fn days_on(t: Tongue, typed: Vec<str>, today: u64) -> Option<Sum> {
+    let w = with_business(typed)
     // Where the first sign is that a number and a length of time follow.
     let at = 0u64
     for i in 1u64..w.len() {
@@ -277,22 +607,22 @@ fn days_on(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
         let .Some(n) = short_whole(w[i + 1u64]) else { return .None }
         let span = span_named(w[i + 2u64])
         if span == 0u64 { return .None }
-        if span <= 2u64 {
-            let by = if span == 1u64 { n } else { n * 7u64 }
-            if (back && by > day) || (!back && by > DAYS_MOST - day) { return .None }
-            day = if back { day - by } else { day + by }
-        } else {
-            let by = n.to_i64() * if span == 3u64 { 1i64 } else { 12i64 }
-            let .Some(moved) = months_on(day, if back { 0i64 - by } else { by }) else { return .None }
-            day = moved
-        }
+        let .Some(moved) = moved_by(day, span, n, back) else { return .None }
+        day = moved
         said.push(if back { " − " } else { " + " })
         said.push(span_words(t, span, n))
         asked.push(if back { " − " } else { " + " })
         asked.push(span_words(t, span, n))
         i += 3u64
     }
-    .Some(Sum { said, answer: long_date(t, day), asked, big: cards_short_date(t, day), asked_is: long_date(t, start), answer_is: cards_day_from(t, day, today), dated: true })
+    let sum = Sum { said, answer: long_date(t, day), asked, big: cards_short_date(t, day), asked_is: long_date(t, start), answer_is: cards_day_from(t, day, today), dated: true }
+    // What it does not know is said where the date started from would be.
+    if w.contains("bizdays") {
+        sum.asked_is = cards_no_holidays(t)
+        sum.dated = false
+        sum.said.push(say(t, ", holidays not skipped", ", sin descontar feriados"))
+    }
+    .Some(sum)
 }
 
 /// "lunes en 3 semanas": that day of the week that many weeks from now.
@@ -551,5 +881,8 @@ pub fn asked_of_time(t: Tongue, text: str, when: When) -> Option<Sum> {
     let today = when.now / DAY
     if days_between(t, w, today) is .Some(sum) { return .Some(sum) }
     if days_on(t, w, today) is .Some(sum) { return .Some(sum) }
-    weekday_on(t, w, today)
+    if weekday_on(t, w, today) is .Some(sum) { return .Some(sum) }
+    if day_called(t, w, today) is .Some(sum) { return .Some(sum) }
+    if what_day(t, w, today) is .Some(sum) { return .Some(sum) }
+    weeks_asked(t, w, today)
 }

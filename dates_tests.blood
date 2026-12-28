@@ -73,7 +73,7 @@ test "what is not clearly about a day says nothing" {
     let names = [
         "today", "hoy", "31 mar", "march", "mar 2027", "2027-03-31", "days until", "days until safari", "days until 31", "days until 32 mar", "days until 30 feb"
         "days until 31 mar 2020", "days since 31 mar 2027", "days between 1 jan", "today + 45", "today + 45 files", "today + days", "photo + 2 days", "lunes en 3", "lunes en 3 días"
-        "lunes", "in 3 weeks", "days of summer", "500 days of summer", "today - 100 years", "today + 9999999 days", "hora", "time", "time in", "time in safari", "hora en punto"
+        "lunes", "days of summer", "500 days of summer", "today - 100 years", "today + 9999999 days", "hora", "time", "time in", "time in safari", "hora en punto"
         "new york", "5 london in santiago", "5pm london", "5pm in tokyo", "25:00 london in santiago", "13pm london in santiago", "17:00 photos in santiago", "17:99 london in santiago"
     ]
     for text in names {
@@ -154,3 +154,124 @@ test "the launcher shows them in the row of a sum, with what was understood" {
 }
 
 fn first_about(s: State) -> str { s.mac.hits[s.mac.rows[0u64].hit].about.clone() }
+
+// Days called by a name. THEN is Monday 28 December 2026.
+
+test "a day of the week, the next and the last one" {
+    assert when_said(Tongue.English, "next friday") == "Friday, January 1, 2027"
+    for text in ["próximo viernes", "el proximo viernes", "el viernes que viene", "viernes que viene"] {
+        assert when_said(Tongue.Spanish, text) == "Viernes, 1 de enero de 2027"
+    }
+    assert when_said(Tongue.English, "last friday") == "Friday, December 25, 2026"
+    assert when_said(Tongue.Spanish, "el viernes pasado") == "Viernes, 25 de diciembre de 2026"
+    // Said on that very day: next and last are a week off, "this" is today.
+    assert when_said(Tongue.English, "next monday") == "Monday, January 4, 2027"
+    assert when_said(Tongue.Spanish, "lunes pasado") == "Lunes, 21 de diciembre de 2026"
+    assert when_said(Tongue.Spanish, "este lunes") == "Lunes, 28 de diciembre de 2026"
+    assert dated_as(Tongue.Spanish, "próximo sábado") == "Próximo sábado" && dated_as(Tongue.English, "next saturday") == "Next Saturday"
+    // By itself it is not among the answers: see cards_add_day.
+    for text in ["friday", "viernes", "el viernes", "¿viernes?"] {
+        assert when_said(Tongue.Spanish, text).is_empty()
+        let .Some(sum) = bare_day(Tongue.Spanish, text, When { now: THEN }) else { assert false; return }
+        assert sum.answer == "Viernes, 1 de enero de 2027"
+    }
+    for text in ["mayo", "march", "fri", "friday 13", "hoy", "next friday", "fridays"] {
+        assert bare_day(Tongue.English, text, When { now: THEN }).is_none()
+    }
+}
+
+test "some time from now, or ago" {
+    assert when_said(Tongue.Spanish, "en 3 semanas") == "Lunes, 18 de enero de 2027"
+    assert when_said(Tongue.English, "in 3 weeks") == "Monday, January 18, 2027"
+    assert when_said(Tongue.Spanish, "dentro de 10 días") == "Jueves, 7 de enero de 2027"
+    assert when_said(Tongue.Spanish, "hace 2 meses") == "Miércoles, 28 de octubre de 2026"
+    assert when_said(Tongue.English, "2 days ago") == "Saturday, December 26, 2026"
+    assert when_said(Tongue.English, "in a week") == "Monday, January 4, 2027"
+    assert when_said(Tongue.Spanish, "en un año") == "Martes, 28 de diciembre de 2027"
+    assert dated_as(Tongue.Spanish, "dentro de 1 mes") == "En 1 mes"
+    assert when_said(Tongue.Spanish, "pasado mañana") == "Miércoles, 30 de diciembre de 2026"
+    assert when_said(Tongue.Spanish, "anteayer") == "Sábado, 26 de diciembre de 2026"
+    assert when_said(Tongue.English, "day after tomorrow") == "Wednesday, December 30, 2026"
+    assert when_said(Tongue.English, "the day before yesterday") == "Saturday, December 26, 2026"
+}
+
+test "the ends of the month and of the year, and the nth day of one" {
+    assert when_said(Tongue.Spanish, "fin de mes") == "Jueves, 31 de diciembre de 2026"
+    assert when_said(Tongue.English, "end of the year") == "Thursday, December 31, 2026"
+    let jan = When { now: 20820u64 * DAY }
+    let .Some(end) = sum_of(Tongue.English, "end of month", jan) else { assert false; return }
+    assert end.answer == "Sunday, January 31, 2027"
+    // The next one from today on: March of the year to come.
+    assert when_said(Tongue.Spanish, "primer lunes de marzo") == "Lunes, 1 de marzo de 2027"
+    assert when_said(Tongue.English, "first monday of march") == "Monday, March 1, 2027"
+    assert when_said(Tongue.English, "last day of february") == "Sunday, February 28, 2027"
+    assert when_said(Tongue.Spanish, "último día de febrero de 2028") == "Martes, 29 de febrero de 2028"
+    assert when_said(Tongue.Spanish, "último día del mes") == "Jueves, 31 de diciembre de 2026"
+    assert when_said(Tongue.English, "last friday of december") == "Friday, December 31, 2027"
+    assert when_said(Tongue.English, "1st monday of march") == "Monday, March 1, 2027"
+    assert dated_as(Tongue.Spanish, "primer lunes de marzo") == "Primer lunes de marzo"
+    // A fifth Friday that no year asked about has.
+    assert when_said(Tongue.English, "fifth monday of february 2027").is_empty()
+}
+
+test "what day is a date, and which week" {
+    assert when_said(Tongue.Spanish, "¿qué día es 15 de agosto?") == "Domingo, 15 de agosto de 2027"
+    assert when_said(Tongue.English, "what day is aug 15") == "Sunday, August 15, 2027"
+    assert when_said(Tongue.English, "what day is it") == "Monday, December 28, 2026"
+    assert when_said(Tongue.Spanish, "qué día fue 1 de enero") == "Jueves, 1 de enero de 2026"
+    assert when_said(Tongue.Spanish, "qué semana es") == "Semana 53"
+    assert when_said(Tongue.English, "what week is it") == "Week 53"
+    assert when_said(Tongue.English, "what week is aug 15") == "Week 32"
+    assert when_said(Tongue.Spanish, "semana 32") == "Lunes, 9 de agosto de 2027 – Domingo, 15 de agosto de 2027"
+    assert when_said(Tongue.English, "week 53") == "Monday, December 28, 2026 – Sunday, January 3, 2027"
+    assert when_said(Tongue.English, "week 1 of 2027") == "Monday, January 4, 2027 – Sunday, January 10, 2027"
+    assert when_said(Tongue.English, "week 53 of 2027").is_empty()
+}
+
+test "working days are Monday to Friday, and holidays are said not to count" {
+    assert when_said(Tongue.Spanish, "hoy + 10 días hábiles") == "Lunes, 11 de enero de 2027"
+    assert when_said(Tongue.English, "today + 10 business days") == "Monday, January 11, 2027"
+    assert when_said(Tongue.English, "today - 1 business day") == "Friday, December 25, 2026"
+    assert when_said(Tongue.English, "1 jan 2027 + 1 working day") == "Monday, January 4, 2027"
+    assert when_said(Tongue.Spanish, "2 ene 2027 + 1 día hábil") == "Lunes, 4 de enero de 2027"
+    assert when_said(Tongue.Spanish, "en 5 días hábiles") == "Lunes, 4 de enero de 2027"
+    let .Some(sum) = sum_of(Tongue.Spanish, "hoy + 10 días hábiles", When { now: THEN }) else { assert false; return }
+    assert sum.asked_is == "Lun a vie, sin descontar feriados" && sum.said.contains("sin descontar feriados")
+}
+
+test "a named day is one more date to count with" {
+    assert when_said(Tongue.English, "days until next friday") == "4 days"
+    assert when_said(Tongue.Spanish, "días hasta fin de año") == "3 días"
+    assert when_said(Tongue.English, "next friday + 2 weeks") == "Friday, January 15, 2027"
+}
+
+test "what only looks like a day says nothing" {
+    for text in [
+        "fin", "fin de semana", "end of", "pasado", "mayo", "friday night", "next", "next week", "last day", "primer lunes", "lunes de marzo"
+        "en 3", "in 3 files", "hace 2", "2 ago", "semana", "semana santa", "semana 54", "week 0", "week of the dog", "what day", "que dia es safari", "ultimo dia de vacaciones"
+    ] {
+        for t in [Tongue.English, Tongue.Spanish] {
+            if !when_said(t, text).is_empty() { dbg("${text}: ${when_said(t, text)}") }
+            assert when_said(t, text).is_empty()
+        }
+    }
+}
+
+test "a day of the week by itself goes under what answers to the word" {
+    let d = launched(0u64)
+    d.s.now = THEN
+    types(mut d, "friday")
+    launch_answer(mut d.s, MAC_DONE, "0\t0\t0\t0\tFriday\tFriday\t/Applications/Friday.app\n")
+    show_it(mut d)
+    assert row_name(d.s, 0u64) == "Friday" && d.s.mac.picked == d.s.mac.hits[d.s.mac.rows[0u64].hit].key
+    let card = 0u64
+    for i in 1u64..d.s.mac.rows.len() { if row_kind(d.s, i) == MacKind.Sum { card = i } }
+    assert card > 0u64 && d.s.mac.rows[card].look == MacLook.Card && row_name(d.s, card) == "Friday, January 1, 2027"
+    // What says more than a day of the week is a card, first as any answer.
+    let n = launched(0u64)
+    n.s.now = THEN
+    types(mut n, "next friday")
+    launch_answer(mut n.s, MAC_DONE, some_apps())
+    show_it(mut n)
+    assert row_kind(n.s, 0u64) == MacKind.Sum
+}
