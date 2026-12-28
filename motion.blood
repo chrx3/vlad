@@ -123,6 +123,8 @@ pub struct State {
     copied: u64 = 0u64
     /// What that card says: see "said_words".
     said: u64 = 0u64
+    /// The commands of the launcher that ask twice or last: see deeds.blood.
+    deeds: Deeds = Deeds {}
     /// The images being worked on: see polish.blood.
     works: Vec<Work> = []
     rising: u64 = 0u64

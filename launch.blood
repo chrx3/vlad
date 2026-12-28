@@ -325,7 +325,9 @@ pub fn launch_compose(mut s: State) -> f32 {
         return y
     }
     add_deeds(mut s)
+    add_system(mut s)
     let order = mac_order(s)
+    deed_ask(mut s)
     if sum_of(t, typed) is .Some(sum) {
         let at = add_own(mut s, MacHit {
             key: mac_key("vlad:sum"), kind: MacKind.Sum, name: sum.answer.clone(), path: sum.answer.clone(), icon: "symbol:equal", about: sum.said.clone()
@@ -446,6 +448,7 @@ pub fn launch_learn(mut s: State, i: u64) {
 
 /// Does what a row is for. True when it was one of the launcher's own.
 pub fn launch_run(mut s: State, i: u64) -> bool {
+    if deed_holds(mut s, i) { return true }
     let kind = s.mac.hits[i].kind
     if kind == MacKind.Command {
         let code = s.mac.hits[i].path.clone()

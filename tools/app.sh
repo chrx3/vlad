@@ -50,7 +50,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>NSDesktopFolderUsageDescription</key><string>To save the images you copy, show what you search for and convert files on your Desktop.</string>
     <key>NSDocumentsFolderUsageDescription</key><string>To save the images you copy, show what you search for and convert files in Documents.</string>
     <key>NSDownloadsFolderUsageDescription</key><string>To save the images you copy, show what you search for and convert files in Downloads.</string>
-    <key>NSAppleEventsUsageDescription</key><string>To convert Word and PowerPoint files to PDF with Pages and Keynote, when you choose that.</string>
+    <key>NSAppleEventsUsageDescription</key><string>To convert Word and PowerPoint files to PDF with Pages and Keynote, to switch light and dark, and to restart, shut down or log out, when you choose that.</string>
 </dict>
 </plist>
 PLIST
@@ -62,13 +62,13 @@ cat > "$app/Contents/Resources/en.lproj/InfoPlist.strings" <<STRINGS
 "NSDesktopFolderUsageDescription" = "To save the images you copy, show what you search for and convert files on your Desktop.";
 "NSDocumentsFolderUsageDescription" = "To save the images you copy, show what you search for and convert files in Documents.";
 "NSDownloadsFolderUsageDescription" = "To save the images you copy, show what you search for and convert files in Downloads.";
-"NSAppleEventsUsageDescription" = "To convert Word and PowerPoint files to PDF with Pages and Keynote, when you choose that.";
+"NSAppleEventsUsageDescription" = "To convert Word and PowerPoint files to PDF with Pages and Keynote, to switch light and dark, and to restart, shut down or log out, when you choose that.";
 STRINGS
 cat > "$app/Contents/Resources/es.lproj/InfoPlist.strings" <<STRINGS
 "NSDesktopFolderUsageDescription" = "Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en el Escritorio.";
 "NSDocumentsFolderUsageDescription" = "Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en Documentos.";
 "NSDownloadsFolderUsageDescription" = "Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en Descargas.";
-"NSAppleEventsUsageDescription" = "Para convertir archivos de Word y PowerPoint a PDF con Pages y Keynote, cuando tú lo eliges.";
+"NSAppleEventsUsageDescription" = "Para convertir archivos de Word y PowerPoint a PDF con Pages y Keynote, cambiar entre modo claro y oscuro, y reiniciar, apagar o cerrar sesión, cuando tú lo eliges.";
 STRINGS
 
 codesign --force --sign "${VLAD_SIGN:--}" "$app"

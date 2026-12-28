@@ -154,6 +154,9 @@ Type and press Enter:
 | Take a Screenshot, Take a Full Screenshot, Copy Text from Screen, Pick a Color | Leaves it on the clipboard and in the history |
 | Circle to Search | Lets you draw around anything on the screen |
 | Lock Screen, Turn Off Display, Sleep, Clipboard History, Vlad Settings | Runs it |
+| `mute`, `volume 50`, `mic`, `dark mode`, `hidden`, `eject`, `trash`, `screen saver`, `hide` | Sound, microphone, light or dark, the Finder's hidden files, external disks, the Trash, the screen saver and the other apps |
+| `awake` or `coffee` | Keeps your Mac and its screen awake for 1 hour, 4 hours or until you stop it |
+| `restart`, `shut down`, `log out` | Asks you to press Enter again; any other key cancels |
 | Anything else | Searches it on Google, always the last row |
 
 ↑ and ↓ (or Tab) choose, ⌘1 to ⌘9 open one of those in view, ⌘Y is Quick Look, ⌘⌥C copies
@@ -161,6 +164,11 @@ the path and Esc clears the text and then closes. ⌘C copies the chosen row and
 panel open: a file or an app itself, the answer of a sum, a copy, or the address of a site
 or a search (with text selected in the field, that text). ⌃⌥V goes from the launcher to
 the history.
+
+These extra commands only show once you type. None of them deletes anything, and ejecting
+never touches internal or network disks. Switching light and dark asks for the Automation
+permission the first time. There is no play, pause or skip: macOS offers no reliable way
+to do it without more permissions.
 
 It learns from you: what you choose after typing something comes first the next time.
 **Settings → General** forgets it all with one button, and there you also choose another

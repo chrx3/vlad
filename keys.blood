@@ -70,7 +70,10 @@ pub fn keys_pointer(mut s: State, px: f32, py: f32) {
         s.keys.rest_x = px
         s.keys.rest_y = py
     }
-    if s.hover && s.want_open && distance(px - s.keys.rest_x, py - s.keys.rest_y) > STILL { s.keys.hands = false }
+    if s.hover && s.want_open && distance(px - s.keys.rest_x, py - s.keys.rest_y) > STILL {
+        s.keys.hands = false
+        let _ = deed_disarm(mut s)
+    }
 }
 
 /// The panel stays open for the keyboard.

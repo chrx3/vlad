@@ -1,0 +1,266 @@
+namespace vlad
+
+// The other commands of the launcher without a window: how they are found, that
+// turning the Mac off takes two choices, and how each says how it went. Nothing
+// here runs one.
+
+/// The launcher with "text" typed and the apps answered again.
+fn asked(text: str) -> Desk {
+    let d = launched(0u64)
+    types(mut d, text)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    d
+}
+
+fn run_of(s: State) -> str {
+    let .Some(i) = mac_hit(s, s.mac.picked) else { return "" }
+    s.mac.hits[i].path.clone()
+}
+
+/// The codes of the commands among the rows.
+fn commands_in(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0u64..s.mac.rows.len() {
+        if row_kind(s, i) == MacKind.Command { out.push(s.mac.hits[s.mac.rows[i].hit].path.clone()) }
+    }
+    out
+}
+
+/// The countdown is over: see "deed_after".
+fn waited(mut d: Desk) {
+    send(mut d.s, Msg.Deed(DeedMsg.Sure { ask: d.s.deeds.asks }))
+    show_it(mut d)
+}
+
+/// What the native side tells of one, as the number of "native/vlad.h".
+fn news(mut d: Desk, what: u64, number: u64, until: u64 = 0u64) {
+    send(mut d.s, Msg.Heard { what: HEARD_DEED, a: what * 1000u64 + number, b: until })
+    show_it(mut d)
+}
+
+fn waiting_orders(s: State) -> u64 { s.mac.orders.len() }
+
+test "the new commands are found by words of both languages, and not on an empty field" {
+    for (typed, code) in [
+        ("volume up", "volume.up"), ("subir", "volume.up"), ("bajar volu", "volume.down"), ("mute", "volume.mute"), ("silencio", "volume.mute")
+        ("volumen 75", "volume.75"), ("microphone", "mic"), ("micrófono", "mic"), ("dark mode", "appearance"), ("modo oscuro", "appearance")
+        ("hidden", "hidden"), ("ocultos", "hidden"), ("eject", "eject"), ("expulsar", "eject"), ("trash", "trash"), ("papelera", "trash")
+        ("screen saver", "saver"), ("protector", "saver"), ("hide other", "hide"), ("ocultar las", "hide"), ("awake", "awake.1")
+        ("café", "awake.1"), ("coffee", "awake.1"), ("despierto 4", "awake.4"), ("restart", "restart"), ("reiniciar", "restart")
+        ("reboot", "restart"), ("shut down", "shutdown"), ("apagar el", "shutdown"), ("log out", "logout"), ("cerrar ses", "logout")
+    ] {
+        let d = asked(typed)
+        let found = commands_in(d.s)
+        if !found.contains(code) { dbg("${typed}: ${found.len()}") }
+        assert found.contains(code)
+    }
+    // Only the ten of always.
+    let d = launched(0u64)
+    assert commands_in(d.s).len() == 10u64
+    // Names of common apps do not bring them in.
+    for typed in ["safari", "chrome", "calc", "xcode", "photos", "informe", "mail"] {
+        let e = asked(typed)
+        for code in commands_in(e.s) {
+            for deed in system_deeds(Tongue.English) {
+                if code == deed.code { dbg("${typed}: ${code}") }
+                assert code != deed.code
+            }
+        }
+    }
+}
+
+test "restarting, shutting down and logging out take two choices" {
+    for (typed, code, said) in [
+        ("restart", "restart", "Press Enter again to restart"), ("shut down", "shutdown", "Press Enter again to shut down")
+        ("log out", "logout", "Press Enter again to log out")
+    ] {
+        let d = asked(typed)
+        assert run_of(d.s) == code
+        let key = d.s.mac.picked
+        press(mut d, ui.KeyIn.Enter)
+        // It only asks, on the same row.
+        assert d.s.want_open && d.s.launch && waiting_orders(d.s) == 0u64 && d.s.deeds.armed == key && d.s.mac.picked == key
+        assert chosen_name(d.s) == said
+        // A double press is not two choices.
+        press(mut d, ui.KeyIn.Enter)
+        assert d.s.want_open && waiting_orders(d.s) == 0u64
+        waited(mut d)
+        press(mut d, ui.KeyIn.Enter)
+        assert !d.s.want_open && waiting_orders(d.s) == 1u64 && d.s.deeds.armed == 0u64
+        let MacOrder.Open { key: went } = d.s.mac.orders[0u64] else { assert false; return }
+        assert went == key
+    }
+}
+
+test "any other key, another row or closing takes the question back" {
+    for by in 0u64..8u64 {
+        let d = asked("restart")
+        press(mut d, ui.KeyIn.Enter)
+        waited(mut d)
+        assert d.s.deeds.armed != 0u64
+        match by {
+            0u64 => press(mut d, ui.KeyIn.Down)
+            1u64 => press(mut d, ui.KeyIn.Left)
+            2u64 => press(mut d, ui.KeyIn.Backspace)
+            3u64 => types(mut d, " ")
+            4u64 => press(mut d, ui.KeyIn.Escape)
+            5u64 => press(mut d, ui.KeyIn.Tab)
+            6u64 => command(mut d, ui.KeyIn.Char { ch: 99u32 })
+            _ => press(mut d, ui.KeyIn.Home)
+        }
+        assert d.s.deeds.armed == 0u64 && d.s.want_open && d.s.launch && waiting_orders(d.s) == 0u64
+        for i in 0u64..d.s.mac.rows.len() { assert row_name(d.s, i) != "Press Enter again to restart" }
+    }
+    // Escape only takes it back: the text is still there.
+    let d = asked("restart")
+    press(mut d, ui.KeyIn.Enter)
+    press(mut d, ui.KeyIn.Escape)
+    assert d.s.query == "restart" && d.s.want_open
+    // Closed and opened again, it has to ask again.
+    let e = asked("restart")
+    press(mut e, ui.KeyIn.Enter)
+    waited(mut e)
+    launch_key(mut e)
+    assert !e.s.want_open
+    launch_key(mut e)
+    types(mut e, "restart")
+    launch_answer(mut e.s, MAC_DONE, some_apps())
+    show_it(mut e)
+    press(mut e, ui.KeyIn.Enter)
+    assert e.s.want_open && waiting_orders(e.s) == 0u64 && e.s.deeds.armed != 0u64
+    // A countdown of an earlier question counts for nothing.
+    send(mut e.s, Msg.Deed(DeedMsg.Sure { ask: e.s.deeds.asks - 1u64 }))
+    assert !e.s.deeds.sure
+}
+
+test "a number and Command never turn the Mac off, and two clicks do" {
+    let d = asked("restart")
+    let row = 0u32
+    let keys = launch_numbered(d.s)
+    for n in 1u32..=9u32 { if n.to_u64() <= keys.len() && keys[n.to_u64() - 1u64] == d.s.mac.picked { row = n } }
+    assert row > 0u32
+    for _again in 0u64..3u64 {
+        command(mut d, ui.KeyIn.Char { ch: 48u32 + row })
+        waited(mut d)
+    }
+    assert d.s.want_open && waiting_orders(d.s) == 0u64 && d.s.deeds.armed != 0u64
+    let e = asked("restart")
+    let key = e.s.mac.picked
+    send(mut e.s, Msg.MacOpen { key })
+    assert e.s.want_open && waiting_orders(e.s) == 0u64 && e.s.deeds.armed == key
+    waited(mut e)
+    send(mut e.s, Msg.MacOpen { key })
+    assert !e.s.want_open && waiting_orders(e.s) == 1u64
+}
+
+fn key_event(key: ui.KeyIn, repeat: bool) -> ui.InputKind { .Key { key, repeat } }
+
+fn passes(r: ui.Reply<Msg>) -> bool { match r { .Pass => true, _ => false } }
+fn takes(r: ui.Reply<Msg>) -> bool { match r { .Take => true, _ => false } }
+fn sends(r: ui.Reply<Msg>) -> bool { match r { .Send(_) => true, _ => false } }
+
+test "a held Enter is one press, and other keys are a no while it asks" {
+    let none = ui.Mods {}
+    for armed in [false, true] {
+        assert takes(deed_key(armed, key_event(ui.KeyIn.Enter, true), none))
+        assert passes(deed_key(armed, key_event(ui.KeyIn.Enter, false), none))
+        assert passes(deed_key(armed, key_event(ui.KeyIn.Escape, false), none))
+    }
+    assert passes(deed_key(false, key_event(ui.KeyIn.Char { ch: 119u32 }, false), ui.Mods { cmd: true }))
+    assert sends(deed_key(true, key_event(ui.KeyIn.Char { ch: 97u32 }, false), ui.Mods { cmd: true }))
+    assert passes(deed_key(false, key_event(ui.KeyIn.Left, false), none))
+    assert sends(deed_key(true, key_event(ui.KeyIn.Left, false), none))
+    assert sends(deed_key(true, key_event(ui.KeyIn.Space, false), none))
+    assert sends(deed_key(true, key_event(ui.KeyIn.Enter, false), ui.Mods { shift: true }))
+}
+
+test "what is kept awake says how long is left, and can be let sleep" {
+    let d = asked("awake")
+    assert !commands_in(d.s).contains("awake.off")
+    news(mut d, 14u64, 1u64, d.s.now + 3600000u64)
+    assert commands_in(d.s).contains("awake.off")
+    for i in 0u64..d.s.mac.rows.len() {
+        let h = d.s.mac.hits[d.s.mac.rows[i].hit]
+        if h.path == "awake.off" { assert h.about == "Awake · 1 h left" }
+    }
+    d.s.now += 18u64 * 60000u64
+    assert awake_left(d.s) == "Awake · 42 min left"
+    d.s.tongue = Tongue.Spanish
+    assert awake_left(d.s) == "Despierto · quedan 42 min"
+    // Its time up, there is nothing to let sleep.
+    d.s.now += 43u64 * 60000u64
+    mac_show(mut d.s)
+    assert awake_left(d.s).is_empty() && !commands_in(d.s).contains("awake.off")
+    news(mut d, 14u64, 0u64)
+    assert d.s.deeds.awake == AWAKE_FOREVER && commands_in(d.s).contains("awake.off")
+    news(mut d, 15u64, 0u64)
+    assert d.s.deeds.awake == 0u64 && !commands_in(d.s).contains("awake.off")
+}
+
+test "with the panel closed the notch says how it went" {
+    let d = asked("microphone")
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && waiting_orders(d.s) == 1u64
+    news(mut d, 5u64, 0u64)
+    assert d.s.telling > 0.0 && d.s.word == Word.Done { said: SAID_DEED + 5000u64 }
+    assert word_of(d.s) == "Microphone muted"
+    d.s.tongue = Tongue.Spanish
+    assert word_of(d.s) == "Micrófono silenciado"
+}
+
+test "a floating drop has no notch: the launcher stays and its row says it" {
+    let s = closed(0u64, PANEL_W)
+    float_at(mut s, 600.0, 500.0)
+    let d = desk(move s)
+    launch_key(mut d)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    still(mut d)
+    types(mut d, "microphone")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    let key = d.s.mac.picked
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.launch && waiting_orders(d.s) == 1u64
+    news(mut d, 5u64, 0u64)
+    assert d.s.copied == key && d.s.telling <= 0.0 && said_words(d.s.tongue, d.s.said) == "Microphone muted"
+    // What is seen by itself closes as always.
+    types(mut d, "")
+    d.s.query = ""
+    types(mut d, "trash")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open
+}
+
+test "moving the pointer takes the question back, and it is said aloud" {
+    let d = asked("restart")
+    let told = Told {}
+    let _ = news_of(d.s, mut told)
+    press(mut d, ui.KeyIn.Enter)
+    assert news_of(d.s, mut told).contains("Press Enter again to restart")
+    d.s.hover = true
+    // Resting where it was is not moving.
+    keys_pointer(mut d.s, 300.0, 300.0)
+    keys_pointer(mut d.s, 301.0, 301.0)
+    assert d.s.deeds.armed != 0u64
+    keys_pointer(mut d.s, 340.0, 300.0)
+    assert d.s.deeds.armed == 0u64
+}
+
+test "what is told of each has words in both languages" {
+    for (what, number, english, spanish) in [
+        (1u64, 50u64, "Volume 50%", "Volumen al 50 %"), (11u64, 1u64, "1 disk ejected", "1 disco expulsado")
+        (11u64, 2u64, "2 disks ejected", "2 discos expulsados"), (12u64, 0u64, "No external disks", "No hay discos externos")
+        (14u64, 4u64, "Awake for 4 hours", "Despierto durante 4 horas"), (15u64, 0u64, "Your Mac can sleep again", "Tu Mac ya puede dormir")
+        (17u64, 0u64, "Allow Vlad in Settings › Automation", "Permite Vlad en Ajustes › Automatización")
+    ] {
+        let said = SAID_DEED + what * 1000u64 + number
+        assert said_words(Tongue.English, said) == english && said_words(Tongue.Spanish, said) == spanish
+    }
+    for what in 1u64..=19u64 {
+        let said = SAID_DEED + what * 1000u64 + 2u64
+        assert said_words(Tongue.English, said) != said_words(Tongue.Spanish, said)
+    }
+}

@@ -205,6 +205,26 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
         written(mut out, s)
         for h in s.mac.hits { out.push(mac_spoken(t, h, s.mac.home, s.now)) }
     }
+    // The other commands, kept awake and asking to be chosen again, and what is
+    // said of how each went.
+    for (english, spanish, asking) in [
+        ("volume", "volumen", ""), ("mute", "silenciar", ""), ("dark mode", "modo oscuro", ""), ("hidden", "ocultos", ""), ("eject", "expulsar", "")
+        ("trash", "papelera", ""), ("screen saver", "protector", ""), ("hide", "ocultar", ""), ("awake", "despierto", "")
+        ("restart", "reiniciar", "restart"), ("shut down", "apagar", "shutdown"), ("log out", "cerrar", "logout")
+    ] {
+        let s = open_at(t, plain_clips())
+        launch_on(mut s)
+        s.turn = Spring { x: 1.0 }
+        s.query = say(t, english, spanish)
+        s.deeds.awake = s.now + 5400000u64
+        if !asking.is_empty() { s.deeds.armed = mac_key("vlad:${asking}") }
+        launch_answer(mut s, MAC_DONE, "")
+        s.size.w = Spring { x: LAUNCH_W }
+        s.size.h = Spring { x: LAUNCH_H }
+        written(mut out, s)
+        for h in s.mac.hits { out.push(mac_spoken(t, h, s.mac.home, s.now)) }
+    }
+    for what in 1u64..=19u64 { for n in 0u64..3u64 { out.push(said_words(t, SAID_DEED + what * 1000u64 + n)) } }
     for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Site, MacKind.Web] {
         out.push(mac_menu(t, kind))
         out.push(mac_kind_word(t, kind))

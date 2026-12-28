@@ -23,7 +23,16 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
     VLAD_EDIT = 18,
     VLAD_CIRCLE = 20, VLAD_POLISHED = 22,
     // About a newer Vlad: one of those below, see update.m.
-    VLAD_UPDATE = 24 };
+    VLAD_UPDATE = 24,
+    // How a command of the launcher went: see system.m.
+    VLAD_DEED = 30 };
+// What is told of one, as a thousand times this and a number; and with it, until
+// when the Mac is kept awake, 0 until it is let go. As in deeds.blood.
+enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DEED_NO_VOLUME = 4,
+    VLAD_DEED_MIC_MUTED = 5, VLAD_DEED_MIC_ON = 6, VLAD_DEED_NO_MIC = 7, VLAD_DEED_SHOWN = 8, VLAD_DEED_HIDDEN = 9,
+    VLAD_DEED_FINDER_LATER = 10, VLAD_DEED_EJECTED = 11, VLAD_DEED_NO_DISKS = 12, VLAD_DEED_DISK_BUSY = 13,
+    VLAD_DEED_AWAKE = 14, VLAD_DEED_SLEEPS = 15, VLAD_DEED_NOT_AWAKE = 16, VLAD_DEED_NOT_ALLOWED = 17,
+    VLAD_DEED_NO_APPEARANCE = 18, VLAD_DEED_FAILED = 19 };
 // Out, with its version as one number; none newer; nobody answered; how much of it
 // is here, of 100; it could not be; only by hand, and its page is open; and that
 // this one is the new one.
@@ -134,6 +143,15 @@ uint64_t vlad_reader(void);
 uint64_t vlad_read_start(void);
 uint64_t vlad_read_ask(uint64_t id, const uint8_t *path, size_t n, uint64_t hurry);
 uint64_t vlad_read_take(uint64_t id, uint8_t *out, size_t cap);
+// system.m: the other commands of the launcher. 0 if it is not one.
+uint64_t vlad_system(NSString *what);
+// For tools/check_search.m.
+void vlad_system_pretend(BOOL (^with)(NSString *what));
+float vlad_volume_step(float now, int way);
+BOOL vlad_may_eject(NSDictionary<NSURLResourceKey, id> *is, NSString *path);
+uint32_t vlad_power_event(NSString *what);
+BOOL vlad_awake(void);
+
 // shot.m: "area", "words" or "screen".
 uint64_t vlad_shoot(NSString *what);
 /// What the system's tool is told, for a place of the screen or for a window.

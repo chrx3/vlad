@@ -564,6 +564,20 @@ checks the ones marked **[test]**; the rest are checked by looking.
   cannot send a file name out by surprise. **[test]**
 - Commands are a closed list. None deletes anything. **[test]**
   (`tools/check_search.m`)
+- Sound, microphone, appearance, hidden files, disks, Trash, screen saver, other
+  apps, keeping awake and turning off show only once something is typed, found by
+  words of both languages. The empty launcher stays as it was. **[test]**
+- Restarting, shutting down and logging out always ask in their own row: Enter
+  again, and not at once. A held Enter is one press; any other key, ⌘ with a
+  number, moving the pointer or closing takes it back. **[test]** They go the
+  way of the Apple menu, so apps can ask to save.
+- What is not seen by itself is told: in the notch once the panel is closed, and
+  on the row where there is no notch, on a floating drop. **[test]**
+- The Mac is kept awake, screen included, by an assertion of Vlad's own process:
+  it goes when its time is up, when it is let go or with Vlad. While it lasts the
+  rows say how long is left and offer to let it sleep. **[test]**
+- Ejecting never takes an internal or a network disk. **[test]**
+  (`tools/check_search.m`) Nor does it force one in use.
 - Sums read and write numbers as the language of the interface does. What is not
   a whole sum shows nothing. **[test]**
 
