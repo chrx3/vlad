@@ -27,7 +27,9 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
     // What was asked of the windows or the menus is read: see reach.m.
     VLAD_REACH = 26,
     // How a command of the launcher went: see system.m.
-    VLAD_DEED = 30 };
+    VLAD_DEED = 30,
+    // It is time to look at the timers: see timer.m.
+    VLAD_TIMER = 34 };
 // What is told of one, as a thousand times this and a number; and with it, until
 // when the Mac is kept awake, 0 until it is let go. As in deeds.blood.
 enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DEED_NO_VOLUME = 4,
@@ -416,3 +418,7 @@ void vlad_landing_end(void);
 /// For tools/check_convert.m too: nil if none of it can be converted.
 NSView *vlad_landing_new(NSArray<NSPasteboardItem *> *items, BOOL loose, NSSize size, CGFloat top, BOOL apart);
 BOOL vlad_landing_take(NSView *view);
+
+// timer.m: milliseconds of UTC, and a single wake by the clock of the wall.
+uint64_t vlad_timer_now(void);
+uint64_t vlad_timer_arm(uint64_t tick, uint64_t end);

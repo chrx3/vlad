@@ -112,6 +112,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Volver al inicio | Los cuatro cuadrados de arriba, o Esc |
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
 | Ver todo lo que se puede hacer con una fila del lanzador | ⌘K |
+| Poner un temporizador | En el lanzador, `10 min pasta`, `temporizador 5` o `1:30`; el notch cuenta lo que queda y avisa al terminar. `temporizador` lista los que corren |
 | Copiar de nuevo | Clic en una tarjeta |
 | Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |
 | Fijar o soltar | El alfiler, al pasar el puntero, o clic derecho |

@@ -466,6 +466,42 @@ fn update_screens(mut out: Vec<str>, t: Tongue) {
     }
 }
 
+/// Timers: offered, listed, their actions, the notch and the pill.
+fn timer_screens(mut out: Vec<str>, t: Tongue) {
+    let asked = say(t, "timer", "temporizador")
+    for (query, running) in [("5 min pan", 0u64), ("5 min", 10u64), (asked.clone(), 2u64)] {
+        let s = open_at(t, plain_clips())
+        launch_on(mut s)
+        s.turn = Spring { x: 1.0 }
+        s.query = query.clone()
+        s.timers.now = s.now
+        for i in 0u64..running { let _ = timer_start(mut s, 60u64 + i, if i == 0u64 { "uno" } else { "" }) }
+        let _ = timers_at(mut s, s.now)
+        launch_answer(mut s, MAC_DONE, "")
+        s.size.w = Spring { x: LAUNCH_W }
+        s.size.h = Spring { x: LAUNCH_H }
+        written(mut out, s)
+        for h in s.mac.hits {
+            out.push(mac_spoken(t, h, s.mac.home, s.now))
+            out.push(quick_menu(t, h))
+            out.push(quick_word(t, h))
+            out.push(quick_kind(t, h))
+        }
+        let cmds = ui.Cmds<Msg>.new()
+        let _ = actions_take(mut s, Msg.Actions, mut cmds)
+        written(mut out, s)
+    }
+    for late in [0u64, 300000u64] {
+        for count in [1u64, 2u64] {
+            let s = State { tongue: t }
+            for i in 0u64..count { let _ = timer_start(mut s, 60u64 + i, "") }
+            let _ = timers_at(mut s, 1000u64)
+            let _ = timers_at(mut s, 1000u64 + 61000u64 + late)
+            out.push(s.timers.said.clone())
+        }
+    }
+}
+
 fn everything(t: Tongue) -> Vec<str> needs { Native } {
     let out: Vec<str> = []
     history_screens(mut out, t)
@@ -477,6 +513,7 @@ fn everything(t: Tongue) -> Vec<str> needs { Native } {
     converter_screens(mut out, t)
     settings_and_words(mut out, t)
     update_screens(mut out, t)
+    timer_screens(mut out, t)
     out
 }
 

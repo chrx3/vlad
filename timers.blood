@@ -1,0 +1,649 @@
+namespace vlad
+
+// Timers set from the launcher and counted down beside the notch. They run by
+// the clock of the wall (milliseconds of UTC), so that sleep and closing Vlad do
+// not stop them, and are kept in "temporizadores", in the folder of the history.
+// Pure but for that file: native/timer.m wakes Blood when something of theirs
+// changes, and main.blood says what time it is.
+
+/// As in native/vlad.h: only that it is time to look at them.
+pub const HEARD_TIMER: u64 = 34u64
+/// The entry of a row that gives its timer one more minute.
+pub const ACT_TIMER_ADD: u64 = 76u64
+
+const TIMERS_MOST: u64 = 10u64
+const TIMER_NAME_LONG: u64 = 40u64
+const TIMER_LONGEST: u64 = 86400u64
+const MINUTE: u64 = 60000u64
+/// What ended longer ago than this is not told.
+const TIMER_STALE: u64 = 86400000u64
+/// What ended this long ago is told as late.
+const TIMER_LATE: u64 = 60000u64
+/// For how long the notch says that time is up.
+const TIMER_TELLING: f32 = 6.0
+/// How much wider, on each side, the island under a notch is while one runs.
+const EAR: f32 = 52.0
+
+pub struct Timer {
+    id: u64
+    /// When it ends; 0 while it waits to be told what time it is.
+    end: u64
+    /// How long it was set for.
+    total: u64
+    name: str
+}
+
+pub struct Timers {
+    /// The next to end first.
+    list: Vec<Timer> = []
+    seq: u64 = 0u64
+    now: u64 = 0u64
+    /// The list has to be written.
+    dirty: bool = false
+    /// The native side has been asked to wake Blood.
+    armed: bool = false
+    /// What was said of the last one that ended, and how many times one has.
+    said: str = ""
+    ends: u64 = 0u64
+    /// The same while the pill of the panel says it.
+    pill: str = ""
+    /// How much of the figure of the closed island there is.
+    out: Spring = Spring {}
+    /// What the launcher last wrote in its rows, to lay them out only on a change.
+    listed: str = ""
+}
+
+// ---- what is typed ----
+
+pub struct Asked {
+    seconds: u64
+    name: str
+}
+
+/// A duration read from some words: its seconds and how many words it takes.
+struct Span {
+    seconds: u64
+    words: u64
+    /// Its seconds were written stuck to the number, as in "5s".
+    stuck: bool
+}
+
+fn timer_keyword(word: str) -> bool { word == "timer" || word == "temporizador" }
+
+/// What lists the running ones.
+pub fn timers_word(typed: str) -> bool {
+    let w = fold(typed.trim())
+    w == "timer" || w == "timers" || w == "temporizador" || w == "temporizadores"
+}
+
+fn unit_seconds(word: str) -> u64 {
+    if word == "h" || word == "hr" || word == "hrs" || word == "hour" || word == "hours" || word == "hora" || word == "horas" { 3600u64 }
+    else if word == "m" || word == "min" || word == "mins" || word == "minute" || word == "minutes" || word == "minuto" || word == "minutos" { 60u64 }
+    else if word == "s" || word == "sec" || word == "secs" || word == "seg" || word == "segs" || word == "second" || word == "seconds" || word == "segundo" || word == "segundos" { 1u64 }
+    else { 0u64 }
+}
+
+/// Only digits, and few enough not to overflow.
+fn digits_of(word: str) -> Option<u64> {
+    if word.is_empty() || word.len() > 6u64 { return .None }
+    let out = 0u64
+    for i in 0u64..word.len() {
+        let b = word.byte(i)
+        if b < 48u8 || b > 57u8 { return .None }
+        out = out * 10u64 + (b - 48u8).to_u64()
+    }
+    .Some(out)
+}
+
+/// "1:30", minutes and seconds.
+fn clock_of(word: str) -> Option<u64> {
+    let parts = word.split(":")
+    if parts.len() != 2u64 || parts[1u64].len() != 2u64 || parts[0u64].len() > 3u64 { return .None }
+    let .Some(m) = digits_of(parts[0u64]) else { return .None }
+    let .Some(sec) = digits_of(parts[1u64]) else { return .None }
+    if sec > 59u64 { return .None }
+    .Some(m * 60u64 + sec)
+}
+
+/// One word such as "90s" or "1h30m": each number with its unit, from the
+/// largest to the smallest. Says the seconds and the smallest unit.
+fn glued_of(word: str) -> Option<(u64, u64)> {
+    let total = 0u64
+    let last = 1000000u64
+    let at = 0u64
+    while at < word.len() {
+        let from = at
+        while at < word.len() && word.byte(at) >= 48u8 && word.byte(at) <= 57u8 { at += 1u64 }
+        let .Some(n) = digits_of(word[from..at]) else { return .None }
+        let unit_from = at
+        while at < word.len() && word.byte(at) >= 97u8 && word.byte(at) <= 122u8 { at += 1u64 }
+        let unit = unit_seconds(word[unit_from..at])
+        if unit == 0u64 || unit >= last { return .None }
+        last = unit
+        total += n * unit
+    }
+    if last == 1000000u64 { return .None }
+    .Some((total, last))
+}
+
+/// The duration at the start of some folded words, as long as it goes.
+fn span_from(words: Vec<str>, from: u64) -> Option<Span> {
+    let at = from
+    let total = 0u64
+    let last = 1000000u64
+    let stuck = false
+    if at < words.len() {
+        if clock_of(words[at]) is .Some(n) { return .Some(Span { seconds: n, words: 1u64, stuck: false }) }
+    }
+    while at < words.len() {
+        if digits_of(words[at]) is .Some(n) {
+            if at + 1u64 >= words.len() { break }
+            let unit = unit_seconds(words[at + 1u64])
+            if unit == 0u64 || unit >= last { break }
+            total += n * unit
+            last = unit
+            at += 2u64
+        } else if glued_of(words[at]) is .Some((n, unit)) {
+            // Its largest unit has to be smaller than the one before.
+            let first = if n >= 3600u64 && words[at].contains("h") { 3600u64 } else if words[at].contains("m") { 60u64 } else { 1u64 }
+            if first >= last { break }
+            total += n
+            last = unit
+            if unit == 1u64 && words[at].ends_with("s") { stuck = true }
+            at += 1u64
+        } else {
+            break
+        }
+    }
+    if at == from { .None } else { .Some(Span { seconds: total, words: at - from, stuck }) }
+}
+
+/// A name is somebody's text: no control or direction characters, and one space.
+fn timer_name(text: str) -> str {
+    let out = ""
+    let gap = false
+    for ch in text.chars() {
+        let c: u32 = ch
+        let blank = c <= 32u32 || (c >= 127u32 && c <= 160u32)
+        if blank {
+            gap = !out.is_empty()
+            continue
+        }
+        if (c >= 0x200Eu32 && c <= 0x200Fu32) || (c >= 0x2028u32 && c <= 0x202Eu32) || (c >= 0x2066u32 && c <= 0x2069u32) { continue }
+        if gap { out.push(" ") }
+        gap = false
+        std.text.push_scalar(mut out, c)
+    }
+    out
+}
+
+fn chars_in(text: str) -> u64 {
+    let n = 0u64
+    for _ch in text.chars() { n += 1u64 }
+    n
+}
+
+/// "pasta.pdf" is the name of a file.
+fn file_word(word: str) -> bool {
+    let dot = word.len()
+    for i in 0u64..word.len() { if word.byte(i) == 46u8 { dot = i } }
+    if dot == word.len() || dot == 0u64 || word.len() - dot > 6u64 || dot + 1u64 == word.len() { return false }
+    for i in dot + 1u64..word.len() {
+        let b = word.byte(i)
+        let letter = (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8)
+        if !letter { return false }
+    }
+    true
+}
+
+fn connector(word: str) -> bool { word == "en" || word == "a" || word == "to" || word == "in" || word == "into" || word == "as" }
+
+/// The timer that was typed, if all of it is one.
+pub fn timer_asked(t: Tongue, typed: str) -> Option<Asked> {
+    if typed.len() > 200u64 { return .None }
+    // What the calculator answers, as "10 min in s", is its own.
+    if sum_of(t, typed) is .Some(_) { return .None }
+    let words: Vec<str> = [w.clone() for w in typed.trim().split(" ") if !w.is_empty()]
+    if words.is_empty() { return .None }
+    let small: Vec<str> = [fold(w) for w in words]
+    let keyword = timer_keyword(small[0u64])
+    let from = if keyword { 1u64 } else { 0u64 }
+    let n = words.len()
+    if from >= n { return .None }
+    // Where the duration and the name are.
+    let seconds = 0u64
+    let stuck = false
+    let name_from = from
+    let name_to = n
+    if span_from(small, from) is .Some(span) {
+        seconds = span.seconds
+        stuck = span.stuck
+        name_from = from + span.words
+    } else {
+        let found = false
+        for at in from..n {
+            if span_from(small, at) is .Some(span) {
+                if at + span.words != n { continue }
+                seconds = span.seconds
+                stuck = span.stuck
+                name_to = at
+                found = true
+                break
+            }
+        }
+        if !found {
+            // After the keyword a bare number is of minutes.
+            if !keyword { return .None }
+            let .Some(m) = digits_of(small[from]) else { return .None }
+            seconds = m * 60u64
+            name_from = from + 1u64
+        }
+    }
+    if seconds == 0u64 || seconds > TIMER_LONGEST { return .None }
+    for i in name_from..name_to { if file_word(words[i]) { return .None } }
+    if name_to > name_from {
+        // "iPhone 5s" and "80s music" are looked for.
+        if stuck && !keyword { return .None }
+        // A conversion that the calculator does not know is still one.
+        if name_to - name_from <= 2u64 && connector(small[name_from]) { return .None }
+    }
+    let joined = ""
+    for i in name_from..name_to {
+        if !joined.is_empty() { joined.push(" ") }
+        joined.push(words[i])
+    }
+    let name = timer_name(joined)
+    if chars_in(name) > TIMER_NAME_LONG { return .None }
+    .Some(Asked { seconds, name })
+}
+
+// ---- words ----
+
+/// "1 h 30 min", as long as it was set.
+pub fn timer_length(seconds: u64) -> str {
+    let h = seconds / 3600u64
+    let m = seconds / 60u64 % 60u64
+    let sec = seconds % 60u64
+    let out = ""
+    if h > 0u64 { out.push("${h} h") }
+    if m > 0u64 {
+        if !out.is_empty() { out.push(" ") }
+        out.push("${m} min")
+    }
+    if sec > 0u64 || out.is_empty() {
+        if !out.is_empty() { out.push(" ") }
+        out.push("${sec} s")
+    }
+    out
+}
+
+fn pad(n: u64) -> str { if n < 10u64 { "0${n}" } else { "${n}" } }
+
+/// What is left, rounded up: "4:32", or "1h05" from an hour on.
+pub fn timer_left(end: u64, now: u64) -> str {
+    let sec = if end > now { (end - now + 999u64) / 1000u64 } else { 0u64 }
+    if sec >= 3600u64 {
+        let m = (sec + 59u64) / 60u64
+        "${m / 60u64}h${pad(m % 60u64)}"
+    } else {
+        "${sec / 60u64}:${pad(sec % 60u64)}"
+    }
+}
+
+/// When what is left of one reads differently.
+fn next_change(end: u64, now: u64) -> u64 {
+    if end <= now { return end }
+    let sec = (end - now + 999u64) / 1000u64
+    if sec > 3600u64 {
+        end - ((sec + 59u64) / 60u64 - 1u64) * MINUTE
+    } else {
+        end - (sec - 1u64) * 1000u64
+    }
+}
+
+/// What it goes by: its name, or how long it was.
+fn called_by(x: Timer) -> str { if x.name.is_empty() { timer_length(x.total / 1000u64) } else { x.name.clone() } }
+
+fn ago_words(t: Tongue, ms: u64) -> str {
+    let long = timer_length(ms / MINUTE * 60u64)
+    say(t, "Ended ${long} ago", "Terminó hace ${long}")
+}
+
+// ---- the list ----
+
+/// The next to end goes first.
+fn keep_in_order(mut list: Vec<Timer>, move x: Timer) {
+    let out: Vec<Timer> = []
+    let put = false
+    for y in list {
+        if !put && x.end != 0u64 && (y.end == 0u64 || x.end < y.end) {
+            out.push(x.clone())
+            put = true
+        }
+        out.push(y.clone())
+    }
+    if !put { out.push(x) }
+    list = move out
+}
+
+fn timer_at(s: State, id: u64) -> Option<u64> {
+    for i in 0u64..s.timers.list.len() { if s.timers.list[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// Takes in a new one. It gets its end when it is next told what time it is.
+pub fn timer_start(mut s: State, seconds: u64, name: str) -> bool {
+    if s.timers.list.len() >= TIMERS_MOST { return false }
+    s.timers.seq += 1u64
+    s.timers.list.push(Timer { id: s.timers.seq, end: 0u64, total: seconds * 1000u64, name: name.clone() })
+    true
+}
+
+pub fn timer_cancel(mut s: State, id: u64) {
+    let left: Vec<Timer> = [Timer { id: x.id, end: x.end, total: x.total, name: x.name.clone() } for x in s.timers.list if x.id != id]
+    if left.len() == s.timers.list.len() { return }
+    s.timers.list = move left
+    s.timers.dirty = true
+}
+
+/// One minute more, while there are not over 24 hours of it left.
+pub fn timer_add(mut s: State, id: u64) {
+    let .Some(i) = timer_at(s, id) else { return }
+    let x = s.timers.list[i]
+    if x.end == 0u64 || x.end + MINUTE > s.timers.now + TIMER_LONGEST * 1000u64 { return }
+    let more = Timer { id: x.id, end: x.end + MINUTE, total: x.total + MINUTE, name: x.name.clone() }
+    timer_cancel(mut s, id)
+    keep_in_order(mut s.timers.list, move more)
+}
+
+// ---- the end ----
+
+/// Tells of those that have ended: in the notch, or in the pill of the panel.
+fn tell_ended(mut s: State, ended: Vec<Timer>) {
+    let t = s.tongue
+    let names = ""
+    let late = 0u64
+    for x in ended {
+        if !names.is_empty() { names.push(", ") }
+        names.push(called_by(x))
+        let since = s.timers.now - x.end
+        if since > late { late = since }
+    }
+    if chars_in(names) > TIMER_NAME_LONG + 8u64 {
+        let many = ended.len()
+        names = say(t, "${many} timers", "${many} temporizadores")
+    }
+    let head = if late >= TIMER_LATE { ago_words(t, late) } else { say(t, "Time's up", "Se acabó") }
+    s.timers.said = "${head} · ${names}"
+    s.timers.ends += 1u64
+    // The bead: see DESIGN.md §17.
+    ring(mut s, RING_FILE)
+    if !s.want_open && s.mode == Mode.Docked {
+        tell(mut s, Word.Timer)
+        s.telling = TIMER_TELLING
+    } else {
+        s.timers.pill = s.timers.said.clone()
+        // A floating drop has no notch to say it in: it beats.
+        if !s.want_open { pulse(mut s) }
+    }
+    s.woke = true
+}
+
+/// The panel is closing: what its pill said was read.
+pub fn timers_read(mut s: State) { s.timers.pill = "" }
+
+/// The launcher is showing the running ones.
+fn listing(s: State) -> bool { s.want_open && s.launch && !s.reached.on && !s.actions.on && timers_word(s.query) }
+
+/// What it is now: gives the new ones their end, takes out and tells those that
+/// are over, and keeps what is written up to date. True when what shows changed.
+pub fn timers_at(mut s: State, now: u64) -> bool {
+    let before = figure_words(s)
+    s.timers.now = now
+    let going: Vec<Timer> = []
+    let ended: Vec<Timer> = []
+    let changed = false
+    for x in s.timers.list {
+        let one = Timer { id: x.id, end: if x.end == 0u64 { now + x.total } else { x.end }, total: x.total, name: x.name.clone() }
+        if x.end == 0u64 {
+            changed = true
+            keep_in_order(mut going, move one)
+        } else if x.end > now {
+            keep_in_order(mut going, move one)
+        } else {
+            changed = true
+            if now - x.end <= TIMER_STALE { ended.push(move one) }
+        }
+    }
+    s.timers.list = move going
+    if changed { s.timers.dirty = true }
+    if !ended.is_empty() { tell_ended(mut s, ended) }
+    let listed = ""
+    if listing(s) {
+        for x in s.timers.list { listed.push("${x.id} ${timer_left(x.end, now)};") }
+    }
+    if listed != s.timers.listed || (changed && s.launch && s.want_open) {
+        s.timers.listed = move listed
+        if s.launch && s.want_open {
+            mac_show(mut s)
+            changed = true
+        }
+    }
+    changed || before != figure_words(s)
+}
+
+// ---- the closed island ----
+
+/// The island is closed at the edge and one is running.
+fn figure_goes(s: State) -> bool {
+    !s.timers.list.is_empty() && s.mode == Mode.Docked && !s.want_open && s.trip == Trip.None && !s.tied && !s.touring && s.edge.x < 0.05
+}
+
+/// The figure can be seen: nothing else is being told and the pill is not hidden.
+fn figure_seen(s: State) -> bool { figure_goes(s) && !tells(s) && s.glance.x < 0.35 && (!loose(s.screen) || s.stub.x > 0.5) }
+
+/// What it reads.
+pub fn figure_words(s: State) -> str {
+    if s.timers.list.is_empty() || s.timers.list[0u64].end == 0u64 { return "" }
+    timer_left(s.timers.list[0u64].end, s.timers.now)
+}
+
+/// The next time to wake for what shows, and the next one to end. 0 is never.
+pub fn timers_wake(s: State) -> (u64, u64) {
+    if s.timers.list.is_empty() { return (0u64, 0u64) }
+    let end = s.timers.list[0u64].end
+    if end == 0u64 { return (0u64, 0u64) }
+    let tick = 0u64
+    if figure_seen(s) {
+        tick = next_change(end, s.timers.now)
+    } else if listing(s) {
+        for x in s.timers.list {
+            let at = next_change(x.end, s.timers.now)
+            // Those of less than an hour change by the second: one does for all.
+            if tick == 0u64 || at < tick { tick = at }
+            if x.end <= s.timers.now + 3600000u64 { break }
+        }
+    }
+    (tick, end)
+}
+
+fn figure_goal(s: State) -> f32 { if figure_goes(s) { 1.0 } else { 0.0 } }
+
+pub fn figure_step(mut s: State, dt: f32) { s.timers.out = settle(s, s.timers.out, figure_goal(s), 300.0, 24.0, dt) }
+
+pub fn figure_moving(s: State) -> bool { !resting(s.timers.out, figure_goal(s), 0.004) }
+
+/// How much wider each side is. Only a notch hides the middle of the island.
+pub fn figure_ear(s: State) -> f32 {
+    if s.screen.notch_w <= 0.0 || s.screen.notch_h <= 0.0 { return 0.0 }
+    EAR * clamp01(s.timers.out.x) * (1.0 - clamp01(s.edge.x * 3.0))
+}
+
+/// A small hourglass, drawn with bars.
+fn hourglass(mut v: ui.View<Msg>, x: f32, y: f32) {
+    let ink = v.style(ui.Style { bg: .Some(veil(0.6)), corners: .Capsule })
+    let wide: [f32; 5] = [9.0, 5.0, 2.0, 5.0, 9.0]
+    v.col("glass-at", place_at(x, y)) { mut v =>
+        v.stack("glass", ui.Box { w: .Fixed(9.0), h: .Fixed(12.0) }) { mut v =>
+            for i in 0u64..5u64 {
+                v.col("p${i}-at", place_at((9.0 - wide[i]) / 2.0, i.to_f32() * 2.5)) { mut v =>
+                    v.col("p${i}", ui.Box { style: ink, w: .Fixed(wide[i]), h: .Fixed(2.0) }) { mut v => v.decorative() }
+                }
+            }
+        }
+    }
+}
+
+/// What is left, beside the notch or in the middle of where there is none. Silent
+/// to VoiceOver, which is told when it ends.
+pub fn figure_view(s: State, mut v: ui.View<Msg>, b: Pane) {
+    // It gives way to anything else the island has to say.
+    let show = clamp01(s.timers.out.x) * (1.0 - clamp01(glance_now(s) * 3.0)) * (1.0 - clamp01(s.edge.x * 3.0))
+    let words = figure_words(s)
+    if show <= 0.01 || words.is_empty() { return }
+    let clip = v.style(ui.Style { radius: b.r, clip_children: true, opacity: show })
+    let font = ui.Font.sized(12.0, ui.FACE_TABULAR_MONO)
+    let wide = whole(v.measure_text(words, font)) + 1.0
+    let notch = s.screen.notch_w > 0.0 && s.screen.notch_h > 0.0
+    let h = if notch { s.screen.notch_h } else { b.h }
+    let row = whole((h - LINE) / 2.0)
+    let from = if notch { b.w - 12.0 - wide } else { whole((b.w - wide - 15.0) / 2.0) + 15.0 }
+    let glyph = if notch { 14.0 } else { from - 15.0 }
+    v.col("timer-at", place_at(b.x, b.y)) { mut v =>
+        v.stack("timer", ui.Box { style: clip, w: .Fixed(b.w), h: .Fixed(b.h) }) { mut v =>
+            v.decorative()
+            hourglass(mut v, glyph, row + 2.0)
+            line_at(mut v, "left", from, row, words, 12.0, ui.FACE_TABULAR_MONO, 0.85)
+            v.decorative()
+        }
+    }
+}
+
+// ---- the rows of the launcher ----
+
+const TIMER_START: str = "timer:"
+const TIMER_ON: str = "timer.on:"
+
+pub fn about_timers(h: MacHit) -> bool { h.kind == MacKind.Command && (h.path.starts_with(TIMER_START) || h.path.starts_with(TIMER_ON)) }
+
+pub fn timer_running(h: MacHit) -> bool { h.kind == MacKind.Command && h.path.starts_with(TIMER_ON) }
+
+pub fn timer_verb(t: Tongue, h: MacHit) -> str { if timer_running(h) { say(t, "Cancel", "Cancelar") } else { say(t, "Start", "Iniciar") } }
+
+pub fn timer_add_words(t: Tongue) -> str { say(t, "Add 1 Minute", "Añadir 1 minuto") }
+
+/// The offer to start the one that was typed, or the list of those running.
+pub fn add_timers(mut s: State, typed: str, mut y: f32) {
+    let t = s.tongue
+    if timers_word(typed) {
+        if s.timers.list.is_empty() { return }
+        put_head(mut s, say(t, "Timers", "Temporizadores"), mut y)
+        let rows: Vec<MacHit> = []
+        for x in s.timers.list {
+            let left = timer_left(if x.end == 0u64 { s.timers.now + x.total } else { x.end }, s.timers.now)
+            let long = timer_length(x.total / 1000u64)
+            let name = if x.name.is_empty() { say(t, "${long} timer", "Temporizador de ${long}") } else { x.name.clone() }
+            rows.push(MacHit {
+                key: mac_key("vlad:timer:${x.id}"), kind: MacKind.Command, name, path: "${TIMER_ON}${x.id}", icon: "symbol:timer"
+                about: say(t, "${left} left · Enter cancels it", "Quedan ${left} · Enter lo cancela")
+            })
+        }
+        for h in rows {
+            let at = add_own(mut s, h.clone())
+            put_row(mut s, at, mut y)
+        }
+        return
+    }
+    // "g 5 min" is a search of the web.
+    let (word, rest) = quick_split(typed)
+    if !rest.is_empty() && spot_of(s, word) is .Some(_) { return }
+    let .Some(asked) = timer_asked(t, typed) else { return }
+    let long = timer_length(asked.seconds)
+    let said = if asked.name.is_empty() { long.clone() } else { "${long} · ${asked.name}" }
+    let about = if s.timers.list.len() >= TIMERS_MOST {
+        say(t, "10 are running already: cancel one first", "Ya hay 10 en marcha: cancela uno antes")
+    } else {
+        say(t, "Vlad tells you when it ends", "Vlad te avisa cuando termine")
+    }
+    let at = add_own(mut s, MacHit {
+        key: mac_key("vlad:timer:${asked.seconds}:${asked.name}"), kind: MacKind.Command, name: say(t, "Start Timer: ${said}", "Iniciar temporizador: ${said}")
+        path: "${TIMER_START}${asked.seconds}", other: asked.name.clone(), icon: "symbol:timer", about
+    })
+    put_row(mut s, at, mut y)
+}
+
+/// Enter on a row of theirs: true when it was one.
+pub fn timer_run(mut s: State, i: u64) -> bool {
+    if !about_timers(s.mac.hits[i]) { return false }
+    let h = s.mac.hits[i].clone()
+    if timer_running(h) {
+        timer_cancel(mut s, number(h.path[TIMER_ON.len()..h.path.len()]))
+        mac_show(mut s)
+    } else if timer_start(mut s, number(h.path[TIMER_START.len()..h.path.len()]), h.other) {
+        drop_keys(mut s)
+        set_open(mut s, false)
+    } else {
+        // No room: the running ones show, to cancel one.
+        s.query = say(s.tongue, "timer", "temporizador")
+        s.mac.picked = 0u64
+        s.keys.finding = true
+        rearrange(mut s)
+    }
+    true
+}
+
+/// "Add 1 Minute" of the list of actions and the menu of a row.
+pub fn timer_row_add(mut s: State, key: u64) {
+    let .Some(i) = mac_hit(s, key) else { return }
+    if !timer_running(s.mac.hits[i]) { return }
+    let path = s.mac.hits[i].path.clone()
+    timer_add(mut s, number(path[TIMER_ON.len()..path.len()]))
+    mac_show(mut s)
+}
+
+// ---- the file ----
+
+pub fn timers_text(list: Vec<Timer>) -> str {
+    let out = ""
+    // One that does not know its end yet is written once it does.
+    for x in list { if x.end != 0u64 { out.push("${x.end}\t${x.total}\t${x.name}\n") } }
+    out
+}
+
+/// A line that is not understood is left out.
+pub fn parse_timers(text: str) -> Vec<Timer> {
+    let out: Vec<Timer> = []
+    for line in text.split("\n") {
+        let f = line.split("\t")
+        if f.len() != 3u64 || f[0u64].is_empty() || f[1u64].is_empty() { continue }
+        let end = number(f[0u64])
+        let total = number(f[1u64])
+        let name = timer_name(f[2u64])
+        if end == 0u64 || total == 0u64 || total > 2u64 * TIMER_LONGEST * 1000u64 || chars_in(name) > TIMER_NAME_LONG || out.len() == TIMERS_MOST { continue }
+        keep_in_order(mut out, Timer { id: out.len() + 1u64, end, total, name })
+    }
+    out
+}
+
+pub fn load_timers(mut s: State, home: str) needs { std.sys.Fs } {
+    if home.is_empty() { return }
+    let raw: Vec<u8> = try { std.sys.Fs.read("${home}/temporizadores")? } catch { _ => [] }
+    s.timers.list = parse_timers(std.text.from_utf8_lossy(raw.view_of()))
+    s.timers.seq = s.timers.list.len()
+}
+
+/// Whole and swapped, as "atajos". With none running there is no file.
+pub fn save_timers(home: str, list: Vec<Timer>) -> bool needs { std.sys.Fs } {
+    if home.is_empty() { return true }
+    try {
+        let path = "${home}/temporizadores"
+        let text = timers_text(list)
+        if text.is_empty() {
+            if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+        } else {
+            std.sys.Fs.write("${path}.nuevo", std.bytes.of_str(text))?
+            std.sys.Fs.rename("${path}.nuevo", path)?
+        }
+        true
+    } catch { _ => false }
+}

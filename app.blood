@@ -1212,7 +1212,10 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             filters(s, mut v, l.bar)
             grips(s, mut v, b)
         }
-        if edge { glance_view(s, mut v, b) }
+        if edge {
+            glance_view(s, mut v, b)
+            figure_view(s, mut v, b)
+        }
     }
     v.on_input { move e =>
         match e.kind {

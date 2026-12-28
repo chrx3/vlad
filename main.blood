@@ -103,6 +103,9 @@ extern service Native {
     fn ring(what: u64) -> u64 = "vlad_chime";
     fn circle_text(mut out: [u8]) -> u64 = "vlad_circle_text";
     fn update(want: u64) -> u64 = "vlad_update";
+    // The timers: see timers.blood.
+    fn timer_now() -> u64 = "vlad_timer_now";
+    fn timer_arm(tick: u64, end: u64) -> u64 = "vlad_timer_arm";
 }
 
 fn screen_at(x: f32, y: f32, want_notch: u64, fallback: Screen) -> Screen needs { Native } {
@@ -262,6 +265,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     s.linger = 2.0
     s.habits = load_habits(home)
     s.favourites = load_favourites(home)
+    load_timers(mut s, home)
 
     s.quicks = load_quicks(home)
     s.snippets.list = load_snippets(home)
@@ -400,6 +404,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
         }
         if read_sheet(mut s, home) { r.invalidate(ui.app.MAIN) }
         feed_reading(mut s, home)
+        if turn_timers(mut s, home) { r.invalidate(ui.app.MAIN) }
         let fitted = fit_text(mut s)
         if glancing(s) { s.now = Native.now() }
         let more = false
@@ -433,6 +438,21 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     let why = if s.quit_pressed { "the Quit button" } else { "the window or the app was closed" }
     std.sys.Stdio.eprintln("vlad: exit, ${why}")
     0u8
+}
+
+/// Says what time it is to the timers, writes them and asks to be woken. Says
+/// whether what shows changed. With none, nothing.
+fn turn_timers(mut s: State, home: str) -> bool needs { Native, std.sys.Fs, std.sys.Stdio } {
+    if s.timers.list.is_empty() && !s.timers.armed && !s.timers.dirty { return false }
+    let changed = timers_at(mut s, Native.timer_now())
+    if s.timers.dirty {
+        s.timers.dirty = false
+        if !save_timers(home, s.timers.list) { std.sys.Stdio.eprintln("vlad: could not save the timers") }
+    }
+    let (tick, end) = timers_wake(s)
+    s.timers.armed = end != 0u64
+    let _ = Native.timer_arm(tick, end)
+    changed
 }
 
 /// Asks the window whether text of the field is selected: see "field_marked".

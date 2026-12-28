@@ -453,6 +453,7 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     shot(launch_sample("github.com", t), "${dir}/60-lanzador-direccion.png")
     action_shots(dir, t)
     reach_shots(dir, t)
+    timer_shots(dir, t)
     // Web shortcuts: asked for by name, the bare word and a new one.
     for (typed, name) in [("gh vlad", "83-atajo"), ("gh", "84-atajo-palabra"), ("mdn https://developer.mozilla.org/search?q={}", "85-atajo-guardar")] {
         shot(launch_sample(typed, t), "${dir}/${name}.png")
@@ -532,6 +533,63 @@ fn reach_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio
         settle_all(mut s)
         shot(move s, "${dir}/${name}.png")
     }
+}
+
+/// The offer of a timer, the running ones, the closed island counting and the
+/// end.
+fn timer_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    shot(launch_sample("10 min pasta", t), "${dir}/66b-temporizador-ofrecer.png")
+    let list = launch_sample("", t)
+    list.timers.now = list.now
+    let _ = timer_start(mut list, 600u64, say(t, "Pasta", "Fideos"))
+    let _ = timer_start(mut list, 90u64, "")
+    let _ = timer_start(mut list, 5400u64, say(t, "Laundry 🧺", "Ropa 🧺"))
+    let _ = timers_at(mut list, list.now)
+    list.query = say(t, "timer", "temporizador")
+    rearrange(mut list)
+    for hit in list.mac.hits { await_icon(icon_of(hit), 64u64) }
+    settle_all(mut list)
+    shot(move list, "${dir}/66c-temporizador-lista.png")
+    for (secs, notch, pill, hover, name) in [
+        (272u64, true, false, false, "66d-isla-temporizador"), (5000u64, true, false, false, "66e-isla-temporizador-horas")
+        (272u64, false, false, false, "66f-isla-temporizador-sin-notch"), (272u64, false, true, true, "66g-pildora-temporizador")
+        (272u64, true, false, true, "66h-isla-temporizador-asomo")
+    ] {
+        let s = sized(PANEL_W, PANEL_H, t)
+        set_open(mut s, false)
+        settle_all(mut s)
+        if !notch { s.screen = resting_as(Screen { center_x: 960.0, top: 1080.0, vw: 1920.0, vh: 1055.0 }, pill) }
+        s.stub = Spring { x: 1.0 }
+        s.timers.now = s.now
+        let _ = timer_start(mut s, secs, "")
+        let _ = timers_at(mut s, s.now)
+        s.timers.out = Spring { x: 1.0 }
+        if hover {
+            s.hover = true
+            s.swell = Spring { x: 1.0 }
+            if !pill {
+                s.glance = Spring { x: 1.0 }
+                s.dwell = 1.0
+            }
+            await_sources(s)
+        }
+        shot(move s, "${dir}/${name}.png")
+    }
+    for (late, name) in [(0u64, "66i-temporizador-fin"), (300000u64, "66j-temporizador-tarde")] {
+        let s = sized(PANEL_W, PANEL_H, t)
+        set_open(mut s, false)
+        settle_all(mut s)
+        let _ = timer_start(mut s, 600u64, say(t, "Pasta", "Fideos"))
+        let _ = timers_at(mut s, s.now)
+        let _ = timers_at(mut s, s.now + 600000u64 + late)
+        s.glance = Spring { x: 1.0 }
+        shot(move s, "${dir}/${name}.png")
+    }
+    let open = sized(PANEL_W, PANEL_H, t)
+    let _ = timer_start(mut open, 60u64, say(t, "Pasta", "Fideos"))
+    let _ = timers_at(mut open, open.now)
+    let _ = timers_at(mut open, open.now + 60000u64)
+    shot(move open, "${dir}/66k-temporizador-panel.png")
 }
 
 /// Favorites and aliases, the list of ⌘K and an alias being written.

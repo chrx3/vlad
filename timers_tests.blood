@@ -1,0 +1,273 @@
+namespace vlad
+
+// Timers, with a made-up clock: what counts as one, the launcher through the
+// real path of events, sleep and restarts, and what the closed island shows.
+
+const T0: u64 = 1700000000000u64
+
+/// The launcher open with "typed", the apps answered again and the clock at T0.
+fn timing(typed: str) -> Desk {
+    let d = launched(0u64)
+    d.s.timers.now = T0
+    types(mut d, typed)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    d
+}
+
+/// The island closed and still, under a notch, with these already running.
+fn counting(secs: Vec<u64>) -> State {
+    let s = State { screen: Screen { center_x: 720.0, top: 900.0, vw: 1440.0, vh: 868.0, notch_w: 185.0, notch_h: 32.0 } }
+    for x in secs { assert timer_start(mut s, x, "") }
+    let _ = timers_at(mut s, T0)
+    settled_timers(mut s)
+    s
+}
+
+fn settled_timers(mut s: State) {
+    for _i in 0u64..1200u64 {
+        if !animating(s) { break }
+        step(mut s, Input { px: 0.0, py: 0.0, down: false, screen: s.screen }, 0.0083)
+    }
+    assert !animating(s)
+}
+
+fn asked_of(t: Tongue, typed: str) -> (u64, str) {
+    let .Some(a) = timer_asked(t, typed) else { return (0u64, "") }
+    (a.seconds, a.name.clone())
+}
+
+test "what is typed is read in both languages" {
+    for (typed, secs, name) in [
+        ("10 min pasta", 600u64, "pasta"), ("pasta 10 min", 600u64, "pasta"), ("timer 5", 300u64, ""), ("temporizador 5", 300u64, "")
+        ("Timer 5 Té", 300u64, "Té"), ("temporizador pasta 10 min", 600u64, "pasta"), ("1h 30m", 5400u64, ""), ("1h30m", 5400u64, "")
+        ("90 s", 90u64, ""), ("90s", 90u64, ""), ("1:30", 90u64, ""), ("1:30 huevos", 90u64, "huevos"), ("10 min", 600u64, "")
+        ("10 minutos", 600u64, ""), ("2 horas lavadora", 7200u64, "lavadora"), ("1 hora 30 minutos", 5400u64, ""), ("24 h", 86400u64, "")
+        ("1 s", 1u64, ""), ("  pasta   al  dente 9 min ", 540u64, "pasta al dente"), ("10 min 🍝", 600u64, "🍝")
+    ] {
+        for t in [Tongue.English, Tongue.Spanish] {
+            let (got, called) = asked_of(t, typed)
+            if got != secs || called != name { dbg("${typed}: ${got} ${called}") }
+            assert got == secs && called == name
+        }
+    }
+}
+
+test "what is not a timer, or is something else's question, is not one" {
+    for typed in [
+        "", "10", "pasta", "min", "timer", "temporizador", "0 min", "25 h", "24 h 1 s", "1:99", "12345678 min", "5 km", "2+2"
+        "10 min in s", "10 min en s", "10 min to h", "10 min a horas", "10 min to xyz", "7 min.pdf", "10 min.pdf", "10 min pasta.pdf"
+        "pasta 10 min.pdf", "iphone 5s", "80s music", "a 10 min walk in the park with the dog and more"
+    ] {
+        for t in [Tongue.English, Tongue.Spanish] {
+            if timer_asked(t, typed) is .Some(a) { dbg("${typed}: ${a.seconds} ${a.name}") }
+            assert timer_asked(t, typed) is .None
+        }
+    }
+    // A name is somebody's text: cleaned, and no longer than 40 characters.
+    let (_a, name) = asked_of(Tongue.English, "10 min \u{202E}pa\u{7}sta")
+    assert name == "pa sta"
+    let long = "abcdefghij abcdefghij abcdefghij abcdefg"
+    assert asked_of(Tongue.English, "10 min ${long}").0 == 600u64
+    assert asked_of(Tongue.English, "10 min ${long}h").0 == 0u64
+}
+
+test "Enter on the first row starts it and closes, and the sum keeps its place" {
+    let d = timing("10 min pasta")
+    assert row_name(d.s, 0u64) == "Start Timer: 10 min · pasta" && d.s.mac.picked == d.s.mac.hits[d.s.mac.rows[0u64].hit].key
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && d.s.timers.list.len() == 1u64 && d.s.mac.orders.is_empty()
+    assert timers_at(mut d.s, T0 + 20u64)
+    assert d.s.timers.list[0u64].end == T0 + 600020u64 && d.s.timers.dirty
+    // What was typed to start one is not learned.
+    assert d.s.habits.is_empty()
+    let e = timing("10 min in s")
+    assert row_kind(e.s, 0u64) == MacKind.Sum && row_name(e.s, 0u64) == "600 s"
+    // A web shortcut goes on being a search.
+    let g = timing("g 5 min")
+    for i in 0u64..g.s.mac.rows.len() { assert !about_timers(g.s.mac.hits[g.s.mac.rows[i].hit]) }
+    let f = timing("temporizador 5")
+    f.s.tongue = Tongue.Spanish
+    rearrange(mut f.s)
+    assert row_name(f.s, 0u64) == "Iniciar temporizador: 5 min"
+}
+
+test "several run at once, the next to end first, and no more than ten" {
+    let s = counting([600u64, 60u64, 3600u64])
+    assert s.timers.list.len() == 3u64 && s.timers.list[0u64].total == 60000u64 && s.timers.list[2u64].total == 3600000u64
+    assert figure_words(s) == "1:00"
+    for i in 0u64..7u64 { assert timer_start(mut s, 100u64 + i, "") }
+    let _ = timers_at(mut s, T0 + 1u64)
+    assert s.timers.list.len() == 10u64 && !timer_start(mut s, 5u64, "")
+    // With no room, Enter shows the running ones.
+    let d = timing("5 min")
+    d.s.timers = Timers { now: T0 }
+    for _i in 0u64..10u64 { assert timer_start(mut d.s, 600u64, "") }
+    let _ = timers_at(mut d.s, T0)
+    show_it(mut d)
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.query == "timer" && d.s.timers.list.len() == 10u64
+}
+
+test "the list says what is left, counts it down, and Enter cancels without asking" {
+    let d = timing("x")
+    assert timer_start(mut d.s, 600u64, "pasta") && timer_start(mut d.s, 90u64, "")
+    let _ = timers_at(mut d.s, T0)
+    types(mut d, "")
+    send(mut d.s, Msg.Query("timer"))
+    launch_answer(mut d.s, MAC_DONE, "")
+    show_it(mut d)
+    assert row_name(d.s, 0u64) == "1 min 30 s timer" && row_name(d.s, 1u64) == "pasta"
+    assert d.s.mac.hits[d.s.mac.rows[0u64].hit].about == "1:30 left · Enter cancels it"
+    let key = d.s.mac.picked
+    assert timers_at(mut d.s, T0 + 1000u64)
+    assert d.s.mac.hits[d.s.mac.rows[0u64].hit].about == "1:29 left · Enter cancels it" && d.s.mac.picked == key
+    assert timers_wake(d.s) == (T0 + 2000u64, T0 + 90000u64)
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.launch && d.s.timers.list.len() == 1u64 && d.s.timers.dirty
+    assert row_name(d.s, 0u64) == "pasta"
+}
+
+test "⌘K cancels it or gives it one more minute" {
+    let d = timing("x")
+    assert timer_start(mut d.s, 600u64, "pasta")
+    let _ = timers_at(mut d.s, T0)
+    send(mut d.s, Msg.Query("temporizador"))
+    launch_answer(mut d.s, MAC_DONE, "")
+    show_it(mut d)
+    command_k(mut d)
+    let labels: Vec<str> = [row_name(d.s, i) for i in 0u64..d.s.mac.rows.len()]
+    assert labels.len() == 2u64 && labels[0u64] == "Cancel" && labels[1u64] == "Add 1 Minute"
+    press(mut d, ui.KeyIn.Down)
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.actions.on && d.s.timers.list[0u64].end == T0 + 660000u64 && d.s.timers.list[0u64].total == 660000u64
+    command_k(mut d)
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.timers.list.is_empty() && d.s.want_open
+    // Not over 24 hours left.
+    let s = counting([86400u64])
+    timer_add(mut s, s.timers.list[0u64].id)
+    assert s.timers.list[0u64].total == 86400000u64
+}
+
+test "the closed island makes room beside the notch, and only while one runs" {
+    let bare = State { screen: counting([]).screen }
+    settled_timers(mut bare)
+    assert layout(bare).edge.w == 185.0 && figure_words(bare).is_empty()
+    let s = counting([600u64])
+    assert layout(s).edge.w == 185.0 + 2.0 * 52.0 && layout(s).edge.h == 32.0
+    assert figure_words(s) == "10:00"
+    // The same width whatever the digits.
+    let _ = timers_at(mut s, T0 + 540001u64)
+    assert figure_words(s) == "1:00" && layout(s).edge.w == 289.0
+    let _ = timers_at(mut s, T0 + 600000u64)
+    settled_timers(mut s)
+    assert s.timers.list.is_empty() && magnitude(s.glance.x) < 0.01 && layout(s).edge.w == 185.0
+}
+
+test "hovering says the last copy as ever, and the panel is its own size" {
+    let s = counting([600u64])
+    s.history = many(2u64)
+    let l = layout(s)
+    let over = Input { px: l.frame.x + l.edge.x + l.edge.w / 2.0, py: l.frame.y + l.frame.h - l.edge.y - 5.0, down: false, screen: s.screen }
+    for _i in 0u64..200u64 { step(mut s, over, 0.0083) }
+    assert s.glance.x > 0.9 && timers_wake(s).0 == 0u64 && timers_wake(s).1 == T0 + 600000u64
+    set_open(mut s, true)
+    for _i in 0u64..300u64 { step(mut s, over, 0.0083) }
+    assert figure_ear(s) == 0.0 && magnitude(layout(s).edge.w - panel_w(s)) < 2.0
+}
+
+test "it reads by the second, by the minute over an hour, and never with none" {
+    for (left, words) in [(86400000u64, "24h00"), (3600001u64, "1h01"), (3600000u64, "1h00"), (3599000u64, "59:59"), (61000u64, "1:01"), (1u64, "0:01")] {
+        assert timer_left(T0 + left, T0) == words
+    }
+    // Two hours: as many wakes as the figure reads differently.
+    let s = counting([7200u64])
+    let now = T0
+    let wakes = 0u64
+    let by_minute = 0u64
+    while !s.timers.list.is_empty() {
+        let (tick, end) = timers_wake(s)
+        assert tick > now && tick <= end
+        if tick - now == 60000u64 { by_minute += 1u64 }
+        now = tick
+        wakes += 1u64
+        let _ = timers_at(mut s, now)
+    }
+    assert by_minute == 60u64 && wakes == 60u64 + 3600u64
+    assert timers_wake(s) == (0u64, 0u64)
+    // With nothing to see it, only the end.
+    let p = counting([600u64])
+    set_open(mut p, true)
+    assert timers_wake(p) == (0u64, T0 + 600000u64)
+    let f = counting([600u64])
+    float_at(mut f, 600.0, 500.0)
+    assert timers_wake(f) == (0u64, T0 + 600000u64)
+}
+
+test "a pill that is hidden does not count, and shows it when it is out" {
+    let s = counting([600u64])
+    rest_as(mut s, true)
+    s.linger = 0.0
+    settled_timers(mut s)
+    assert s.stub.x < 0.1 && timers_wake(s).0 == 0u64 && layout(s).edge.w == 140.0
+}
+
+test "at the end the notch says it once, with a sound, and VoiceOver hears it once" {
+    let s = counting([])
+    s.sounds = true
+    assert timer_start(mut s, 600u64, "pasta")
+    let _ = timers_at(mut s, T0)
+    let told = Told {}
+    let _ = news_of(s, mut told)
+    let _ = timers_at(mut s, T0 + 300000u64)
+    assert news_of(s, mut told).is_empty()
+    let _ = timers_at(mut s, T0 + 600000u64)
+    assert s.word == Word.Timer && s.telling > 5.0 && s.rings.len() == 1u64 && s.timers.pill.is_empty()
+    assert word_of(s) == "Time's up · pasta" && news_of(s, mut told) == "Time's up · pasta." && news_of(s, mut told).is_empty()
+    assert !timers_at(mut s, T0 + 900000u64) && s.rings.len() == 1u64
+}
+
+test "one that ended during sleep is told late, and those of days ago are not" {
+    let s = counting([600u64])
+    s.tongue = Tongue.Spanish
+    let _ = timers_at(mut s, T0 + 900000u64)
+    assert word_of(s) == "Terminó hace 5 min · 10 min" && s.timers.ends == 1u64
+    let two = counting([60u64, 120u64])
+    let _ = timers_at(mut two, T0 + 600000u64)
+    assert word_of(two) == "Ended 9 min ago · 1 min, 2 min" && two.timers.ends == 1u64
+    let old = counting([60u64])
+    let _ = timers_at(mut old, T0 + 2u64 * DAY)
+    assert old.timers.list.is_empty() && old.timers.ends == 0u64 && old.timers.dirty
+}
+
+test "with the panel open or a floating drop, the pill says it until it closes" {
+    let s = counting([60u64])
+    set_open(mut s, true)
+    let _ = timers_at(mut s, T0 + 60000u64)
+    assert s.word != Word.Timer && pill_says(s).0 == "Time's up · 1 min"
+    set_open(mut s, false)
+    assert s.timers.pill.is_empty()
+    let f = counting([60u64])
+    float_at(mut f, 600.0, 500.0)
+    let _ = timers_at(mut f, T0 + 60000u64)
+    assert f.timers.pill == "Time's up · 1 min" && f.swell.v > 0.0
+}
+
+test "they survive closing Vlad, and a broken line is left out" {
+    provide { std.sys.MemFs } {
+        let s = counting([600u64])
+        assert timer_start(mut s, 60u64, "té y  pan")
+        let _ = timers_at(mut s, T0)
+        try { std.sys.Fs.make_dir_all("/h")? } catch { _ => assert false }
+        assert save_timers("/h", s.timers.list)
+        let back = State {}
+        load_timers(mut back, "/h")
+        assert back.timers.list.len() == 2u64 && back.timers.list[0u64].name == "té y pan" && back.timers.list[0u64].end == T0 + 60000u64
+        assert timer_start(mut back, 5u64, "") && back.timers.list[2u64].id == 3u64
+        assert parse_timers("x\t1\ta\n1\n${T0}\t0\t\n${T0}\t60000\tok\n${T0}\t999999999999\t\n").len() == 1u64
+        assert save_timers("/h", [])
+        load_timers(mut back, "/h")
+        assert back.timers.list.is_empty()
+    }
+}

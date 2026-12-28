@@ -65,7 +65,8 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
     }
     if h.other.starts_with(OWN) { out.push(action(ACT_QUICK_DELETE, say(t, "Delete Shortcut", "Borrar atajo"), "", "trash")) }
     // A row about making a shortcut is not one to come back to.
-    if can_keep(h.kind) && !about_quicks(h) && !about_snippets(h) {
+    if timer_running(h) { out.push(action(ACT_TIMER_ADD, timer_add_words(t), "", "plus")) }
+    if can_keep(h.kind) && !about_quicks(h) && !about_snippets(h) && !about_timers(h) {
         let alias = alias_of(s, h.key)
         if is_starred(s, h.key) {
             out.push(action(ACT_MAC_STAR, say(t, "Remove from Favorites", "Quitar de favoritos"), "⌘⇧F", "star.slash"))

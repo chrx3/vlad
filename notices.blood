@@ -18,6 +18,7 @@ fn undo_word(t: Tongue) -> str { say(t, "Undo", "Deshacer") }
 fn pill_says(s: State) -> (str, str) {
     if !s.trash.is_empty() { return (trash_words(s), undo_word(s.tongue)) }
     if s.unsaved { return (unsaved_words(s.tongue), "") }
+    if !s.timers.pill.is_empty() && !s.welcome && !s.peek.on { return (s.timers.pill.clone(), "") }
     update_says(s)
 }
 

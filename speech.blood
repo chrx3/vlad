@@ -76,6 +76,7 @@ pub struct Told {
     words: u64 = 0u64
     converted: str = ""
     newer: str = ""
+    ends: u64 = 0u64
     tongue: Tongue = Tongue.English
 }
 
@@ -122,6 +123,9 @@ pub fn news_of(s: State, mut t: Told) -> str {
     let converted = convert_words(s)
     // The same thing in the other language is not news.
     if !converted.is_empty() && converted != t.converted && s.tongue == t.tongue { add(mut out, converted) }
+    // Once when it ends, and nothing of the seconds before.
+    if s.timers.ends != t.ends { add(mut out, "${s.timers.said}.") }
+    t.ends = s.timers.ends
     let newer = update_news(s)
     if !newer.is_empty() && newer != t.newer && s.tongue == t.tongue { add(mut out, newer) }
     t.newer = newer.clone()

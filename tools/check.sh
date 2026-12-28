@@ -39,6 +39,9 @@ clang -fobjc-arc -Inative tools/check_reach.m native/*.m -o "$work/reach" $frame
 # Moving windows: the arithmetic, and only windows of its own.
 clang -fobjc-arc -Inative tools/check_place.m native/*.m -o "$work/place" $frameworks
 "$work/place"
+# What wakes the timers: once for what is armed, and again after sleep.
+clang -fobjc-arc -Inative tools/check_timer.m native/*.m -o "$work/timer" $frameworks
+"$work/timer"
 # What improves an image, by itself and from the menu of a card.
 clang -fobjc-arc -Inative tools/check_polish.m native/*.m -o "$work/polish" $frameworks
 mkdir "$work/polished"
