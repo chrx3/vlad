@@ -69,6 +69,8 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     BOOL _asked, _shown;
     VladMore *_more;
     uint64_t _one;
+    // A subject of it is up, and it has left, by hand or to the clipboard.
+    BOOL _lifted, _lent;
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
@@ -224,6 +226,7 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     if (_leaving) return;
     _leaving = YES;
     _left = _clock;
+    if (_lifted) vlad_lift_end();
     _close.hidden = _pencil.hidden = _more.hidden = YES;
     catch_wanted = 0;
     _shelf.ignoresMouseEvents = YES;
@@ -532,7 +535,7 @@ static VladCatch *catch_now;
 
 // Only what is seen of it takes the pointer.
 - (void)aim {
-    if (_leaving || _dragging) return;
+    if (_leaving || _dragging || _lifted) return;
     NSPoint p = [self convertPoint:[_shelf convertPointFromScreen:NSEvent.mouseLocation] fromView:nil];
     BOOL over = NSPointInRect(p, self.body);
     if (!_pressed && _shelf.ignoresMouseEvents == over) _shelf.ignoresMouseEvents = !over;
@@ -550,6 +553,7 @@ static VladCatch *catch_now;
     if (_dragging || _pressed) return;
     // The panel came out where it hangs from: it gives way.
     if (vlad_is_open()) [self leave];
+    if (_lifted) return;
     if (!_over && !_editing && (_stays -= dt) <= 0) [self leave];
 }
 
@@ -561,6 +565,7 @@ static VladCatch *catch_now;
     [_watch invalidate];
     _watch = nil;
     if (catch_wanted == _one) catch_wanted = 0;
+    if (_lifted) vlad_lift_end();
     [_more removeFromSuperview];
     _more = nil;
     [_air orderOut:nil];
@@ -621,6 +626,38 @@ static VladCatch *catch_now;
 - (void)mouseDown:(NSEvent *)e {
     _pressed = YES;
     _press = e.locationInWindow;
+    [self holdAt:[self convertPoint:_press fromView:nil]];
+}
+
+// Held still on a person or a thing of it, that comes out (lift.m). It is looked
+// for, and cut, in the picture as it was taken.
+- (void)holdAt:(NSPoint)at {
+    NSRect shown = NSMakeRect(_p[X].x - _p[W].x - NSMinX(self.shelfPlace), _p[Y].x - _p[H].x, _p[W].x * 2, _p[H].x * 2);
+    if (!catch_png || _leaving || _dragging || !_landed || !NSPointInRect(at, shown)) return;
+    // Of one too long to be seen whole, what is under the pointer is not known.
+    double wide = (double)CGImageGetWidth(_image) / CGImageGetHeight(_image);
+    if (fabs(wide * shown.size.height / shown.size.width - 1) > 0.04) return;
+    // Nothing is decoded yet, so none of it waits here.
+    CGImageSourceRef from = CGImageSourceCreateWithData((__bridge CFDataRef)catch_png, NULL);
+    CGImageRef all = from ? CGImageSourceCreateImageAtIndex(from, 0, NULL) : NULL;
+    if (from) CFRelease(from);
+    __weak VladCatch *me = self;
+    if (all) vlad_lift_press_in(all, nil, self, shown, ROUND, at, ^(VladLiftSaid said) { [me lift:said]; });
+    CGImageRelease(all);
+}
+- (void)lift:(VladLiftSaid)said {
+    if (said == VLAD_LIFT_UP) {
+        _lifted = YES;
+        _pressed = NO;
+        _close.hidden = _pencil.hidden = YES;
+    } else if (said == VLAD_LIFT_SAVING || said == VLAD_LIFT_DRAGGED || said == VLAD_LIFT_TAKEN) {
+        _lent = YES;
+    } else if (said == VLAD_LIFT_DONE) {
+        _lifted = NO;
+        _stays = STAYS;
+        _close.hidden = _pencil.hidden = !_over || _leaving;
+        if (_lent) [self leave];
+    }
 }
 - (void)mouseUp:(NSEvent *)e {
     if (!_pressed) return;

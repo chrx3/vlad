@@ -1086,7 +1086,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   and a click go on, ⌘A takes all and a click on nothing lets go. The pointer is
   that of text over words. **[test]**
 - A drag that starts outside any word takes a rectangle: the words with their
-  middle in it, and its picture too (Copy Image). **[test]**
+  middle in it, and its picture too (Copy Image). **[test]** Held still instead
+  on a person or a thing, that lifts (§20).
 - Links, mail addresses and codes are marked from the start, with a line or a
   frame, and a click offers to open one, with its real host in sight. Nothing
   opens by surprise, and only http, https and mail do. **[test]**
@@ -1114,7 +1115,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 ## 20. Lifting a subject
 
 Holding on a person or a thing in a picture cuts it out, as in Photos. It is one
-piece (`native/lift.m`) for any view that shows an image; today, the preview.
+piece (`native/lift.m`) for any view that shows an image: the preview, the
+picture that hangs from the notch (§15) and the frozen screen (§19).
 
 - Held still for 350 ms, what is under the press comes away, and only that one of
   several. It is looked for from the moment of the press, away from the main
@@ -1145,6 +1147,11 @@ piece (`native/lift.m`) for any view that shows an image; today, the preview.
 - Who cannot hold has "Lift Subject": a named action on the image for VoiceOver
   and an entry in the menu of an image. It takes the largest subject, and says so
   if there is none. **[test]**
+- On a whole screen a photo is too small to stand out: what is around the press
+  is looked at by itself. **[test]**
+- What hangs from the notch waits while something of it is up, and goes in once
+  that is copied, searched, saved or dragged; put back, it hangs again. The
+  frozen screen goes then too, and gets out of the way of a drag. **[test]**
 - Nothing of it stays in memory once it is put back. **[test]**
 
 ## Where it comes from

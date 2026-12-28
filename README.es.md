@@ -25,7 +25,7 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
 - **Todo con el teclado:** Control + Opción + V, escribes para buscar y Enter lo copia.
 - **Arrastra una tarjeta** a otra app, al Finder o a la terminal.
 - **Vista previa** con la barra espaciadora.
-- **Recorta lo que quieras** manteniendo presionado sobre ello en la vista previa: cópialo
+- **Recorta lo que quieras** manteniendo presionado sobre ello, en la vista previa, una captura o la pantalla congelada: cópialo
   como sticker, búscalo o arrástralo fuera, ya sin fondo.
 - **El texto de las imágenes** se puede buscar, y también seleccionar sobre la misma imagen.
   Los códigos (QR y de barras) se copian, o se abren después de ver a dónde llevan.

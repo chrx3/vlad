@@ -25,7 +25,7 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 - **All from the keyboard:** Control + Option + V, type to search, Enter to copy.
 - **Drag a card** into another app, the Finder or a terminal.
 - **Preview** with the space bar.
-- **Lift a subject** by holding on it in the preview: copy it as a sticker, search for it
+- **Lift a subject** by holding on it, in the preview, a screenshot or the frozen screen: copy it as a sticker, search for it
   or drag it out, with its background gone.
 - **The text in images** can be searched, and selected right on the picture. Codes (QR and
   bars) can be copied, or opened once you see where they lead.

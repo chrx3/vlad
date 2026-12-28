@@ -120,6 +120,92 @@ static int alpha_at(CGImageRef image, double u, double v) {
     return d[3];
 }
 
+// ---- whoever holds a picture ----
+
+// A page of text as large as a screen, with "photo" small on its right.
+static const CGRect PHOTO = {{0.62, 0.3}, {0.2, 0.23}};
+static const CGPoint ON_PAGE = {0.62 + 0.21 * 0.2, 0.3 + 0.62 * 0.23};
+static CGImageRef screenful(CGImageRef photo) CF_RETURNS_RETAINED {
+    const size_t w = 2940, h = 1912;
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
+    CGColorSpaceRelease(space);
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:c flipped:NO];
+    [NSColor.whiteColor setFill];
+    NSRectFill(NSMakeRect(0, 0, w, h));
+    for (int i = 0; i < 28; i++) [@"The smallest bat in Europe weighs less than a coin and hunts along hedges." drawAtPoint:NSMakePoint(120, 80 + i * 64)
+        withAttributes:@{NSFontAttributeName: [NSFont systemFontOfSize:30], NSForegroundColorAttributeName: NSColor.blackColor}];
+    NSGraphicsContext.currentContext = nil;
+    CGContextDrawImage(c, CGRectMake(PHOTO.origin.x * w, (1 - CGRectGetMaxY(PHOTO)) * h, PHOTO.size.width * w, PHOTO.size.height * h), photo);
+    CGImageRef image = CGBitmapContextCreateImage(c);
+    CGContextRelease(c);
+    return image;
+}
+
+static NSEvent *on_view(NSView *view, NSEventType type, NSPoint at) {
+    return [NSEvent mouseEventWithType:type location:[view convertPoint:at toView:nil] modifierFlags:0 timestamp:0 windowNumber:view.window.windowNumber
+        context:nil eventNumber:0 clickCount:1 pressure:1];
+}
+
+// The screen, frozen to be read.
+static void frozen(CGImageRef page) {
+    const NSSize size = {1470, 956};
+    NSPoint at = NSMakePoint(ON_PAGE.x * size.width, ON_PAGE.y * size.height);
+    for (int how = 0; how < 2; how++) {
+        @autoreleasepool {
+            NSView *view = vlad_circle_unseen(page, size, 0);
+            // Of a program just built, macOS readies its reader first and Vision
+            // does nothing else meanwhile.
+            until(150, ^{ return [[view valueForKey:@"done"] boolValue]; });
+            [view mouseDown:on_view(view, NSEventTypeLeftMouseDown, at)];
+            expect(vlad_lift_current() && until(20, ^{ return (BOOL)(vlad_lift_stage() != nil); }), @"held on a photo of the frozen screen, it lifts");
+            send_event(on_view(view, NSEventTypeLeftMouseUp, at));
+            expect(vlad_lift_card() != nil, @"with its card");
+            key(how ? @"c" : @"\e", how ? 8 : 53);
+            until(30, ^{ return (BOOL)(vlad_lift_current() == nil); });
+            expect(how ? !view.window : view.window != nil, how ? @"copied, the frozen screen goes too" : @"put back, the screen stays frozen");
+            if (!how) {
+                [view mouseDown:on_view(view, NSEventTypeLeftMouseDown, at)];
+                [view mouseUp:on_view(view, NSEventTypeLeftMouseUp, at)];
+                vlad_circle_end();
+                expect(!vlad_lift_current(), @"and closing it leaves nothing looked for");
+            }
+        }
+    }
+}
+
+// The one that hangs from the notch.
+static void hanging(CGImageRef image) {
+    const NSSize size = {1440, 900}, notch = {185, 32};
+    NSView *it = vlad_catch_unseen(image, NSMakeRect(200, 200, 640, 480), size, notch, VLAD_NOTCH);
+    if (!it) {
+        printf("     no card to paint with: the hanging one is not checked\n");
+        return;
+    }
+    for (int i = 0; i < 4; i++) vlad_catch_pass(it, 1, NO, size);
+    vlad_catch_file(vlad_catch_hang(it), [[[NSBitmapImageRep alloc] initWithCGImage:image] representationUsingType:NSBitmapImageFileTypePNG properties:@{}], 7);
+    NSRect r = [[it valueForKey:@"hanging"] rectValue];
+    it.frame = NSMakeRect(0, 0, NSMaxX(r) + 200, NSMaxY(r) + 200);
+    NSWindow *of = [[NSWindow alloc] initWithContentRect:it.frame styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:YES];
+    of.releasedWhenClosed = NO;
+    of.contentView = it;
+    NSPoint at = NSMakePoint(NSMinX(r) + FOX.x * r.size.width, NSMinY(r) + FOX.y * r.size.height);
+    [it mouseDown:on_view(it, NSEventTypeLeftMouseDown, at)];
+    expect(vlad_lift_current() && until(20, ^{ return (BOOL)(vlad_lift_stage() != nil); }), @"held on the picture that hangs, its subject lifts");
+    NSRect seen = [of convertRectToScreen:[it convertRect:r toView:nil]];
+    expect(NSContainsRect(NSInsetRect(seen, -6, -6), vlad_lift_subject()), @"where it is seen");
+    send_event(on_view(it, NSEventTypeLeftMouseUp, at));
+    key(@"\e", 53);
+    expect(!vlad_lift_current() && ![[it valueForKey:@"leaving"] boolValue], @"put back, the picture still hangs");
+    [it mouseDown:on_view(it, NSEventTypeLeftMouseDown, at)];
+    until(20, ^{ return (BOOL)(vlad_lift_stage() != nil); });
+    send_event(on_view(it, NSEventTypeLeftMouseUp, at));
+    key(@"c", 8);
+    expect(until(30, ^{ return (BOOL)(vlad_lift_current() == nil); }) && [[it valueForKey:@"leaving"] boolValue], @"its sticker copied, it goes in");
+    of.contentView = nil;
+    vlad_catch_off();
+}
+
 // ---- pictures, to be looked at ----
 
 static CGContextRef canvas(CGFloat w, CGFloat h) {
@@ -364,6 +450,29 @@ int main(void) {
         expect(link.isFileURL && [[NSData dataWithContentsOfURL:link] isEqualToData:dragged], @"and as a file of it, for the Finder");
         if (got) CGImageRelease(got);
         [carried releaseGlobally];
+
+        expect(said(VLAD_LIFT_DRAGGED) && [heard.lastObject intValue] == VLAD_LIFT_DONE, @"who holds the picture hears it leave, and then that it is over");
+
+        // A small photo on a whole screen of text, where nothing stands out as a whole.
+        CGImageRef page = screenful(small);
+        press(page, nil, ON_PAGE);
+        expect(resolved() && said(VLAD_LIFT_UP), @"a small photo on a screen is lifted too");
+        NSRect there = NSMakeRect(NSMinX(shown) + PHOTO.origin.x * shown.size.width, NSMaxY(shown) - CGRectGetMaxY(PHOTO) * shown.size.height,
+            PHOTO.size.width * shown.size.width, PHOTO.size.height * shown.size.height);
+        expect(NSContainsRect(NSInsetRect(there, -4, -4), vlad_lift_subject()), @"and it is drawn where the photo is");
+        picture(shots, @"lift-8-page", page, 3);
+        send_event(mouse(NSEventTypeLeftMouseUp, on(ON_PAGE)));
+        key(@"c", 8);
+        expect(until(30, ^{ return (BOOL)(vlad_lift_current() == nil); }) && said(VLAD_LIFT_TAKEN), @"its sticker is copied, and who holds the picture hears it");
+        CGImageRef part = opened([board dataForType:NSPasteboardTypePNG]);
+        double across = part ? CGImageGetWidth(part) : 0, whole = PHOTO.size.width * CGImageGetWidth(page);
+        expect(part && alpha_at(part, 0, 0) == 0 && across > 0.25 * whole && across < 0.6 * whole, @"with only the subject, of the pixels of the screen");
+        if (part) CGImageRelease(part);
+        press(page, nil, CGPointMake(0.2, 0.5));
+        expect(resolved() && said(VLAD_LIFT_OFF), @"held on the text, nothing happens");
+        frozen(page);
+        hanging(small);
+        CGImageRelease(page);
 
         // Without holding, as the menu and VoiceOver do.
         [heard removeAllObjects];

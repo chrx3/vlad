@@ -488,8 +488,9 @@ BOOL vlad_landing_take(NSView *view);
 // lift.m: holding on what a picture shows, it comes away from it (DESIGN.md §20).
 // What the host hears: OFF, nothing came away and the press is still its own; UP,
 // something did, and the gesture is no longer its own; DONE, it went back; SAVING,
-// where to save it is about to be asked: a host over the screen steps aside.
-typedef enum { VLAD_LIFT_OFF = 0, VLAD_LIFT_UP = 1, VLAD_LIFT_DONE = 2, VLAD_LIFT_SAVING = 3 } VladLiftSaid;
+// where to save it is about to be asked, and DRAGGED, it is in the hand: a host
+// over the screen steps aside; TAKEN, it was copied or searched. DONE comes last.
+typedef enum { VLAD_LIFT_OFF = 0, VLAD_LIFT_UP = 1, VLAD_LIFT_DONE = 2, VLAD_LIFT_SAVING = 3, VLAD_LIFT_DRAGGED = 4, VLAD_LIFT_TAKEN = 5 } VladLiftSaid;
 /// The left button went down at "at", on a picture seen whole at "shown" (screen
 /// points, corners of "radius") in the window "over". "image" is what is seen,
 /// upright; "file", if any, is read away from the main thread and gives the pixels

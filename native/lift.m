@@ -16,6 +16,10 @@ static const CGFloat SLOP = 4, NEAR = 10;
 // The longest side of a picture while it is only looked at; room around it for the
 // glow and the shadow; and between the card and the subject.
 enum { SEEN = 1536, MARGIN = 48 };
+// Of a picture much larger than what is held, as that of a screen, this many
+// times NEAR is looked at around the press: a small photo on it is not seen among
+// all the rest. Of one that shows nothing as a whole, this part of it.
+static const double AROUND = 60, PART = 0.45;
 // How much what lifts grows.
 static const CGFloat GROWN = 1.03;
 // The card: its air, a row and what is between two.
@@ -183,14 +187,13 @@ static CGPathRef lift_outline(CVPixelBufferRef mask) CF_RETURNS_RETAINED {
     return all;
 }
 
-// What is at a point of the picture ("any", the largest of them). Nil if there
-// is nothing there.
-static VladSubject *lift_look(id image, NSString *file, BOOL any, CGPoint at, double reach) {
-    CGImageRef small = lift_small(image, file);
-    if (!small) return nil;
+// What is at a point of a small picture ("any", the largest of them). Nil if
+// there is nothing there; "none", if there is nothing in all of it.
+static VladSubject *lift_find(CGImageRef small, BOOL any, CGPoint at, double reach, BOOL *none) {
     VNImageRequestHandler *used = nil;
     VladPolished how;
     VNInstanceMaskObservation *seen = vlad_subjects(small, &used, &how);
+    *none = !seen;
     CGPoint seed = at;
     // "reach" is a part of the width of the picture.
     int label = !seen ? 0 : any ? lift_largest(seen.instanceMask, &seed) : lift_label(seen.instanceMask, at, reach * CVPixelBufferGetWidth(seen.instanceMask));
@@ -207,8 +210,46 @@ static VladSubject *lift_look(id image, NSString *file, BOOL any, CGPoint at, do
         one.seed = seed;
     }
     if (mask) CVPixelBufferRelease(mask);
-    CGImageRelease(small);
     return one;
+}
+
+// The same, only in the part of a picture around the point that is "wide" of its
+// width. What it says counts in all of the picture. "whole" is that the part did
+// not cut what was found.
+static VladSubject *lift_around(CGImageRef all, CGPoint at, double reach, double wide, BOOL *whole) {
+    CGFloat w = CGImageGetWidth(all), h = CGImageGetHeight(all), side = wide * w;
+    CGRect in = CGRectIntersection(CGRectIntegral(CGRectMake(at.x * w - side / 2, at.y * h - side / 2, side, side)), CGRectMake(0, 0, w, h));
+    CGImageRef part = CGRectIsEmpty(in) ? NULL : CGImageCreateWithImageInRect(all, in);
+    CGImageRef small = part ? vlad_resize_to(part, SEEN, NO) : NULL;
+    if (part) CGImageRelease(part);
+    if (!small) return nil;
+    BOOL none;
+    VladSubject *one = lift_find(small, NO, CGPointMake((at.x * w - in.origin.x) / in.size.width, (at.y * h - in.origin.y) / in.size.height), reach * w / in.size.width, &none);
+    CGImageRelease(small);
+    if (!one) return nil;
+    CGRect box = one.box;
+    const CGFloat edge = 0.01;
+    *whole = !((box.origin.x < edge && in.origin.x > 0) || (box.origin.y < edge && in.origin.y > 0)
+        || (CGRectGetMaxX(box) > 1 - edge && CGRectGetMaxX(in) < w) || (CGRectGetMaxY(box) > 1 - edge && CGRectGetMaxY(in) < h));
+    one.box = CGRectMake((in.origin.x + box.origin.x * in.size.width) / w, (in.origin.y + box.origin.y * in.size.height) / h, box.size.width * in.size.width / w, box.size.height * in.size.height / h);
+    one.seed = at;
+    CGAffineTransform to = CGAffineTransformMake(in.size.width / w, 0, 0, in.size.height / h, in.origin.x / w, (h - CGRectGetMaxY(in)) / h);
+    if (one.outline) one.outline = CFBridgingRelease(CGPathCreateCopyByTransformingPath((__bridge CGPathRef)one.outline, &to));
+    return one;
+}
+
+// What is at a point of the picture ("any", the largest of them). Nil if there
+// is nothing there.
+static VladSubject *lift_look(id image, NSString *file, BOOL any, CGPoint at, double reach) {
+    BOOL whole = NO, none = NO;
+    VladSubject *near = !any && image && !file && AROUND * reach < 0.7 ? lift_around((__bridge CGImageRef)image, at, reach, AROUND * reach, &whole) : nil;
+    if (near && whole) return near;
+    CGImageRef small = lift_small(image, file);
+    if (!small) return near;
+    VladSubject *one = lift_find(small, any, at, reach, &none);
+    if (!one && !near && none && !any && PART < AROUND * reach) one = lift_around(small, at, reach, PART, &whole);
+    CGImageRelease(small);
+    return one ?: near;
 }
 
 // The subject at a point of a picture, cut at its size and trimmed to it.
@@ -956,6 +997,7 @@ static _Atomic long lift_turn;
                     if (!lift_unseen) vlad_later(^{ vlad_save_as(vlad_shot_name(vlad_now()), ^{ return png; }, nil); });
                     return;
                 }
+                if (png && lift_now == me && me->_said) me->_said(VLAD_LIFT_TAKEN);
                 if (lift_now == me) [me end];
             });
         }
@@ -985,6 +1027,7 @@ static _Atomic long lift_turn;
     [_stage leave];
     NSView *root = _over.contentView;
     if (lift_unseen || !root) {
+        if (_said) _said(VLAD_LIFT_DRAGGED);
         [self end];
         return;
     }
@@ -995,6 +1038,7 @@ static _Atomic long lift_turn;
     _panelDrag = _over == vlad_panel();
     lift_dragging = self;
     [root beginDraggingSessionWithItems:@[one] event:e source:self];
+    if (_said) _said(VLAD_LIFT_DRAGGED);
 }
 
 - (NSDragOperation)draggingSession:(NSDraggingSession *)session sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
@@ -1110,7 +1154,8 @@ static NSRect zone_rect;
 static id zone_watch;
 
 static void (^lift_told(void))(VladLiftSaid) {
-    return ^(VladLiftSaid said) { vlad_tell(VLAD_LIFT, said, 0); };
+    // How it ends is all the same to the preview.
+    return ^(VladLiftSaid said) { if (said <= VLAD_LIFT_SAVING) vlad_tell(VLAD_LIFT, said, 0); };
 }
 
 static void lift_zone_off(void) {

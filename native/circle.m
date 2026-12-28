@@ -616,6 +616,8 @@ static CGPathRef circle_boxes(NSArray<NSValue *> *places, CGFloat wider, CGFloat
     NSInteger _clicks;
     BOOL _down, _moved, _extends, _failed, _read;
     NSString *_told;
+    // What was lifted has left, by hand or to the clipboard: all of this goes too.
+    BOOL _lent;
     // How many parts of the picture are still being read, and when the line set off.
     int _left;
     CFTimeInterval _began;
@@ -664,8 +666,8 @@ static CGPathRef circle_boxes(NSArray<NSValue *> *places, CGFloat wider, CGFloat
 - (void)dealloc { CGImageRelease(_still); }
 
 - (NSString *)said {
-    return vlad_say(@"Drag over the text to select it  ·  Elsewhere, for an area  ·  Esc: close",
-        @"Arrastra sobre el texto para seleccionarlo  ·  Fuera de él, un área  ·  Esc: cerrar");
+    return vlad_say(@"Drag over the text to select it  ·  Elsewhere, for an area  ·  Hold on something to lift it  ·  Esc: close",
+        @"Arrastra sobre el texto para seleccionarlo  ·  Fuera de él, un área  ·  Mantén presionado algo para recortarlo  ·  Esc: cerrar");
 }
 - (void)hint:(NSString *)said {
     [self unhint];
@@ -993,7 +995,7 @@ static NSColor *circle_bright(void) {
 - (void)mouseMoved:(NSEvent *)e { [self point:[self at:e]]; }
 - (void)mouseEntered:(NSEvent *)e {
     // Esc goes to where the pointer is, unless the card is there for it.
-    if (circle_panels && !circle_card && !circle_unseen) [self.window makeKeyWindow];
+    if (circle_panels && !circle_card && !vlad_lifting() && !circle_unseen) [self.window makeKeyWindow];
     [self point:[self at:e]];
 }
 - (void)rightMouseDown:(NSEvent *)e { vlad_circle_end(); }
@@ -1010,11 +1012,26 @@ static NSColor *circle_bright(void) {
     return YES;
 }
 
-// A press on no word that has not moved yet: what it does is decided here, and
-// what holding it still will do goes here too (lifting a person or a thing out
-// of the picture: see lift.m). Today nothing: moved, it draws an area, and let
-// go, the selection is away already.
+// A press on no word that has not moved yet. Held still on a person or a thing, it
+// comes out of the picture (lift.m); moved, it draws an area, and let go, the
+// selection is away already.
 - (void)press_on_nothing:(NSPoint)at {
+    if (!_still) return;
+    __weak VladCircle *me = self;
+    vlad_lift_press_in(_still, nil, self, self.bounds, 0, at, ^(VladLiftSaid said) { [me lifted:said]; });
+}
+- (void)lifted:(VladLiftSaid)said {
+    if (said == VLAD_LIFT_UP) {
+        _down = NO;
+        return;
+    }
+    if (said == VLAD_LIFT_DRAGGED) {
+        // Out of the way of whoever is to take it, and gone once it is let go.
+        _lent = YES;
+        for (VladAside *p in circle_panels) p.ignoresMouseEvents = YES, p.alphaValue = 0;
+    } else if (said == VLAD_LIFT_SAVING || said == VLAD_LIFT_TAKEN || (said == VLAD_LIFT_DONE && _lent)) {
+        vlad_circle_end();
+    }
 }
 
 - (void)mouseDown:(NSEvent *)e {
@@ -1049,7 +1066,7 @@ static NSColor *circle_bright(void) {
     } else {
         _sel = SEL_NONE;
         _from = _to = nil;
-        if (!hit) [self press_on_nothing:p];
+        if (!hit && _clicks == 1 && !(e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift))) [self press_on_nothing:p];
     }
     [self choose];
 }
@@ -1214,6 +1231,7 @@ void vlad_circle_end(void) {
     if (circle_card) [gone addObject:circle_card];
     circle_panels = nil;
     circle_card = nil;
+    vlad_lift_end();
     for (id one in circle_watch) {
         [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:one];
         [NSNotificationCenter.defaultCenter removeObserver:one];
