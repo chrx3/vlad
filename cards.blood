@@ -29,6 +29,18 @@ pub fn cards_add_sum(mut s: State, typed: str, mut y: f32) {
     cards_put(mut s, at, mut y)
 }
 
+/// A day of the week by itself: its card goes under what else answers, as the
+/// word may be the name of an app, a file or a copy.
+pub fn cards_add_day(mut s: State, typed: str, mut y: f32) {
+    let .Some(sum) = bare_day(s.tongue, typed, when_of(s)) else { return }
+    let at = add_own(mut s, MacHit {
+        key: mac_key("vlad:sum"), kind: MacKind.Sum, name: sum.answer.clone(), path: sum.answer.clone(), icon: "symbol:equal", about: sum.said.clone()
+    })
+    s.mac.card = move sum
+    put_head(mut s, say(s.tongue, "Date", "Fecha"), mut y)
+    cards_put(mut s, at, mut y)
+}
+
 /// The pixels on a side of the icon of a row, 0 for none: that of the card of a
 /// colour is its large sample, and the card of a sum has no icon.
 pub fn cards_icon_side(s: State, r: MacRow, side: u64) -> u64 {

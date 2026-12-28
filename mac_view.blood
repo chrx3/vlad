@@ -247,7 +247,8 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
     let x = if one { LINE_X } else { WORDS_X }
     let narrow = one && w < LINE_NARROW
     // A row that asks to be chosen again always says why, however narrow.
-    let armed = one && s.deeds.armed == key && !h.about.is_empty()
+    // And so does a reminder: when it will sound is what it is about.
+    let armed = one && (s.deeds.armed == key || remind_row(h)) && !h.about.is_empty()
     let alias = if s.launch { alias_of(s, key) } else { "" }
     let room = mac_name_w(s, w + 2.0 * MAC_SIDE) - alias_room(s, key)
     // It takes the place of the kind, and goes under the name if both do not fit.
@@ -299,7 +300,8 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
             }
             let font = ui.Font.sized(11.5, ui.FACE_REGULAR)
             if armed {
-                let (at_x, at_y) = if under { (x, 16.0f32) } else { (after + 8.0, top - DETAIL_UP) }
+                // A name with emoji is a picture, which cannot go higher up.
+                let (at_x, at_y) = if under { (x, if has_emoji(h.name) { 18.0f32 } else { 16.0f32 }) } else { (after + 8.0, top - DETAIL_UP) }
                 let (upto, long) = fit_end(mut v, h.about, font, w - at_x - LINE_END)
                 let why = if long { "${h.about[0u64..upto]}…" } else { h.about.clone() }
                 line_at(mut v, "where", at_x, at_y, why, if under { 10.5 } else { 11.5 }, ui.FACE_REGULAR, 0.9, if under { 15.0 } else { LINE })

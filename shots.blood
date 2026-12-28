@@ -466,6 +466,8 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, 
     lines_shots(dir, t)
     reach_shots(dir, t)
     timer_shots(dir, t)
+    date_shots(dir, t)
+    reminder_shots(dir, t)
     beside_shots(dir, t)
     // Web shortcuts: asked for by name, the bare word and a new one.
     for (typed, name) in [("gh vlad", "83-atajo"), ("gh", "84-atajo-palabra"), ("mdn https://developer.mozilla.org/search?q={}", "85-atajo-guardar")] {
@@ -606,6 +608,88 @@ fn reach_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio
         let _ = reach_read(mut s, body)
         for h in s.mac.hits { await_icon(icon_of(h), 64u64) }
         settle_all(mut s)
+        shot(move s, "${dir}/${name}.png")
+    }
+}
+
+/// Days called by a name, on their card.
+fn date_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    for (query, small, name) in [
+        (say(t, "next friday", "el viernes que viene"), false, "67a-fecha-viernes"), (say(t, "today + 10 business days", "hoy + 10 días hábiles"), false, "67b-fecha-habiles")
+        (say(t, "what week is it", "qué semana es"), false, "67c-fecha-semana"), (say(t, "week 32", "semana 32"), false, "67d-fecha-semana-numero")
+        (say(t, "what day is aug 15", "qué día es 15 de agosto"), false, "67e-fecha-que-dia"), (say(t, "today + 10 business days", "hoy + 10 días hábiles"), true, "67f-fecha-habiles-minimo")
+        (say(t, "friday", "viernes"), false, "67g-fecha-palabra")
+    ] {
+        let s = launch_sample(query, t)
+        if small {
+            s.screen = Screen { vw: MIN_W, vh: MIN_H, center_x: MIN_W / 2.0, top: MIN_H }
+            snap_size(mut s)
+            rearrange(mut s)
+        }
+        for h in s.mac.hits { await_icon(icon_of(h), 64u64) }
+        settle_all(mut s)
+        shot(move s, "${dir}/${name}.png")
+    }
+}
+
+/// A launcher with a reminder typed and its moment answered, as the system would
+/// three hours behind UTC.
+fn reminder_typed(query: str, t: Tongue, small: bool) -> State needs { Native } {
+    let s = launch_sample(query, t)
+    if small {
+        s.screen = Screen { vw: MIN_W, vh: MIN_H, center_x: MIN_W / 2.0, top: MIN_H }
+        snap_size(mut s)
+    }
+    s.timers.now = s.now + 10800000u64
+    if remind_asked(s.query, s.now) is .Some(asked) {
+        let wall = asked.wall
+        remind_offer(mut s, move asked, remind_end(wall, -180i64), wall)
+    }
+    rearrange(mut s)
+    for h in s.mac.hits { await_icon(icon_of(h), 64u64) }
+    settle_all(mut s)
+    s
+}
+
+fn reminders_kept(mut s: State, t: Tongue) {
+    let day = s.now / DAY
+    for (wall, name) in [
+        ((day + 1u64) * DAY + 32400000u64, say(t, "call Ana", "llamar a Ana")), ((day + 3u64) * DAY + 66600000u64, say(t, "pay the power bill", "pagar la luz"))
+        ((day + 40u64) * DAY + 43200000u64, say(t, "renew the passport 🛂", "renovar el pasaporte 🛂"))
+    ] {
+        s.timers.offer = RemindOffer { wall, end: remind_end(wall, -180i64), name: name.clone() }
+        let _ = remind_start(mut s)
+    }
+    let _ = timers_at(mut s, s.timers.now)
+}
+
+/// The offer of a reminder, those that wait, their actions and what the notch
+/// says of one.
+fn reminder_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    let asked = say(t, "remind me to call Ana tomorrow at 9", "recuérdame llamar a Ana mañana a las 9")
+    shot(reminder_typed(asked.clone(), t, false), "${dir}/67h-recordatorio-ofrecer.png")
+    shot(reminder_typed(say(t, "remind me in 2 days to water the plants on the balcony", "recuérdame en 2 días regar las plantas del balcón"), t, false), "${dir}/67i-recordatorio-propuesta.png")
+    shot(reminder_typed(asked, t, true), "${dir}/67j-recordatorio-minimo.png")
+    for (menu, small, name) in [(false, false, "67k-recordatorio-lista"), (true, false, "67l-recordatorio-acciones"), (false, true, "67m-recordatorio-lista-minimo")] {
+        let s = reminder_typed(say(t, "reminders", "recordatorios"), t, small)
+        reminders_kept(mut s, t)
+        let _ = timer_start(mut s, 600u64, say(t, "Pasta", "Fideos"))
+        let _ = timers_at(mut s, s.timers.now)
+        rearrange(mut s)
+        for h in s.mac.hits { await_icon(icon_of(h), 64u64) }
+        let cmds = ui.Cmds<Msg>.new()
+        if menu { let _ = actions_take(mut s, Msg.Actions, mut cmds) }
+        settle_all(mut s)
+        shot(move s, "${dir}/${name}.png")
+    }
+    for (late, name) in [(0u64, "67n-recordatorio-suena"), (86400000u64, "67o-recordatorio-tarde")] {
+        let s = sized(PANEL_W, PANEL_H, t)
+        set_open(mut s, false)
+        settle_all(mut s)
+        s.timers.offer = RemindOffer { wall: s.now, end: s.now, name: say(t, "call Ana", "llamar a Ana") }
+        let _ = remind_start(mut s)
+        let _ = timers_at(mut s, s.now + late)
+        s.glance = Spring { x: 1.0 }
         shot(move s, "${dir}/${name}.png")
     }
 }

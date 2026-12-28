@@ -8,6 +8,7 @@
 #import "vlad.h"
 
 uint64_t vlad_heard(uint64_t *out, size_t cap);
+uint64_t vlad_zone(const uint8_t *name, size_t n, uint64_t when, uint64_t wall);
 
 static int failed;
 static void check(BOOL ok, const char *what) {
@@ -35,6 +36,12 @@ int main(void) {
     @autoreleasepool {
         uint64_t now = vlad_timer_now();
         check(llabs((long long)now - (long long)(NSDate.date.timeIntervalSince1970 * 1000)) < 50, "the clock is the one on the wall");
+
+        // A reminder is placed by what the clock of its zone will read then:
+        // in Santiago the clocks go forward on 6 September 2026. Both are 09:00.
+        const uint8_t *zone = (const uint8_t *)"America/Santiago";
+        check(vlad_zone(zone, 16, 1788598800000ULL, 1) == 1440 - 240, "09:00 before the change of hour is four hours behind");
+        check(vlad_zone(zone, 16, 1788771600000ULL, 1) == 1440 - 180, "and three after it");
 
         vlad_timer_arm(0, 0);
         post(NSWorkspaceDidWakeNotification);

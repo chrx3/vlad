@@ -395,6 +395,7 @@ pub fn launch_compose(mut s: State) -> f32 {
         put_row(mut s, order[i], mut y)
         if later && i == 0u64 { for at in quitting { put_row(mut s, at, mut y) } }
     }
+    add_reminders(mut s, typed, mut y)
     quick_aside(mut s, typed, mut y)
     put_snippets(mut s, near, sure, mut y)
     add_glyphs(mut s, typed, mut y)
@@ -406,6 +407,7 @@ pub fn launch_compose(mut s: State) -> f32 {
         if i == LAUNCH_BEST + LAUNCH_REST { break }
         put_row(mut s, order[i], mut y)
     }
+    cards_add_day(mut s, typed, mut y)
     quick_web(mut s, typed, mut y)
     let waiting = order.is_empty() && quitting.is_empty() && whole_alias is .None && !launch_settled(s)
     if s.mac.state == MAC_OFF || waiting {

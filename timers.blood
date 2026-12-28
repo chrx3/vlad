@@ -1,15 +1,21 @@
 namespace vlad
 
-// Timers set from the launcher and counted down beside the notch. They run by
-// the clock of the wall (milliseconds of UTC), so that sleep and closing Vlad do
-// not stop them, and are kept in "temporizadores", in the folder of the history.
-// Pure but for that file: native/timer.m wakes Blood when something of theirs
-// changes, and main.blood says what time it is.
+// Timers set from the launcher and counted down beside the notch, and the
+// reminders, which are a day and an hour with a name. They run by the clock of
+// the wall (milliseconds of UTC), so that sleep and closing Vlad do not stop
+// them, and are kept in "temporizadores" and "recordatorios", in the folder of
+// the history. Pure but for those files: native/timer.m wakes Blood when
+// something of theirs changes, main.blood says what time it is and mac_io.blood
+// how far from UTC is the clock.
 
 /// As in native/vlad.h: only that it is time to look at them.
 pub const HEARD_TIMER: u64 = 34u64
 /// The entry of a row that gives its timer one more minute.
 pub const ACT_TIMER_ADD: u64 = 76u64
+/// Those that put a reminder off: ten minutes, an hour or a day.
+pub const ACT_REMIND_TEN: u64 = 90u64
+pub const ACT_REMIND_HOUR: u64 = 91u64
+pub const ACT_REMIND_DAY: u64 = 92u64
 
 const TIMERS_MOST: u64 = 10u64
 const TIMER_NAME_LONG: u64 = 40u64
@@ -24,6 +30,15 @@ const TIMER_TELLING: f32 = 6.0
 /// How much wider, on each side, the island under a notch is while one runs.
 const EAR: f32 = 52.0
 
+const REMIND_MOST: u64 = 100u64
+const REMIND_NAME_LONG: u64 = 80u64
+/// A year and a day, in seconds.
+const REMIND_FAR: u64 = 31622400u64
+/// With no hour, nine in the morning.
+const REMIND_MORNING: u64 = 540u64
+/// The last hour of a reminder is counted down as a timer is.
+const REMIND_NEAR: u64 = 3600000u64
+
 pub struct Timer {
     id: u64
     /// When it ends; 0 while it waits to be told what time it is.
@@ -31,6 +46,8 @@ pub struct Timer {
     /// How long it was set for.
     total: u64
     name: str
+    /// What the clock of the wall was to read, counted like UTC; 0 for a timer.
+    wall: u64 = 0u64
 }
 
 pub struct Timers {
@@ -51,6 +68,33 @@ pub struct Timers {
     out: Spring = Spring {}
     /// What the launcher last wrote in its rows, to lay them out only on a change.
     listed: str = ""
+    /// The reminder being typed, and what was in the field and in which minute
+    /// when it was last read.
+    offer: RemindOffer = RemindOffer {}
+    seen: str = ""
+    minute: u64 = 0u64
+    /// The reminder that goes to the next day once the zone of that day is known.
+    moving: u64 = 0u64
+}
+
+/// A reminder that was typed, with its moment.
+pub struct RemindOffer {
+    typed: str = ""
+    wall: u64 = 0u64
+    end: u64 = 0u64
+    /// Seconds from now, for "in 20 min".
+    after: u64 = 0u64
+    name: str = ""
+    /// The hour was not typed.
+    proposed: bool = false
+}
+
+fn timers_copy(x: Timer) -> Timer { Timer { id: x.id, end: x.end, total: x.total, name: x.name.clone(), wall: x.wall } }
+
+fn timers_count(list: Vec<Timer>, reminders: bool) -> u64 {
+    let n = 0u64
+    for x in list { if (x.wall != 0u64) == reminders { n += 1u64 } }
+    n
 }
 
 // ---- what is typed ----
@@ -333,16 +377,296 @@ fn timer_at(s: State, id: u64) -> Option<u64> {
     .None
 }
 
+// ---- what is typed to be reminded ----
+
+/// A reminder as it was written.
+pub struct Remind {
+    /// What the clock of the wall will read, 0 for one some time from now.
+    wall: u64 = 0u64
+    after: u64 = 0u64
+    name: str = ""
+    proposed: bool = false
+}
+
+/// The day and the hour that some words say.
+struct RemindWhen {
+    day: Option<u64> = .None
+    /// Of the day.
+    minute: Option<u64> = .None
+    after: u64 = 0u64
+    /// The day was said as "today".
+    today: bool = false
+    /// The day is gone: what says it is not taken for something else.
+    past: bool = false
+}
+
+/// How many words ask to be reminded.
+fn remind_lead(small: Vec<str>) -> u64 {
+    if small.is_empty() { return 0u64 }
+    if small[0u64] == "recuerdame" || small[0u64] == "recordarme" || small[0u64] == "recordar" { return 1u64 }
+    if small.len() > 1u64 && small[0u64] == "remind" && small[1u64] == "me" { return 2u64 }
+    0u64
+}
+
+/// The minute of the day of "a las 9", "at 5pm", "18:30" or "noon", when all the
+/// words say it. A number by itself is an hour only after "a las" or "at".
+fn remind_hour(w: Vec<str>) -> Option<u64> {
+    let n = w.len()
+    if n == 0u64 { return .None }
+    let all = words_between(w, 0u64, n)
+    if all == "al mediodia" || all == "a mediodia" || all == "at noon" { return .Some(720u64) }
+    let i = 0u64
+    if w[0u64] == "at" {
+        i = 1u64
+    } else if n >= 2u64 && w[0u64] == "a" && (w[1u64] == "las" || w[1u64] == "la") {
+        i = 2u64
+    }
+    let led = i > 0u64
+    if i >= n { return .None }
+    let parts = w[i].split(":")
+    if parts.len() > 2u64 || parts[0u64].len() > 2u64 { return .None }
+    let .Some(h) = digits_of(parts[0u64]) else { return .None }
+    let m = 0u64
+    if parts.len() == 2u64 {
+        if parts[1u64].len() != 2u64 { return .None }
+        m = digits_of(parts[1u64]) ?? 60u64
+    }
+    i += 1u64
+    let half = 0u64
+    let suffix = false
+    if i < n {
+        if w[i] == "am" || w[i] == "a.m" { half = 1u64 }
+        if w[i] == "pm" || w[i] == "p.m" { half = 2u64 }
+        suffix = w[i] == "h" || w[i] == "hrs" || w[i] == "horas"
+        if half > 0u64 || suffix { i += 1u64 }
+    }
+    let rest = words_between(w, i, n)
+    if rest == "de la manana" || rest == "de la madrugada" || rest == "in the morning" {
+        half = 1u64
+    } else if rest == "de la tarde" || rest == "de la noche" || rest == "in the afternoon" || rest == "in the evening" || rest == "at night" {
+        half = 2u64
+    } else if !rest.is_empty() {
+        return .None
+    }
+    if !led && !suffix && half == 0u64 && parts.len() == 1u64 { return .None }
+    if m >= 60u64 || h > 23u64 || (half > 0u64 && (h == 0u64 || h > 12u64)) { return .None }
+    if half > 0u64 { h = h % 12u64 + if half == 2u64 { 12u64 } else { 0u64 } }
+    .Some(h * 60u64 + m)
+}
+
+fn remind_slice(w: Vec<str>, from: u64, to: u64) -> Vec<str> { [w[i].clone() for i in from..to] }
+
+/// The day of "mañana", "el viernes", "15 de agosto" or "in 3 days". One typed
+/// with its year, or called "last", may be past.
+fn remind_date(w: Vec<str>, today: u64) -> Option<u64> {
+    let from = 0u64
+    while from < w.len() && (w[from] == "el" || w[from] == "on" || w[from] == "para" || w[from] == "for" || w[from] == "the") { from += 1u64 }
+    if from == w.len() || w[from] == "de" || w[from] == "del" || w[from] == "of" { return .None }
+    let p = remind_slice(w, from, w.len())
+    if named_day(p, today) is .Some(named) { return .Some(named.day) }
+    let .Some(date) = typed_date(p, 0u64, p.len(), today) else { return .None }
+    day_of(date, today, true)
+}
+
+/// When the words say: all of them have to be the day, the hour or both.
+fn remind_when(small: Vec<str>, today: u64) -> Option<RemindWhen> {
+    let n = small.len()
+    // Some minutes or hours from now.
+    let lead = if n > 1u64 && (small[0u64] == "en" || small[0u64] == "in") { 1u64 } else if n > 2u64 && small[0u64] == "dentro" && small[1u64] == "de" { 2u64 } else { 0u64 }
+    if lead > 0u64 && span_from(small, lead) is .Some(span) {
+        if lead + span.words == n && span.seconds > 0u64 && span.seconds <= REMIND_FAR { return .Some(RemindWhen { after: span.seconds }) }
+    }
+    let w: Vec<str> = []
+    for word in small { for part in calc_words(word) { w.push(part.clone()) } }
+    let len = w.len()
+    // The day first, or the hour first.
+    for turned in 0u64..2u64 {
+        for i in 0u64..=len {
+            let cut = if turned == 0u64 { len - i } else { i }
+            let (first, last) = (remind_slice(w, 0u64, cut), remind_slice(w, cut, len))
+            let date = if turned == 0u64 { first.clone() } else { last.clone() }
+            let time = if turned == 0u64 { last } else { first }
+            let when = RemindWhen {}
+            if !date.is_empty() {
+                let .Some(day) = remind_date(date, today) else { continue }
+                when.day = .Some(day)
+                when.past = day < today
+                let said = words_between(date, 0u64, date.len())
+                when.today = said == "hoy" || said == "today"
+            }
+            if !time.is_empty() {
+                let .Some(minute) = remind_hour(time) else { continue }
+                when.minute = .Some(minute)
+            }
+            if when.day is .None && when.minute is .None { continue }
+            return .Some(when)
+        }
+    }
+    .None
+}
+
+/// "recuérdame llamar a Ana mañana a las 9" or "remind me in 2 days to water":
+/// the day and the hour are at one end, or at both, and the rest is what it is
+/// about. "now" is what the clock of the wall reads.
+pub fn remind_asked(typed: str, now: u64) -> Option<Remind> {
+    if typed.len() > 200u64 || now == 0u64 { return .None }
+    let all: Vec<str> = [w.clone() for w in typed.trim().split(" ") if !w.is_empty()]
+    let folded: Vec<str> = []
+    for w in all {
+        let one = fold(w)
+        while one.ends_with(",") || one.ends_with(".") { one = one[0u64..one.len() - 1u64].clone() }
+        folded.push(one)
+    }
+    let lead = remind_lead(folded)
+    if lead == 0u64 || all.len() == lead { return .None }
+    let words = remind_slice(all, lead, all.len())
+    let small = remind_slice(folded, lead, all.len())
+    let n = words.len()
+    let today = now / DAY
+    let from = 0u64
+    let to = n
+    let when = RemindWhen {}
+    let found = false
+    for i in 0u64..n {
+        if remind_when(remind_slice(small, i, n), today) is .Some(tail) {
+            // "las fotos de ayer" is what it is about.
+            if tail.past && i > 0u64 && (small[i - 1u64] == "de" || small[i - 1u64] == "del" || small[i - 1u64] == "of") { continue }
+            when = tail
+            to = i
+            found = true
+            break
+        }
+    }
+    // The other half may be at the start: "mañana llamar a Ana a las 9".
+    for i in 0u64..to {
+        let j = to - i
+        let .Some(head) = remind_when(remind_slice(small, 0u64, j), today) else { continue }
+        if !found {
+            when = head
+            from = j
+            found = true
+        } else if when.after == 0u64 && head.after == 0u64 {
+            if when.day is .None && head.day is .Some(day) && head.minute is .None {
+                when.day = .Some(day)
+                when.today = head.today
+                from = j
+            } else if when.minute is .None && head.minute is .Some(minute) && head.day is .None {
+                when.minute = .Some(minute)
+                from = j
+            }
+        }
+        break
+    }
+    if !found || when.past { return .None }
+    while from < to && (small[from] == "to" || small[from] == "que" || small[from] == "de" || small[from].is_empty()) { from += 1u64 }
+    let name = timer_name(words_between(words, from, to))
+    while name.ends_with(",") { name = name[0u64..name.len() - 1u64].trim().clone() }
+    if chars_in(name) > REMIND_NAME_LONG { return .None }
+    if when.after > 0u64 { return .Some(Remind { after: when.after, name }) }
+    let day = when.day ?? today
+    let wall = day * DAY + (when.minute ?? REMIND_MORNING) * MINUTE
+    if wall <= now {
+        // An hour gone goes to the next day; a date gone is not offered.
+        if !when.today && when.day is .Some(_) { return .None }
+        wall += DAY
+    }
+    if wall - now > REMIND_FAR * 1000u64 { return .None }
+    .Some(Remind { wall, name, proposed: when.minute is .None })
+}
+
+/// The moment, in UTC, at which a clock that is so many minutes ahead reads
+/// "wall".
+pub fn remind_end(wall: u64, ahead: i64) -> u64 { (wall.to_i64() - ahead * 60000i64).to_u64() }
+
+/// Takes in the one that was typed, once its moment is known.
+pub fn remind_offer(mut s: State, move asked: Remind, end: u64, wall: u64) {
+    s.timers.offer = RemindOffer { typed: s.query.clone(), wall, end, after: asked.after, name: asked.name.clone(), proposed: asked.proposed }
+}
+
+/// "Tomorrow, Tuesday, December 29, 09:00": all of when it will sound.
+pub fn remind_words(t: Tongue, wall: u64, now: u64) -> str {
+    let day = wall / DAY
+    let today = now / DAY
+    let (y, m, d) = civil(day)
+    let (this, _m, _d) = civil(today)
+    let week = weekday_of(day)
+    let body = if t == Tongue.English {
+        "${capital(WEEKDAYS_EN[week])}, ${MONTHS_EN[m - 1u64]} ${d}"
+    } else {
+        "${WEEKDAYS_ES[week]} ${d} de ${MONTHS_ES[m - 1u64]}"
+    }
+    if y != this { body.push(say(t, ", ${y}", " de ${y}")) }
+    let out = if day == today {
+        say(t, "Today, ${body}", "Hoy, ${body}")
+    } else if day == today + 1u64 {
+        say(t, "Tomorrow, ${body}", "Mañana, ${body}")
+    } else if day + 1u64 == today {
+        say(t, "Yesterday, ${body}", "Ayer, ${body}")
+    } else {
+        capital(body)
+    }
+    out.push(", ${hour(wall % DAY)}")
+    out
+}
+
+/// The same, short, for the notch: "today 09:00" or "Feb 11 09:00".
+fn remind_short(t: Tongue, wall: u64, now: u64) -> str {
+    let day = wall / DAY
+    let today = now / DAY
+    let at = hour(wall % DAY)
+    if day == today { return say(t, "today ${at}", "hoy ${at}") }
+    if day == today + 1u64 { return say(t, "tomorrow ${at}", "mañana ${at}") }
+    if day + 1u64 == today { return say(t, "yesterday ${at}", "ayer ${at}") }
+    "${cards_day(t, day)} ${at}"
+}
+
+/// Keeps the one that was offered. False with no room.
+pub fn remind_start(mut s: State) -> bool {
+    if timers_count(s.timers.list, true) >= REMIND_MOST { return false }
+    let o = s.timers.offer.name.clone()
+    s.timers.seq += 1u64
+    // One some time from now gets its end as a timer does.
+    let end = if s.timers.offer.after > 0u64 { 0u64 } else { s.timers.offer.end }
+    let x = Timer { id: s.timers.seq, end, total: s.timers.offer.after * 1000u64, name: o, wall: s.timers.offer.wall }
+    keep_in_order(mut s.timers.list, move x)
+    s.timers.dirty = true
+    true
+}
+
+/// Ten minutes or an hour later.
+pub fn remind_later(mut s: State, id: u64, by: u64) {
+    let .Some(i) = timer_at(s, id) else { return }
+    let x = timers_copy(s.timers.list[i])
+    if x.wall == 0u64 || x.end == 0u64 || x.end + by > s.timers.now + REMIND_FAR * 1000u64 { return }
+    x.end += by
+    x.wall += by
+    timer_cancel(mut s, id)
+    keep_in_order(mut s.timers.list, move x)
+}
+
+/// The same hour of the next day, "ahead" minutes from UTC by then: 23 or 25
+/// hours later if the clocks change in between.
+pub fn remind_next_day(mut s: State, id: u64, ahead: i64) {
+    let .Some(i) = timer_at(s, id) else { return }
+    let x = timers_copy(s.timers.list[i])
+    if x.wall == 0u64 || x.end == 0u64 { return }
+    x.wall += DAY
+    x.end = remind_end(x.wall, ahead)
+    if x.end > s.timers.now + REMIND_FAR * 1000u64 { return }
+    timer_cancel(mut s, id)
+    keep_in_order(mut s.timers.list, move x)
+}
+
 /// Takes in a new one. It gets its end when it is next told what time it is.
 pub fn timer_start(mut s: State, seconds: u64, name: str) -> bool {
-    if s.timers.list.len() >= TIMERS_MOST { return false }
+    if timers_count(s.timers.list, false) >= TIMERS_MOST { return false }
     s.timers.seq += 1u64
     s.timers.list.push(Timer { id: s.timers.seq, end: 0u64, total: seconds * 1000u64, name: name.clone() })
     true
 }
 
 pub fn timer_cancel(mut s: State, id: u64) {
-    let left: Vec<Timer> = [Timer { id: x.id, end: x.end, total: x.total, name: x.name.clone() } for x in s.timers.list if x.id != id]
+    let left: Vec<Timer> = [timers_copy(x) for x in s.timers.list if x.id != id]
     if left.len() == s.timers.list.len() { return }
     s.timers.list = move left
     s.timers.dirty = true
@@ -352,7 +676,7 @@ pub fn timer_cancel(mut s: State, id: u64) {
 pub fn timer_add(mut s: State, id: u64) {
     let .Some(i) = timer_at(s, id) else { return }
     let x = s.timers.list[i]
-    if x.end == 0u64 || x.end + MINUTE > s.timers.now + TIMER_LONGEST * 1000u64 { return }
+    if x.wall != 0u64 || x.end == 0u64 || x.end + MINUTE > s.timers.now + TIMER_LONGEST * 1000u64 { return }
     let more = Timer { id: x.id, end: x.end + MINUTE, total: x.total + MINUTE, name: x.name.clone() }
     timer_cancel(mut s, id)
     keep_in_order(mut s.timers.list, move more)
@@ -365,18 +689,43 @@ fn tell_ended(mut s: State, ended: Vec<Timer>) {
     let t = s.tongue
     let names = ""
     let late = 0u64
+    let reminders = 0u64
+    // When the latest of them was to be, for a reminder told late.
+    let due = 0u64
+    let due_now = 0u64
     for x in ended {
-        if !names.is_empty() { names.push(", ") }
-        names.push(called_by(x))
+        let name = if x.wall == 0u64 { called_by(x) } else { x.name.clone() }
+        if !name.is_empty() {
+            if !names.is_empty() { names.push(", ") }
+            names.push(name)
+        }
         let since = s.timers.now - x.end
         if since > late { late = since }
+        if x.wall != 0u64 {
+            reminders += 1u64
+            due = x.wall
+            due_now = s.timers.now + x.wall - x.end
+        }
     }
-    if chars_in(names) > TIMER_NAME_LONG + 8u64 {
-        let many = ended.len()
-        names = say(t, "${many} timers", "${many} temporizadores")
+    let many = ended.len()
+    if many > 1u64 && chars_in(names) > TIMER_NAME_LONG + 8u64 {
+        names = if reminders == many {
+            say(t, "${many} reminders", "${many} recordatorios")
+        } else if reminders > 0u64 {
+            say(t, "${many} alerts", "${many} avisos")
+        } else {
+            say(t, "${many} timers", "${many} temporizadores")
+        }
     }
-    let head = if late >= TIMER_LATE { ago_words(t, late) } else { say(t, "Time's up", "Se acabó") }
-    s.timers.said = "${head} · ${names}"
+    let head = if reminders == 0u64 {
+        if late >= TIMER_LATE { ago_words(t, late) } else { say(t, "Time's up", "Se acabó") }
+    } else if late >= TIMER_LATE {
+        let when = remind_short(t, due, due_now)
+        say(t, "Reminder from ${when}", "Recordatorio de ${when}")
+    } else {
+        say(t, "Reminder", "Recordatorio")
+    }
+    s.timers.said = if names.is_empty() { head } else { "${head} · ${names}" }
     s.timers.ends += 1u64
     // The bead: see DESIGN.md §17.
     ring(mut s, RING_FILE)
@@ -388,14 +737,22 @@ fn tell_ended(mut s: State, ended: Vec<Timer>) {
         // A floating drop has no notch to say it in: it beats.
         if !s.want_open { pulse(mut s) }
     }
+    // A reminder that nobody may have seen waits in the panel too.
+    if reminders > 0u64 && late >= TIMER_LATE { s.timers.pill = s.timers.said.clone() }
     s.woke = true
 }
 
 /// The panel is closing: what its pill said was read.
 pub fn timers_read(mut s: State) { s.timers.pill = "" }
 
+/// What lists the reminders.
+pub fn reminders_word(typed: str) -> bool {
+    let w = fold(typed.trim())
+    w == "reminder" || w == "reminders" || w == "recordatorio" || w == "recordatorios"
+}
+
 /// The launcher is showing the running ones.
-fn listing(s: State) -> bool { s.want_open && s.launch && !s.reached.on && !s.actions.on && timers_word(s.query) }
+fn listing(s: State) -> bool { s.want_open && s.launch && !s.reached.on && !s.actions.on && (timers_word(s.query) || reminders_word(s.query)) }
 
 /// What it is now: gives the new ones their end, takes out and tells those that
 /// are over, and keeps what is written up to date. True when what shows changed.
@@ -406,7 +763,8 @@ pub fn timers_at(mut s: State, now: u64) -> bool {
     let ended: Vec<Timer> = []
     let changed = false
     for x in s.timers.list {
-        let one = Timer { id: x.id, end: if x.end == 0u64 { now + x.total } else { x.end }, total: x.total, name: x.name.clone() }
+        let one = timers_copy(x)
+        if x.end == 0u64 { one.end = now + x.total }
         if x.end == 0u64 {
             changed = true
             keep_in_order(mut going, move one)
@@ -414,7 +772,8 @@ pub fn timers_at(mut s: State, now: u64) -> bool {
             keep_in_order(mut going, move one)
         } else {
             changed = true
-            if now - x.end <= TIMER_STALE { ended.push(move one) }
+            // A reminder is told however long ago it was.
+            if x.wall != 0u64 || now - x.end <= TIMER_STALE { ended.push(move one) }
         }
     }
     s.timers.list = move going
@@ -422,7 +781,11 @@ pub fn timers_at(mut s: State, now: u64) -> bool {
     if !ended.is_empty() { tell_ended(mut s, ended) }
     let listed = ""
     if listing(s) {
-        for x in s.timers.list { listed.push("${x.id} ${timer_left(x.end, now)};") }
+        for x in s.timers.list {
+            // A reminder says its day, not what is left of it.
+            let left = if x.wall == 0u64 { timer_left(x.end, now) } else { "${x.wall}" }
+            listed.push("${x.id} ${left};")
+        }
     }
     if listed != s.timers.listed || (changed && s.launch && s.want_open) {
         s.timers.listed = move listed
@@ -436,9 +799,19 @@ pub fn timers_at(mut s: State, now: u64) -> bool {
 
 // ---- the closed island ----
 
+/// The one the island counts down: the next timer, or a reminder in its last
+/// hour.
+fn figure_at(s: State) -> Option<u64> {
+    for i in 0u64..s.timers.list.len() {
+        let x = s.timers.list[i]
+        if x.wall == 0u64 || (x.end != 0u64 && x.end <= s.timers.now + REMIND_NEAR) { return .Some(i) }
+    }
+    .None
+}
+
 /// The island is closed at the edge and one is running.
 fn figure_goes(s: State) -> bool {
-    !s.timers.list.is_empty() && s.mode == Mode.Docked && !s.want_open && s.trip == Trip.None && !s.tied && !s.touring && s.edge.x < 0.05
+    figure_at(s) is .Some(_) && s.mode == Mode.Docked && !s.want_open && s.trip == Trip.None && !s.tied && !s.touring && s.edge.x < 0.05
 }
 
 /// The figure can be seen: nothing else is being told and the pill is not hidden.
@@ -446,8 +819,9 @@ fn figure_seen(s: State) -> bool { figure_goes(s) && !tells(s) && s.glance.x < 0
 
 /// What it reads.
 pub fn figure_words(s: State) -> str {
-    if s.timers.list.is_empty() || s.timers.list[0u64].end == 0u64 { return "" }
-    timer_left(s.timers.list[0u64].end, s.timers.now)
+    let .Some(i) = figure_at(s) else { return "" }
+    if s.timers.list[i].end == 0u64 { return "" }
+    timer_left(s.timers.list[i].end, s.timers.now)
 }
 
 /// The next time to wake for what shows, and the next one to end. 0 is never.
@@ -457,14 +831,21 @@ pub fn timers_wake(s: State) -> (u64, u64) {
     if end == 0u64 { return (0u64, 0u64) }
     let tick = 0u64
     if figure_seen(s) {
-        tick = next_change(end, s.timers.now)
+        if figure_at(s) is .Some(i) { tick = next_change(s.timers.list[i].end, s.timers.now) }
     } else if listing(s) {
         for x in s.timers.list {
+            if x.wall != 0u64 { continue }
             let at = next_change(x.end, s.timers.now)
             // Those of less than an hour change by the second: one does for all.
             if tick == 0u64 || at < tick { tick = at }
             if x.end <= s.timers.now + 3600000u64 { break }
         }
+    }
+    // The next reminder to begin its last hour.
+    for x in s.timers.list {
+        if x.wall == 0u64 || x.end <= s.timers.now + REMIND_NEAR { continue }
+        if tick == 0u64 || x.end - REMIND_NEAR < tick { tick = x.end - REMIND_NEAR }
+        break
     }
     (tick, end)
 }
@@ -525,12 +906,32 @@ pub fn figure_view(s: State, mut v: ui.View<Msg>, b: Pane) {
 
 const TIMER_START: str = "timer:"
 const TIMER_ON: str = "timer.on:"
+const REMIND_START: str = "reminder:"
+/// In "other", what tells a reminder from a timer, and one of today or before.
+const REMIND_ROW: str = "reminder"
+const REMIND_TODAY: str = "reminder.today"
 
-pub fn about_timers(h: MacHit) -> bool { h.kind == MacKind.Command && (h.path.starts_with(TIMER_START) || h.path.starts_with(TIMER_ON)) }
+pub fn about_timers(h: MacHit) -> bool { h.kind == MacKind.Command && (h.path.starts_with(TIMER_START) || h.path.starts_with(TIMER_ON) || h.path.starts_with(REMIND_START)) }
 
 pub fn timer_running(h: MacHit) -> bool { h.kind == MacKind.Command && h.path.starts_with(TIMER_ON) }
 
-pub fn timer_verb(t: Tongue, h: MacHit) -> str { if timer_running(h) { say(t, "Cancel", "Cancelar") } else { say(t, "Start", "Iniciar") } }
+/// The offer of a reminder or one that waits: its row says when, however narrow.
+pub fn remind_row(h: MacHit) -> bool { h.kind == MacKind.Command && (h.path.starts_with(REMIND_START) || h.other.starts_with(REMIND_ROW) && h.path.starts_with(TIMER_ON)) }
+
+pub fn timer_kind(t: Tongue, h: MacHit) -> str { if remind_row(h) { say(t, "Reminder", "Recordatorio") } else { say(t, "Timer", "Temporizador") } }
+
+pub fn timer_verb(t: Tongue, h: MacHit) -> str {
+    if timer_running(h) { return say(t, "Cancel", "Cancelar") }
+    if remind_row(h) { say(t, "Remind", "Recordar") } else { say(t, "Start", "Iniciar") }
+}
+
+/// What else the menus of a running one offer: the code, its words and its icon.
+pub fn timer_more(t: Tongue, h: MacHit) -> Vec<(u64, str, str)> {
+    if !timer_running(h) { return [] }
+    if !remind_row(h) { return [(ACT_TIMER_ADD, timer_add_words(t), "plus")] }
+    let day = if h.other == REMIND_TODAY { say(t, "Tomorrow at the Same Time", "Mañana a la misma hora") } else { say(t, "One Day Later", "Un día después") }
+    [(ACT_REMIND_TEN, say(t, "Postpone 10 Minutes", "Posponer 10 min"), "clock"), (ACT_REMIND_HOUR, say(t, "Postpone 1 Hour", "Posponer 1 h"), "clock.arrow.circlepath"), (ACT_REMIND_DAY, day, "calendar")]
+}
 
 pub fn timer_add_words(t: Tongue) -> str { say(t, "Add 1 Minute", "Añadir 1 minuto") }
 
@@ -538,10 +939,10 @@ pub fn timer_add_words(t: Tongue) -> str { say(t, "Add 1 Minute", "Añadir 1 min
 pub fn add_timers(mut s: State, typed: str, mut y: f32) {
     let t = s.tongue
     if timers_word(typed) {
-        if s.timers.list.is_empty() { return }
-        put_head(mut s, say(t, "Timers", "Temporizadores"), mut y)
+        if timers_count(s.timers.list, false) > 0u64 { put_head(mut s, say(t, "Timers", "Temporizadores"), mut y) }
         let rows: Vec<MacHit> = []
         for x in s.timers.list {
+            if x.wall != 0u64 { continue }
             let left = timer_left(if x.end == 0u64 { s.timers.now + x.total } else { x.end }, s.timers.now)
             let long = timer_length(x.total / 1000u64)
             let name = if x.name.is_empty() { say(t, "${long} timer", "Temporizador de ${long}") } else { x.name.clone() }
@@ -554,15 +955,21 @@ pub fn add_timers(mut s: State, typed: str, mut y: f32) {
             let at = add_own(mut s, h.clone())
             put_row(mut s, at, mut y)
         }
+        put_reminders(mut s, mut y)
         return
     }
     // "g 5 min" is a search of the web.
     let (word, rest) = quick_split(typed)
     if !rest.is_empty() && spot_of(s, word) is .Some(_) { return }
+    // What asks to be reminded is never a timer.
+    if remind_asked(typed, s.now) is .Some(_) {
+        add_offer(mut s, typed, mut y)
+        return
+    }
     let .Some(asked) = timer_asked(t, typed) else { return }
     let long = timer_length(asked.seconds)
     let said = if asked.name.is_empty() { long.clone() } else { "${long} · ${asked.name}" }
-    let about = if s.timers.list.len() >= TIMERS_MOST {
+    let about = if timers_count(s.timers.list, false) >= TIMERS_MOST {
         say(t, "10 are running already: cancel one first", "Ya hay 10 en marcha: cancela uno antes")
     } else {
         say(t, "Vlad tells you when it ends", "Vlad te avisa cuando termine")
@@ -574,6 +981,56 @@ pub fn add_timers(mut s: State, typed: str, mut y: f32) {
     put_row(mut s, at, mut y)
 }
 
+/// The reminder that was typed, saying when before it is taken.
+fn add_offer(mut s: State, typed: str, mut y: f32) {
+    // Its moment may not be known yet: see "feed_remind".
+    if s.timers.offer.typed != s.query || s.timers.offer.wall == 0u64 { return }
+    let t = s.tongue
+    let name = s.timers.offer.name.clone()
+    let when = remind_words(t, s.timers.offer.wall, s.now)
+    let about = if timers_count(s.timers.list, true) >= REMIND_MOST {
+        say(t, "100 are waiting already: cancel one first", "Ya hay 100 pendientes: cancela uno antes")
+    } else if s.timers.offer.proposed {
+        say(t, "${when} · suggested time", "${when} · hora propuesta")
+    } else {
+        when
+    }
+    let called = if name.is_empty() { say(t, "Remind Me", "Recordarme") } else { say(t, "Remind me: ${name}", "Recordarme: ${name}") }
+    let wall = s.timers.offer.wall
+    let at = add_own(mut s, MacHit {
+        key: mac_key("vlad:remind:${wall}:${name}"), kind: MacKind.Command, name: called, path: REMIND_START.clone(), icon: "symbol:bell", about
+    })
+    put_row(mut s, at, mut y)
+}
+
+/// The reminders that wait, the next first.
+fn put_reminders(mut s: State, mut y: f32) {
+    if timers_count(s.timers.list, true) == 0u64 { return }
+    let t = s.tongue
+    put_head(mut s, say(t, "Reminders", "Recordatorios"), mut y)
+    let rows: Vec<MacHit> = []
+    for x in s.timers.list {
+        if x.wall == 0u64 { continue }
+        let when = remind_words(t, x.wall, s.now)
+        let name = if x.name.is_empty() { say(t, "Reminder", "Recordatorio") } else { x.name.clone() }
+        rows.push(MacHit {
+            key: mac_key("vlad:timer:${x.id}"), kind: MacKind.Command, name, path: "${TIMER_ON}${x.id}", icon: "symbol:bell"
+            other: if x.wall / DAY <= s.now / DAY { REMIND_TODAY.clone() } else { REMIND_ROW.clone() }
+            about: say(t, "${when} · Enter cancels it", "${when} · Enter lo cancela")
+        })
+    }
+    for h in rows {
+        let at = add_own(mut s, h.clone())
+        put_row(mut s, at, mut y)
+    }
+}
+
+/// "reminders" may be the name of the app of the Mac: the list goes after what
+/// answers by that word.
+pub fn add_reminders(mut s: State, typed: str, mut y: f32) {
+    if reminders_word(typed) { put_reminders(mut s, mut y) }
+}
+
 /// Enter on a row of theirs: true when it was one.
 pub fn timer_run(mut s: State, i: u64) -> bool {
     if !about_timers(s.mac.hits[i]) { return false }
@@ -581,25 +1038,56 @@ pub fn timer_run(mut s: State, i: u64) -> bool {
     if timer_running(h) {
         timer_cancel(mut s, number(h.path[TIMER_ON.len()..h.path.len()]))
         mac_show(mut s)
+    } else if h.path == REMIND_START {
+        if remind_start(mut s) {
+            remind_kept(mut s)
+        } else {
+            remind_show(mut s, say(s.tongue, "reminders", "recordatorios"))
+        }
     } else if timer_start(mut s, number(h.path[TIMER_START.len()..h.path.len()]), h.other) {
         drop_keys(mut s)
         set_open(mut s, false)
     } else {
         // No room: the running ones show, to cancel one.
-        s.query = say(s.tongue, "timer", "temporizador")
-        s.mac.picked = 0u64
-        s.keys.finding = true
-        rearrange(mut s)
+        remind_show(mut s, say(s.tongue, "timer", "temporizador"))
     }
     true
 }
 
-/// "Add 1 Minute" of the list of actions and the menu of a row.
-pub fn timer_row_add(mut s: State, key: u64) {
+fn remind_show(mut s: State, move word: str) {
+    s.query = move word
+    s.mac.picked = 0u64
+    s.keys.finding = true
+    rearrange(mut s)
+}
+
+/// Nothing of a reminder shows once the launcher closes: it is said that it was
+/// kept, and for when.
+fn remind_kept(mut s: State) {
+    let t = s.tongue
+    let when = remind_short(t, s.timers.offer.wall, s.now)
+    drop_keys(mut s)
+    set_open(mut s, false)
+    s.timers.said = say(t, "Reminder set · ${when}", "Recordatorio puesto · ${when}")
+    s.timers.ends += 1u64
+    if s.mode == Mode.Docked {
+        tell(mut s, Word.Timer)
+    } else {
+        pulse(mut s)
+    }
+}
+
+/// "Add 1 Minute", and putting a reminder off, from the list of actions and the
+/// menu of a row.
+pub fn timer_row_act(mut s: State, key: u64, code: u64) {
     let .Some(i) = mac_hit(s, key) else { return }
     if !timer_running(s.mac.hits[i]) { return }
     let path = s.mac.hits[i].path.clone()
-    timer_add(mut s, number(path[TIMER_ON.len()..path.len()]))
+    let id = number(path[TIMER_ON.len()..path.len()])
+    if code == ACT_TIMER_ADD { timer_add(mut s, id) }
+    else if code == ACT_REMIND_TEN { remind_later(mut s, id, 10u64 * MINUTE) }
+    else if code == ACT_REMIND_HOUR { remind_later(mut s, id, 60u64 * MINUTE) }
+    else if code == ACT_REMIND_DAY { s.timers.moving = id }
     mac_show(mut s)
 }
 
@@ -608,7 +1096,7 @@ pub fn timer_row_add(mut s: State, key: u64) {
 pub fn timers_text(list: Vec<Timer>) -> str {
     let out = ""
     // One that does not know its end yet is written once it does.
-    for x in list { if x.end != 0u64 { out.push("${x.end}\t${x.total}\t${x.name}\n") } }
+    for x in list { if x.end != 0u64 && x.wall == 0u64 { out.push("${x.end}\t${x.total}\t${x.name}\n") } }
     out
 }
 
@@ -627,19 +1115,49 @@ pub fn parse_timers(text: str) -> Vec<Timer> {
     out
 }
 
+/// Apart from the timers, so that an older Vlad leaves them alone: the moment,
+/// what the clock was to read and the name on each line.
+pub fn reminders_text(list: Vec<Timer>) -> str {
+    let out = ""
+    for x in list { if x.end != 0u64 && x.wall != 0u64 { out.push("${x.end}\t${x.wall}\t${x.name}\n") } }
+    out
+}
+
+/// Adds them to "list". A line that is not understood is left out.
+pub fn parse_reminders(mut list: Vec<Timer>, text: str) {
+    for line in text.split("\n") {
+        let f = line.split("\t")
+        if f.len() != 3u64 { continue }
+        let end = number(f[0u64])
+        let wall = number(f[1u64])
+        let name = timer_name(f[2u64])
+        if end == 0u64 || wall == 0u64 || wall > DAYS_MOST * DAY || end > DAYS_MOST * DAY || chars_in(name) > REMIND_NAME_LONG || timers_count(list, true) == REMIND_MOST { continue }
+        let x = Timer { id: list.len() + 1u64, end, total: 0u64, name, wall }
+        keep_in_order(mut list, move x)
+    }
+}
+
+fn timers_read_file(path: str) -> str needs { std.sys.Fs } {
+    let raw: Vec<u8> = try { std.sys.Fs.read(path)? } catch { _ => [] }
+    std.text.from_utf8_lossy(raw.view_of())
+}
+
 pub fn load_timers(mut s: State, home: str) needs { std.sys.Fs } {
     if home.is_empty() { return }
-    let raw: Vec<u8> = try { std.sys.Fs.read("${home}/temporizadores")? } catch { _ => [] }
-    s.timers.list = parse_timers(std.text.from_utf8_lossy(raw.view_of()))
+    s.timers.list = parse_timers(timers_read_file("${home}/temporizadores"))
+    parse_reminders(mut s.timers.list, timers_read_file("${home}/recordatorios"))
     s.timers.seq = s.timers.list.len()
 }
 
 /// Whole and swapped, as "atajos". With none running there is no file.
 pub fn save_timers(home: str, list: Vec<Timer>) -> bool needs { std.sys.Fs } {
     if home.is_empty() { return true }
+    let kept = timers_write("${home}/temporizadores", timers_text(list))
+    timers_write("${home}/recordatorios", reminders_text(list)) && kept
+}
+
+fn timers_write(path: str, text: str) -> bool needs { std.sys.Fs } {
     try {
-        let path = "${home}/temporizadores"
-        let text = timers_text(list)
         if text.is_empty() {
             if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
         } else {

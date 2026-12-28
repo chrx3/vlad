@@ -86,7 +86,7 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
     if h.kind == MacKind.Glyph && takes_tone(h.path) { out.push(action(ACT_TONE, say(t, "Skin Tone…", "Tono de piel…"), "", "hand.raised")) }
     if h.other.starts_with(OWN) { out.push(action(ACT_QUICK_DELETE, say(t, "Delete Shortcut", "Borrar atajo"), "", "trash")) }
     // A row about making a shortcut is not one to come back to.
-    if timer_running(h) { out.push(action(ACT_TIMER_ADD, timer_add_words(t), "", "plus")) }
+    for (code, words, icon) in timer_more(t, h) { out.push(action(code, words.clone(), "", icon.clone())) }
     if can_keep(h.kind) && !about_quicks(h) && !about_snippets(h) && !about_timers(h) {
         let alias = alias_of(s, h.key)
         if is_starred(s, h.key) {

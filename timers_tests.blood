@@ -271,3 +271,273 @@ test "they survive closing Vlad, and a broken line is left out" {
         assert back.timers.list.is_empty()
     }
 }
+
+// Reminders. The clock reads Monday 28 December 2026 at 15:00, three hours
+// behind UTC, unless a test says otherwise.
+
+const R_DAY: u64 = 20815u64
+const R_NOW: u64 = 20815u64 * DAY + 54000000u64
+const R_HOUR: u64 = 3600000u64
+
+fn remind_at(day: u64, h: u64, m: u64) -> u64 { day * DAY + h * R_HOUR + m * 60000u64 }
+
+/// What a phrase means: its moment or how long from now, and what about.
+fn reminded(typed: str) -> (u64, u64, str, bool) {
+    let .Some(r) = remind_asked(typed, R_NOW) else { return (0u64, 0u64, "", false) }
+    (r.wall, r.after, r.name.clone(), r.proposed)
+}
+
+/// The launcher with "typed", its moment answered as the system would.
+fn reminding(typed: str, t: Tongue) -> Desk {
+    let d = timing("x")
+    d.s.tongue = t
+    d.s.now = R_NOW
+    d.s.timers.now = R_NOW + 3u64 * R_HOUR
+    send(mut d.s, Msg.Query(typed.clone()))
+    launch_answer(mut d.s, MAC_DONE, "")
+    remind_known(mut d.s)
+    show_it(mut d)
+    d
+}
+
+/// What "feed_remind" does, with the zone made up.
+fn remind_known(mut s: State) {
+    let .Some(asked) = remind_asked(s.query, s.now) else { return }
+    let end = if asked.after > 0u64 { s.timers.now + asked.after * 1000u64 } else { remind_end(asked.wall, -180i64) }
+    let wall = if asked.after > 0u64 { s.now + asked.after * 1000u64 } else { asked.wall }
+    remind_offer(mut s, move asked, end, wall)
+    mac_show(mut s)
+}
+
+fn remind_about(d: Desk) -> str { d.s.mac.hits[d.s.mac.rows[0u64].hit].about.clone() }
+
+test "a reminder is read in both languages, the moment at either end" {
+    let tomorrow = R_DAY + 1u64
+    for (typed, wall, name, proposed) in [
+        ("recuérdame llamar a Ana mañana a las 9", remind_at(tomorrow, 9u64, 0u64), "llamar a Ana", false)
+        ("remind me to call Ana tomorrow at 9", remind_at(tomorrow, 9u64, 0u64), "call Ana", false)
+        ("recordar pagar la luz el viernes 18:30", remind_at(R_DAY + 4u64, 18u64, 30u64), "pagar la luz", false)
+        ("recuérdame en 2 días regar", remind_at(R_DAY + 2u64, 9u64, 0u64), "regar", true)
+        ("remind me in 3 weeks to renew", remind_at(R_DAY + 21u64, 9u64, 0u64), "renew", true)
+        ("recordarme que llame a las 6 de la tarde", remind_at(R_DAY, 18u64, 0u64), "llame", false)
+        ("recuérdame mañana llamar a Ana a las 9", remind_at(tomorrow, 9u64, 0u64), "llamar a Ana", false)
+        ("recuérdame a las 10 mañana regar", remind_at(tomorrow, 10u64, 0u64), "regar", false)
+        ("remind me to stretch at 5pm", remind_at(R_DAY, 17u64, 0u64), "stretch", false)
+        ("remind me water the plants on 15 jan", remind_at(R_DAY + 18u64, 9u64, 0u64), "water the plants", true)
+        ("recordar impuestos el 31 de marzo a las 12", remind_at(R_DAY + 93u64, 12u64, 0u64), "impuestos", false)
+        ("recuérdame cena el último día del mes a las 21:00", remind_at(R_DAY + 3u64, 21u64, 0u64), "cena", false)
+        ("recuérdame mañana", remind_at(tomorrow, 9u64, 0u64), "", true)
+        ("recordar brindis pasado mañana al mediodía", remind_at(R_DAY + 2u64, 12u64, 0u64), "brindis", false)
+    ] {
+        let (got, after, about, hinted) = reminded(typed)
+        if got != wall || about != name || hinted != proposed { dbg("${typed}: ${got} ${after} ${about} ${hinted}") }
+        assert got == wall && after == 0u64 && about == name && hinted == proposed
+    }
+    assert reminded("recuérdame en 20 minutos sacar la torta") == (0u64, 1200u64, "sacar la torta", false)
+    assert reminded("remind me to check the oven in 1h 30m") == (0u64, 5400u64, "check the oven", false)
+}
+
+test "an hour gone goes to the next day, and a date gone is not offered" {
+    let tomorrow = R_DAY + 1u64
+    assert reminded("recordar leer a las 9").0 == remind_at(tomorrow, 9u64, 0u64)
+    assert reminded("recordar leer a las 16").0 == remind_at(R_DAY, 16u64, 0u64)
+    assert reminded("recordar leer a las 15").0 == remind_at(tomorrow, 15u64, 0u64)
+    assert reminded("recordar leer hoy a las 9").0 == remind_at(tomorrow, 9u64, 0u64)
+    for typed in ["recordar leer ayer", "recordar leer 28 dic a las 9", "recordar leer 1 ene 2020", "remind me to read last friday at 9"] {
+        assert remind_asked(typed, R_NOW) is .None
+    }
+    // Up to a year ahead.
+    assert reminded("remind me to renew on 28 dec 2027").0 == remind_at(R_DAY + 365u64, 9u64, 0u64)
+    assert remind_asked("remind me to renew on 1 mar 2028", R_NOW) is .None
+    assert remind_asked("remind me to renew in 2 years", R_NOW) is .None
+    // Over the end of a month, of a year and of a leap February.
+    // 29 February 2028, said the day before.
+    let eve = 21242u64 * DAY + 54000000u64
+    let .Some(r) = remind_asked("recordar x 29 feb", eve) else { assert false; return }
+    assert r.wall == remind_at(21243u64, 9u64, 0u64)
+}
+
+test "what does not ask for a day or an hour is not a reminder" {
+    for typed in [
+        "recordar", "remind me", "recuérdame", "recordar contraseñas", "remind me to call Ana", "llamar a Ana mañana a las 9", "recordar es vivir"
+        "recordar 9", "recordar a las 25", "recordar 10 cosas", "reminder tomorrow", "remember tomorrow", "10 min recordar", "recordar la fiesta de 1999"
+        "recordar un nombre larguísimo que no cabe en ningún sitio porque sigue y sigue sin parar nunca jamás mañana"
+    ] {
+        if remind_asked(typed, R_NOW) is .Some(r) { dbg("${typed}: ${r.wall} ${r.after} ${r.name}") }
+        assert remind_asked(typed, R_NOW) is .None
+    }
+}
+
+test "the clock reads what was asked, also over a change of hour" {
+    // Saturday 5 September 2026: in Santiago the clocks go forward that night.
+    let eve = 20701u64 * DAY + 54000000u64
+    let .Some(r) = remind_asked("remind me tomorrow at 9", eve) else { assert false; return }
+    assert r.wall == remind_at(20702u64, 9u64, 0u64)
+    // Four hours behind today, three by then: 17 hours away, not 18.
+    assert remind_end(r.wall, -180i64) - remind_end(eve, -240i64) == 17u64 * R_HOUR
+    let s = State {}
+    s.timers.now = remind_end(eve, -240i64)
+    s.timers.offer = RemindOffer { wall: eve + R_HOUR, end: remind_end(eve + R_HOUR, -240i64) }
+    assert remind_start(mut s)
+    remind_next_day(mut s, s.timers.list[0u64].id, -180i64)
+    assert s.timers.list[0u64].wall == eve + R_HOUR + DAY && s.timers.list[0u64].end - s.timers.now == 24u64 * R_HOUR
+}
+
+test "the row says when and what, and Enter keeps it and closes" {
+    let d = reminding("recuérdame llamar a Ana mañana a las 9", Tongue.Spanish)
+    assert row_name(d.s, 0u64) == "Recordarme: llamar a Ana"
+    assert remind_about(d) == "Mañana, martes 29 de diciembre, 09:00"
+    let e = reminding("remind me in 2 days to water", Tongue.English)
+    assert row_name(e.s, 0u64) == "Remind me: water" && remind_about(e) == "Wednesday, December 30, 09:00 · suggested time"
+    let y = reminding("recordar renovar el 15 de enero", Tongue.Spanish)
+    assert remind_about(y) == "Viernes 15 de enero de 2027, 09:00 · hora propuesta"
+    // Never a timer as well.
+    let m = reminding("recordar sacar la torta en 10 min", Tongue.Spanish)
+    assert row_name(m.s, 0u64) == "Recordarme: sacar la torta"
+    for i in 1u64..m.s.mac.rows.len() { assert !about_timers(m.s.mac.hits[m.s.mac.rows[i].hit]) }
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && d.s.timers.list.len() == 1u64 && d.s.timers.dirty
+    assert d.s.timers.ends == 1u64 && d.s.timers.said == "Recordatorio puesto · mañana 09:00"
+    assert d.s.habits.is_empty()
+}
+
+test "a far reminder stays off the notch until its last hour, and is no timer" {
+    let s = counting([])
+    s.timers.now = T0
+    s.timers.offer = RemindOffer { wall: T0 + 3u64 * DAY, end: T0 + 3u64 * DAY, name: "regar" }
+    assert remind_start(mut s)
+    let _ = timers_at(mut s, T0)
+    settled_timers(mut s)
+    assert figure_words(s).is_empty() && layout(s).edge.w == 185.0
+    // One wake for its last hour, and one for its end.
+    assert timers_wake(s) == (T0 + 3u64 * DAY - R_HOUR, T0 + 3u64 * DAY)
+    // Ten timers still fit, and one of them shows.
+    for i in 0u64..10u64 { assert timer_start(mut s, 7200u64 + i, "") }
+    assert !timer_start(mut s, 5u64, "")
+    let _ = timers_at(mut s, T0)
+    assert figure_words(s) == "2h00"
+    let near = counting([])
+    near.timers.offer = RemindOffer { wall: T0 + 2u64 * R_HOUR, end: T0 + 2u64 * R_HOUR }
+    assert remind_start(mut near)
+    let _ = timers_at(mut near, T0)
+    assert figure_words(near).is_empty()
+    assert timers_at(mut near, T0 + R_HOUR)
+    settled_timers(mut near)
+    assert figure_words(near) == "1h00" && layout(near).edge.w == 289.0
+}
+
+test "the list says when, and a reminder is cancelled or put off from it" {
+    let d = timing("x")
+    d.s.tongue = Tongue.Spanish
+    d.s.now = R_NOW
+    let due = remind_end(remind_at(R_DAY + 1u64, 9u64, 0u64), -180i64)
+    d.s.timers.offer = RemindOffer { wall: remind_at(R_DAY + 1u64, 9u64, 0u64), end: due, name: "regar" }
+    assert remind_start(mut d.s)
+    let _ = timers_at(mut d.s, R_NOW + 3u64 * R_HOUR)
+    send(mut d.s, Msg.Query("recordatorios"))
+    launch_answer(mut d.s, MAC_DONE, "")
+    show_it(mut d)
+    assert row_name(d.s, 0u64) == "regar" && remind_about(d) == "Mañana, martes 29 de diciembre, 09:00 · Enter lo cancela"
+    command_k(mut d)
+    let labels: Vec<str> = [row_name(d.s, i) for i in 0u64..corner_rows(d.s).len()]
+    assert labels.len() == 4u64 && labels[0u64] == "Cancelar" && labels[1u64] == "Posponer 10 min" && labels[2u64] == "Posponer 1 h" && labels[3u64] == "Un día después"
+    press(mut d, ui.KeyIn.Down)
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.timers.list[0u64].end == due + 600000u64 && d.s.timers.list[0u64].wall == remind_at(R_DAY + 1u64, 9u64, 10u64)
+    command_k(mut d)
+    press(mut d, ui.KeyIn.Down)
+    press(mut d, ui.KeyIn.Down)
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.timers.list[0u64].end == due + 600000u64 + R_HOUR
+    // The next day is the system's to place.
+    command_k(mut d)
+    for _i in 0u64..3u64 { press(mut d, ui.KeyIn.Down) }
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.timers.moving == d.s.timers.list[0u64].id
+    let listed = d.s.mac.picked
+    assert listed != 0u64
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.timers.list.is_empty() && d.s.want_open
+}
+
+test "the list of timers holds the reminders too, under their own name" {
+    let d = timing("x")
+    d.s.now = R_NOW
+    assert timer_start(mut d.s, 600u64, "pasta")
+    d.s.timers.offer = RemindOffer { wall: R_NOW + DAY, end: T0 + DAY, name: "regar" }
+    assert remind_start(mut d.s)
+    let _ = timers_at(mut d.s, T0)
+    send(mut d.s, Msg.Query("timers"))
+    launch_answer(mut d.s, MAC_DONE, "")
+    show_it(mut d)
+    assert row_name(d.s, 0u64) == "pasta" && row_name(d.s, 1u64) == "regar"
+    assert d.s.mac.heads.len() >= 2u64 && d.s.mac.heads[1u64].text == "Reminders"
+    assert timer_kind(Tongue.English, d.s.mac.hits[d.s.mac.rows[1u64].hit]) == "Reminder"
+}
+
+test "the app that is called Reminders goes first" {
+    let d = timing("x")
+    d.s.timers.offer = RemindOffer { wall: R_NOW + DAY, end: T0 + DAY, name: "regar" }
+    assert remind_start(mut d.s)
+    let _ = timers_at(mut d.s, T0)
+    send(mut d.s, Msg.Query("reminders"))
+    launch_answer(mut d.s, MAC_DONE, "0\t0\t0\t0\tReminders\tReminders\t/System/Applications/Reminders.app\n")
+    show_it(mut d)
+    assert row_name(d.s, 0u64) == "Reminders"
+}
+
+test "a reminder is told when it is due, and with when if Vlad was closed" {
+    let s = counting([])
+    s.timers.offer = RemindOffer { wall: R_NOW, end: T0, name: "llamar a Ana" }
+    assert remind_start(mut s)
+    let _ = timers_at(mut s, T0)
+    assert s.word == Word.Timer && s.timers.said == "Reminder · llamar a Ana" && s.timers.list.is_empty()
+    for (late, said) in [
+        (R_HOUR, "Recordatorio de hoy 15:00 · llamar a Ana"), (DAY, "Recordatorio de ayer 15:00 · llamar a Ana")
+        (40u64 * DAY, "Recordatorio de 28 dic 15:00 · llamar a Ana")
+    ] {
+        let back = counting([])
+        back.tongue = Tongue.Spanish
+        back.timers.offer = RemindOffer { wall: R_NOW, end: T0, name: "llamar a Ana" }
+        assert remind_start(mut back)
+        let _ = timers_at(mut back, T0 + late)
+        if back.timers.said != said { dbg(back.timers.said.clone()) }
+        assert back.timers.said == said && back.timers.ends == 1u64 && back.timers.list.is_empty()
+        // Missed, it also waits in the panel.
+        assert back.timers.pill == said
+    }
+}
+
+test "reminders are kept apart, so the timers file is as it was" {
+    provide { std.sys.MemFs } {
+        try { std.sys.Fs.make_dir_all("/r")? } catch { _ => assert false }
+        try { std.sys.Fs.write("/r/temporizadores", std.bytes.of_str("${T0}\t600000\tpasta\n"))? } catch { _ => assert false }
+        let s = State {}
+        load_timers(mut s, "/r")
+        assert s.timers.list.len() == 1u64 && s.timers.list[0u64].wall == 0u64
+        s.timers.offer = RemindOffer { wall: R_NOW + DAY, end: T0 + DAY, name: "regar" }
+        assert remind_start(mut s)
+        assert save_timers("/r", s.timers.list)
+        assert timers_text(s.timers.list) == "${T0}\t600000\tpasta\n"
+        assert reminders_text(s.timers.list) == "${T0 + DAY}\t${R_NOW + DAY}\tregar\n"
+        let back = State {}
+        load_timers(mut back, "/r")
+        assert back.timers.list.len() == 2u64 && back.timers.list[1u64].name == "regar" && back.timers.list[1u64].wall == R_NOW + DAY
+        assert back.timers.list[0u64].id != back.timers.list[1u64].id
+        // Cancelled, one more minute or a restart do not turn it into a timer.
+        timer_cancel(mut back, back.timers.list[0u64].id)
+        timer_add(mut back, back.timers.list[0u64].id)
+        assert back.timers.list[0u64].end == T0 + DAY && back.timers.list[0u64].wall == R_NOW + DAY
+        let list: Vec<Timer> = []
+        parse_reminders(mut list, "x\n1\t0\ta\n${T0}\t${R_NOW}\tok\n${T0}\t99999999999999999\ta\n")
+        assert list.len() == 1u64
+        let many = ""
+        for i in 1u64..=101u64 { many.push("${T0 + i}\t${R_NOW}\tx\n") }
+        let full: Vec<Timer> = []
+        parse_reminders(mut full, many)
+        assert full.len() == 100u64
+        assert save_timers("/r", [])
+        load_timers(mut back, "/r")
+        assert back.timers.list.is_empty()
+    }
+}

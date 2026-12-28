@@ -628,6 +628,60 @@ fn timer_screens(mut out: Vec<str>, t: Tongue) {
             out.push(s.timers.said.clone())
         }
     }
+    reminder_screens(mut out, t)
+}
+
+/// Reminders: offered, kept, listed, their actions and what is told of them.
+/// Dates too: every way of naming a day.
+fn reminder_screens(mut out: Vec<str>, t: Tongue) {
+    let now = 20815u64 * DAY + 54000000u64
+    for query in [say(t, "remind me to water tomorrow", "recuérdame regar mañana"), say(t, "reminders", "recordatorios")] {
+        let s = open_at(t, plain_clips())
+        launch_on(mut s)
+        s.turn = Spring { x: 1.0 }
+        s.query = query.clone()
+        s.now = now
+        s.timers.now = now
+        for day in [0u64, 3u64] {
+            s.timers.offer = RemindOffer { wall: now + day * DAY + 60000u64, end: now + day * DAY + 60000u64, name: "uno" }
+            assert remind_start(mut s)
+        }
+        if remind_asked(s.query, now) is .Some(asked) { remind_offer(mut s, move asked, now + DAY, now + DAY) }
+        launch_answer(mut s, MAC_DONE, "")
+        s.size.w = Spring { x: LAUNCH_W }
+        s.size.h = Spring { x: LAUNCH_H }
+        written(mut out, s)
+        for h in s.mac.hits {
+            out.push(mac_spoken(t, h, s.mac.home, s.now))
+            out.push(quick_menu(t, h))
+            out.push(quick_word(t, h))
+            out.push(quick_kind(t, h))
+        }
+    }
+    for late in [0u64, DAY] {
+        let s = State { tongue: t }
+        s.timers.offer = RemindOffer { wall: now, end: now, name: "uno" }
+        assert remind_start(mut s)
+        let _ = timers_at(mut s, now + late)
+        out.push(s.timers.said.clone())
+    }
+    let asked = [
+        say(t, "next friday", "próximo viernes"), say(t, "last friday", "viernes pasado"), say(t, "this friday", "este viernes")
+        say(t, "in 3 weeks", "en 3 semanas"), say(t, "2 days ago", "hace 2 días"), say(t, "day after tomorrow", "pasado mañana")
+        say(t, "day before yesterday", "anteayer"), say(t, "end of month", "fin de mes"), say(t, "end of year", "fin de año")
+        say(t, "first monday of march", "primer lunes de marzo"), say(t, "last day of month", "último día del mes")
+        say(t, "what day is aug 15", "qué día es 15 de agosto"), say(t, "week 32", "semana 32"), say(t, "what week is it", "qué semana es")
+        say(t, "today + 10 business days", "hoy + 10 días hábiles")
+    ]
+    for text in asked {
+        let .Some(sum) = sum_of(t, text, When { now }) else { assert false; return }
+        out.push(sum.said.clone())
+        out.push(sum.answer.clone())
+        out.push(sum.asked.clone())
+        out.push(sum.big.clone())
+        out.push(sum.asked_is.clone())
+        out.push(sum.answer_is.clone())
+    }
 }
 
 fn everything(t: Tongue) -> Vec<str> needs { Native } {

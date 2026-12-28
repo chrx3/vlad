@@ -964,7 +964,7 @@ pub fn mac_chosen(mut s: State, key: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
     else if code == ACT_MAC_COPY { mac_copy(mut s, key, false, mut cmds) }
     else if code == ACT_MAC_PATH { mac_copy(mut s, key, true, mut cmds) }
     else if code == ACT_QUICK_DELETE { drop_quick(mut s, key) }
-    else if code == ACT_TIMER_ADD { timer_row_add(mut s, key) }
+    else if code == ACT_TIMER_ADD || (code >= ACT_REMIND_TEN && code <= ACT_REMIND_DAY) { timer_row_act(mut s, key, code) }
 }
 
 // ---- what a row says ----

@@ -113,6 +113,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Open or close the launcher | Option + Space (⌥Space) |
 | See all you can do with a row of the launcher | ⌘K |
 | Set a timer | In the launcher, `10 min pasta`, `timer 5` or `1:30`; the notch counts it down and says when it is up. `timer` lists those running |
+| Set a reminder | `remind me to call Ana tomorrow at 9`: the row says when before you press Enter, up to a year ahead, with no permission and no other app. `reminders` lists them |
 | Copy again | Click a card |
 | Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |
 | Pin or unpin | The pin, when the pointer is over it, or right click |
@@ -204,7 +205,7 @@ The calculator also answers, in English or Spanish and with nothing sent anywher
 | Units (length, weight, temperature, volume, area, speed, time, data, px and rem) | `10 ft in m`, `72°F to °C`, `1.5 GB in MB`, `24 px in rem` |
 | Percentages | `20% off 80`, `15% tip on 80`, `52 as % of 900` |
 | Roots, rounding, π and other bases | `sqrt 16`, `round 3.7`, `2*pi`, `255 in hex`, `0xff in decimal` |
-| Days | `today + 45 days`, `days until 31 mar`, `days between 1 jan and 15 mar`, `monday in 3 weeks` |
+| Days | `today + 45 days`, `days until 31 mar`, `days between 1 jan and 15 mar`, `next friday`, `in 3 weeks`, `end of month`, `what week is it`, `today + 10 business days` |
 | The time elsewhere | `time in New York`, `5pm london in santiago` |
 
 **Web shortcuts.** Vlad brings `g` Google, `yt` YouTube, `gh` GitHub, `w` Wikipedia,
