@@ -196,7 +196,7 @@ fn mac_screens(mut out: Vec<str>, t: Tongue) {
 
 /// The launcher: just opened, with something of each kind, and waiting.
 fn launch_screens(mut out: Vec<str>, t: Tongue) {
-    for (query, state) in [("", MAC_DONE), ("", MAC_SEARCHING), ("u", MAC_OFF), ("uno", MAC_DONE), ("2+2", MAC_DONE), ("zzz", MAC_SEARCHING), ("uno.cl", MAC_DONE)] {
+    for (query, state) in [("", MAC_DONE), ("", MAC_SEARCHING), ("u", MAC_OFF), ("uno", MAC_DONE), ("2+2", MAC_DONE), ("zzz", MAC_SEARCHING), ("uno.cl", MAC_DONE), (":", MAC_DONE), (":zzzz", MAC_DONE), ("#f53", MAC_DONE)] {
         let s = open_at(t, plain_clips())
         launch_on(mut s)
         s.turn = Spring { x: 1.0 }
@@ -208,7 +208,7 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
         for h in s.mac.hits { out.push(mac_spoken(t, h, s.mac.home, s.now)) }
     }
     quick_screens(mut out, t)
-    for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Site, MacKind.Web] {
+    for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Site, MacKind.Web, MacKind.Glyph, MacKind.Tint] {
         out.push(mac_menu(t, kind))
         out.push(mac_kind_word(t, kind))
     }

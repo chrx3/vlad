@@ -1,0 +1,1079 @@
+namespace vlad
+
+// Emoji and signs in the launcher: ":fuego" or ":fire" lists only them, and a
+// word of three letters or more adds a few after the best results. Enter copies
+// one. The table is at the end. Pure.
+
+/// How many go along with the other results, and how many fill their own list.
+const GLYPHS_ALONG: u64 = 3u64
+const GLYPHS_MOST: u64 = 48u64
+/// Letters it takes for them to show without being asked for with ":".
+const GLYPH_LETTERS: u64 = 3u64
+
+/// What is typed after the ":" that asks for them alone.
+pub fn glyph_asked(query: str) -> Option<str> {
+    let t = query.trim()
+    if !t.starts_with(":") { return .None }
+    .Some(t[1u64..t.len()].trim().clone())
+}
+
+/// The search as the rows light it: without the ":".
+pub fn lit_query(s: State) -> str {
+    if s.launch { if glyph_asked(s.query) is .Some(words) { return words } }
+    s.query.clone()
+}
+
+// ---- the table ----
+
+/// Signs first, then emoji, then flags: what ties keeps this order.
+fn glyph_count() -> u64 { GLYPH_SIGNS.len() + GLYPH_PICTURES.len() + GLYPH_FLAGS.len() }
+
+/// One entry: what is copied, its name and words in English and in Spanish. Of
+/// a flag, the code of its country goes in the place of what is copied.
+fn glyph_line(i: u64) -> str {
+    if i < GLYPH_SIGNS.len() { return GLYPH_SIGNS[i].clone() }
+    let j = i - GLYPH_SIGNS.len()
+    if j < GLYPH_PICTURES.len() { GLYPH_PICTURES[j].clone() } else { GLYPH_FLAGS[j - GLYPH_PICTURES.len()].clone() }
+}
+
+/// A flag is the two letters of the code of its country, each as the character
+/// that stands for it in one.
+fn flag_of(code: str) -> str {
+    let out = ""
+    for i in 0u64..code.len() { std.text.push_scalar(mut out, 0x1F1E6u32 + (code.byte(i) - 65u8).to_u32()) }
+    out
+}
+
+/// The character, or characters, of an entry.
+pub fn glyph_at(i: u64) -> str {
+    let line = glyph_line(i)
+    let end = try { line.find("|")? } catch { _ => line.len() }
+    let first = line[0u64..end].clone()
+    if i >= GLYPH_SIGNS.len() + GLYPH_PICTURES.len() { flag_of(first) } else { first }
+}
+
+fn glyph_key(glyph: str) -> u64 { mac_key("vlad:glyph:${glyph}") }
+
+fn glyph_hit(t: Tongue, i: u64) -> MacHit {
+    let f = glyph_line(i).split("|")
+    let at: u64 = if t == Tongue.English { 1u64 } else { 3u64 }
+    let glyph = glyph_at(i)
+    MacHit {
+        key: glyph_key(glyph), kind: MacKind.Glyph, name: f[at].clone(), path: glyph.clone(), icon: "emoji:${glyph}"
+        about: f[at + 1u64].replace(" ", ", ")
+    }
+}
+
+/// What a row says at its end: a sign is not an emoji.
+pub fn hit_word(t: Tongue, h: MacHit) -> str {
+    if h.kind == MacKind.Glyph && !has_emoji(h.path) { return say(t, "Symbol", "Símbolo") }
+    mac_kind_word(t, h.kind)
+}
+
+// ---- what answers ----
+
+/// Whether "text" starts with a word of the search, and whether it is all of it.
+fn starts_word(text: str, word: Vec<u32>) -> (bool, bool) {
+    let i = 0u64
+    for ch in text.chars() {
+        let c: u32 = ch
+        if i == word.len() { return (true, c == 32u32 || c == 45u32 || c == 124u32) }
+        if fold_char(c) != word[i] { return (false, false) }
+        i += 1u64
+    }
+    (i == word.len(), true)
+}
+
+/// How well one word of a search answers an entry: 0 if no word of it starts
+/// with it. A whole word beats a start, one of a name one of the rest, and the
+/// first of a name the others.
+fn word_fit(line: str, word: Vec<u32>) -> u64 {
+    let best = 0u64
+    let at = 0u64
+    let field = 0u64
+    let fresh = true
+    let head = true
+    for ch in line.chars() {
+        let c: u32 = ch
+        if c == 124u32 {
+            field += 1u64
+            fresh = true
+            head = true
+        } else if c == 32u32 || c == 45u32 {
+            fresh = true
+        } else if fresh {
+            fresh = false
+            let (hit, all) = starts_word(line[at..line.len()], word)
+            if hit {
+                let named = field == 1u64 || field == 3u64
+                let points: u64 = (if named { 4u64 } else { 2u64 }) * (if all { 2u64 } else { 1u64 }) + (if named && head { 1u64 } else { 0u64 })
+                if points > best { best = points }
+            }
+            head = false
+        }
+        at += utf8_len(c).to_u64()
+    }
+    best
+}
+
+/// Those that answer all the words, best first: what was chosen before after
+/// typing this, then a whole name or code of a country, then as "word_fit" says.
+pub fn glyphs_found(s: State, words: str) -> Vec<u64> {
+    let asked = mac_words(words)
+    if asked.is_empty() { return [] }
+    let typed = habit_text(s.query)
+    let name = fold(words.trim())
+    let keys: Vec<u64> = []
+    for i in 0u64..glyph_count() {
+        let line = glyph_line(i)
+        let score = 0u64
+        for w in asked {
+            let fit = word_fit(line, w)
+            if fit == 0u64 {
+                score = 0u64
+                break
+            }
+            score += fit
+        }
+        if score == 0u64 { continue }
+        let f = line.split("|")
+        if fold(f[0u64]) == name || fold(f[1u64]) == name || fold(f[3u64]) == name { score += 16u64 }
+        if !s.habits.is_empty() { score += habit_points(s.habits, typed, glyph_key(glyph_at(i))).to_u64() }
+        keys.push(score * 10000u64 + (9999u64 - i))
+    }
+    keys.sort()
+    let out: Vec<u64> = []
+    let i = keys.len()
+    while i > 0u64 {
+        i -= 1u64
+        out.push(9999u64 - keys[i] % 10000u64)
+    }
+    out
+}
+
+/// Those the launcher saw chosen, the most chosen first and then the latest.
+fn glyphs_used(s: State) -> Vec<u64> {
+    if s.habits.is_empty() { return [] }
+    let used: Vec<(u64, u64, u64)> = []
+    for i in 0u64..glyph_count() {
+        let key = glyph_key(glyph_at(i))
+        let times = 0u64
+        let last = 0u64
+        for h in s.habits {
+            if h.key != key { continue }
+            times += h.times
+            if h.at > last { last = h.at }
+        }
+        if times > 0u64 { used.push((times, last, i)) }
+    }
+    let out: Vec<u64> = []
+    while out.len() < GLYPHS_MOST && out.len() < used.len() {
+        let best = 0u64
+        for k in 1u64..used.len() {
+            if used[k].0 > used[best].0 || (used[k].0 == used[best].0 && used[k].1 > used[best].1) { best = k }
+        }
+        out.push(used[best].2)
+        used[best] = (0u64, 0u64, used[best].2)
+    }
+    out
+}
+
+/// Where the common ones are in the table, in their order and in one pass.
+fn glyphs_common() -> Vec<u64> {
+    let at: Vec<u64> = [0u64 for _glyph in GLYPHS_COMMON]
+    for i in 0u64..glyph_count() {
+        let glyph = glyph_at(i)
+        for k in 0u64..at.len() { if GLYPHS_COMMON[k] == glyph { at[k] = i } }
+    }
+    at
+}
+
+// ---- the rows ----
+
+fn put_glyph(mut s: State, i: u64, mut y: f32) {
+    let at = add_own(mut s, glyph_hit(s.tongue, i))
+    put_row(mut s, at, mut y)
+}
+
+/// The launcher with ":" typed: only them. Alone, the ones most chosen, or some
+/// common ones. Nothing found takes no room: the middle says so.
+pub fn compose_glyphs(mut s: State, words: str, mut y: f32) -> f32 {
+    let t = s.tongue
+    let found: Vec<u64> = []
+    if words.is_empty() {
+        found = glyphs_used(s)
+        let used = !found.is_empty()
+        if !used { found = glyphs_common() }
+        put_head(mut s, if used { say(t, "Most Used", "Más usados") } else { say(t, "Emoji and Symbols", "Emojis y símbolos") }, mut y)
+    } else {
+        found = glyphs_found(s, words)
+    }
+    if found.is_empty() { return 0.0 }
+    for k in 0u64..found.len() {
+        if k == GLYPHS_MOST { break }
+        put_glyph(mut s, found[k], mut y)
+    }
+    y
+}
+
+/// After the best results, a few that answer what was typed.
+pub fn add_glyphs(mut s: State, typed: str, mut y: f32) {
+    if letters_in(typed) < GLYPH_LETTERS { return }
+    let found = glyphs_found(s, typed)
+    for k in 0u64..found.len() {
+        if k == GLYPHS_ALONG { break }
+        put_glyph(mut s, found[k], mut y)
+    }
+}
+
+/// The first row Enter may take by itself: not an emoji that came along without
+/// being asked for, or a word sent to the web would be lost to one.
+pub fn first_sure(s: State) -> u64 {
+    if glyph_asked(s.query) is .Some(_) { return 0u64 }
+    for i in 0u64..s.mac.rows.len() {
+        if s.mac.hits[s.mac.rows[i].hit].kind != MacKind.Glyph { return i }
+    }
+    0u64
+}
+
+// ---- data ----
+
+const GLYPHS_COMMON: [str; 24] = [
+    "😂", "❤️", "👍", "🙏", "😊", "🔥", "🎉", "✅", "🤣", "😍", "😭", "🥰",
+    "👀", "✨", "💪", "👏", "🤔", "😅", "🚀", "👌", "❌", "→", "✓", "•",
+]
+
+const GLYPH_SIGNS: [str; 91] = [
+    "→|Right arrow|next to|Flecha derecha|siguiente hacia",
+    "←|Left arrow|back previous|Flecha izquierda|atrás anterior",
+    "↑|Up arrow|increase|Flecha arriba|subir sube",
+    "↓|Down arrow|decrease|Flecha abajo|bajar baja",
+    "↔|Left right arrow|both horizontal|Flecha doble horizontal|ambos lados",
+    "↕|Up down arrow|both vertical|Flecha doble vertical|arriba abajo",
+    "⇒|Double right arrow|implies then|Flecha doble derecha|implica entonces",
+    "⇐|Double left arrow|implied|Flecha doble izquierda|implicado",
+    "⇔|Double both arrow|equivalent iff|Flecha doble ambas|equivalente",
+    "↗|Up right arrow|diagonal increase|Flecha arriba derecha|diagonal sube",
+    "↘|Down right arrow|diagonal decrease|Flecha abajo derecha|diagonal baja",
+    "↖|Up left arrow|diagonal|Flecha arriba izquierda|diagonal",
+    "↙|Down left arrow|diagonal|Flecha abajo izquierda|diagonal",
+    "↩|Return arrow|undo back reply|Flecha de vuelta|volver deshacer responder",
+    "↻|Clockwise arrow|reload redo refresh|Flecha circular|recargar rehacer actualizar",
+    "⌘|Command key|cmd mac shortcut|Tecla comando|cmd mac atajo",
+    "⌥|Option key|alt mac shortcut|Tecla opción|alt mac atajo",
+    "⇧|Shift key|uppercase mac shortcut|Tecla mayúsculas|shift mac atajo",
+    "⌃|Control key|ctrl mac shortcut|Tecla control|ctrl mac atajo",
+    "⏎|Return key|enter newline|Tecla retorno|intro enter salto",
+    "⌫|Delete key|backspace erase|Tecla borrar|retroceso suprimir",
+    "⇥|Tab key|indent|Tecla tabulador|tab sangría",
+    "⎋|Escape key|esc cancel|Tecla escape|esc cancelar",
+    "⇪|Caps lock key|uppercase|Tecla bloqueo mayúsculas|fijas",
+    "€|Euro|money currency eur|Euro|dinero moneda eur",
+    "£|Pound sterling|money currency gbp|Libra esterlina|dinero moneda gbp",
+    "¥|Yen|money currency yuan jpy|Yen|dinero moneda yuan jpy",
+    "¢|Cent|money currency|Centavo|dinero moneda céntimo",
+    "₩|Won|money currency korea|Won|dinero moneda corea",
+    "₹|Rupee|money currency india|Rupia|dinero moneda india",
+    "₿|Bitcoin|money currency crypto btc|Bitcoin|dinero moneda cripto btc",
+    "°|Degree|degrees temperature celsius angle|Grado|grados temperatura celsius ángulo",
+    "±|Plus minus|math tolerance|Más menos|matemática tolerancia",
+    "×|Multiplication sign|times math|Signo de multiplicación|por matemática",
+    "÷|Division sign|divide math|Signo de división|dividir matemática",
+    "≠|Not equal|math different|Distinto de|matemática diferente desigual",
+    "≈|Almost equal|approximately math|Aproximadamente igual|casi matemática",
+    "≤|Less or equal|math|Menor o igual|matemática",
+    "≥|Greater or equal|math|Mayor o igual|matemática",
+    "∞|Infinity|math forever|Infinito|matemática siempre",
+    "√|Square root|math radical|Raíz cuadrada|matemática radical",
+    "π|Pi|math greek circle|Pi|matemática griego círculo",
+    "Ω|Omega|ohm greek resistance|Omega|ohm ohmio griego resistencia",
+    "µ|Micro|mu greek|Micro|mu griego",
+    "∑|Sum sign|sigma total math|Sumatoria|sigma suma total",
+    "∆|Delta|change difference greek|Delta|cambio diferencia griego",
+    "∫|Integral|calculus math|Integral|cálculo matemática",
+    "∈|Element of|belongs set math|Pertenece a|elemento conjunto matemática",
+    "©|Copyright|rights|Derechos de autor|copyright reservados",
+    "®|Registered|trademark brand|Marca registrada|registro",
+    "™|Trademark|brand tm|Marca comercial|tm",
+    "§|Section sign|legal law paragraph|Signo de sección|legal ley apartado",
+    "¶|Pilcrow|paragraph|Calderón|párrafo",
+    "†|Dagger|cross footnote|Cruz tipográfica|daga nota",
+    "•|Bullet|dot list point|Viñeta|punto lista bolo",
+    "·|Middle dot|interpunct separator|Punto medio|separador",
+    "…|Ellipsis|dots more|Puntos suspensivos|elipsis",
+    "—|Em dash|long hyphen|Raya|guion largo",
+    "–|En dash|hyphen range|Semirraya|guion medio rango",
+    "«|Left angle quote|quotes guillemet|Comilla latina izquierda|comillas angulares",
+    "»|Right angle quote|quotes guillemet|Comilla latina derecha|comillas angulares",
+    "“|Left quote|quotes curly|Comilla de apertura|comillas tipográficas",
+    "”|Right quote|quotes curly|Comilla de cierre|comillas tipográficas",
+    "¿|Inverted question mark|spanish opening|Signo de interrogación inicial|abre pregunta",
+    "¡|Inverted exclamation mark|spanish opening|Signo de exclamación inicial|abre admiración",
+    "½|One half|fraction|Un medio|fracción mitad",
+    "¼|One quarter|fraction fourth|Un cuarto|fracción",
+    "¾|Three quarters|fraction|Tres cuartos|fracción",
+    "⅓|One third|fraction|Un tercio|fracción",
+    "⅔|Two thirds|fraction|Dos tercios|fracción",
+    "¹|Superscript one|power footnote|Superíndice uno|exponente",
+    "²|Squared|superscript two power|Al cuadrado|superíndice exponente",
+    "³|Cubed|superscript three power|Al cubo|superíndice exponente",
+    "‰|Per mille|thousand|Por mil|permil",
+    "✓|Check mark|tick done ok yes|Marca de verificación|visto listo ok sí palomita",
+    "✗|Cross mark|no wrong x|Equis|no mal cruz tachar",
+    "★|Black star|favorite rating|Estrella rellena|favorito",
+    "☆|White star|favorite rating empty|Estrella hueca|favorito vacía",
+    "●|Black circle|dot bullet|Círculo relleno|punto",
+    "○|White circle|empty bullet|Círculo hueco|vacío",
+    "■|Black square|box|Cuadrado relleno|caja",
+    "□|White square|box empty checkbox|Cuadrado hueco|caja casilla",
+    "▲|Black triangle up|increase|Triángulo arriba|sube",
+    "▼|Black triangle down|decrease|Triángulo abajo|baja",
+    "◆|Black diamond|rhombus|Rombo relleno|diamante",
+    "♪|Musical note|music song|Corchea|nota música canción",
+    "♫|Musical notes|music song beamed|Corcheas|notas música canción",
+    "♠|Spade suit|cards|Pica|naipes cartas",
+    "♣|Club suit|cards clover|Trébol de naipes|cartas",
+    "♥|Card suit hearts|cards|Naipe de corazones|cartas",
+    "♦|Card suit diamonds|cards|Naipe de diamantes|cartas",
+]
+
+const GLYPH_PICTURES: [str; 623] = [
+    // Faces.
+    "😂|Face with tears of joy|laugh lol funny crying haha|Cara llorando de risa|risa lol jaja gracioso lágrimas",
+    "🤣|Rolling on the floor laughing|rofl lol funny laugh|Revolcándose de risa|risa lol jaja carcajada",
+    "😀|Grinning face|happy smile|Cara sonriendo|feliz alegre sonrisa",
+    "😃|Grinning face with big eyes|happy joy smile|Cara sonriendo con ojos grandes|feliz alegre sonrisa",
+    "😄|Grinning face with smiling eyes|happy laugh smile|Cara riendo con ojos felices|feliz risa sonrisa",
+    "😁|Beaming face|grin happy teeth|Cara radiante|sonrisa dientes feliz",
+    "😆|Squinting face laughing|laugh haha|Cara riendo con ojos cerrados|risa jaja",
+    "😅|Grinning face with sweat|relief nervous laugh|Sonrisa con sudor|alivio nervios risa uf",
+    "🙂|Slightly smiling face|smile ok|Cara sonriendo levemente|sonrisa bien",
+    "🙃|Upside down face|irony sarcasm silly|Cara al revés|ironía sarcasmo",
+    "😉|Winking face|wink flirt|Cara guiñando|guiño coqueto",
+    "😊|Smiling face with blush|happy blush smile|Cara feliz con sonrojo|sonrisa rubor contento",
+    "😇|Smiling face with halo|angel innocent|Cara con aureola|ángel inocente santo",
+    "🥰|Smiling face with hearts|love adore affection|Cara sonriendo con corazones|amor enamorado cariño",
+    "😍|Heart eyes|love crush wow|Ojos de corazón|amor enamorado encanta",
+    "🤩|Star struck|wow excited amazed|Cara con estrellas|guau emocionado increíble",
+    "😘|Face blowing a kiss|love kiss|Cara lanzando un beso|beso amor",
+    "🥲|Smiling face with tear|grateful touched sad|Sonrisa con lágrima|emocionado agradecido pena",
+    "😋|Face savoring food|yum delicious tasty|Cara saboreando|rico delicioso ñam",
+    "😛|Face with tongue|playful silly|Cara sacando la lengua|broma burla",
+    "😜|Winking face with tongue|joke crazy|Guiño con lengua afuera|broma loco",
+    "🤪|Zany face|crazy goofy wild|Cara loca|loco chiflado",
+    "😝|Squinting face with tongue|silly yuck|Lengua afuera con ojos cerrados|burla",
+    "🤑|Money mouth face|rich cash|Cara de dinero|plata rico dinero",
+    "🤗|Hugging face|hug embrace|Cara abrazando|abrazo",
+    "🤭|Face with hand over mouth|oops giggle|Cara tapándose la boca|ups risita",
+    "🤫|Shushing face|quiet secret silence|Cara pidiendo silencio|callar secreto shh",
+    "🤔|Thinking face|hmm doubt wonder|Cara pensando|duda hmm pensar",
+    "🫡|Saluting face|yes sir respect|Cara saludando|a la orden respeto",
+    "🤐|Zipper mouth face|secret sealed|Cara con cremallera|secreto callado",
+    "🤨|Face with raised eyebrow|skeptic suspicious|Ceja levantada|sospecha escéptico",
+    "😐|Neutral face|meh blank|Cara neutral|serio indiferente",
+    "😑|Expressionless face|blank meh|Cara sin expresión|serio",
+    "😶|Face without mouth|silent speechless|Cara sin boca|mudo silencio",
+    "😏|Smirking face|smug sly|Sonrisa pícara|picardía presumido",
+    "😒|Unamused face|bored annoyed|Cara de fastidio|aburrido molesto",
+    "🙄|Face with rolling eyes|whatever annoyed|Ojos en blanco|fastidio obvio",
+    "😬|Grimacing face|awkward nervous yikes|Cara de mueca|incómodo nervios",
+    "😮‍💨|Face exhaling|sigh relief tired|Cara suspirando|suspiro alivio cansado",
+    "😌|Relieved face|calm peaceful|Cara aliviada|alivio calma paz",
+    "😔|Pensive face|sad regret|Cara pensativa|triste pena",
+    "🤤|Drooling face|want hungry|Cara babeando|antojo hambre baba",
+    "😴|Sleeping face|zzz tired night|Cara durmiendo|sueño dormir zzz",
+    "😷|Face with medical mask|sick covid doctor|Cara con mascarilla|enfermo covid barbijo",
+    "🤒|Face with thermometer|sick fever ill|Cara con termómetro|enfermo fiebre",
+    "🤕|Face with head bandage|hurt injury|Cara con venda|herido golpe",
+    "🤢|Nauseated face|sick gross|Cara con náuseas|asco mareo",
+    "🤮|Vomiting face|puke sick gross|Cara vomitando|vómito asco",
+    "🤧|Sneezing face|achoo cold allergy|Cara estornudando|resfrío alergia achís",
+    "🥵|Hot face|heat sweating|Cara con calor|calor sudor acalorado",
+    "🥶|Cold face|freezing frozen|Cara con frío|frío congelado helado",
+    "🥴|Woozy face|drunk dizzy|Cara aturdida|borracho mareado",
+    "😵|Face with crossed out eyes|dizzy dead knocked|Cara mareada|mareo noqueado",
+    "🤯|Exploding head|mind blown shock|Cabeza explotando|mente alucinante asombro",
+    "🤠|Cowboy hat face|western|Cara con sombrero vaquero|vaquero",
+    "🥳|Partying face|celebrate birthday party|Cara de fiesta|celebrar cumpleaños festejo",
+    "😎|Smiling face with sunglasses|cool summer|Cara con lentes de sol|genial gafas verano",
+    "🤓|Nerd face|geek glasses smart|Cara de nerd|ñoño gafas listo",
+    "🧐|Face with monocle|inspect curious|Cara con monóculo|revisar curioso examinar",
+    "😕|Confused face|unsure|Cara confundida|duda confusión",
+    "😟|Worried face|concern nervous|Cara preocupada|preocupación",
+    "🙁|Slightly frowning face|sad|Cara un poco triste|pena",
+    "☹️|Frowning face|sad unhappy|Cara triste|pena infeliz",
+    "😮|Face with open mouth|wow surprise|Cara con boca abierta|sorpresa guau",
+    "😲|Astonished face|shock amazed omg|Cara asombrada|impacto sorpresa",
+    "😳|Flushed face|embarrassed shy blush|Cara sonrojada|vergüenza pena rubor",
+    "🥺|Pleading face|please puppy eyes beg|Cara suplicante|porfa ruego ojitos",
+    "🥹|Face holding back tears|touched proud|Cara aguantando lágrimas|emocionado orgullo",
+    "😨|Fearful face|scared fear|Cara con miedo|temor susto",
+    "😰|Anxious face with sweat|nervous stress|Cara ansiosa|ansiedad estrés nervios",
+    "😥|Sad but relieved face|phew|Cara triste aliviada|uf alivio",
+    "😢|Crying face|sad tear|Cara llorando|triste llanto lágrima pena",
+    "😭|Loudly crying face|sob tears sad bawling|Cara llorando a mares|llanto triste lágrimas llorar",
+    "😱|Face screaming in fear|scream horror omg|Cara gritando de miedo|grito horror susto",
+    "😞|Disappointed face|sad let down|Cara decepcionada|decepción triste",
+    "😩|Weary face|tired fed up|Cara agotada|cansancio harto",
+    "🥱|Yawning face|bored sleepy|Cara bostezando|bostezo aburrido sueño",
+    "😤|Face with steam from nose|triumph angry proud|Cara resoplando|orgullo enojo bufido",
+    "😡|Enraged face|angry mad rage|Cara enfurecida|enojo furia rabia",
+    "😠|Angry face|mad|Cara enojada|enfado molesto",
+    "🤬|Face with symbols on mouth|swearing cursing angry|Cara insultando|garabatos groserías furia",
+    "😈|Smiling face with horns|devil mischief|Diablo sonriente|diablo travieso",
+    "👿|Angry face with horns|devil demon|Diablo enojado|demonio",
+    "💀|Skull|dead death lol|Calavera|muerto muerte",
+    "☠️|Skull and crossbones|danger poison death|Calavera con huesos|peligro veneno pirata",
+    "💩|Pile of poo|poop crap|Caca|popó mierda",
+    "🤡|Clown face|joker circus|Payaso|circo",
+    "👻|Ghost|halloween spooky boo|Fantasma|susto halloween",
+    "👽|Alien|ufo space|Extraterrestre|alien ovni marciano",
+    "🤖|Robot|bot ai machine|Robot|bot máquina ia",
+    "🙈|See no evil monkey|shy hide|Mono que no ve|vergüenza ojos",
+    "🙉|Hear no evil monkey|ears|Mono que no oye|oídos",
+    "🙊|Speak no evil monkey|secret oops|Mono que no habla|secreto ups",
+    // Hands and people.
+    "👍|Thumbs up|like yes good ok approve|Pulgar arriba|bien sí ok dale apruebo gusta",
+    "👎|Thumbs down|dislike no bad|Pulgar abajo|mal no rechazo",
+    "👌|OK hand|perfect fine|Gesto de ok|perfecto bien vale",
+    "🙏|Folded hands|please thanks pray highfive|Manos juntas|gracias porfa rezar favor",
+    "👏|Clapping hands|applause bravo congrats|Aplausos|bravo felicidades aplaudir",
+    "🙌|Raising hands|hooray celebrate praise|Manos arriba|celebrar viva eso",
+    "💪|Flexed biceps|strong muscle gym power|Bíceps|fuerza fuerte gimnasio músculo ánimo",
+    "👋|Waving hand|hello hi bye wave|Mano saludando|hola chao adiós saludo",
+    "✋|Raised hand|stop highfive|Mano levantada|alto para",
+    "🤌|Pinched fingers|italian what|Dedos juntos|italiano qué",
+    "🤏|Pinching hand|small little|Gesto de poquito|pequeño poco",
+    "✌️|Victory hand|peace two|Victoria|paz dos",
+    "🤞|Crossed fingers|luck hope|Dedos cruzados|suerte ojalá",
+    "🤟|Love you gesture|rock|Gesto de te quiero|rock",
+    "🤘|Sign of the horns|rock metal|Cuernos|rock metal",
+    "🤙|Call me hand|shaka phone|Gesto de llámame|shaka teléfono",
+    "👈|Pointing left|point|Señalar a la izquierda|apuntar dedo",
+    "👉|Pointing right|point|Señalar a la derecha|apuntar dedo",
+    "👆|Pointing up|point above|Señalar arriba|apuntar dedo",
+    "👇|Pointing down|point below|Señalar abajo|apuntar dedo",
+    "☝️|Index pointing up|one attention|Dedo índice arriba|uno atención",
+    "🖕|Middle finger|rude|Dedo del medio|grosería",
+    "👊|Oncoming fist|punch bump|Puño de frente|golpe choca",
+    "✊|Raised fist|power solidarity|Puño en alto|fuerza lucha",
+    "🤝|Handshake|deal agreement partner|Apretón de manos|trato acuerdo socio",
+    "✍️|Writing hand|write sign note|Mano escribiendo|escribir firmar anotar",
+    "💅|Nail polish|nails sassy|Pintarse las uñas|uñas esmalte",
+    "🤳|Selfie|phone camera|Selfi|foto teléfono",
+    "👂|Ear|hear listen|Oreja|oír escuchar oído",
+    "🧠|Brain|smart mind think|Cerebro|mente inteligente pensar",
+    "🦷|Tooth|dentist|Diente|dentista muela",
+    "👀|Eyes|look see watching|Ojos|mirar ver ojo",
+    "👁️|Eye|look see|Ojo|mirar ver",
+    "💋|Kiss mark|lips love|Marca de beso|labios amor",
+    "👶|Baby|child infant|Bebé|niño guagua",
+    "👨|Man|male|Hombre|varón señor",
+    "👩|Woman|female|Mujer|señora dama",
+    "👴|Old man|grandpa|Anciano|abuelo",
+    "👵|Old woman|grandma|Anciana|abuela",
+    "🤷|Person shrugging|idk whatever dunno|Encogerse de hombros|ni idea qué sé yo",
+    "🤦|Person facepalming|facepalm doh|Palmada en la cara|facepalm no puede ser",
+    "🙋|Person raising hand|question me|Levantar la mano|yo pregunta",
+    "🙅|Person gesturing no|stop forbidden|Gesto de no|prohibido nunca",
+    "🙆|Person gesturing ok|yes|Gesto de ok con brazos|sí",
+    "💁|Person tipping hand|info help sassy|Persona informando|información ayuda",
+    "🙇|Person bowing|sorry respect|Reverencia|perdón respeto disculpa",
+    "🧑‍💻|Technologist|developer programmer coder computer|Persona programando|programador desarrollador informático",
+    "🧑‍🍳|Cook|chef kitchen|Persona cocinera|chef cocina",
+    "🧑‍🔧|Mechanic|repair fix|Persona mecánica|mecánico arreglar",
+    "🧑‍🚀|Astronaut|space|Astronauta|espacio",
+    "🕵️|Detective|spy search|Detective|espía investigar",
+    "🦸|Superhero|hero power|Superhéroe|héroe",
+    "🎅|Santa Claus|christmas|Papá Noel|navidad viejito pascuero santa",
+    "🤰|Pregnant woman|baby expecting|Mujer embarazada|embarazo",
+    "🏃|Person running|run exercise hurry|Persona corriendo|correr apuro ejercicio",
+    "💃|Woman dancing|dance party|Mujer bailando|baile bailar fiesta",
+    "🕺|Man dancing|dance disco|Hombre bailando|baile bailar",
+    "🧘|Person in lotus position|yoga meditate zen|Persona meditando|yoga meditar zen",
+    "👪|Family|parents children|Familia|padres hijos",
+    "🗣️|Speaking head|talk speak voice|Cabeza hablando|hablar voz",
+    "👤|Bust in silhouette|user profile person|Silueta de persona|usuario perfil",
+    "👥|Busts in silhouette|users team group|Siluetas de personas|usuarios equipo grupo",
+    "👣|Footprints|steps|Huellas|pasos pies",
+    // Hearts and marks of feeling.
+    "❤️|Heart|red love like|Corazón|rojo amor gusta",
+    "🧡|Orange heart|love|Corazón naranja|amor anaranjado",
+    "💛|Yellow heart|love friendship|Corazón amarillo|amor amistad",
+    "💚|Green heart|love|Corazón verde|amor",
+    "💙|Blue heart|love|Corazón azul|amor",
+    "🩵|Light blue heart|love|Corazón celeste|amor",
+    "💜|Purple heart|love|Corazón morado|amor violeta",
+    "🩷|Pink heart|love|Corazón rosado|amor rosa",
+    "🖤|Black heart|love dark|Corazón negro|amor",
+    "🤍|White heart|love|Corazón blanco|amor",
+    "🤎|Brown heart|love|Corazón café|amor marrón",
+    "💔|Broken heart|sad breakup|Corazón roto|triste desamor ruptura",
+    "❤️‍🔥|Heart on fire|passion love|Corazón en llamas|pasión amor fuego",
+    "❤️‍🩹|Mending heart|healing recover|Corazón curándose|sanar recuperación",
+    "💕|Two hearts|love|Dos corazones|amor cariño",
+    "💖|Sparkling heart|love shine|Corazón brillante|amor brillo",
+    "💘|Heart with arrow|cupid love|Corazón flechado|cupido amor flecha",
+    "💌|Love letter|mail|Carta de amor|correo",
+    "💯|Hundred points|100 perfect score agree|Cien puntos|100 perfecto exacto",
+    "💢|Anger symbol|angry|Símbolo de enojo|rabia",
+    "💥|Collision|boom explosion crash|Explosión|choque boom golpe",
+    "💦|Sweat droplets|water splash|Gotas de sudor|agua salpicar",
+    "💨|Dashing away|fast wind run|Ráfaga|rápido viento",
+    "💬|Speech balloon|comment chat message|Globo de diálogo|comentario chat mensaje",
+    "💭|Thought balloon|thinking dream|Globo de pensamiento|pensar sueño",
+    "💤|Zzz|sleep tired|Zzz|dormir sueño",
+    // Animals.
+    "🐶|Dog face|puppy pet|Cara de perro|perrito mascota can",
+    "🐕|Dog|pet|Perro|mascota can",
+    "🐺|Wolf|wild|Lobo|salvaje",
+    "🦊|Fox|wild|Zorro|salvaje",
+    "🐱|Cat face|kitty pet|Cara de gato|gatito mascota michi",
+    "🐈|Cat|pet|Gato|mascota michi",
+    "🦁|Lion|king wild|León|rey salvaje",
+    "🐯|Tiger face|wild|Cara de tigre|salvaje",
+    "🐴|Horse face|pony|Cara de caballo|poni",
+    "🐎|Horse|race|Caballo|carrera",
+    "🦄|Unicorn|magic|Unicornio|magia",
+    "🐮|Cow face|milk|Cara de vaca|leche",
+    "🐄|Cow|milk|Vaca|leche",
+    "🐷|Pig face|pork|Cara de cerdo|chancho puerco",
+    "🐑|Ewe|sheep wool|Oveja|lana cordero",
+    "🦙|Llama|alpaca andes|Llama|alpaca andes",
+    "🐘|Elephant|big|Elefante|grande",
+    "🐭|Mouse face|rodent|Cara de ratón|roedor",
+    "🐰|Rabbit face|bunny|Cara de conejo|conejito",
+    "🐻|Bear|wild teddy|Oso|peluche",
+    "🐨|Koala|australia|Koala|australia",
+    "🐼|Panda|bear china|Panda|oso",
+    "🐾|Paw prints|pet tracks|Huellas de patas|mascota patitas",
+    "🦃|Turkey|thanksgiving|Pavo|cena",
+    "🐔|Chicken|hen|Gallina|pollo",
+    "🐤|Baby chick|bird|Pollito|ave",
+    "🐦|Bird|tweet|Pájaro|ave",
+    "🐧|Penguin|linux cold|Pingüino|linux frío",
+    "🕊️|Dove|peace|Paloma|paz",
+    "🦅|Eagle|bird|Águila|ave",
+    "🦆|Duck|quack bird|Pato|ave",
+    "🦉|Owl|wise night|Búho|lechuza noche sabio",
+    "🦜|Parrot|talk bird|Loro|papagayo ave",
+    "🐸|Frog|toad|Rana|sapo",
+    "🐊|Crocodile|alligator|Cocodrilo|caimán",
+    "🐢|Turtle|slow tortoise|Tortuga|lento",
+    "🐍|Snake|python serpent|Serpiente|culebra víbora python",
+    "🐉|Dragon|fantasy|Dragón|fantasía",
+    "🦖|T rex|dinosaur|Tiranosaurio|dinosaurio rex",
+    "🐳|Spouting whale|sea docker|Ballena lanzando agua|mar docker",
+    "🐋|Whale|sea big|Ballena|mar",
+    "🐬|Dolphin|sea flipper|Delfín|mar",
+    "🐟|Fish|sea food|Pez|pescado mar",
+    "🐠|Tropical fish|sea reef|Pez tropical|mar arrecife",
+    "🦈|Shark|sea danger|Tiburón|mar",
+    "🐙|Octopus|sea|Pulpo|mar",
+    "🦀|Crab|rust sea|Cangrejo|jaiba mar",
+    "🦐|Shrimp|prawn seafood|Camarón|gamba marisco",
+    "🐌|Snail|slow|Caracol|lento",
+    "🦋|Butterfly|pretty insect|Mariposa|insecto",
+    "🐛|Bug|caterpillar error|Oruga|bicho error gusano",
+    "🐜|Ant|insect|Hormiga|insecto",
+    "🐝|Honeybee|bee insect|Abeja|insecto miel",
+    "🐞|Lady beetle|ladybug luck|Mariquita|chinita suerte",
+    "🦟|Mosquito|bite insect|Mosquito|zancudo",
+    "🦠|Microbe|virus germ bacteria|Microbio|virus germen bacteria",
+    // Plants, sky and weather.
+    "💐|Bouquet|flowers gift|Ramo de flores|regalo",
+    "🌸|Cherry blossom|flower spring sakura|Flor de cerezo|primavera sakura",
+    "🌹|Rose|flower love|Rosa|flor amor",
+    "🌻|Sunflower|flower summer|Girasol|flor verano",
+    "🌷|Tulip|flower spring|Tulipán|flor primavera",
+    "🌱|Seedling|plant grow sprout|Brote|planta crecer semilla",
+    "🌳|Deciduous tree|forest nature|Árbol|bosque naturaleza",
+    "🌴|Palm tree|beach tropical|Palmera|playa tropical",
+    "🌵|Cactus|desert|Cactus|desierto",
+    "🌿|Herb|leaf plant|Hierba|hoja planta",
+    "☘️|Shamrock|irish clover|Trébol|irlanda",
+    "🍀|Four leaf clover|luck|Trébol de cuatro hojas|suerte",
+    "🍁|Maple leaf|autumn canada|Hoja de arce|otoño canadá",
+    "🍂|Fallen leaf|autumn|Hojas secas|otoño",
+    "🍄|Mushroom|fungus|Hongo|seta champiñón callampa",
+    "🌍|Globe Europe and Africa|earth world planet|Globo Europa y África|tierra mundo planeta",
+    "🌎|Globe Americas|earth world planet|Globo de América|tierra mundo planeta",
+    "🌐|Globe with meridians|internet web world|Globo con meridianos|internet web mundo",
+    "🌙|Crescent moon|night sleep|Luna creciente|noche dormir",
+    "🌕|Full moon|night|Luna llena|noche",
+    "🌞|Sun with face|summer happy|Sol con cara|verano feliz",
+    "☀️|Sun|sunny weather summer|Sol|soleado clima verano",
+    "⛅|Sun behind cloud|weather cloudy|Parcialmente nublado|clima",
+    "☁️|Cloud|weather sky|Nube|clima nublado cielo",
+    "🌧️|Cloud with rain|weather rainy|Lluvia|clima llover nube",
+    "⛈️|Cloud with lightning and rain|storm|Tormenta|clima truenos",
+    "❄️|Snowflake|cold winter snow|Copo de nieve|frío invierno",
+    "🌪️|Tornado|storm twister|Tornado|huracán",
+    "🌈|Rainbow|color pride|Arcoíris|colores orgullo",
+    "☔|Umbrella with rain drops|weather|Paraguas con gotas|lluvia",
+    "⚡|High voltage|lightning zap fast energy|Rayo|electricidad rápido energía",
+    "🔥|Fire|flame hot burn lit|Fuego|llama caliente quemar",
+    "💧|Droplet|water tear|Gota|agua lágrima",
+    "🌊|Water wave|sea ocean surf|Ola|mar océano agua",
+    "⭐|Star|favorite rating|Estrella|favorito",
+    "🌟|Glowing star|shine|Estrella brillante|brillo",
+    "✨|Sparkles|shine magic new clean|Destellos|brillo magia nuevo limpio chispas",
+    "🪐|Ringed planet|saturn space|Planeta con anillos|saturno espacio",
+    "🌋|Volcano|eruption|Volcán|erupción",
+    "⛰️|Mountain|nature|Montaña|cerro",
+    // Food and drink.
+    "🍇|Grapes|fruit wine|Uvas|fruta vino",
+    "🍉|Watermelon|fruit summer|Sandía|fruta verano",
+    "🍋|Lemon|citrus fruit|Limón|fruta cítrico",
+    "🍌|Banana|fruit|Plátano|banana fruta",
+    "🍍|Pineapple|fruit|Piña|ananá fruta",
+    "🥭|Mango|fruit|Mango|fruta",
+    "🍎|Red apple|fruit|Manzana roja|fruta",
+    "🍑|Peach|fruit butt|Durazno|melocotón fruta",
+    "🍒|Cherries|fruit|Cerezas|guinda fruta",
+    "🍓|Strawberry|fruit|Frutilla|fresa fruta",
+    "🥝|Kiwi|fruit|Kiwi|fruta",
+    "🥥|Coconut|tropical|Coco|tropical",
+    "🥑|Avocado|guacamole|Palta|aguacate guacamole",
+    "🍆|Eggplant|vegetable|Berenjena|verdura",
+    "🥔|Potato|vegetable|Papa|patata verdura",
+    "🥕|Carrot|vegetable|Zanahoria|verdura",
+    "🌽|Ear of corn|maize|Choclo|maíz elote",
+    "🌶️|Hot pepper|chili spicy|Ají|chile picante",
+    "🥒|Cucumber|vegetable pickle|Pepino|verdura",
+    "🥦|Broccoli|vegetable|Brócoli|verdura",
+    "🧅|Onion|vegetable|Cebolla|verdura",
+    "🥜|Peanuts|nut|Maní|cacahuate fruto",
+    "🍞|Bread|loaf|Pan|hogaza",
+    "🥐|Croissant|breakfast french|Medialuna|croissant desayuno",
+    "🥖|Baguette|bread french|Baguette|pan francés",
+    "🥞|Pancakes|breakfast|Panqueques|hotcakes desayuno",
+    "🧀|Cheese wedge|dairy|Queso|lácteo",
+    "🍗|Poultry leg|chicken|Muslo de pollo|pata comida",
+    "🥩|Cut of meat|steak beef bbq|Corte de carne|bistec asado parrilla",
+    "🥓|Bacon|breakfast|Tocino|panceta beicon",
+    "🍔|Hamburger|burger food|Hamburguesa|comida",
+    "🍟|French fries|chips|Papas fritas|patatas",
+    "🍕|Pizza|slice food|Pizza|comida",
+    "🌭|Hot dog|sausage|Completo|hot dog salchicha pancho",
+    "🥪|Sandwich|lunch|Sándwich|emparedado",
+    "🌮|Taco|mexican|Taco|mexicano",
+    "🌯|Burrito|mexican wrap|Burrito|mexicano",
+    "🥚|Egg|food|Huevo|comida",
+    "🍳|Cooking|fried egg pan breakfast|Cocinando|huevo frito sartén",
+    "🍲|Pot of food|stew soup|Guiso|olla cazuela sopa",
+    "🥗|Green salad|healthy|Ensalada|sano",
+    "🍿|Popcorn|movie cinema|Cabritas|palomitas pochoclo cine",
+    "🍚|Cooked rice|food|Arroz|comida",
+    "🍜|Steaming bowl|ramen noodles|Ramen|fideos sopa",
+    "🍝|Spaghetti|pasta italian|Espagueti|pasta tallarines",
+    "🍣|Sushi|japanese fish|Sushi|japonés",
+    "🥟|Dumpling|empanada gyoza|Empanada|dumpling gyoza",
+    "🍦|Soft ice cream|dessert|Helado de máquina|postre",
+    "🍩|Doughnut|donut sweet|Dona|rosquilla dulce",
+    "🍪|Cookie|biscuit sweet|Galleta|dulce",
+    "🎂|Birthday cake|party celebrate|Torta de cumpleaños|pastel fiesta",
+    "🍰|Shortcake|cake dessert slice|Trozo de torta|pastel postre",
+    "🧁|Cupcake|sweet|Magdalena|cupcake quequito",
+    "🍫|Chocolate bar|sweet candy|Chocolate|barra dulce",
+    "🍯|Honey pot|sweet|Miel|tarro dulce",
+    "🥛|Glass of milk|drink|Vaso de leche|bebida",
+    "☕|Hot beverage|coffee tea cup|Café|té taza bebida",
+    "🍵|Teacup without handle|green tea matcha|Taza de té|té verde",
+    "🍾|Bottle with popping cork|champagne celebrate|Botella descorchada|champaña celebrar",
+    "🍷|Wine glass|drink|Copa de vino|vino tinto",
+    "🍸|Cocktail glass|martini drink bar|Cóctel|trago bar",
+    "🍹|Tropical drink|cocktail vacation|Trago tropical|cóctel vacaciones",
+    "🍺|Beer mug|drink|Cerveza|jarra chela",
+    "🍻|Clinking beer mugs|cheers|Brindis con cervezas|salud chelas",
+    "🥂|Clinking glasses|cheers toast celebrate|Brindis|salud copas celebrar",
+    "🥃|Tumbler glass|whisky drink|Vaso de licor|whisky trago",
+    "🥤|Cup with straw|soda drink|Vaso con bombilla|bebida gaseosa refresco",
+    "🧉|Mate|argentina drink|Mate|yerba argentina",
+    "🧊|Ice|cube cold|Hielo|cubo frío",
+    "🍽️|Fork and knife with plate|dinner eat|Plato con cubiertos|comer cena restaurante",
+    "🍴|Fork and knife|eat food|Tenedor y cuchillo|cubiertos comer",
+    "🔪|Kitchen knife|cut|Cuchillo|cortar cocina",
+    // Celebration, sport and play.
+    "🎉|Party popper|celebrate congrats tada|Cotillón|fiesta celebrar felicidades",
+    "🎊|Confetti ball|party celebrate|Bola de confeti|fiesta celebrar",
+    "🎈|Balloon|party birthday|Globo|fiesta cumpleaños",
+    "🎁|Wrapped gift|present birthday|Regalo|obsequio cumpleaños",
+    "🎀|Ribbon|bow|Lazo|cinta moño",
+    "🎄|Christmas tree|xmas|Árbol de Navidad|navidad pascua",
+    "🎃|Jack o lantern|halloween pumpkin|Calabaza de Halloween|zapallo",
+    "🎆|Fireworks|new year celebrate|Fuegos artificiales|año nuevo",
+    "🪄|Magic wand|trick|Varita mágica|magia truco",
+    "🎫|Ticket|support issue|Boleto|entrada ticket",
+    "🏆|Trophy|winner prize champion|Trofeo|ganador premio campeón copa",
+    "🏅|Sports medal|award|Medalla deportiva|premio",
+    "🥇|First place medal|gold winner|Medalla de oro|primero ganador",
+    "🥈|Second place medal|silver|Medalla de plata|segundo",
+    "🥉|Third place medal|bronze|Medalla de bronce|tercero",
+    "⚽|Soccer ball|football sport|Balón de fútbol|pelota deporte",
+    "⚾|Baseball|sport|Béisbol|pelota deporte",
+    "🏀|Basketball|sport|Básquetbol|baloncesto pelota",
+    "🏈|American football|sport|Fútbol americano|pelota",
+    "🎾|Tennis|sport|Tenis|pelota raqueta",
+    "🏓|Ping pong|table tennis|Ping pong|tenis de mesa",
+    "🥊|Boxing glove|fight|Guante de boxeo|pelea box",
+    "🎣|Fishing pole|fish|Caña de pescar|pesca",
+    "🛹|Skateboard|skate|Patineta|skate",
+    "🎯|Direct hit|target goal dart bullseye|Diana|objetivo meta blanco dardo",
+    "🎱|Pool eight ball|billiards magic|Bola ocho|billar pool",
+    "🔮|Crystal ball|future magic predict|Bola de cristal|futuro magia",
+    "🎮|Video game|controller play gaming|Videojuego|control consola jugar",
+    "🕹️|Joystick|game arcade|Joystick|palanca juego",
+    "🎲|Game die|dice random luck|Dado|azar suerte juego",
+    "🧩|Puzzle piece|jigsaw plugin|Pieza de rompecabezas|puzzle",
+    "🧸|Teddy bear|toy|Osito de peluche|juguete",
+    "♟️|Chess pawn|strategy game|Peón de ajedrez|ajedrez estrategia",
+    "🎭|Performing arts|theater masks drama|Máscaras de teatro|teatro drama",
+    "🖼️|Framed picture|image art photo|Cuadro|imagen arte foto marco",
+    "🎨|Artist palette|art paint design color|Paleta de pintor|arte pintura diseño color",
+    "🎵|Musical note|music song|Nota musical|música canción",
+    "🎶|Musical notes|music song melody|Notas musicales|música canción melodía",
+    "🎤|Microphone|karaoke sing voice|Micrófono|cantar karaoke voz",
+    "🎧|Headphone|music listen audio|Audífonos|auriculares música escuchar",
+    "📻|Radio|music news|Radio|música noticias",
+    "🎸|Guitar|rock music|Guitarra|música rock",
+    "🎹|Musical keyboard|piano|Piano|teclado música",
+    "🥁|Drum|percussion|Tambor|batería percusión",
+    "🎬|Clapper board|movie film action|Claqueta|película cine acción",
+    // Places and travel.
+    "🚗|Car|automobile drive|Auto|coche carro automóvil",
+    "🚕|Taxi|cab|Taxi|auto",
+    "🚙|Sport utility vehicle|suv car|Camioneta|jeep auto",
+    "🚌|Bus|transport|Bus|micro autobús colectivo",
+    "🏎️|Racing car|fast formula|Auto de carreras|fórmula rápido",
+    "🚓|Police car|cops|Patrulla|policía auto",
+    "🚑|Ambulance|emergency|Ambulancia|emergencia",
+    "🚒|Fire engine|truck emergency|Camión de bomberos|bombero emergencia",
+    "🚚|Delivery truck|shipping deploy|Camión de reparto|envío despacho",
+    "🏍️|Motorcycle|bike|Moto|motocicleta",
+    "🚲|Bicycle|bike cycle|Bicicleta|bici",
+    "⛽|Fuel pump|gas station petrol|Bomba de bencina|gasolina combustible",
+    "🚨|Police car light|alert siren emergency|Sirena|alerta emergencia baliza",
+    "🚦|Vertical traffic light|signal|Semáforo vertical|señal",
+    "🛑|Stop sign|halt|Señal de pare|alto stop",
+    "🚧|Construction|wip work barrier|En construcción|obras trabajo valla",
+    "⚓|Anchor|ship port|Ancla|barco puerto",
+    "⛵|Sailboat|boat sea|Velero|bote mar",
+    "🛳️|Passenger ship|cruise|Crucero|barco",
+    "🚢|Ship|boat ship release|Barco|buque nave",
+    "✈️|Airplane|flight travel plane|Avión|vuelo viaje",
+    "🚁|Helicopter|fly|Helicóptero|volar",
+    "🚀|Rocket|launch space fast ship|Cohete|lanzamiento espacio despegar nave",
+    "🛸|Flying saucer|ufo alien|Platillo volador|ovni",
+    "🛰️|Satellite|space signal|Satélite|espacio señal",
+    "🚆|Train|rail|Tren|ferrocarril",
+    "🚇|Metro|subway underground|Metro|subterráneo subte",
+    "🧳|Luggage|suitcase travel|Maleta|equipaje viaje valija",
+    "🏖️|Beach with umbrella|vacation holiday|Playa|vacaciones",
+    "🏕️|Camping|tent|Campamento|carpa acampar",
+    "🗺️|World map|travel|Mapa del mundo|viaje",
+    "🧭|Compass|direction navigate|Brújula|dirección rumbo",
+    "🏠|House|home|Casa|hogar inicio",
+    "🏡|House with garden|home|Casa con jardín|hogar",
+    "🏢|Office building|work company|Edificio de oficinas|trabajo empresa",
+    "🏥|Hospital|health|Hospital|salud clínica",
+    "🏦|Bank|money|Banco|dinero",
+    "🏫|School|education|Escuela|colegio",
+    "🏭|Factory|industry plant|Fábrica|industria planta",
+    "🏛️|Classical building|museum government|Edificio clásico|museo gobierno",
+    "⛪|Church|religion|Iglesia|religión",
+    "🌃|Night with stars|city|Noche estrellada|ciudad",
+    "🏙️|Cityscape|city skyline|Ciudad|paisaje urbano",
+    "🌅|Sunrise|morning sun|Amanecer|mañana sol",
+    // Objects.
+    "⌚|Watch|time wrist|Reloj de pulsera|hora",
+    "📱|Mobile phone|smartphone iphone|Teléfono móvil|celular",
+    "📲|Phone with arrow|call download|Teléfono con flecha|celular llamada",
+    "💻|Laptop|computer mac work|Computador portátil|laptop notebook ordenador mac",
+    "⌨️|Keyboard|type|Teclado|escribir",
+    "🖥️|Desktop computer|monitor screen|Computador de escritorio|pantalla monitor",
+    "🖨️|Printer|print|Impresora|imprimir",
+    "🖱️|Computer mouse|click|Ratón del computador|mouse clic",
+    "💾|Floppy disk|save|Disquete|guardar",
+    "💿|Optical disk|cd|CD|disco compacto",
+    "🎥|Movie camera|film video|Cámara de cine|película video",
+    "📺|Television|tv screen|Televisor|tele pantalla",
+    "📷|Camera|photo picture|Cámara|foto fotografía",
+    "📸|Camera with flash|photo snapshot|Cámara con flash|foto captura",
+    "📹|Video camera|record|Videocámara|grabar video",
+    "🔍|Magnifying glass left|search find zoom|Lupa|buscar encontrar zoom",
+    "🕯️|Candle|light|Vela|luz",
+    "💡|Light bulb|idea tip|Bombilla|idea foco ampolleta luz",
+    "🔦|Flashlight|torch light|Linterna|luz",
+    "📕|Closed book|read|Libro cerrado|leer",
+    "📖|Open book|read docs|Libro abierto|leer documentación",
+    "📚|Books|library study|Libros|biblioteca estudiar",
+    "📜|Scroll|document history|Pergamino|documento historia",
+    "📄|Page facing up|document file|Documento|página archivo hoja",
+    "📰|Newspaper|news|Periódico|diario noticias",
+    "🔖|Bookmark|save tag|Marcapáginas|guardar marcador",
+    "🏷️|Label|tag price release|Etiqueta|precio",
+    "💰|Money bag|rich cash|Bolsa de dinero|plata rico",
+    "🪙|Coin|money|Moneda|plata dinero",
+    "💵|Dollar banknote|money cash|Billete de dólar|dinero plata efectivo",
+    "💸|Money with wings|spend expense|Dinero volando|gasto plata",
+    "💳|Credit card|payment buy|Tarjeta de crédito|pago compra",
+    "🧾|Receipt|invoice bill|Boleta|recibo factura",
+    "✉️|Envelope|mail letter email|Sobre|correo carta",
+    "📧|E-mail|mail message|Correo electrónico|email mensaje",
+    "📤|Outbox tray|send upload|Bandeja de salida|enviar subir",
+    "📥|Inbox tray|download receive|Bandeja de entrada|recibir descargar",
+    "📦|Package|box parcel release|Paquete|caja encomienda",
+    "✏️|Pencil|edit write|Lápiz|editar escribir",
+    "🖊️|Pen|write|Bolígrafo|lapicera pluma",
+    "🖌️|Paintbrush|art|Pincel|pintar brocha",
+    "📝|Memo|note write document|Nota|apunte memo escribir",
+    "💼|Briefcase|work business|Maletín|trabajo negocio",
+    "📁|File folder|directory|Carpeta|directorio archivo",
+    "📂|Open file folder|directory|Carpeta abierta|directorio",
+    "🗂️|Card index dividers|organize|Separadores|organizar fichero",
+    "📅|Calendar|date schedule|Calendario|fecha agenda",
+    "🗓️|Spiral calendar|schedule|Calendario de espiral|agenda",
+    "📈|Chart increasing|growth up stats|Gráfico subiendo|crecimiento alza estadísticas",
+    "📉|Chart decreasing|down loss|Gráfico bajando|caída baja pérdida",
+    "📊|Bar chart|stats data metrics|Gráfico de barras|estadísticas datos",
+    "📋|Clipboard|paste list|Portapapeles|pegar lista tablilla",
+    "📌|Pushpin|pin|Chinche|fijar tachuela",
+    "📍|Round pushpin|location place pin|Marcador de ubicación|lugar ubicación",
+    "📎|Paperclip|attach|Clip|adjuntar sujetapapeles",
+    "📏|Straight ruler|measure|Regla|medir",
+    "✂️|Scissors|cut|Tijeras|cortar",
+    "🗄️|File cabinet|archive storage|Archivador|archivo",
+    "🗑️|Wastebasket|trash delete bin|Papelera|basura borrar tacho",
+    "🔒|Locked|secure private|Candado cerrado|seguro privado bloqueado",
+    "🔓|Unlocked|open|Candado abierto|desbloqueado",
+    "🔐|Locked with key|secure|Candado con llave|seguridad",
+    "🔑|Key|password access|Llave|clave contraseña acceso",
+    "🔨|Hammer|build tool|Martillo|construir herramienta",
+    "🛠️|Hammer and wrench|tools build settings|Martillo y llave|herramientas taller",
+    "⚔️|Crossed swords|fight battle|Espadas cruzadas|pelea batalla",
+    "🛡️|Shield|security protect|Escudo|seguridad protección",
+    "🔧|Wrench|fix tool config|Llave inglesa|arreglar herramienta",
+    "🪛|Screwdriver|tool|Destornillador|atornillador herramienta",
+    "🔩|Nut and bolt|screw|Tuerca y perno|tornillo",
+    "⚙️|Gear|settings config|Engranaje|ajustes configuración",
+    "⚖️|Balance scale|justice law|Balanza|justicia ley",
+    "🔗|Link|url chain|Enlace|vínculo url cadena",
+    "🧰|Toolbox|tools|Caja de herramientas|taller",
+    "🧲|Magnet|attract|Imán|atraer",
+    "🧪|Test tube|lab experiment testing|Tubo de ensayo|laboratorio experimento prueba",
+    "🧬|DNA|genetics science|ADN|genética ciencia",
+    "🔬|Microscope|science research|Microscopio|ciencia investigar",
+    "🔭|Telescope|space observe|Telescopio|espacio observar",
+    "📡|Satellite antenna|signal|Antena parabólica|señal",
+    "💉|Syringe|vaccine shot|Jeringa|vacuna inyección",
+    "💊|Pill|medicine drug|Pastilla|píldora medicina remedio",
+    "🩹|Adhesive bandage|patch fix|Parche|curita venda",
+    "🩺|Stethoscope|doctor health|Estetoscopio|médico salud",
+    "🚪|Door|exit enter|Puerta|salida entrada",
+    "🛏️|Bed|sleep hotel|Cama|dormir",
+    "🛋️|Couch and lamp|sofa|Sofá|sillón living",
+    "🚽|Toilet|bathroom wc|Inodoro|baño wáter",
+    "🚿|Shower|bath|Ducha|baño",
+    "🛁|Bathtub|bath|Tina|bañera",
+    "🧹|Broom|clean sweep|Escoba|limpiar barrer",
+    "🧻|Roll of paper|toilet|Rollo de papel|confort higiénico",
+    "🧼|Soap|clean wash|Jabón|lavar limpiar",
+    "🧯|Fire extinguisher|safety|Extintor|seguridad incendio",
+    "🛒|Shopping cart|buy shop|Carro de compras|comprar supermercado",
+    "👓|Glasses|read see|Lentes|gafas anteojos",
+    "🕶️|Sunglasses|cool|Lentes de sol|gafas oscuras",
+    "🥽|Goggles|protection|Antiparras|gafas protección",
+    "👔|Necktie|shirt work|Corbata|camisa formal",
+    "👕|T shirt|clothes|Polera|camiseta ropa",
+    "👖|Jeans|pants|Jeans|pantalón vaqueros",
+    "🧣|Scarf|winter|Bufanda|invierno",
+    "🧤|Gloves|winter|Guantes|invierno",
+    "🧥|Coat|jacket|Abrigo|chaqueta",
+    "🧦|Socks|feet|Calcetines|medias",
+    "👗|Dress|clothes|Vestido|ropa",
+    "👜|Handbag|bag|Bolso|cartera",
+    "🎒|Backpack|school bag|Mochila|colegio bolso",
+    "👟|Running shoe|sneaker|Zapatilla|tenis calzado",
+    "👠|High heeled shoe|heel|Zapato de tacón|taco",
+    "👑|Crown|king queen|Corona|rey reina",
+    "🎩|Top hat|magic formal|Sombrero de copa|magia galera",
+    "🎓|Graduation cap|university degree study|Birrete|graduación universidad título",
+    "🧢|Billed cap|hat|Gorra|jockey",
+    "💍|Ring|wedding engagement|Anillo|matrimonio compromiso",
+    "💎|Gem stone|diamond ruby jewel|Diamante|gema joya",
+    "🔇|Muted speaker|silent mute|Altavoz silenciado|mudo silencio",
+    "🔊|Speaker high volume|sound loud|Altavoz fuerte|sonido volumen",
+    "📢|Loudspeaker|announce|Megáfono|anuncio aviso",
+    "📣|Megaphone|announce cheer|Altoparlante|anuncio bocina",
+    "🔔|Bell|notification alert|Campana|notificación aviso timbre",
+    "🔕|Bell with slash|mute quiet|Campana tachada|silencio sin avisos",
+    "📞|Telephone receiver|call phone|Auricular|llamada teléfono",
+    "☎️|Telephone|phone call|Teléfono|llamada fijo",
+    "🔋|Battery|power charge|Batería|pila carga",
+    "🪫|Low battery|empty tired|Batería baja|sin carga agotado",
+    "🔌|Electric plug|power|Enchufe|corriente",
+    "⏰|Alarm clock|time wake|Despertador|alarma hora",
+    "⏱️|Stopwatch|timer time|Cronómetro|tiempo",
+    "⏳|Hourglass not done|wait loading time|Reloj de arena|espera cargando tiempo",
+    "⌛|Hourglass done|time end|Reloj de arena terminado|tiempo fin",
+    "🌡️|Thermometer|temperature weather|Termómetro|temperatura clima",
+    "🚬|Cigarette|smoking|Cigarrillo|fumar",
+    "🪟|Window|glass|Ventana|vidrio",
+    "🚩|Triangular flag|warning red|Banderín rojo|alerta señal",
+    "🏁|Chequered flag|finish race end|Bandera a cuadros|meta final carrera",
+    "🏳️|White flag|surrender peace|Bandera blanca|rendición paz",
+    "🏴|Black flag|pirate|Bandera negra|pirata",
+    "🏳️‍🌈|Rainbow flag|pride lgbt|Bandera arcoíris|orgullo lgbt",
+    "🏴‍☠️|Pirate flag|skull|Bandera pirata|calavera",
+    // Signs that are emoji.
+    "✅|Check mark button|done yes ok success|Casilla marcada|listo hecho ok sí correcto",
+    "✔️|Heavy check mark|done yes|Visto|listo palomita",
+    "❌|Cross mark button|no wrong error delete|Equis roja|no error mal cancelar",
+    "➕|Plus|add more|Signo más|agregar sumar",
+    "➖|Minus|remove less|Signo menos|quitar restar",
+    "✖️|Multiply|times close|Signo por|multiplicar cerrar",
+    "➗|Divide|division|Signo dividido|división",
+    "🟰|Heavy equals sign|equal|Signo igual|igual",
+    "❓|Red question mark|doubt help|Signo de pregunta|duda ayuda interrogación",
+    "❗|Red exclamation mark|important alert|Signo de exclamación|importante alerta",
+    "‼️|Double exclamation mark|urgent|Doble exclamación|urgente",
+    "⁉️|Exclamation question mark|what|Exclamación y pregunta|qué",
+    "⚠️|Warning|caution alert|Advertencia|cuidado alerta peligro atención",
+    "⛔|No entry|forbidden stop|Prohibido el paso|no entrar",
+    "🚫|Prohibited|forbidden ban no|Prohibido|no bloquear",
+    "☢️|Radioactive|danger nuclear|Radiactivo|nuclear peligro",
+    "♻️|Recycling symbol|recycle refactor|Reciclaje|reciclar",
+    "⭕|Hollow red circle|circle|Círculo rojo hueco|aro",
+    "🔴|Red circle|dot stop live|Círculo rojo|punto en vivo",
+    "🟠|Orange circle|dot|Círculo naranja|punto",
+    "🟡|Yellow circle|dot|Círculo amarillo|punto",
+    "🟢|Green circle|dot online ok|Círculo verde|punto en línea",
+    "🔵|Blue circle|dot|Círculo azul|punto",
+    "🟣|Purple circle|dot|Círculo morado|punto violeta",
+    "⚫|Black circle|dot|Círculo negro|punto",
+    "⚪|White circle|dot|Círculo blanco|punto",
+    "⬛|Black large square|box|Cuadrado negro grande|caja",
+    "⬜|White large square|box|Cuadrado blanco grande|caja",
+    "🔺|Red triangle up|increase|Triángulo rojo arriba|sube",
+    "🔻|Red triangle down|decrease|Triángulo rojo abajo|baja",
+    "➡️|Right arrow button|next|Botón de flecha derecha|siguiente",
+    "⬅️|Left arrow button|back|Botón de flecha izquierda|atrás",
+    "⬆️|Up arrow button|top|Botón de flecha arriba|subir",
+    "⬇️|Down arrow button|bottom download|Botón de flecha abajo|bajar descargar",
+    "↩️|Curved arrow button|reply undo|Botón de flecha curva|responder deshacer volver",
+    "🔄|Counterclockwise arrows|refresh reload sync|Flechas en círculo|actualizar recargar sincronizar",
+    "🔁|Repeat|loop|Repetir|bucle",
+    "🔀|Shuffle|random mix|Aleatorio|mezclar",
+    "▶️|Play button|start|Reproducir|play iniciar",
+    "⏸️|Pause button|stop wait|Pausa|detener",
+    "🆕|New button|fresh|Botón nuevo|novedad",
+    "🆗|OK button|fine|Botón ok|vale",
+    "🆘|SOS button|help emergency|Botón SOS|ayuda emergencia auxilio",
+    "ℹ️|Information|info help|Información|ayuda",
+]
+
+const GLYPH_FLAGS: [str; 102] = [
+    "CL|Chile|flag|Chile|bandera",
+    "AR|Argentina|flag|Argentina|bandera",
+    "BO|Bolivia|flag|Bolivia|bandera",
+    "BR|Brazil|flag brasil|Brasil|bandera brazil",
+    "CO|Colombia|flag|Colombia|bandera",
+    "CR|Costa Rica|flag|Costa Rica|bandera",
+    "CU|Cuba|flag|Cuba|bandera",
+    "DO|Dominican Republic|flag|República Dominicana|bandera",
+    "EC|Ecuador|flag|Ecuador|bandera",
+    "SV|El Salvador|flag|El Salvador|bandera",
+    "GT|Guatemala|flag|Guatemala|bandera",
+    "HT|Haiti|flag|Haití|bandera",
+    "HN|Honduras|flag|Honduras|bandera",
+    "MX|Mexico|flag|México|bandera",
+    "NI|Nicaragua|flag|Nicaragua|bandera",
+    "PA|Panama|flag|Panamá|bandera",
+    "PY|Paraguay|flag|Paraguay|bandera",
+    "PE|Peru|flag|Perú|bandera",
+    "PR|Puerto Rico|flag|Puerto Rico|bandera",
+    "UY|Uruguay|flag|Uruguay|bandera",
+    "VE|Venezuela|flag|Venezuela|bandera",
+    "GY|Guyana|flag|Guyana|bandera",
+    "SR|Suriname|flag|Surinam|bandera",
+    "BZ|Belize|flag|Belice|bandera",
+    "JM|Jamaica|flag|Jamaica|bandera",
+    "TT|Trinidad and Tobago|flag|Trinidad y Tobago|bandera",
+    "BS|Bahamas|flag|Bahamas|bandera",
+    "BB|Barbados|flag|Barbados|bandera",
+    "US|United States|flag usa america|Estados Unidos|bandera eeuu usa",
+    "CA|Canada|flag|Canadá|bandera",
+    "ES|Spain|flag|España|bandera",
+    "PT|Portugal|flag|Portugal|bandera",
+    "FR|France|flag|Francia|bandera",
+    "DE|Germany|flag|Alemania|bandera",
+    "IT|Italy|flag|Italia|bandera",
+    "GB|United Kingdom|flag uk britain|Reino Unido|bandera inglaterra uk",
+    "IE|Ireland|flag|Irlanda|bandera",
+    "NL|Netherlands|flag holland|Países Bajos|bandera holanda",
+    "BE|Belgium|flag|Bélgica|bandera",
+    "CH|Switzerland|flag swiss|Suiza|bandera",
+    "AT|Austria|flag|Austria|bandera",
+    "SE|Sweden|flag|Suecia|bandera",
+    "NO|Norway|flag|Noruega|bandera",
+    "DK|Denmark|flag|Dinamarca|bandera",
+    "FI|Finland|flag|Finlandia|bandera",
+    "IS|Iceland|flag|Islandia|bandera",
+    "PL|Poland|flag|Polonia|bandera",
+    "CZ|Czechia|flag czech|Chequia|bandera checa",
+    "HU|Hungary|flag|Hungría|bandera",
+    "RO|Romania|flag|Rumania|bandera",
+    "BG|Bulgaria|flag|Bulgaria|bandera",
+    "GR|Greece|flag|Grecia|bandera",
+    "HR|Croatia|flag|Croacia|bandera",
+    "RS|Serbia|flag|Serbia|bandera",
+    "UA|Ukraine|flag|Ucrania|bandera",
+    "RU|Russia|flag|Rusia|bandera",
+    "TR|Turkey|flag turkiye|Turquía|bandera",
+    "EE|Estonia|flag|Estonia|bandera",
+    "LV|Latvia|flag|Letonia|bandera",
+    "LT|Lithuania|flag|Lituania|bandera",
+    "SK|Slovakia|flag|Eslovaquia|bandera",
+    "SI|Slovenia|flag|Eslovenia|bandera",
+    "LU|Luxembourg|flag|Luxemburgo|bandera",
+    "CN|China|flag|China|bandera",
+    "JP|Japan|flag|Japón|bandera",
+    "KR|South Korea|flag|Corea del Sur|bandera",
+    "KP|North Korea|flag|Corea del Norte|bandera",
+    "IN|India|flag|India|bandera",
+    "PK|Pakistan|flag|Pakistán|bandera",
+    "BD|Bangladesh|flag|Bangladés|bandera",
+    "ID|Indonesia|flag|Indonesia|bandera",
+    "TH|Thailand|flag|Tailandia|bandera",
+    "VN|Vietnam|flag|Vietnam|bandera",
+    "PH|Philippines|flag|Filipinas|bandera",
+    "MY|Malaysia|flag|Malasia|bandera",
+    "SG|Singapore|flag|Singapur|bandera",
+    "HK|Hong Kong|flag|Hong Kong|bandera",
+    "TW|Taiwan|flag|Taiwán|bandera",
+    "IL|Israel|flag|Israel|bandera",
+    "PS|Palestine|flag|Palestina|bandera",
+    "SA|Saudi Arabia|flag|Arabia Saudita|bandera",
+    "AE|United Arab Emirates|flag uae|Emiratos Árabes Unidos|bandera",
+    "QA|Qatar|flag|Catar|bandera qatar",
+    "IR|Iran|flag|Irán|bandera",
+    "IQ|Iraq|flag|Irak|bandera",
+    "LB|Lebanon|flag|Líbano|bandera",
+    "EG|Egypt|flag|Egipto|bandera",
+    "MA|Morocco|flag|Marruecos|bandera",
+    "DZ|Algeria|flag|Argelia|bandera",
+    "TN|Tunisia|flag|Túnez|bandera",
+    "ZA|South Africa|flag|Sudáfrica|bandera",
+    "NG|Nigeria|flag|Nigeria|bandera",
+    "KE|Kenya|flag|Kenia|bandera",
+    "GH|Ghana|flag|Ghana|bandera",
+    "SN|Senegal|flag|Senegal|bandera",
+    "CM|Cameroon|flag|Camerún|bandera",
+    "AO|Angola|flag|Angola|bandera",
+    "ET|Ethiopia|flag|Etiopía|bandera",
+    "AU|Australia|flag|Australia|bandera",
+    "NZ|New Zealand|flag|Nueva Zelanda|bandera",
+    "EU|European Union|flag europe|Unión Europea|bandera europa",
+    "UN|United Nations|flag onu|Naciones Unidas|bandera onu",
+]

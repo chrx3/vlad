@@ -38,12 +38,15 @@ pub struct Actions {
 
 fn action(code: u64, move label: str, keys: str, icon: str) -> Action { Action { code, label, keys: keys.clone(), icon: "symbol:${icon}" } }
 
+/// Enter leaves what these say on the clipboard.
+fn copies_text(kind: MacKind) -> bool { kind == MacKind.Sum || kind == MacKind.Clip || kind == MacKind.Glyph || kind == MacKind.Tint }
+
 /// Everything that can be done with a row, in the order it shows: by the kind of
 /// the row. A new action goes here, with what it does in "action_run".
 pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
     let t = s.tongue
     let out: Vec<Action> = []
-    let opens = if h.kind == MacKind.Command { "play" } else if h.kind == MacKind.Web { "magnifyingglass" } else if h.kind == MacKind.Sum || h.kind == MacKind.Clip { "doc.on.doc" } else { "arrow.up.forward.app" }
+    let opens = if h.kind == MacKind.Command { "play" } else if h.kind == MacKind.Web { "magnifyingglass" } else if copies_text(h.kind) { "doc.on.doc" } else { "arrow.up.forward.app" }
     out.push(action(ACT_MAC_OPEN, quick_word(t, h), "⏎", opens))
     if is_file(h.kind) {
         out.push(action(ACT_MAC_REVEAL, say(t, "Show in Finder", "Mostrar en el Finder"), "⌘⏎", "folder"))
@@ -52,7 +55,7 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
         out.push(action(ACT_MAC_PATH, say(t, "Copy Path", "Copiar ruta"), "⌥⌘C", "text.quote"))
     } else if h.kind == MacKind.Site || h.kind == MacKind.Web {
         out.push(action(ACT_MAC_COPY, say(t, "Copy Address", "Copiar dirección"), "⌘C", "link"))
-    } else if h.kind == MacKind.Sum || h.kind == MacKind.Clip {
+    } else if copies_text(h.kind) {
         out.push(action(ACT_MAC_COPY, say(t, "Copy Without Closing", "Copiar sin cerrar"), "⌘C", "doc.on.doc"))
     }
     if h.other.starts_with(OWN) { out.push(action(ACT_QUICK_DELETE, say(t, "Delete Shortcut", "Borrar atajo"), "", "trash")) }

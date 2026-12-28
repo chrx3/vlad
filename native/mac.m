@@ -525,6 +525,81 @@ static NSImage *mac_glyph(NSString *name, size_t side) {
     }];
 }
 
+// An emoji, large and in its colours, with no plate; a sign, such as "→" or "⌘",
+// in white on the plate of the symbols. Centred by its ink, and never cut.
+static NSImage *mac_emoji(NSString *text, size_t side) {
+    return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect r) {
+        CGContextRef to = NSGraphicsContext.currentContext.CGContext;
+        CTLineRef (^set)(CGFloat) = ^CTLineRef(CGFloat size) {
+            NSAttributedString *styled = [[NSAttributedString alloc] initWithString:text attributes:@{
+                NSFontAttributeName: [NSFont systemFontOfSize:size weight:NSFontWeightMedium], NSForegroundColorAttributeName: NSColor.whiteColor}];
+            return CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)styled);
+        };
+        CTLineRef line = set(side * 0.8);
+        BOOL colour = NO;
+        for (id each in (__bridge NSArray *)CTLineGetGlyphRuns(line)) {
+            CTFontRef font = (__bridge CTFontRef)((__bridge NSDictionary *)CTRunGetAttributes((__bridge CTRunRef)each))[(id)kCTFontAttributeName];
+            if (font && (CTFontGetSymbolicTraits(font) & kCTFontColorGlyphsTrait)) colour = YES;
+        }
+        if (!colour) {
+            CGFloat inset = round(side * 0.09);
+            [[NSColor colorWithWhite:1 alpha:0.16] setFill];
+            [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(r, inset, inset) xRadius:side * 0.2 yRadius:side * 0.2] fill];
+            CFRelease(line);
+            line = set(side * 0.56);
+        }
+        CGContextSetTextMatrix(to, CGAffineTransformIdentity);
+        CGContextSetTextPosition(to, 0, 0);
+        CGRect ink = CTLineGetImageBounds(line, to);
+        CGFloat room = side * (colour ? 0.88 : 0.64), most = MAX(ink.size.width, ink.size.height);
+        if (most > 0) {
+            CGFloat fit = MIN(1, room / most);
+            CGContextSaveGState(to);
+            CGContextTranslateCTM(to, side / 2.0, side / 2.0);
+            CGContextScaleCTM(to, fit, fit);
+            CGContextSetTextPosition(to, -CGRectGetMidX(ink), -CGRectGetMidY(ink));
+            CTLineDraw(line, to);
+            CGContextRestoreGState(to);
+        }
+        CFRelease(line);
+        return most > 0;
+    }];
+}
+
+// A sample of a colour, "RRGGBB" or "RRGGBBAA", on the plate of the symbols. The
+// light ring tells a black one from the glass; one that is see-through shows
+// the squares under it.
+static NSImage *mac_swatch(NSString *hex, size_t side) {
+    unsigned long long n = 0;
+    if ((hex.length != 6 && hex.length != 8) || ![[NSScanner scannerWithString:hex] scanHexLongLong:&n]) return nil;
+    if (hex.length == 6) n = n << 8 | 255;
+    NSColor *colour = [NSColor colorWithSRGBRed:(n >> 24 & 255) / 255.0 green:(n >> 16 & 255) / 255.0
+        blue:(n >> 8 & 255) / 255.0 alpha:(n & 255) / 255.0];
+    return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect r) {
+        CGFloat inset = round(side * 0.09), line = MAX(1, side / 32.0);
+        NSRect plate = NSInsetRect(r, inset, inset);
+        NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:plate xRadius:side * 0.2 yRadius:side * 0.2];
+        [NSGraphicsContext saveGraphicsState];
+        [shape addClip];
+        if (colour.alphaComponent < 1) {
+            CGFloat step = plate.size.width / 4;
+            for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) {
+                [[NSColor colorWithSRGBRed:(x + y) % 2 ? 0.7 : 1 green:(x + y) % 2 ? 0.7 : 1 blue:(x + y) % 2 ? 0.7 : 1 alpha:1] setFill];
+                NSRectFill(NSMakeRect(plate.origin.x + x * step, plate.origin.y + y * step, step, step));
+            }
+        }
+        [colour setFill];
+        NSRectFillUsingOperation(plate, NSCompositingOperationSourceOver);
+        [NSGraphicsContext restoreGraphicsState];
+        NSBezierPath *ring = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(plate, line / 2, line / 2)
+            xRadius:side * 0.2 - line / 2 yRadius:side * 0.2 - line / 2];
+        ring.lineWidth = line;
+        [[NSColor colorWithWhite:1 alpha:0.55] setStroke];
+        [ring stroke];
+        return YES;
+    }];
+}
+
 // The system draws them away from the main thread, at exact pixels, and a few
 // are kept here. The colours come out as Blood takes them: not multiplied.
 static NSData *mac_draw_icon(NSString *path, size_t side) {
@@ -534,7 +609,9 @@ static NSData *mac_draw_icon(NSString *path, size_t side) {
         file = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:[path substringFromIndex:4]].path;
         if (!file) return nil;
     }
-    NSImage *icon = [path hasPrefix:@"glyph:"] ? mac_glyph([path substringFromIndex:6], side) : [path hasPrefix:@"symbol:"] ? mac_symbol([path substringFromIndex:7], side) : [NSWorkspace.sharedWorkspace iconForFile:file];
+    NSImage *icon = [path hasPrefix:@"emoji:"] ? mac_emoji([path substringFromIndex:6], side)
+        : [path hasPrefix:@"tint:"] ? mac_swatch([path substringFromIndex:5], side)
+        : [path hasPrefix:@"glyph:"] ? mac_glyph([path substringFromIndex:6], side) : [path hasPrefix:@"symbol:"] ? mac_symbol([path substringFromIndex:7], side) : [NSWorkspace.sharedWorkspace iconForFile:file];
     if (!icon) return nil;
     NSMutableData *data = [NSMutableData dataWithLength:side * side * 4];
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);

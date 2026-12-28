@@ -281,7 +281,7 @@ test "they are kept in their own file, swapped whole, and gone when there are no
 }
 
 test "a file named as all of what was typed goes before the search of a keyword" {
-    let d = asking("so informe.pdf", Tongue.Spanish)
+    let d = quick_at("so informe.pdf")
     launch_answer(mut d.s, MAC_DONE, "3\t9\t0\t0\tso informe.pdf\tso informe.pdf\t/Users/x/so informe.pdf\n")
     assert row_kind(d.s, 0u64) == MacKind.Document && row_kind(d.s, 1u64) == MacKind.Web
     launch_answer(mut d.s, MAC_DONE, "3\t9\t0\t0\tinforme.pdf\tinforme.pdf\t/Users/x/informe.pdf\n")
@@ -289,7 +289,7 @@ test "a file named as all of what was typed goes before the search of a keyword"
 }
 
 test "a shortcut of one's own is deleted from its actions, and making one is not a favorite" {
-    let d = asking("uno dos", Tongue.English)
+    let d = quick_at("uno dos")
     d.s.quicks = [Quick { key: "uno", url: "https://a.cl/?q={}" }]
     launch_answer(mut d.s, MAC_DONE, "")
     let own = false

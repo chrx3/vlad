@@ -39,7 +39,7 @@ const RUN_SETTINGS: str = "settings"
 pub fn is_file(kind: MacKind) -> bool {
     match kind {
         .App | .Folder | .Document | .Image | .Other => true
-        .Setting | .Sum | .Command | .Clip | .Site | .Web => false
+        .Setting | .Sum | .Command | .Clip | .Site | .Web | .Glyph | .Tint => false
     }
 }
 
@@ -118,6 +118,8 @@ pub fn foot_of(s: State) -> f32 { whole(LAUNCH_FOOT * turn_down(s)) }
 // ---- what is asked ----
 
 pub fn launch_wanted(s: State) -> str {
+    // After ":" only emoji are looked for, and those are Vlad's own.
+    if glyph_asked(s.query) is .Some(_) { return ONLY_APPS }
     if letters_in(s.query.trim()) >= MAC_LETTERS { s.query.trim().clone() } else { ONLY_APPS }
 }
 
@@ -344,6 +346,7 @@ pub fn launch_compose(mut s: State) -> f32 {
         for i in from..upto { if !is_starred(s, s.mac.hits[i].key) { put_row(mut s, i, mut y) } }
         return y
     }
+    if glyph_asked(typed) is .Some(words) { return compose_glyphs(mut s, words, mut y) }
     add_deeds(mut s)
     let whole_alias = add_aliased(mut s, fold(typed))
     let order: Vec<u64> = []
@@ -354,6 +357,7 @@ pub fn launch_compose(mut s: State) -> f32 {
     // Its alias typed whole, a row goes before everything.
     if whole_alias is .Some(at) { put_row(mut s, at, mut y) }
     quick_first(mut s, typed, mut order, mut y)
+    add_tint(mut s, typed, mut y)
     if sum_of(t, typed, when_of(s)) is .Some(sum) {
         let at = add_own(mut s, MacHit {
             key: mac_key("vlad:sum"), kind: MacKind.Sum, name: sum.answer.clone(), path: sum.answer.clone(), icon: "symbol:equal", about: sum.said.clone()
@@ -371,6 +375,7 @@ pub fn launch_compose(mut s: State) -> f32 {
         put_row(mut s, order[i], mut y)
     }
     quick_aside(mut s, typed, mut y)
+    add_glyphs(mut s, typed, mut y)
     let clips = add_clips(mut s)
     if !clips.is_empty() { put_head(mut s, say(t, "Copies", "Copias"), mut y) }
     for at in clips { put_row(mut s, at, mut y) }
@@ -394,7 +399,7 @@ pub fn launch_compose(mut s: State) -> f32 {
 /// its text was asked for by name.
 pub fn launch_first(s: State) -> u64 {
     if s.mac.rows.is_empty() { return 0u64 }
-    let h = s.mac.hits[s.mac.rows[0u64].hit]
+    let h = s.mac.hits[s.mac.rows[first_sure(s)].hit]
     if h.kind == MacKind.Web && h.key != named_key() && !launch_settled(s) { 0u64 } else { h.key }
 }
 
@@ -473,7 +478,7 @@ pub fn launch_arrows(mut v: ui.View<Msg>, owned: bool) {
 pub fn launch_learn(mut s: State, i: u64) {
     let h = s.mac.hits[i]
     // What was written to make a shortcut is not learned: see quick.blood.
-    if s.launch && !about_quicks(h) && (is_file(h.kind) || h.kind == MacKind.Setting || h.kind == MacKind.Command) { learn_habit(mut s, h.key) }
+    if s.launch && !about_quicks(h) && (is_file(h.kind) || h.kind == MacKind.Setting || h.kind == MacKind.Command || h.kind == MacKind.Glyph) { learn_habit(mut s, h.key) }
 }
 
 /// Does what a row is for. True when it was one of the launcher's own.
@@ -497,7 +502,7 @@ pub fn launch_run(mut s: State, i: u64) -> bool {
 /// What Enter does with it, as the foot and the menu say.
 pub fn open_word(t: Tongue, kind: MacKind) -> str {
     match kind {
-        .Sum | .Clip => say(t, "Copy", "Copiar")
+        .Sum | .Clip | .Glyph | .Tint => say(t, "Copy", "Copiar")
         .Command => say(t, "Run", "Ejecutar")
         .Web => say(t, "Search", "Buscar")
         _ => say(t, "Open", "Abrir")

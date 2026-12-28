@@ -41,7 +41,8 @@ pub fn learn_habit(mut s: State, key: u64) {
             times = if h.times < HABIT_MOST { h.times + 1u64 } else { HABIT_MOST }
             continue
         }
-        let left = if h.typed == typed { h.times - 1u64 } else { h.times }
+        // After a lone ":" the emoji are the most used, not one instead of another.
+        let left = if h.typed == typed && typed != ":" { h.times - 1u64 } else { h.times }
         if left > 0u64 { next.push(Habit { typed: h.typed.clone(), key: h.key, times: left, at: h.at }) }
     }
     next.push(Habit { typed, key, times, at: s.now })

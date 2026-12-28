@@ -210,7 +210,7 @@ fn mac_rows(s: State, mut v: ui.View<Msg>, width: f32, from: f32, room: f32, liv
         if y + 30.0 < from || y > from + room { continue }
         line_at(mut v, "mac-head${i}", MAC_SIDE + 3.0, y + 5.0, s.mac.heads[i].text, 12.0, ui.FACE_SEMIBOLD, 0.85)
     }
-    let words = mac_words(s.query)
+    let words = mac_words(lit_query(s))
     let numbers: Vec<u64> = if s.launch && s.typing && s.keys.cmd && live { launch_numbered(s) } else { [] }
     for r in s.mac.rows {
         let y = top + r.y

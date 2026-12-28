@@ -7,7 +7,7 @@ namespace vlad
 @derive(Copy, Eq) pub enum MacKind {
     App, Setting, Folder, Document, Image, Other
     // Of the launcher only: see launch.blood.
-    Sum, Command, Clip, Site, Web
+    Sum, Command, Clip, Site, Web, Glyph, Tint
 }
 
 pub struct MacHit {
@@ -544,7 +544,7 @@ pub fn mac_group_name(t: Tongue, kind: MacKind) -> str {
         .Image => say(t, "Images", "Imágenes")
         .Other => say(t, "Other", "Otros")
         // The launcher names its own groups.
-        .Sum | .Command | .Clip | .Site | .Web => ""
+        .Sum | .Command | .Clip | .Site | .Web | .Glyph | .Tint => ""
     }
 }
 
@@ -660,6 +660,7 @@ pub fn mac_top(s: State) -> f32 { s.mosaic.h - s.mac.h }
 
 /// What the middle of the panel says when there is nothing to show.
 pub fn mac_empty(s: State) -> Option<(str, str)> {
+    if s.launch && glyph_asked(s.query) is .Some(_) { return .Some((say(s.tongue, "No Emoji or Symbol", "Ningún emoji ni símbolo"), say(s.tongue, "Try another word.", "Prueba con otra palabra."))) }
     // There is always something to do in the launcher, once it has looked.
     if s.launch { return .Some((searching_words(s.tongue), "")) }
     if !mac_showing(s) {
@@ -960,6 +961,8 @@ fn mac_kind_word(t: Tongue, kind: MacKind) -> str {
         .Command => say(t, "Command", "Comando")
         .Clip => say(t, "Copy", "Copia")
         .Site | .Web => "Web"
+        .Glyph => "Emoji"
+        .Tint => "Color"
     }
 }
 
