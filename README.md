@@ -166,6 +166,7 @@ Type and press Enter:
 
 | `mute`, `volume 50`, `mic`, `dark mode`, `hidden`, `eject`, `trash`, `screen saver`, `hide` | Sound, microphone, light or dark, the Finder's hidden files, external disks, the Trash, the screen saver and the other apps |
 | `window`, `left half`, `top right`, `third`, `maximize`, `center`, `next display`, `restore` | Moves and resizes the window in front: halves, quarters, thirds and two thirds, maximize, almost maximize, center, the next display or back to how it was |
+| ⌃⌥ and ←, →, ↑, ↓, Enter, C, U, I, J, K, D, G, T, N or Backspace, with **Settings → General → Move Windows with the Keyboard** on | The same without opening the launcher: the four halves, maximize, center, the four quarters, the three thirds, the next display and back to how it was. Asks for Accessibility |
 | `awake` or `coffee` | Keeps your Mac and its screen awake for 1 hour, 4 hours or until you stop it |
 | `restart`, `shut down`, `log out` | Asks you to press Enter again; any other key cancels |
 | Anything else | Searches it on Google, always the last row |

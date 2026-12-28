@@ -238,11 +238,15 @@ pub struct State {
     hotkey: u64 = 0u64
     hotkey_bound: u64 = HOTKEYS
     hotkey_state: u64 = 0u64
+    window_keys: WindowKeys = WindowKeys {}
 }
 
 /// Needs the system: files, the clipboard or the graphics card.
 @derive(Copy)
 pub enum Order {
+    /// See window_keys.blood.
+    WindowKey { at: u64 }
+    WindowReach
     Copy { id: u64 }
     Delete { id: u64 }
     Drag { id: u64 }

@@ -170,6 +170,7 @@ comandos. Escribe y aprieta Enter:
 
 | `silencio`, `volumen 50`, `micrófono`, `modo oscuro`, `ocultos`, `expulsar`, `papelera`, `protector`, `ocultar` | El sonido, el micrófono, claro u oscuro, los archivos ocultos del Finder, los discos externos, la Papelera, el protector de pantalla y las demás apps |
 | `ventana`, `mitad izquierda`, `cuarto`, `tercio`, `maximizar`, `centrar`, `pantalla siguiente`, `restaurar` | Mueve y cambia el tamaño de la ventana de delante: mitades, cuartos, tercios y dos tercios, maximizar, casi maximizar, centrar, pasar a la pantalla siguiente o dejarla como estaba |
+| ⌃⌥ y ←, →, ↑, ↓, Enter, C, U, I, J, K, D, G, T, N o Borrar, con **Ajustes → General → Mover ventanas con el teclado** activado | Lo mismo sin abrir el lanzador: las cuatro mitades, maximizar, centrar, los cuatro cuartos, los tres tercios, la pantalla siguiente y dejarla como estaba. Pide Accesibilidad |
 | `despierto` o `café` | Mantiene despiertos el Mac y su pantalla 1 hora, 4 horas o hasta que lo detengas |
 | `reiniciar`, `apagar`, `cerrar sesión` | Te pide Enter otra vez; cualquier otra tecla lo cancela |
 | Cualquier otra cosa | La busca en Google, siempre en la última fila |

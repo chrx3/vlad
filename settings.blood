@@ -35,6 +35,7 @@ pub const SHEET_SOUNDS: u64 = 21u64
 /// A newer Vlad: see update.blood.
 pub const SHEET_UPDATES: u64 = 22u64
 pub const SHEET_UPDATE: u64 = 23u64
+pub const SHEET_WINDOW_KEYS: u64 = 24u64
 /// "Remove" of the i-th ignored app is SHEET_APP + i.
 pub const SHEET_APP: u64 = 100u64
 
@@ -67,6 +68,8 @@ fn launcher_group(s: State, mut out: str) {
     row(mut out, ["group", say(t, "Launcher", "Lanzador")])
     row(mut out, ["segments", "${SHEET_HOTKEY}", "${s.hotkey}", say(t, "Shortcut: Space with…", "Atajo: Espacio con…"), "⌥|⌥⇧|⌃⌥|⌘|${say(t, "None", "Ninguno")}"])
     if hotkey_trouble(s) is .Some((title, how)) { row(mut out, ["note", title, how]) }
+    switch_row(mut out, SHEET_WINDOW_KEYS, s.window_keys.on, true, say(t, "Move Windows with the Keyboard", "Mover ventanas con el teclado"), say(t, "⌃⌥ with arrows and letters. Needs Accessibility.", "⌃⌥ con flechas y letras. Necesita Accesibilidad."))
+    if window_keys_trouble(s) is .Some((title, how)) { row(mut out, ["note", title, how]) }
     let learned = say(t, "Learned from You", "Lo que aprendió de ti")
     if s.habits.is_empty() {
         row(mut out, ["note", learned, say(t, "Nothing yet: what you choose will come first.", "Nada todavía: lo que elijas saldrá primero.")])
@@ -160,10 +163,15 @@ fn history_page(s: State, mut out: str) {
     }
 }
 
-fn keys_page(t: Tongue, hotkey: u64, mut out: str) {
+fn keys_page(t: Tongue, hotkey: u64, windows: bool, mut out: str) {
     row(mut out, ["page", say(t, "Shortcuts", "Atajos")])
     row(mut out, ["group", ""])
-    for (key, does) in shortcuts(t, hotkey) { row(mut out, ["key", key.clone(), does.clone()]) }
+    for (key, does) in shortcuts(t, hotkey) {
+        row(mut out, ["key", key.clone(), does.clone()])
+        if windows && key == "⌃⌥F" {
+            row(mut out, ["key", "⌃⌥←→↑↓", say(t, "Move the window; also with ⏎ C U I J K D G T N ⌫", "Mueve la ventana; también con ⏎ C U I J K D G T N ⌫")])
+        }
+    }
 }
 
 /// Everything the window shows, empty while it is closed.
@@ -175,7 +183,7 @@ pub fn sheet_text(s: State) -> str {
     general_page(s, mut out)
     look_page(s, mut out)
     history_page(s, mut out)
-    keys_page(s.tongue, s.hotkey, mut out)
+    keys_page(s.tongue, s.hotkey, s.window_keys.on, mut out)
     out
 }
 
@@ -227,6 +235,8 @@ pub fn sheet_said(mut s: State, id: u64, value: u64, mut cmds: ui.Cmds<Msg>) {
             s.hotkey = value
             s.choices += 1u64
         }
+    } else if id == SHEET_WINDOW_KEYS {
+        switch_window_keys(mut s)
     } else if id == SHEET_FORGET {
         forget_habits(mut s)
     } else if id == SHEET_TOUR {

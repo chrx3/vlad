@@ -34,6 +34,8 @@ static NSString *const SHEET =
     @"switch\t2\t0\t1\tGuardar lo que copias\tNo se puede escribir en el disco: al salir se pierde.\n"
     @"group\tLanzador\nsegments\t6\t3\tAtajo: Espacio con…\t⌥|⌥⇧|⌃⌥|⌘|Ninguno\n"
     @"note\t⌘Espacio está ocupado\tLo usa macOS. Desactívalo en Ajustes del Sistema › Teclado › Funciones rápidas de teclado, o elige otro.\n"
+    @"switch\t24\t1\t1\tMover ventanas con el teclado\t⌃⌥ con flechas y letras. Necesita Accesibilidad.\n"
+    @"note\t15 atajos de ventanas están ocupados\tLos usa macOS u otra app. Los demás funcionan.\n"
     @"button\t7\tOlvidar\tOlvidar lo que aprendió el lanzador\tLo que aprendió de ti\t400 búsquedas, solo en este Mac.\n"
     @"group\t\nsegments\t5\t1\tIdioma\tEnglish|Español\n"
     @"group\tActualizaciones\nswitch\t22\t1\t1\tBuscar actualizaciones\tPregunta a GitHub al abrir y una vez al día.\n"
@@ -54,6 +56,7 @@ static NSString *const SHEET =
     @"button\t100\tQuitar\tQuitar Llavero de la oficina central de Santiago\tLlavero de la oficina central de Santiago\t\n"
     @"page\tAtajos\ngroup\t\n"
     @"key\t⌃⌥V\tControl + Opción + V: abre y cierra\n"
+    @"key\t⌃⌥←→↑↓\tMueve la ventana; también con ⏎ C U I J K D G T N ⌫\n"
     @"key\tArrastrar\tSaca una tarjeta; desde arriba, despega\n";
 
 // The same in English.
@@ -66,6 +69,8 @@ static NSString *const SHEET_EN =
     @"switch\t2\t0\t1\tSave What You Copy\tCan't write to disk: it will be lost when you quit.\n"
     @"group\tLauncher\nsegments\t6\t3\tShortcut: Space with…\t⌥|⌥⇧|⌃⌥|⌘|None\n"
     @"note\t⌘Space Is Taken\tmacOS uses it. Turn it off in System Settings › Keyboard › Keyboard Shortcuts, or choose another.\n"
+    @"switch\t24\t1\t1\tMove Windows with the Keyboard\t⌃⌥ with arrows and letters. Needs Accessibility.\n"
+    @"note\t15 Window Shortcuts Are Taken\tmacOS or another app uses them. The rest work.\n"
     @"button\t7\tForget\tForget what the launcher learned\tLearned from You\t400 searches, only on this Mac.\n"
     @"group\t\nsegments\t5\t0\tLanguage\tEnglish|Español\n"
     @"group\tUpdates\nswitch\t22\t1\t1\tLook for Updates\tAsks GitHub on opening and once a day.\n"
@@ -86,6 +91,7 @@ static NSString *const SHEET_EN =
     @"button\t100\tRemove\tRemove Head Office Keychain of San Francisco\tHead Office Keychain of San Francisco\t\n"
     @"page\tShortcuts\ngroup\t\n"
     @"key\t⌃⌥V\tControl + Option + V: open and close\n"
+    @"key\t⌃⌥←→↑↓\tMove the window; also with ⏎ C U I J K D G T N ⌫\n"
     @"key\tDrag\tTake a card out; from the top, detach\n";
 
 // Every view under one, itself too.
@@ -189,6 +195,9 @@ static void switches(void) {
     press_key(login, 49);
     drag(login, 20, 20);
     expect(!heard().length, "nor by the keyboard or the pointer");
+    NSView *moves = named(window, @"Mover ventanas con el teclado");
+    expect([moves.accessibilityValue boolValue] && [moves accessibilityPerformPress] && [heard() isEqualToString:@"24:0"],
+        "the switch of the window shortcuts tells");
 
     drag(keep, 20, 20);
     expect([heard() isEqualToString:@"2:1"], "a click turns it over");

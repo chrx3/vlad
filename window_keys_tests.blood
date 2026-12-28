@@ -1,0 +1,179 @@
+namespace vlad
+
+// The shortcuts that move the window in front, through the real path of events.
+// Nothing here registers a shortcut or moves a window.
+
+fn window_shortcut(mut d: Desk, at: u64) {
+    event(mut d, .Key { key: ui.KeyIn.Hotkey { id: WINDOW_KEY_ID + at.to_u32() } })
+}
+
+/// How many of the orders that wait move a window that way, and how many in all.
+fn moves(s: State, code: str) -> u64 {
+    let n = 0u64
+    for order in s.orders {
+        if order is .WindowKey { at } && window_keys()[at].code == code { n += 1u64 }
+    }
+    n
+}
+
+fn reach_orders(s: State) -> u64 {
+    let n = 0u64
+    for order in s.orders { if order is .WindowReach { n += 1u64 } }
+    n
+}
+
+fn keys_on() -> WindowKeys { WindowKeys { on: true, bound: true } }
+
+test "each has a command of its own and a key nothing else of Vlad takes" {
+    let keys = window_keys()
+    assert keys.len() == 15u64
+    let commands: Vec<str> = [w.code.clone() for w in window_deeds()]
+    for i in 0u64..keys.len() {
+        assert commands.contains(keys[i].code)
+        // V, S, F and Space are taken.
+        for taken in [9u32, 1u32, 3u32, 49u32] { assert keys[i].key != taken }
+        for j in 0u64..i { assert keys[j].key != keys[i].key && keys[j].code != keys[i].code }
+    }
+}
+
+test "each one, pressed, sends its command and nothing else" {
+    let d = at_work(5u64, PANEL_W)
+    d.s.window_keys = keys_on()
+    let keys = window_keys()
+    for i in 0u64..keys.len() {
+        d.s.orders.clear()
+        window_shortcut(mut d, i)
+        assert d.s.orders.len() == 1u64 && moves(d.s, keys[i].code) == 1u64
+    }
+    // The panel stays.
+    assert d.s.want_open && !d.s.launch
+}
+
+test "with the launcher open it moves the window and the launcher stays, with what was typed" {
+    let d = asked("notes")
+    d.s.window_keys = keys_on()
+    d.s.orders.clear()
+    window_shortcut(mut d, 0u64)
+    assert moves(d.s, "window.left") == 1u64 && d.s.want_open && d.s.launch && d.s.query == "notes"
+}
+
+test "with the panel closed it opens nothing" {
+    let d = launched(0u64)
+    press(mut d, ui.KeyIn.Escape)
+    assert !d.s.want_open
+    d.s.window_keys = keys_on()
+    d.s.orders.clear()
+    window_shortcut(mut d, 4u64)
+    assert moves(d.s, "window.max") == 1u64 && !d.s.want_open
+}
+
+test "off, a press does nothing" {
+    let d = at_work(5u64, PANEL_W)
+    d.s.orders.clear()
+    window_shortcut(mut d, 0u64)
+    assert d.s.orders.is_empty() && d.s.want_open
+}
+
+test "during the tour they do nothing" {
+    let s = varied(notched(), false, 5u64)
+    set_open(mut s, false)
+    s.window_keys = keys_on()
+    tour_on(mut s)
+    s.orders.clear()
+    send(mut s, Msg.WindowKey { at: 0u64 })
+    assert s.orders.is_empty()
+}
+
+test "what could not be done is told as the command tells it" {
+    // Closed, in the notch.
+    let d = launched(0u64)
+    press(mut d, ui.KeyIn.Escape)
+    d.s.window_keys = keys_on()
+    window_shortcut(mut d, 14u64)
+    news(mut d, 24u64, 0u64)
+    assert d.s.telling > 0.0 && word_of(d.s) == "Nothing to restore"
+    // Open on its row, on the row.
+    let e = asked("left half")
+    e.s.window_keys = keys_on()
+    window_shortcut(mut e, 0u64)
+    news(mut e, 21u64, 0u64)
+    assert e.s.copied == mac_key("vlad:window.left") && deed_words(e.s.tongue, e.s.said) == "No window to move"
+}
+
+test "a row says its shortcut only while the switch is on and the key is Vlad's" {
+    let d = asked("left half")
+    assert about_of(d.s, "window.left") == "The window in front"
+    switch_window_keys(mut d.s)
+    assert about_of(d.s, "window.left") == "The window in front · ⌃⌥←"
+    // Without one, as before.
+    d.s.window_keys.taken = 1u64
+    mac_show(mut d.s)
+    assert about_of(d.s, "window.left") == "The window in front"
+    let e = asked("almost")
+    e.s.window_keys = keys_on()
+    mac_show(mut e.s)
+    assert about_of(e.s, "window.almost") == "The window in front"
+    let f = asked("restaurar")
+    f.s.window_keys = keys_on()
+    f.s.tongue = Tongue.Spanish
+    mac_show(mut f.s)
+    assert about_of(f.s, "window.restore") == "La ventana de delante · ⌃⌥⌫"
+}
+
+fn about_of(s: State, code: str) -> str {
+    for i in 0u64..s.mac.rows.len() {
+        let h = s.mac.hits[s.mac.rows[i].hit]
+        if h.path == code { return h.about.clone() }
+    }
+    ""
+}
+
+test "the switch is in General, off as it comes, and asks for Accessibility when turned on" {
+    let s = State { settings: true }
+    assert !s.window_keys.on && sheet_text(s).contains("switch\t24\t0\t1\tMove Windows with the Keyboard\t")
+    assert !sheet_text(s).contains("⌃⌥←→↑↓")
+    let cmds = ui.Cmds<Msg>.new()
+    let before = s.choices
+    sheet_said(mut s, SHEET_WINDOW_KEYS, 1u64, mut cmds)
+    assert s.window_keys.on && s.choices == before + 1u64 && reach_orders(s) == 1u64
+    assert sheet_text(s).contains("switch\t24\t1\t1\tMove Windows with the Keyboard\t") && sheet_text(s).contains("key\t⌃⌥←→↑↓\t")
+    sheet_said(mut s, SHEET_WINDOW_KEYS, 0u64, mut cmds)
+    assert !s.window_keys.on && s.choices == before + 2u64 && reach_orders(s) == 1u64
+    s.tongue = Tongue.Spanish
+    assert sheet_text(s).contains("Mover ventanas con el teclado")
+}
+
+test "the settings say how many could not be taken" {
+    let s = State { settings: true, window_keys: keys_on() }
+    assert window_keys_trouble(s) is .None && !sheet_text(s).contains("Taken")
+    s.window_keys.taken = 4u64
+    assert sheet_text(s).contains("note\t1 Window Shortcut Is Taken\tmacOS or another app uses them. The rest work.")
+    s.window_keys.taken = 5u64
+    assert sheet_text(s).contains("2 Window Shortcuts Are Taken")
+    s.tongue = Tongue.Spanish
+    assert sheet_text(s).contains("2 atajos de ventanas están ocupados")
+    s.window_keys.taken = 32767u64
+    assert sheet_text(s).contains("note\t15 atajos de ventanas están ocupados\tLos usa macOS u otra app.\n")
+    // Off, there is nothing to say.
+    s.window_keys.on = false
+    assert window_keys_trouble(s) is .None
+}
+
+test "it is remembered, and not written while it was never on" {
+    let s = State {}
+    let p = parse_prefs("")
+    keep_choices(mut p, s)
+    assert !prefs_text(p).contains("teclas_ventanas")
+    s.window_keys.on = true
+    keep_choices(mut p, s)
+    assert prefs_text(p).contains("teclas_ventanas=si\n")
+    let back = State {}
+    restore_choices(mut back, parse_prefs(prefs_text(p)))
+    // Restored, nothing is asked: only the switch asks.
+    assert back.window_keys.on && !back.window_keys.bound && back.orders.is_empty()
+    s.window_keys.on = false
+    keep_choices(mut p, s)
+    assert prefs_text(p).contains("teclas_ventanas=no\n")
+    restore_choices(mut back, parse_prefs(prefs_text(p)))
+    assert !back.window_keys.on
+}

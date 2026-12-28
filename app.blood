@@ -15,6 +15,8 @@ pub enum Msg {
     Toggle
     /// Option + Space: see launch.blood.
     Launcher
+    /// A shortcut that moves the window in front: see window_keys.blood.
+    WindowKey { at: u64 }
     /// Takes a picture of an area of the screen.
     Shoot
     /// The same from its button: the panel leaves first.
@@ -280,6 +282,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             launch_on(mut s)
             cmds.focus(search_id())
         }
+        .WindowKey { at } => window_key_pressed(mut s, at)
         .Arrived => s.arrived = true
         .Pick(filter) => pick_filter(mut s, filter, mut cmds)
         .TabDown(filter) => {
@@ -1195,6 +1198,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Hotkey { id: 2u32 }, ui.Mods {}, Msg.Launcher)
     v.key(ui.KeyIn.Hotkey { id: 3u32 }, ui.Mods {}, Msg.Shoot)
     v.key(ui.KeyIn.Hotkey { id: 4u32 }, ui.Mods {}, Msg.Circle)
+    for i in 0u64..window_keys().len() { v.key(ui.KeyIn.Hotkey { id: WINDOW_KEY_ID + i.to_u32() }, ui.Mods {}, Msg.WindowKey { at: i }) }
     v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
     if s.want_open && !s.launch { size_keys(mut v) }
     if s.want_open && s.typing && !covered(s) { if s.launch { launch_keys(s, mut v) } else { key_bindings(s, mut v) } }

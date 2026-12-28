@@ -46,10 +46,11 @@ pub fn add_windows(mut s: State) {
     let spelled = false
     for word in s.query.trim().split(" ") { if word.len() > 1u64 { spelled = true } }
     for d in window_deeds() {
+        let sign = window_key_sign(s, d.code)
         let other = if spelled { "${say(t, d.spanish, d.english)} window ventana ${d.also}" } else { "" }
         let _ = add_own(mut s, MacHit {
             key: mac_key("vlad:${d.code}"), kind: MacKind.Command, name: say(t, d.english, d.spanish), other
-            path: d.code.clone(), icon: d.icon.clone(), about: about.clone()
+            path: d.code.clone(), icon: d.icon.clone(), about: if sign.is_empty() { about.clone() } else { "${about} · ${sign}" }
         })
     }
 }

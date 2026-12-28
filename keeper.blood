@@ -466,6 +466,10 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
             .Shoot => {
                 if Native.mac_run(std.bytes.of_str(RUN_AREA)) != 1u64 { complain("could not take the picture") }
             }
+            .WindowKey { at } => {
+                if Native.mac_run(std.bytes.of_str(window_keys()[at].code)) != 1u64 { complain("could not move the window") }
+            }
+            .WindowReach => Native.ask_reach()
             .Circle => {
                 if Native.mac_run(std.bytes.of_str(RUN_CIRCLE)) != 1u64 { complain("could not circle to search") }
             }

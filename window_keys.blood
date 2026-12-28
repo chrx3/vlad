@@ -1,0 +1,89 @@
+namespace vlad
+
+// Shortcuts that move the window in front without the launcher: Control, Option
+// and a key, for the commands of windows.blood, off until turned on. Pure;
+// main.blood registers them.
+
+/// Theirs from this one up: 1 to 4 are taken.
+pub const WINDOW_KEY_ID: u32 = 20u32
+/// Control and Option, as "vlad_hotkey_used" reads them.
+pub const WINDOW_KEY_BITS: u64 = 3u64
+
+pub struct WindowKey {
+    code: str
+    /// The key code, as those of main.blood.
+    key: u32
+    sign: str
+}
+
+pub struct WindowKeys {
+    on: bool = false
+    /// As they were registered last.
+    bound: bool = false
+    /// A bit for each that another app or macOS has.
+    taken: u64 = 0u64
+}
+
+pub fn window_keys() -> Vec<WindowKey> {
+    [
+        WindowKey { code: "window.left", key: 123u32, sign: "←" }
+        WindowKey { code: "window.right", key: 124u32, sign: "→" }
+        WindowKey { code: "window.top", key: 126u32, sign: "↑" }
+        WindowKey { code: "window.bottom", key: 125u32, sign: "↓" }
+        WindowKey { code: "window.max", key: 36u32, sign: "⏎" }
+        WindowKey { code: "window.centre", key: 8u32, sign: "C" }
+        WindowKey { code: "window.topleft", key: 32u32, sign: "U" }
+        WindowKey { code: "window.topright", key: 34u32, sign: "I" }
+        WindowKey { code: "window.bottomleft", key: 38u32, sign: "J" }
+        WindowKey { code: "window.bottomright", key: 40u32, sign: "K" }
+        WindowKey { code: "window.third.left", key: 2u32, sign: "D" }
+        WindowKey { code: "window.third.centre", key: 5u32, sign: "G" }
+        WindowKey { code: "window.third.right", key: 17u32, sign: "T" }
+        WindowKey { code: "window.next", key: 45u32, sign: "N" }
+        WindowKey { code: "window.restore", key: 51u32, sign: "⌫" }
+    ]
+}
+
+/// The shortcut of a command, empty if it has none that answers.
+pub fn window_key_sign(s: State, code: str) -> str {
+    if !s.window_keys.on { return "" }
+    let keys = window_keys()
+    for i in 0u64..keys.len() {
+        if keys[i].code == code && s.window_keys.taken & (1u64 << i) == 0u64 { return "⌃⌥${keys[i].sign}" }
+    }
+    ""
+}
+
+/// The switch of the settings. Turned on, Accessibility is asked for if it is
+/// missing.
+pub fn switch_window_keys(mut s: State) {
+    s.window_keys.on = !s.window_keys.on
+    s.window_keys.taken = 0u64
+    s.choices += 1u64
+    if s.window_keys.on { s.orders.push(Order.WindowReach) }
+    // The rows say their shortcut.
+    if s.want_open && s.launch { mac_show(mut s) }
+}
+
+/// One of them was pressed. It moves the window and nothing else: what is open
+/// stays, and its row says what could not be done.
+pub fn window_key_pressed(mut s: State, at: u64) {
+    if !s.window_keys.on || at >= window_keys().len() { return }
+    let _ = deed_disarm(mut s)
+    s.deeds.ran = mac_key("vlad:${window_keys()[at].code}")
+    s.orders.push(Order.WindowKey { at })
+}
+
+/// How many could not be taken, and by whom. None when all answer.
+pub fn window_keys_trouble(s: State) -> Option<(str, str)> {
+    if !s.window_keys.on { return .None }
+    let count = 0u64
+    for i in 0u64..window_keys().len() { if s.window_keys.taken & (1u64 << i) != 0u64 { count += 1u64 } }
+    if count == 0u64 { return .None }
+    let t = s.tongue
+    let title = if count == 1u64 { say(t, "1 Window Shortcut Is Taken", "1 atajo de ventanas está ocupado") }
+        else { say(t, "${count} Window Shortcuts Are Taken", "${count} atajos de ventanas están ocupados") }
+    let how = if count == window_keys().len() { say(t, "macOS or another app uses them.", "Los usa macOS u otra app.") }
+        else { say(t, "macOS or another app uses them. The rest work.", "Los usa macOS u otra app. Los demás funcionan.") }
+    .Some((title, how))
+}
