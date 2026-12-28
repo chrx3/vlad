@@ -155,6 +155,8 @@ comandos. Escribe y aprieta Enter:
 | Un cálculo: `12*1,19`, `200+19%`, `2^10` | Copia el resultado |
 | Algo que copiaste | Lo copia de nuevo |
 | Una dirección web: `github.com` | La abre en tu navegador |
+| `:fuego` o `:fire` | Copia el emoji o el símbolo (`→`, `⌘`, `€`); una palabra suelta muestra unos pocos bajo lo demás |
+| Un color: `#FF5733`, `#f53`, `rgb(255, 87, 51)`, `hsl(11, 100%, 60%)` | Lo muestra y lo copia como HEX, RGB, HSL o SwiftUI |
 | Capturar un área, Capturar toda la pantalla, Copiar texto de la pantalla, Tomar un color | Lo deja en el portapapeles y en el historial |
 | Rodear para buscar | Te deja dibujar alrededor de lo que sea en la pantalla |
 | Bloquear pantalla, Apagar pantalla, Poner en reposo, Historial de copias, Ajustes de Vlad | Lo ejecuta |

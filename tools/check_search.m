@@ -315,6 +315,54 @@ static int apart(NSString *me, NSString *home) {
     return task.terminationStatus;
 }
 
+// The pixels of an icon of "side", or nil. With VLAD_SHOTS they are saved there.
+static NSData *picture(NSString *name, size_t side) {
+    NSData *path = [name dataUsingEncoding:NSUTF8StringEncoding];
+    NSMutableData *pixels = [NSMutableData dataWithLength:side * side * 4];
+    double start = now_ms();
+    while (!vlad_mac_icon(path.bytes, path.length, side, pixels.mutableBytes, pixels.length)) {
+        if (now_ms() - start > 5000) return nil;
+        pump(0.01);
+    }
+    const char *shots = getenv("VLAD_SHOTS");
+    if (shots) {
+        uint8_t *each = pixels.mutableBytes;
+        NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:&each pixelsWide:side pixelsHigh:side
+            bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+            bitmapFormat:NSBitmapFormatAlphaNonpremultiplied bytesPerRow:side * 4 bitsPerPixel:32];
+        NSString *file = [NSString stringWithFormat:@"%s/icon-%zu-%@.png", shots, side, name];
+        [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:file atomically:YES];
+    }
+    return pixels;
+}
+
+// Emoji, signs and samples of colour, at the two scales of a screen.
+static void glyphs(void) {
+    int bad = 0;
+    for (NSString *name in @[@"emoji:🔥", @"emoji:❤️", @"emoji:👨‍👩‍👧‍👦", @"emoji:🇨🇱", @"emoji:🧑‍💻", @"emoji:→", @"emoji:⌘", @"emoji:…", @"emoji:√", @"emoji:—", @"emoji:·", @"tint:FF5733", @"tint:000000", @"tint:FFFFFF", @"tint:FF573380"]) {
+        for (size_t side = 32; side <= 64; side += 32) {
+            NSData *data = picture(name, side);
+            const uint8_t *p = data.bytes;
+            int inked = 0, edge = 0;
+            for (size_t i = 0; data && i < side * side; i++) {
+                size_t x = i % side, y = i / side;
+                if (p[i * 4 + 3] < 48) continue;
+                inked++;
+                edge += x == 0 || y == 0 || x == side - 1 || y == side - 1;
+            }
+            // Something is there, and none of it reaches the edge: nothing is cut.
+            if (inked < 4 || edge) { bad++; printf("     %s at %zu: %d inked, %d on the edge\n", name.UTF8String, side, inked, edge); }
+        }
+    }
+    check(!bad, "emoji, signs and samples are whole at 1x and 2x");
+    NSData *data = picture(@"tint:FF5733", 64);
+    const uint8_t *middle = (const uint8_t *)data.bytes + (32 * 64 + 32) * 4;
+    check(data && abs(middle[0] - 255) < 3 && abs(middle[1] - 87) < 3 && abs(middle[2] - 51) < 3 && middle[3] == 255, "a sample is of the colour asked");
+    data = picture(@"tint:000000", 64);
+    const uint8_t *ring = (const uint8_t *)data.bytes + (32 * 64 + 6) * 4;
+    check(data && ring[0] > 100 && ring[3] > 100, "a black one has a light ring");
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc > 1) return gone();
@@ -326,6 +374,7 @@ int main(int argc, char **argv) {
         launcher();
         tongues();
         dates();
+        glyphs();
         check(!apart(@(argv[0]), work), "an app taken away is not offered");
         printf("     memory: %.1f MB before, %.1f MB after searching\n", before, resident_mb());
         pump(1.0);

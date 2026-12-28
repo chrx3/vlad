@@ -567,6 +567,29 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Sums read and write numbers as the language of the interface does. What is not
   a whole sum shows nothing. **[test]**
 
+### Emoji and signs
+
+- After ":" the list is only of emoji and signs, in English and in Spanish, with
+  or without accents. ":" alone shows the most chosen, or some common ones.
+  **[test]**
+- Without it, a whole word of theirs or its start, of 3 letters or more, adds at
+  most 3 after the best results. Enter never takes one of those by itself: a
+  word still goes to the web. **[test]**
+- Enter copies and closes. What is chosen is learned as any row. **[test]**
+- The emoji is the icon of its row, in its colours and with no plate; a sign is
+  white on the plate of the symbols. Whole at 1x and 2x. **[test]**
+  (`tools/check_search.m`)
+- The table is Vlad's own (`emoji.blood`), with the flags made from the code of
+  each country.
+
+### A colour typed
+
+- `#RGB`, `#RRGGBB`, `rgb()`, `hsl()` or six hexadecimal digits with a letter:
+  the first row has a sample of it for an icon, and there is one row for each
+  way of writing it (§19). Six digits with no letter are a number. **[test]**
+- The sample has a light ring, so that black is told from the glass. **[test]**
+  (`tools/check_search.m`) What is see-through shows squares under it.
+
 ## 15. Pictures of the screen
 
 - An area or a window, all of it, or only the text of an area: three commands of

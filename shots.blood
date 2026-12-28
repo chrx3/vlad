@@ -450,6 +450,26 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
         way.turn = Spring { x: at }
         shot(move way, "${dir}/${name}.png")
     }
+    // Emoji and signs, alone and along the rest, and a colour typed.
+    for (query, name) in [
+        (say(t, ":fire", ":fuego"), "85-lanzador-emoji"), (":", "86-lanzador-emoji-comunes"), (say(t, ":arrow", ":flecha"), "87-lanzador-simbolos")
+        (say(t, "mail", "correo"), "88-lanzador-emoji-al-final"), (":zzzz", "89-lanzador-sin-emoji"), ("#FF5733", "90-lanzador-color"), ("#000", "91-lanzador-negro"), ("#FFFFFF80", "92-lanzador-blanco")
+    ] {
+        shot(launch_sample(query, t), "${dir}/${name}.png")
+    }
+    for (query, name) in [("#FF5733", "93-lanzador-color-minimo"), (say(t, ":flag", ":bandera"), "94-lanzador-banderas-minimo")] {
+        let small = launch_sample(query, t)
+        small.screen.vw = MIN_W + 40.0
+        small.screen.vh = MIN_H + 40.0
+        small.screen.top = small.screen.vh
+        small.screen.center_x = small.screen.vw / 2.0
+        small.screen.notch_w = 180.0
+        small.screen.notch_h = 32.0
+        rearrange(mut small)
+        for hit in small.mac.hits { await_icon(icon_of(hit), 64u64) }
+        settle_all(mut small)
+        shot(move small, "${dir}/${name}.png")
+    }
 }
 
 /// The results of "mac_sample" in the launcher, with "query" typed.

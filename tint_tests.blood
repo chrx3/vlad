@@ -1,0 +1,66 @@
+namespace vlad
+
+// A colour typed in the launcher.
+
+fn read_as(typed: str) -> str {
+    let .Some(p) = typed_paint(typed) else { return "" }
+    as_hex(p)
+}
+
+test "a colour is read however it is written" {
+    for (typed, hex) in [
+        ("#FF5733", "#FF5733"), ("ff5733", "#FF5733"), (" Ff5733 ", "#FF5733"), ("#123456", "#123456"), ("#f53", "#FF5533"), ("#FF573380", "#FF573380")
+        ("rgb(255, 87, 51)", "#FF5733"), ("RGB(255,87,51)", "#FF5733"), ("rgb(255 87 51)", "#FF5733"), ("rgba(255, 87, 51, 0.5)", "#FF573380")
+        ("rgb(100%, 0%, 0%)", "#FF0000"), ("rgb(255 87 51 / 50%)", "#FF573380")
+        ("hsl(11, 100%, 60%)", "#FF5833"), ("hsl(0, 0%, 100%)", "#FFFFFF"), ("hsl(120deg 100% 25%)", "#008000"), ("hsl(240, 100%, 50%)", "#0000FF"), ("hsl(360, 100%, 50%)", "#FF0000")
+        ("hsla(0, 100%, 50%, 1)", "#FF0000")
+    ] {
+        assert read_as(typed) == hex
+    }
+}
+
+test "six digits are a number, and what is half written is no colour" {
+    for typed in [
+        "", "123456", "f53", "ff57", "ff57333", "gg5733", "#ff57", "#", "rgb(", "rgb(255, 87)", "rgb(256, 0, 0)", "rgb(1, 2, 3", "rgb(a, b, c)", "rgb(-1, 0, 0)"
+        "hsl(11, 101%, 60%)", "hsl(11%, 10%, 10%)", "rgb(1, 2, 3, 2)", "color(1, 2, 3)", "fachada", "safari"
+    ] {
+        assert read_as(typed) == ""
+    }
+}
+
+test "the first row shows the colour and each way of writing it is copied" {
+    let d = launched(0u64)
+    types(mut d, "#FF5733")
+    launch_answer(mut d.s, MAC_DONE, "")
+    let said: Vec<str> = []
+    for r in d.s.mac.rows {
+        let h = d.s.mac.hits[r.hit]
+        if h.kind == MacKind.Tint {
+            said.push(h.path.clone())
+            assert open_word(Tongue.English, h.kind) == "Copy" && mac_clip(h.kind) == Kind.Text && !is_file(h.kind)
+        }
+    }
+    assert said.len() == 4u64 && said[0u64] == "#FF5733" && said[1u64] == "rgb(255, 87, 51)" && said[2u64] == "hsl(11, 100%, 60%)"
+    assert said[3u64] == "Color(red: 1.0, green: 0.341, blue: 0.2)"
+    let first = d.s.mac.hits[d.s.mac.rows[0u64].hit]
+    assert first.kind == MacKind.Tint && first.icon == "tint:FF5733" && first.about == "rgb(255, 87, 51) · hsl(11, 100%, 60%)"
+    assert mac_spoken(Tongue.Spanish, first, "", 0u64) == "Color #FF5733, rgb(255, 87, 51) · hsl(11, 100%, 60%)"
+    assert mac_menu(Tongue.English, first.kind) == "${ACT_MAC_OPEN}\tCopy\n"
+    press(mut d, ui.KeyIn.Enter)
+    let MacOrder.Open { key } = d.s.mac.orders[0u64] else { assert false; return }
+    let .Some(i) = mac_hit(d.s, key) else { assert false; return }
+    // It is copied and closes; a colour is not something to learn.
+    assert d.s.mac.hits[i].path == "#FF5733" && !d.s.want_open && d.s.habits.is_empty()
+}
+
+test "another colour is another icon" {
+    let a = launched(0u64)
+    types(mut a, "#f53")
+    launch_answer(mut a.s, MAC_DONE, "")
+    let b = launched(0u64)
+    types(mut b, "#000")
+    launch_answer(mut b.s, MAC_DONE, "")
+    let one = a.s.mac.hits[a.s.mac.rows[0u64].hit]
+    let other = b.s.mac.hits[b.s.mac.rows[0u64].hit]
+    assert one.icon == "tint:FF5533" && other.icon == "tint:000000" && one.key != other.key
+}

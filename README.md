@@ -151,6 +151,8 @@ Type and press Enter:
 | A sum: `200+19%`, `(3+4)*2`, `2^10` | Copies the answer |
 | Something you copied | Copies it again |
 | A web address: `github.com` | Opens it in your browser |
+| `:fire` or `:fuego` | Copies the emoji or the sign (`→`, `⌘`, `€`); a plain word shows a few under the rest |
+| A color: `#FF5733`, `#f53`, `rgb(255, 87, 51)`, `hsl(11, 100%, 60%)` | Shows it and copies it as HEX, RGB, HSL or SwiftUI |
 | Take a Screenshot, Take a Full Screenshot, Copy Text from Screen, Pick a Color | Leaves it on the clipboard and in the history |
 | Circle to Search | Lets you draw around anything on the screen |
 | Lock Screen, Turn Off Display, Sleep, Clipboard History, Vlad Settings | Runs it |

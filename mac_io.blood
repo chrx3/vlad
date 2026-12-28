@@ -57,7 +57,7 @@ pub fn obey_mac(mut s: State) needs { Native, std.sys.Stdio } {
                 let .Some(i) = mac_hit(s, key) else { continue }
                 let what = std.bytes.of_str(s.mac.hits[i].path)
                 let done = match s.mac.hits[i].kind {
-                    .Sum => Native.put(kind_code(Kind.Text), what)
+                    .Sum | .Glyph | .Tint => Native.put(kind_code(Kind.Text), what)
                     .Command => Native.mac_run(what)
                     .Site | .Web => Native.open(what)
                     _ => Native.mac_open(what)

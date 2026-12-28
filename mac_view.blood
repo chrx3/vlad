@@ -90,12 +90,12 @@ pub fn mac_name_w(s: State, width: f32) -> f32 {
 
 /// At the end of a row of the launcher, what kind of thing it is; with Command
 /// held, the number that opens it.
-fn mac_end(t: Tongue, mut v: ui.View<Msg>, kind: MacKind, w: f32, number: u64) {
+fn mac_end(t: Tongue, mut v: ui.View<Msg>, h: MacHit, w: f32, number: u64) {
     let ink = v.style(ui.Style { color: .Some(white(if number > 0u64 { 1.0 } else { 0.66 })), font: ui.Font.aligned(12.0, if number > 0u64 { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }, .Right) })
     v.col("end-at", place_at(w - LAUNCH_KIND, 0.0)) { mut v =>
         v.col("end", ui.Box { w: .Fixed(LAUNCH_KIND - 12.0), h: .Fixed(MAC_ROW), justify: .Center }) { mut v =>
             v.decorative()
-            v.text_box("t", if number > 0u64 { "⌘${number}" } else { mac_kind_word(t, kind) }, .Fill, .Hug, ink)
+            v.text_box("t", if number > 0u64 { "⌘${number}" } else { hit_word(t, h) }, .Fill, .Hug, ink)
         }
     }
 }
@@ -134,7 +134,7 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
             let folder = fit_middle(mut v, place, font, most(room - v.measure_text(tail, font), 30.0))
             line_at(mut v, "where", WORDS_X, 23.0, "${folder}${tail}", 11.5, ui.FACE_REGULAR, 0.68)
             v.decorative()
-            if s.launch { mac_end(s.tongue, mut v, h.kind, w, number) }
+            if s.launch { mac_end(s.tongue, mut v, h, w, number) }
             if s.copied == key {
                 let over = v.style(ui.Style { bg: .Some(shade(0.9)), corners: .Capsule, fade_enter: true, fade_exit: true })
                 let done = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(12.0, ui.FACE_SEMIBOLD, .Center) })
@@ -179,7 +179,7 @@ fn mac_rows(s: State, mut v: ui.View<Msg>, width: f32, from: f32, room: f32, liv
         if y + 30.0 < from || y > from + room { continue }
         line_at(mut v, "mac-head${i}", MAC_SIDE + 3.0, y + 5.0, s.mac.heads[i].text, 12.0, ui.FACE_SEMIBOLD, 0.85)
     }
-    let words = mac_words(s.query)
+    let words = mac_words(lit_query(s))
     let numbers: Vec<u64> = if s.launch && s.typing && s.keys.cmd && live { launch_numbered(s) } else { [] }
     for r in s.mac.rows {
         let y = top + r.y
