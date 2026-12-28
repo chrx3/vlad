@@ -8,6 +8,8 @@ namespace vlad
     App, Setting, Folder, Document, Image, Other
     // Of the launcher only: see launch.blood.
     Sum, Command, Clip, Site, Web, Glyph, Tint, Snippet
+    // Of what other apps have: see reach.blood.
+    Window, Item
 }
 
 pub struct MacHit {
@@ -546,7 +548,7 @@ pub fn mac_group_name(t: Tongue, kind: MacKind) -> str {
         .Image => say(t, "Images", "Imágenes")
         .Other => say(t, "Other", "Otros")
         // The launcher names its own groups.
-        .Sum | .Command | .Clip | .Site | .Web | .Glyph | .Tint | .Snippet => ""
+        .Sum | .Command | .Clip | .Site | .Web | .Glyph | .Tint | .Snippet | .Window | .Item => ""
     }
 }
 
@@ -662,6 +664,7 @@ pub fn mac_top(s: State) -> f32 { s.mosaic.h - s.mac.h }
 
 /// What the middle of the panel says when there is nothing to show.
 pub fn mac_empty(s: State) -> Option<(str, str)> {
+    if s.launch && s.reached.on { return .Some(reach_empty(s)) }
     if s.launch && glyph_asked(s.query) is .Some(_) { return .Some((say(s.tongue, "No Emoji or Symbol", "Ningún emoji ni símbolo"), say(s.tongue, "Try another word.", "Prueba con otra palabra."))) }
     // There is always something to do in the launcher, once it has looked.
     if s.launch { return .Some((searching_words(s.tongue), "")) }
@@ -880,7 +883,7 @@ pub fn mac_pull(mut s: State) {
 /// The row under a point of the window, from its top left. Zero if none.
 pub fn mac_at(s: State, x: f32, y: f32) -> u64 {
     // The rows of the list of actions have no menu of their own.
-    if !s.want_open || s.welcome || covered(s) || s.peek.on || s.actions.on || s.mac.rows.is_empty() { return 0u64 }
+    if !s.want_open || s.welcome || covered(s) || s.peek.on || s.actions.on || s.reached.on || s.mac.rows.is_empty() { return 0u64 }
     let l = layout(s)
     let b = if on_edge(s) { l.edge } else { l.drop }
     let head = head_of(s)
@@ -972,11 +975,15 @@ fn mac_kind_word(t: Tongue, kind: MacKind) -> str {
         .Glyph => "Emoji"
         .Tint => "Color"
         .Snippet => say(t, "Snippet", "Fragmento")
+        .Window => say(t, "Window", "Ventana")
+        .Item => say(t, "Menu Item", "Menú")
     }
 }
 
 /// The name of a row for a screen reader.
 pub fn mac_spoken(t: Tongue, h: MacHit, home: str, now: u64) -> str {
+    // The shortcut of a menu item is heard as it is seen.
+    if h.kind == MacKind.Item && !h.other.is_empty() { return "${quick_kind(t, h)} ${h.name}, ${h.about}, ${h.other}" }
     if !h.about.is_empty() { return "${quick_kind(t, h)} ${h.name}, ${h.about}" }
     let out = say(t, "${mac_kind_word(t, h.kind)} ${h.name}, in ${mac_folder(t, h, home)}", "${mac_kind_word(t, h.kind)} ${h.name}, en ${mac_folder(t, h, home)}")
     let when = mac_date(t, if h.used > 0u64 { h.used } else { h.changed }, now)

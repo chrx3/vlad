@@ -27,6 +27,10 @@ const DEED_NO_APPEARANCE: u64 = 18u64
 const DEED_FAILED: u64 = 19u64
 const DEED_NO_REACH: u64 = 20u64
 const DEED_PASTE_BY_HAND: u64 = 25u64
+// Of the windows and the menus: see reach.blood.
+const DEED_NO_WINDOW: u64 = 30u64
+const DEED_NO_ITEM: u64 = 31u64
+const DEED_NO_READ: u64 = 32u64
 /// What a row or the notch says of how one went: this and what was told.
 pub const SAID_DEED: u64 = 100000u64
 
@@ -282,6 +286,9 @@ pub fn deed_words(t: Tongue, said: u64) -> str {
         DEED_NO_REACH => say(t, "Allow Vlad in Settings › Accessibility", "Permite Vlad en Ajustes › Accesibilidad")
         DEED_PASTE_BY_HAND => say(t, "Copied: paste it with ⌘V", "Copiado: pégalo con ⌘V")
         DEED_NO_APPEARANCE => say(t, "Couldn't change the appearance", "No se pudo cambiar la apariencia")
+        DEED_NO_WINDOW => say(t, "That window is gone", "Esa ventana ya no está")
+        DEED_NO_ITEM => say(t, "That menu item isn't available now", "Ese menú no está disponible ahora")
+        DEED_NO_READ => say(t, "Couldn't read them", "No se pudieron leer")
         _ => say(t, "Couldn't do that", "No se pudo hacer")
     }
 }

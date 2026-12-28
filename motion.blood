@@ -129,6 +129,8 @@ pub struct State {
     putting: Putting = Putting {}
     /// Texts of one's own found by a name: see snippets.blood.
     snippets: Snippets = Snippets {}
+    /// The windows or the menus of other apps, when the launcher lists them.
+    reached: Reach = Reach {}
     /// The images being worked on: see polish.blood.
     works: Vec<Work> = []
     rising: u64 = 0u64

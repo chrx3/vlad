@@ -81,6 +81,10 @@ extern service Native {
     fn mac_looking() -> u64 = "vlad_mac_looking";
     fn mac_run(what: [u8]) -> u64 = "vlad_mac_run";
     fn paste() -> u64 = "vlad_paste";
+    // The windows and the menus of other apps: see reach.blood.
+    fn reach_ask(what: u64) -> u64 = "vlad_reach_ask";
+    fn reach_take(mut out: [u8]) -> u64 = "vlad_reach_take";
+    fn reach_go(number: u64, at: u64) -> u64 = "vlad_reach_go";
     fn hotkey_used(code: u64, held: u64) -> u64 = "vlad_hotkey_used";
     fn convert_select(kind: u64, what: [u8], named: [u8]) -> u64 = "vlad_select";
     fn convert_offer(mut out: [u8]) -> u64 = "vlad_offer";
@@ -371,6 +375,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
             r.invalidate(ui.app.MAIN)
         }
         if feed_mac(mut s) { r.invalidate(ui.app.MAIN) }
+        if feed_reach(mut s) { r.invalidate(ui.app.MAIN) }
         // To Blood this is what losing the window is: it cancels the press.
         if s.let_go {
             s.let_go = false

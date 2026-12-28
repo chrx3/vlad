@@ -162,6 +162,8 @@ comandos. Escribe y aprieta Enter:
 | Un color: `#FF5733`, `#f53`, `rgb(255, 87, 51)`, `hsl(11, 100%, 60%)` | Lo muestra y lo copia como HEX, RGB, HSL o SwiftUI |
 | Capturar un área, Capturar toda la pantalla, Copiar texto de la pantalla, Tomar un color | Lo deja en el portapapeles y en el historial |
 | Rodear para buscar | Te deja dibujar alrededor de lo que sea en la pantalla |
+| Cambiar de ventana | Muestra las ventanas abiertas; escribe para filtrar y Enter va a una. Pide Accesibilidad |
+| Buscar en los menús | Muestra los menús de la app de delante; Enter ejecuta uno. Pide Accesibilidad |
 | Bloquear pantalla, Apagar pantalla, Poner en reposo, Historial de copias, Ajustes de Vlad | Lo ejecuta |
 | Un atajo y palabras: `gh vlad`, `yt lofi` | Las busca en ese sitio |
 | Cualquier otra cosa | **Usar “…” con**, al final de la lista: Google, YouTube, Google Maps, Wikipedia o el Diccionario de tu Mac |

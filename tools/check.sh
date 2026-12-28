@@ -33,6 +33,9 @@ clang -fobjc-arc -Inative tools/check_mark.m native/*.m -o "$work/mark" $framewo
 VLAD_HOME="$work/marks" VLAD_BOARD="vlad-mark-$$" "$work/mark"
 clang -fobjc-arc -Inative tools/check_search.m native/*.m -o "$work/search" $frameworks
 "$work/search"
+# The windows and the menus of other apps: made up, nothing of them is read.
+clang -fobjc-arc -Inative tools/check_reach.m native/*.m -o "$work/reach" $frameworks
+"$work/reach"
 # What improves an image, by itself and from the menu of a card.
 clang -fobjc-arc -Inative tools/check_polish.m native/*.m -o "$work/polish" $frameworks
 mkdir "$work/polished"

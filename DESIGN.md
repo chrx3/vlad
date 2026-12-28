@@ -666,6 +666,28 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The sample has a light ring, so that black is told from the glass. **[test]**
   (`tools/check_search.m`) What is see-through shows squares under it.
 
+### Windows and menus of other apps
+
+- "Switch Windows" and "Search Menu Items" show once something is typed, or as a
+  favorite. Choosing one turns the list into only that, in the same island with
+  the field filtering it; Esc clears the text and then goes back. **[test]**
+- Windows: those of every app with a place in the Dock, minimised ones too,
+  front first and the minimised last; never Vlad's. The title, the app under it
+  and its icon; without a title, the name of the app. Enter raises that one.
+- Menus: every item that can be run of the app in front, not the Apple menu,
+  with the menus it is under and, at the end, its shortcut. Enter closes the
+  launcher and presses it once the app has the keyboard. It is found again by
+  its menus and name, never by its place alone; if it is gone or off, it says so
+  and nothing is pressed. **[test]** (`tools/check_reach.m`)
+- A list is read once, when it opens, away from the main thread and with a limit
+  of time, depth and rows; typing only filters what was read. It says when it is
+  reading, when there is nothing and when nothing matches. **[test]**
+- Their titles are of others: cleaned and cut short, never written to disk nor
+  learned, and their rows are not favorites, have no alias and are not copied.
+  **[test]**
+- They need Accessibility, asked for only when one of the two is chosen; without
+  it nothing opens. **[test]** (`tools/check_reach.m`)
+
 ## 15. Pictures of the screen
 
 - An area or a window, all of it, or only the text of an area: three commands of
