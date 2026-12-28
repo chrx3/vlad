@@ -195,7 +195,7 @@ test "what a card holds says what it can be converted from" {
 
 test "every format fits on the smallest panel" {
     let room = MIN_H - FLOAT_HEAD
-    let count = 14u64
+    let count = 16u64
     for i in 0u64..count {
         let (x, y) = pill_at(MIN_W, i, count)
         assert x >= 0.0 && x + PILL_W <= MIN_W

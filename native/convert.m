@@ -109,7 +109,19 @@ static BOOL vlad_has_pages(NSString *path) {
 }
 
 static NSString *vlad_first_page(void) { return vlad_say(@"First page only", @"Solo la 1.ª página"); }
+static NSString *vlad_per_sheet(void) { return vlad_say(@"Per sheet", @"Por hoja"); }
 static NSString *vlad_per_page(void) { return vlad_say(@"Per page", @"Por página"); }
+
+// Whether a GIF, still for the rest, has more than one frame.
+static BOOL vlad_moves(NSString *path) {
+    CGImageSourceRef from = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], NULL);
+    BOOL moves = from && CGImageSourceGetCount(from) > 1;
+    if (from) CFRelease(from);
+    return moves;
+}
+
+/// The formats that take all that was chosen into a single file.
+static BOOL vlad_joins(NSString *format) { return [@[@"pdf1", @"pptx1"] containsObject:format]; }
 
 static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
     VladKind kind = vlad_kind(path);
@@ -138,6 +150,7 @@ static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
                 }
                 add(format, one[1], note);
             }
+            if (ffmpeg && [own isEqualToString:@"gif"] && vlad_moves(path)) add(@"mp4", @"MP4", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
             break;
         }
         case VladPlain: case VladMarkdown: case VladRich: case VladWord: case VladWeb: {
@@ -145,6 +158,9 @@ static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
             NSString *lost = kind == VladWord || kind == VladWeb || kind == VladMarkdown ? vlad_say(@"No images", @"Sin imágenes") : @"";
             add(@"pdf", @"PDF", lost);
             if (office && (kind == VladWord || kind == VladRich)) add(@"pdf+lo", vlad_say(@"Exact PDF", @"PDF fiel"), vlad_say(@"With LibreOffice", @"Con LibreOffice"));
+            else if ((tools & VLAD_PAGES) && [@[@"docx", @"doc"] containsObject:own]) {
+                add(@"pdf+app", vlad_say(@"Exact PDF", @"PDF fiel"), vlad_say(@"Opens Pages", @"Abre Pages"));
+            }
             add(@"docx", @"DOCX", kind == VladPlain ? @"" : vlad_say(@"Basic formatting", @"Formato básico"));
             add(@"txt", @"TXT", kind == VladPlain ? @"" : vlad_say(@"Text only", @"Solo el texto"));
             add(@"md", @"Markdown", kind == VladPlain ? @"" : vlad_say(@"Basic formatting", @"Formato básico"));
@@ -165,18 +181,20 @@ static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
             add(@"jpg", @"JPG", vlad_per_page());
             add(@"docx", @"DOCX", vlad_say(@"Text only", @"Solo el texto"));
             add(@"rtf", @"RTF", vlad_say(@"Text only", @"Solo el texto"));
+            add(@"pptx", @"PPTX", vlad_say(@"As images", @"Como imágenes"));
             break;
         case VladCSV: case VladTSV: case VladJSON:
             add(@"csv", @"CSV", kind == VladJSON ? vlad_say(@"As a table", @"Como tabla") : @"");
             add(@"tsv", @"TSV", kind == VladJSON ? vlad_say(@"As a table", @"Como tabla") : @"");
             add(@"json", @"JSON", vlad_say(@"All as text", @"Todo como texto"));
             add(@"html", @"HTML", vlad_say(@"Table", @"Tabla"));
-            if (office && kind == VladCSV) add(@"xlsx", @"XLSX", vlad_say(@"With LibreOffice", @"Con LibreOffice"));
+            add(@"xlsx", @"XLSX", kind == VladJSON ? vlad_say(@"As a table", @"Como tabla") : @"");
             break;
         case VladAudio: case VladVideo: {
             BOOL video = kind == VladVideo;
             if (video) {
                 add(@"mp4", @"MP4", @"");
+                if (ffmpeg) add(@"mp4+light", vlad_say(@"Light MP4", @"MP4 liviano"), vlad_say(@"HEVC, ffmpeg", @"HEVC, ffmpeg"));
                 add(@"mov", @"MOV", @"");
                 add(@"m4v", @"M4V", @"");
             }
@@ -187,7 +205,10 @@ static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
             add(@"caf", @"CAF", only);
             if (ffmpeg) {
                 add(@"mp3", @"MP3", video ? vlad_say(@"Audio, ffmpeg", @"Audio, ffmpeg") : vlad_say(@"With ffmpeg", @"Con ffmpeg"));
-                if (!video) add(@"flac", @"FLAC", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
+                if (!video) {
+                    add(@"flac", @"FLAC", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
+                    add(@"opus", @"Opus", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
+                }
                 if (video) {
                     add(@"webm", @"WebM", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
                     add(@"gif", @"GIF", vlad_say(@"Silent, ffmpeg", @"Mudo, ffmpeg"));
@@ -199,17 +220,27 @@ static NSArray<VladOffer *> *vlad_offers_of(NSString *path, NSUInteger tools) {
             if (!ffmpeg) break;
             if (kind == VladOtherVideo) {
                 add(@"mp4", @"MP4", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
+                add(@"mp4+light", vlad_say(@"Light MP4", @"MP4 liviano"), vlad_say(@"HEVC, ffmpeg", @"HEVC, ffmpeg"));
                 add(@"mov", @"MOV", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
                 add(@"gif", @"GIF", vlad_say(@"Silent, ffmpeg", @"Mudo, ffmpeg"));
             }
             add(@"m4a", @"M4A", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
             add(@"mp3", @"MP3", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
             add(@"wav", @"WAV", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
+            if (kind == VladOtherAudio) add(@"opus", @"Opus", vlad_say(@"With ffmpeg", @"Con ffmpeg"));
             break;
         case VladSheets: case VladSlides:
-            if (!office) break;
-            add(@"pdf+lo", @"PDF", vlad_say(@"With LibreOffice", @"Con LibreOffice"));
-            if (kind == VladSheets) add(@"csv", @"CSV", vlad_say(@"One sheet", @"Una hoja"));
+            if (office) add(@"pdf+lo", @"PDF", vlad_say(@"With LibreOffice", @"Con LibreOffice"));
+            else if ((tools & VLAD_KEYNOTE) && [@[@"pptx", @"ppt"] containsObject:own]) add(@"pdf+app", @"PDF", vlad_say(@"Opens Keynote", @"Abre Keynote"));
+            if ([own isEqualToString:@"xlsx"]) {
+                BOOL several = vlad_sheet_count(path) > 1;
+                add(@"csv", @"CSV", several ? vlad_per_sheet() : vlad_say(@"Data only", @"Solo los datos"));
+                add(@"json", @"JSON", several ? vlad_per_sheet() : vlad_say(@"All as text", @"Todo como texto"));
+            } else if (office && kind == VladSheets) add(@"csv", @"CSV", vlad_say(@"One sheet", @"Una hoja"));
+            if ([own isEqualToString:@"pptx"]) {
+                add(@"txt", @"TXT", vlad_say(@"Text only", @"Solo el texto"));
+                add(@"md", @"Markdown", vlad_say(@"Text only", @"Solo el texto"));
+            }
             break;
         case VladUnknown:
             break;
@@ -224,10 +255,11 @@ NSArray<VladOffer *> *vlad_offers(NSArray<NSString *> *paths, NSUInteger tools) 
     NSMutableArray<NSDictionary<NSString *, VladOffer *> *> *each = [NSMutableArray array];
     NSMutableArray<VladOffer *> *order = [NSMutableArray array];
     NSMutableSet *listed = [NSMutableSet set];
-    BOOL pictures = YES;
+    BOOL pictures = YES, pdfs = YES;
     for (NSString *path in paths) {
         VladKind kind = vlad_kind(path);
         pictures = pictures && (kind == VladPicture || kind == VladDrawing || kind == VladRawPhoto);
+        pdfs = pdfs && kind == VladPDF;
         NSMutableDictionary *mine = [NSMutableDictionary dictionary];
         for (VladOffer *o in vlad_offers_of(path, tools)) {
             mine[o.format] = o;
@@ -247,16 +279,20 @@ NSArray<VladOffer *> *vlad_offers(NSArray<NSString *> *paths, NSUInteger tools) 
             // Of several, what one of them loses is said before the folder of another.
             if (mine) {
                 if (!note.length || [mine.note isEqualToString:vlad_first_page()]
-                    || ([note isEqualToString:vlad_per_page()] && mine.note.length)) note = mine.note;
+                    || ([@[vlad_per_page(), vlad_per_sheet()] containsObject:note] && mine.note.length)) note = mine.note;
             }
             else every = each[i].count && [vlad_format_of(paths[i]) isEqualToString:o.format];
         }
         if (every) [all addObject:vlad_offer_of(o.format, o.label, note)];
     }
-    if (pictures && paths.count > 1) {
+    if (pictures) {
         NSUInteger at = 0;
         for (NSUInteger i = 0; i < all.count; i++) if ([all[i].format isEqualToString:@"pdf"]) at = i + 1;
-        [all insertObject:vlad_offer_of(@"pdf1", vlad_say(@"One PDF", @"Un PDF"), vlad_say(@"All together", @"Todas juntas")) atIndex:at];
+        [all insertObject:vlad_offer_of(@"pptx1", @"PPTX", vlad_say(@"One per slide", @"Una por lámina")) atIndex:at];
+        if (paths.count > 1) [all insertObject:vlad_offer_of(@"pdf1", vlad_say(@"One PDF", @"Un PDF"), vlad_say(@"All together", @"Todas juntas")) atIndex:at];
+    }
+    if (pdfs && paths.count > 1) {
+        [all insertObject:vlad_offer_of(@"pdf1", vlad_say(@"One PDF", @"Un PDF"), vlad_say(@"All together", @"Todos juntos")) atIndex:0];
     }
     return all;
 }
@@ -486,11 +522,13 @@ static NSString *vlad_unfit(NSString *source) {
 }
 
 static NSString *vlad_convert_one(VladJob *job, NSString *source, NSString *format, NSString *out, NSString *work) {
-    if ([format isEqualToString:@"pdf+lo"] || [format isEqualToString:@"epub"] || [format isEqualToString:@"xlsx"]) {
+    if ([format isEqualToString:@"pdf+lo"] || [format isEqualToString:@"epub"]) {
         return vlad_external(job, source, format, out, work);
     }
+    if ([format isEqualToString:@"pdf+app"]) return vlad_faithful(job, source, out, work);
     switch (vlad_kind(source)) {
         case VladPicture: case VladDrawing: case VladRawPhoto:
+            if ([format isEqualToString:@"mp4"]) return vlad_external(job, source, format, out, work);
             return vlad_picture(job, source, format, out);
         case VladPlain: case VladMarkdown: case VladRich: case VladWord: case VladWeb:
             return vlad_document(job, source, format, out, work);
@@ -499,9 +537,13 @@ static NSString *vlad_convert_one(VladJob *job, NSString *source, NSString *form
         case VladCSV: case VladTSV: case VladJSON:
             return vlad_table(job, source, format, out);
         case VladAudio: case VladVideo:
-            if ([@[@"mp3", @"flac", @"webm", @"gif"] containsObject:format]) return vlad_external(job, source, format, out, work);
+            if ([@[@"mp3", @"flac", @"opus", @"webm", @"gif", @"mp4+light"] containsObject:format]) return vlad_external(job, source, format, out, work);
             return vlad_media(job, source, format, out);
-        case VladOtherVideo: case VladOtherAudio: case VladSheets: case VladSlides:
+        case VladSheets: case VladSlides:
+            if ([vlad_format_of(source) isEqualToString:@"xlsx"]) return vlad_book(job, source, format, out);
+            if ([vlad_format_of(source) isEqualToString:@"pptx"]) return vlad_from_slides(job, source, format, out);
+            return vlad_external(job, source, format, out, work);
+        case VladOtherVideo: case VladOtherAudio:
             return vlad_external(job, source, format, out, work);
         case VladUnknown:
             break;
@@ -509,16 +551,23 @@ static NSString *vlad_convert_one(VladJob *job, NSString *source, NSString *form
     return vlad_both(@"This type can't be converted", @"Este tipo no se puede convertir");
 }
 
-// One source, or all of them into one PDF: converts into a hidden folder where
+static NSString *vlad_convert_all(VladJob *job, NSArray<NSString *> *sources, NSString *format, NSString *out) {
+    if ([format isEqualToString:@"pptx1"]) return vlad_pictures_slides(job, sources, out);
+    return vlad_kind(sources.firstObject) == VladPDF ? vlad_join_pdfs(job, sources, out) : vlad_pictures_pdf(job, sources, out);
+}
+
+// One source, or all of them into one file: converts into a hidden folder where
 // the result goes and moves it into place. Nil if it worked.
 static NSString *vlad_one(VladJob *job, NSArray<NSString *> *sources) {
     NSString *source = sources.firstObject;
-    BOOL together = [job.format isEqualToString:@"pdf1"];
+    BOOL together = vlad_joins(job.format);
     for (NSString *each in sources) {
         NSString *why = vlad_unfit(each);
         if (why) return sources.count > 1 ? vlad_about(each.lastPathComponent, why) : why;
     }
-    NSString *extension = together || [job.format isEqualToString:@"pdf+lo"] ? @"pdf" : job.format;
+    // Past the mark of the way it is made.
+    NSString *extension = [job.format isEqualToString:@"pdf1"] ? @"pdf" : [job.format isEqualToString:@"pptx1"] ? @"pptx"
+        : [job.format componentsSeparatedByString:@"+"].firstObject;
     // Beside the original, unless it has no place of its own or that cannot be written.
     NSError *error = nil;
     NSString *where = job.hint.length ? nil : source.stringByDeletingLastPathComponent;
@@ -533,12 +582,12 @@ static NSString *vlad_one(VladJob *job, NSArray<NSString *> *sources) {
     if (!work) return vlad_why(error, vlad_both(@"Couldn't write to Downloads", @"No se pudo escribir en Descargas"));
 
     NSString *out = [[work stringByAppendingPathComponent:@"salida"] stringByAppendingPathExtension:extension];
-    NSString *why = together ? vlad_pictures_pdf(job, sources, out) : vlad_convert_one(job, source, job.format, out, work);
+    NSString *why = together ? vlad_convert_all(job, sources, job.format, out) : vlad_convert_one(job, source, job.format, out, work);
     if (job.cancelled) why = vlad_both(@"Canceled", @"Cancelado");
     BOOL folder = NO;
     NSFileManager *files = NSFileManager.defaultManager;
     if (!why && ![files fileExistsAtPath:out isDirectory:&folder]) {
-        // Pages of a PDF come as a folder of their own.
+        // Pages of a PDF, or sheets, come as a folder of their own.
         NSString *pages = [work stringByAppendingPathComponent:@"paginas"];
         if ([files fileExistsAtPath:pages]) out = pages;
         else why = vlad_both(@"Couldn't convert", @"No se pudo convertir");
@@ -550,7 +599,7 @@ static NSString *vlad_one(VladJob *job, NSArray<NSString *> *sources) {
     NSString *base = job.hint.length ? job.hint : source.lastPathComponent.stringByDeletingPathExtension;
     if (together && sources.count > 1) base = [base stringByAppendingFormat:vlad_say(@" and %lu more", @" y %lu más"), sources.count - 1];
     if (!out.pathExtension.length) {
-        base = [base stringByAppendingString:vlad_say(@" pages", @" páginas")];
+        base = [base stringByAppendingString:vlad_kind(source) == VladSheets ? vlad_say(@" sheets", @" hojas") : vlad_say(@" pages", @" páginas")];
         extension = @"";
     }
     NSString *to = vlad_claim(out, where, base, extension);
@@ -564,7 +613,7 @@ static NSString *vlad_one(VladJob *job, NSArray<NSString *> *sources) {
 
 static void vlad_work(VladJob *job) {
     NSArray<NSString *> *sources = job.sources;
-    BOOL together = [job.format isEqualToString:@"pdf1"];
+    BOOL together = vlad_joins(job.format);
     NSMutableArray<NSString *> *wanted = [NSMutableArray array];
     // One already in that format stays as it is.
     for (NSString *source in sources) {

@@ -21,7 +21,7 @@ frameworks="-framework AppKit -framework QuartzCore -framework CoreText -framewo
     -framework UniformTypeIdentifiers -framework ServiceManagement -framework Vision
     -framework PDFKit -framework AVFoundation -framework CoreMedia -framework CoreVideo
     -framework CoreServices -framework Quartz -framework Carbon
-    -framework NaturalLanguage -framework Security"
+    -framework NaturalLanguage -framework Security -lz"
 clang -fobjc-arc -Inative tools/check_clips.m native/*.m -o "$work/check" $frameworks
 VLAD_HOME="$work/history" VLAD_BOARD="vlad-check-$$" "$work/check"
 clang -fobjc-arc -Inative tools/check_beat.m native/*.m -o "$work/beat" $frameworks

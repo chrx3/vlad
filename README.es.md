@@ -220,17 +220,23 @@ tarjeta y entra en **Convertir a**.
 
 | De | A |
 |---|---|
-| PNG, JPG, HEIC, TIFF, GIF, BMP, WebP, AVIF, SVG, RAW, ICNS, ICO, PSD, TGA, EXR | PNG, JPG, HEIC, TIFF, GIF, BMP, PDF, ICNS, AVIF, JPEG 2000, PSD, ICO, TGA; varias imágenes, a un solo PDF |
+| PNG, JPG, HEIC, TIFF, GIF, BMP, WebP, AVIF, SVG, RAW, ICNS, ICO, PSD, TGA, EXR | PNG, JPG, HEIC, TIFF, GIF, BMP, PDF, ICNS, AVIF, JPEG 2000, PSD, ICO, TGA; varias imágenes, a un solo PDF o a un PPTX con una por lámina |
 | TXT, Markdown, RTF, RTFD, DOC, DOCX, ODT, HTML, webarchive | Entre sí, y a PDF por páginas |
-| PDF | TXT, PNG y JPG por página, DOCX y RTF (solo el texto) |
-| CSV, TSV, JSON | Entre sí, y a tabla HTML |
+| PDF | TXT, PNG y JPG por página, DOCX y RTF (solo el texto), PPTX (cada página como imagen); varios, a uno solo |
+| CSV, TSV, JSON | Entre sí, a tabla HTML y a XLSX |
+| XLSX | CSV y JSON, uno por hoja (solo los datos) |
+| PPTX | TXT y Markdown (solo el texto) |
 | Audio | M4A, WAV, AIFF, CAF |
 | Video | MOV, MP4, M4V y su audio |
 
 Lo que se pierde aparece escrito bajo cada formato. En DOC y DOCX, las listas, los enlaces
 y las tablas quedan como texto. El resultado queda junto al original, o en Descargas si ahí
 no se puede escribir, y nunca se sobrescribe nada. Si tienes `ffmpeg`, `pandoc` o
-LibreOffice, aparecen además sus formatos; Vlad no instala nada. Todo ocurre en tu Mac.
+LibreOffice, aparecen además sus formatos: con `ffmpeg`, un MP4 más liviano (HEVC), Opus o
+un GIF como MP4. Vlad no instala nada. Todo ocurre en tu Mac.
+Sin LibreOffice, los archivos de Word y PowerPoint pasan a un PDF fiel con Pages y Keynote,
+si los tienes: Vlad abre ahí una copia y la cierra al terminar. La primera vez, macOS
+pregunta si Vlad puede controlarlos.
 Un TIFF de varias páginas da una imagen por página, en una carpeta, como un PDF.
 
 ## Bueno saber

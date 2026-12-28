@@ -227,17 +227,7 @@ BOOL vlad_retina(CGImageSourceRef from, size_t *larger) {
     return YES;
 }
 
-// Adds every page of an image file to a PDF. A point for each pixel at 72 dpi.
-static NSString *vlad_pages(VladJob *job, NSString *source, CGContextRef pdf) {
-    if ([vlad_format_of(source) isEqualToString:@"svg"]) {
-        NSImage *drawing = vlad_drawing(source);
-        if (!drawing) return vlad_both(@"Couldn't read the SVG", @"No se pudo leer el SVG");
-        CGRect box = CGRectMake(0, 0, drawing.size.width, drawing.size.height);
-        CGPDFContextBeginPage(pdf, (__bridge CFDictionaryRef)@{(id)kCGPDFContextMediaBox: [NSData dataWithBytes:&box length:sizeof box]});
-        vlad_draw(drawing, pdf, box);
-        CGPDFContextEndPage(pdf);
-        return nil;
-    }
+NSString *vlad_each_picture(NSString *source, VladJob *job, BOOL standard, NSString *(^take)(CGImageRef image, double k)) {
     CGImageSourceRef from = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:source], NULL);
     size_t count = from ? CGImageSourceGetCount(from) : 0;
     // The frames of a GIF are one picture moving; the pages of a TIFF are pages.
@@ -250,20 +240,69 @@ static NSString *vlad_pages(VladJob *job, NSString *source, CGContextRef pdf) {
         @autoreleasepool {
             NSDictionary *about = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(from, i, NULL));
             CGImageRef image = vlad_decoded(from, i, source);
-            CGImageRef seen = image ? vlad_upright(image, [about[(id)kCGImagePropertyOrientation] intValue], NO, NO) : NULL;
+            CGImageRef seen = image ? vlad_upright(image, [about[(id)kCGImagePropertyOrientation] intValue], NO, standard) : NULL;
             if (image) CGImageRelease(image);
             if (!seen) { why = vlad_both(@"The image is damaged", @"La imagen está dañada"); break; }
             double dpi = [about[(id)kCGImagePropertyDPIWidth] doubleValue];
-            double k = dpi >= 36 && dpi <= 2400 ? 72 / dpi : 1;
-            CGRect box = CGRectMake(0, 0, CGImageGetWidth(seen) * k, CGImageGetHeight(seen) * k);
-            CGPDFContextBeginPage(pdf, (__bridge CFDictionaryRef)@{(id)kCGPDFContextMediaBox: [NSData dataWithBytes:&box length:sizeof box]});
-            CGContextDrawImage(pdf, box, seen);
-            CGPDFContextEndPage(pdf);
+            why = take(seen, dpi >= 36 && dpi <= 2400 ? 72 / dpi : 1);
             CGImageRelease(seen);
         }
     }
     if (from) CFRelease(from);
     return why;
+}
+
+// Adds every page of an image file to a PDF. A point for each pixel at 72 dpi.
+static NSString *vlad_pages(VladJob *job, NSString *source, CGContextRef pdf) {
+    void (^page)(CGRect, void (^)(CGRect)) = ^(CGRect box, void (^draw)(CGRect)) {
+        CGPDFContextBeginPage(pdf, (__bridge CFDictionaryRef)@{(id)kCGPDFContextMediaBox: [NSData dataWithBytes:&box length:sizeof box]});
+        draw(box);
+        CGPDFContextEndPage(pdf);
+    };
+    if ([vlad_format_of(source) isEqualToString:@"svg"]) {
+        NSImage *drawing = vlad_drawing(source);
+        if (!drawing) return vlad_both(@"Couldn't read the SVG", @"No se pudo leer el SVG");
+        page(CGRectMake(0, 0, drawing.size.width, drawing.size.height), ^(CGRect box) { vlad_draw(drawing, pdf, box); });
+        return nil;
+    }
+    return vlad_each_picture(source, job, NO, ^NSString *(CGImageRef image, double k) {
+        page(CGRectMake(0, 0, CGImageGetWidth(image) * k, CGImageGetHeight(image) * k), ^(CGRect box) { CGContextDrawImage(pdf, box, image); });
+        return nil;
+    });
+}
+
+// Wide slides, as PowerPoint makes them, with each picture whole in the middle.
+NSString *vlad_pictures_slides(VladJob *job, NSArray<NSString *> *sources, NSString *out) {
+    VladDeck *deck = [VladDeck to:out size:CGSizeMake(960, 540)];
+    NSString *why = nil;
+    for (NSUInteger i = 0; i < sources.count && !why && !job.cancelled; i++) {
+        @autoreleasepool {
+            NSString *source = sources[i], *name = source.lastPathComponent.stringByDeletingPathExtension;
+            NSString *(^take)(CGImageRef, double) = ^NSString *(CGImageRef image, double k) {
+                // Only a PNG keeps what is clear.
+                BOOL png = vlad_has_alpha(image);
+                NSData *data = vlad_encoded(@[(__bridge id)image], png ? @"public.png" : @"public.jpeg",
+                    @{(id)kCGImageDestinationLossyCompressionQuality: @0.92});
+                if (!data) return vlad_both(@"Couldn't save the image", @"No se pudo guardar la imagen");
+                [deck add:data png:png size:CGSizeMake(CGImageGetWidth(image), CGImageGetHeight(image)) named:name];
+                return nil;
+            };
+            if ([vlad_format_of(source) isEqualToString:@"svg"]) {
+                NSImage *drawing = vlad_drawing(source);
+                CGImageRef drawn = drawing ? vlad_drawn(drawing, NO) : NULL;
+                why = drawn ? take(drawn, 1) : vlad_both(@"Couldn't read the SVG", @"No se pudo leer el SVG");
+                if (drawn) CGImageRelease(drawn);
+            } else if ([vlad_format_of(source) isEqualToString:@"tiff"] && vlad_cut_tiff(source)) {
+                why = vlad_both(@"The image is damaged", @"La imagen está dañada");
+            } else {
+                why = vlad_each_picture(source, job, YES, take);
+            }
+            if (why && sources.count > 1) why = vlad_about(source.lastPathComponent, why);
+            [job report:(i + 1.0) / sources.count];
+        }
+    }
+    NSString *unsaved = [deck finish];
+    return why ?: unsaved;
 }
 
 NSString *vlad_pictures_pdf(VladJob *job, NSArray<NSString *> *sources, NSString *out) {

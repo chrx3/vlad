@@ -214,7 +214,7 @@ NSString *vlad_markdown_html(NSString *markdown, NSString *title) {
 // ---- formatted text to Markdown ----
 
 // Only what would be read as a mark.
-static NSString *vlad_plain_md(NSString *s) {
+NSString *vlad_plain_md(NSString *s) {
     NSMutableString *out = [NSMutableString string];
     for (NSUInteger i = 0; i < s.length; i++) {
         unichar c = [s characterAtIndex:i];
@@ -715,7 +715,8 @@ NSString *vlad_document(VladJob *job, NSString *source, NSString *format, NSStri
 
 // ---- PDF ----
 
-static NSString *vlad_page_image(PDFPage *page, BOOL png, NSString *out) {
+// A page as an image, or nil and why.
+static NSData *vlad_page_data(PDFPage *page, BOOL png, NSString **why) {
     CGRect box = [page boundsForBox:kPDFDisplayBoxCropBox];
     BOOL side = (page.rotation / 90) % 2 != 0;
     CGFloat w = side ? box.size.height : box.size.width, h = side ? box.size.width : box.size.height;
@@ -725,7 +726,10 @@ static NSString *vlad_page_image(PDFPage *page, BOOL png, NSString *out) {
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef to = CGBitmapContextCreate(NULL, wide, high, 8, 0, space, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
     CGColorSpaceRelease(space);
-    if (!to) return vlad_both(@"The page is too large", @"La página es demasiado grande");
+    if (!to) {
+        *why = vlad_both(@"The page is too large", @"La página es demasiado grande");
+        return nil;
+    }
     CGContextSetRGBFillColor(to, 1, 1, 1, 1);
     CGContextFillRect(to, CGRectMake(0, 0, wide, high));
     CGContextScaleCTM(to, k, k);
@@ -743,7 +747,67 @@ static NSString *vlad_page_image(PDFPage *page, BOOL png, NSString *out) {
     }
     if (file) CFRelease(file);
     if (image) CGImageRelease(image);
-    return done ? vlad_store(made, out) : vlad_both(@"Couldn't save the image", @"No se pudo guardar la imagen");
+    if (!done) *why = vlad_both(@"Couldn't save the image", @"No se pudo guardar la imagen");
+    return done ? made : nil;
+}
+
+static NSString *vlad_page_image(PDFPage *page, BOOL png, NSString *out) {
+    NSString *why = nil;
+    NSData *made = vlad_page_data(page, png, &why);
+    return made ? vlad_store(made, out) : why;
+}
+
+// A slide of the size of the first page for each one, as an image.
+static NSString *vlad_pdf_slides(VladJob *job, PDFDocument *pdf, NSString *out) {
+    CGSize (^size)(PDFPage *) = ^(PDFPage *page) {
+        CGSize s = [page boundsForBox:kPDFDisplayBoxCropBox].size;
+        return (page.rotation / 90) % 2 ? CGSizeMake(s.height, s.width) : s;
+    };
+    VladDeck *deck = [VladDeck to:out size:size([pdf pageAtIndex:0])];
+    NSString *why = nil;
+    for (NSUInteger i = 0; i < pdf.pageCount && !why; i++) {
+        @autoreleasepool {
+            if (job.cancelled) return vlad_both(@"Canceled", @"Cancelado");
+            PDFPage *page = [pdf pageAtIndex:i];
+            NSData *picture = vlad_page_data(page, NO, &why);
+            if (picture) [deck add:picture png:NO size:size(page) named:[NSString stringWithFormat:vlad_say(@"Page %lu", @"Página %lu"), i + 1]];
+            [job report:(i + 1.0) / pdf.pageCount];
+        }
+    }
+    NSString *unsaved = [deck finish];
+    return why ?: unsaved;
+}
+
+// Nil, and why, if its pages cannot be read.
+static PDFDocument *vlad_pdf(NSString *source, NSString **why) {
+    PDFDocument *pdf = [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:source]];
+    *why = !pdf ? vlad_both(@"The PDF is damaged", @"El PDF está dañado")
+        : pdf.isLocked ? vlad_both(@"The PDF is password-protected", @"El PDF tiene contraseña")
+        : !pdf.pageCount ? vlad_both(@"The PDF has no pages", @"El PDF no tiene páginas") : nil;
+    return *why ? nil : pdf;
+}
+
+NSString *vlad_join_pdfs(VladJob *job, NSArray<NSString *> *sources, NSString *out) {
+    PDFDocument *all = [PDFDocument new];
+    // A page needs the document it comes from until all is written.
+    NSMutableArray<PDFDocument *> *kept = [NSMutableArray array];
+    for (NSUInteger i = 0; i < sources.count; i++) {
+        @autoreleasepool {
+            if (job.cancelled) return vlad_both(@"Canceled", @"Cancelado");
+            NSString *why = nil;
+            PDFDocument *pdf = vlad_pdf(sources[i], &why);
+            if (!pdf) return vlad_about(sources[i].lastPathComponent, why);
+            [kept addObject:pdf];
+            for (NSUInteger p = 0; p < pdf.pageCount; p++) {
+                PDFPage *page = [[pdf pageAtIndex:p] copy];
+                if (!page) return vlad_about(sources[i].lastPathComponent, vlad_both(@"The PDF is damaged", @"El PDF está dañado"));
+                [all insertPage:page atIndex:all.pageCount];
+            }
+            [job report:0.8 * (i + 1) / sources.count];
+        }
+    }
+    NSData *made = [all dataRepresentation];
+    return made ? vlad_store(made, out) : vlad_both(@"Couldn't create the PDF", @"No se pudo crear el PDF");
 }
 
 NSString *vlad_each_page(VladJob *job, NSString *source, NSString *format, NSString *out, NSUInteger count,
@@ -767,12 +831,12 @@ NSString *vlad_each_page(VladJob *job, NSString *source, NSString *format, NSStr
 }
 
 NSString *vlad_from_pdf(VladJob *job, NSString *source, NSString *format, NSString *out) {
-    PDFDocument *pdf = [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:source]];
-    if (!pdf) return vlad_both(@"The PDF is damaged", @"El PDF está dañado");
-    if (pdf.isLocked) return vlad_both(@"The PDF is password-protected", @"El PDF tiene contraseña");
+    NSString *unread = nil;
+    PDFDocument *pdf = vlad_pdf(source, &unread);
+    if (!pdf) return unread;
     NSUInteger count = pdf.pageCount;
-    if (!count) return vlad_both(@"The PDF has no pages", @"El PDF no tiene páginas");
     NSError *error = nil;
+    if ([format isEqualToString:@"pptx"]) return vlad_pdf_slides(job, pdf, out);
     if ([format isEqualToString:@"png"] || [format isEqualToString:@"jpg"]) {
         BOOL png = [format isEqualToString:@"png"];
         return vlad_each_page(job, source, format, out, count, ^(NSUInteger i, NSString *to) {

@@ -400,6 +400,17 @@ checks the ones marked **[test]**; the rest are checked by looking.
   page in a folder, as a PDF does, and says "Per page". A PDF takes them all in
   one; an icon (ICNS, ICO) only the first, and says so. A damaged page fails the
   whole file. **[test]** (`tools/check_convert.m`)
+- Several pictures, or several PDFs, can become one file, and say "All together".
+  A workbook of several sheets gives one file per sheet in a folder, and says
+  "Per sheet". Only what is a number whichever way it is read goes to Excel as
+  one: 007, 1,5 and long numbers stay as written. **[test]**
+  (`tools/check_convert.m`)
+- What opens another app on the screen says so: "Opens Pages". It is given a
+  copy, only that copy is closed, and the app is left as it was found. Offered
+  only where LibreOffice, which opens nothing, is not there. **[test]** (the
+  offer, in `tools/check_convert.m`; the rest by hand)
+- A video that would not get 5 % smaller as a light MP4 says so, and makes
+  nothing. **[test]**
 - Progress is a single bar with its percentage and "Cancel"; no animations run
   by themselves: at rest nothing is drawn. It moves for as long as the work does, also
   while another program does it (`vlad_film`). **[test]**

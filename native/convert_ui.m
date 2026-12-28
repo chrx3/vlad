@@ -93,14 +93,14 @@ uint64_t vlad_offer(uint8_t *out, size_t cap) {
         if (!vlad_chosen.count) return 0;
         NSString *name = vlad_hint.length ? vlad_hint : vlad_chosen[0].lastPathComponent;
         NSString *head = [NSString stringWithFormat:@"%lu\t%@\n", vlad_chosen.count, vlad_one_line(name)];
-        return vlad_give([head stringByAppendingString:vlad_lines(vlad_offers(vlad_chosen, vlad_tools()))], out, cap);
+        return vlad_give([head stringByAppendingString:vlad_lines(vlad_offers(vlad_chosen, vlad_tools() | vlad_apps()))], out, cap);
     }
 }
 
 // The formats of a card's menu, choosing nothing.
 uint64_t vlad_targets(uint64_t kind, const uint8_t *what, size_t n, uint8_t *out, size_t cap) {
     @autoreleasepool {
-        return vlad_give(vlad_lines(vlad_offers(vlad_like(kind, vlad_string(what, n)), vlad_tools())), out, cap);
+        return vlad_give(vlad_lines(vlad_offers(vlad_like(kind, vlad_string(what, n)), vlad_tools() | vlad_apps())), out, cap);
     }
 }
 

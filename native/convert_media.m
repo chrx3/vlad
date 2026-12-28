@@ -156,6 +156,8 @@ NSString *vlad_media(VladJob *job, NSString *source, NSString *format, NSString 
 // The frames a GIF is made of.
 #define GIF_FRAMES "fps=12,scale='min(640,iw)':-1:flags=lanczos"
 
+#define OVER_WHITE "[a]drawbox=c=white:t=fill:replace=1[w];[w][b]overlay=format=auto,format=yuv420p"
+
 static NSArray<NSString *> *vlad_codecs(NSString *format) {
     NSDictionary *all = @{
         @"mp3": @[@"-map", @"0:a:0", @"-vn", @"-codec:a", @"libmp3lame", @"-q:a", @"2"],
@@ -168,6 +170,16 @@ static NSArray<NSString *> *vlad_codecs(NSString *format) {
                   @"-vf", @"scale=trunc(iw/2)*2:trunc(ih/2)*2", @"-codec:a", @"aac"],
         @"webm": @[@"-map", @"0:v:0", @"-map", @"0:a?", @"-codec:v", @"libvpx-vp9", @"-crf", @"32", @"-b:v", @"0",
                    @"-codec:a", @"libopus"],
+        @"opus": @[@"-map", @"0:a:0", @"-vn", @"-af", @"aformat=channel_layouts=mono|stereo", @"-codec:a", @"libopus", @"-b:a", @"128k"],
+        // Smaller, by the chip that makes video; and without it, slower.
+        @"mp4+light": @[@"-map", @"0:v:0", @"-map", @"0:a?", @"-codec:v", @"hevc_videotoolbox", @"-q:v", @"55", @"-tag:v", @"hvc1",
+                        @"-codec:a", @"aac", @"-b:a", @"128k", @"-movflags", @"+faststart"],
+        @"mp4+light+slow": @[@"-map", @"0:v:0", @"-map", @"0:a?", @"-codec:v", @"libx265", @"-preset", @"fast", @"-crf", @"28",
+                             @"-pix_fmt", @"yuv420p", @"-vf", @"scale=trunc(iw/2)*2:trunc(ih/2)*2", @"-tag:v", @"hvc1",
+                             @"-codec:a", @"aac", @"-b:a", @"128k", @"-movflags", @"+faststart"],
+        // A GIF, over white where it is clear.
+        @"gif>mp4": @[@"-an", @"-filter_complex", @"[0:v:0]scale=trunc(iw/2)*2:trunc(ih/2)*2,format=rgba,split[a][b];" OVER_WHITE,
+                      @"-codec:v", @"libx264", @"-movflags", @"+faststart"],
         // With its colours already chosen: see "vlad_film".
         @"gif": @[@"-an", @"-filter_complex", @"[0:v:0]" GIF_FRAMES "[a];[a][1:v]paletteuse"],
     };
@@ -217,7 +229,7 @@ static NSString *vlad_film(VladJob *job, NSString *ffmpeg, NSArray<NSString *> *
 }
 
 NSString *vlad_external(VladJob *job, NSString *source, NSString *format, NSString *out, NSString *scratch) {
-    if ([format isEqualToString:@"pdf+lo"] || [format isEqualToString:@"xlsx"]
+    if ([format isEqualToString:@"pdf+lo"]
         || vlad_kind(source) == VladSheets || vlad_kind(source) == VladSlides) {
         NSString *office = vlad_tool(@"soffice");
         if (!office) return vlad_both(@"LibreOffice is no longer installed", @"LibreOffice ya no está instalado");
@@ -245,7 +257,8 @@ NSString *vlad_external(VladJob *job, NSString *source, NSString *format, NSStri
     }
     NSString *ffmpeg = vlad_tool(@"ffmpeg");
     if (!ffmpeg) return vlad_both(@"ffmpeg is no longer installed", @"ffmpeg ya no está instalado");
-    NSArray *codecs = vlad_codecs(format);
+    BOOL light = [format isEqualToString:@"mp4+light"];
+    NSArray *codecs = vlad_codecs(vlad_kind(source) == VladPicture ? [@"gif>" stringByAppendingString:format] : format);
     if (!codecs) return vlad_both(@"That format isn't available", @"Ese formato no está disponible");
     // A list of files or addresses inside must not take it to the network.
     NSMutableArray *arguments = [NSMutableArray arrayWithArray:@[@"-protocol_whitelist", @"file,pipe,crypto,data", @"-i", source]];
@@ -263,6 +276,18 @@ NSString *vlad_external(VladJob *job, NSString *source, NSString *format, NSStri
     [arguments addObjectsFromArray:codecs];
     [arguments addObject:out];
     NSString *why = vlad_film(job, ffmpeg, arguments, scratch, from, 1);
+    if (why && light && !job.cancelled) {
+        // Not every Mac has the chip, nor does it take every size.
+        why = vlad_film(job, ffmpeg, [@[@"-protocol_whitelist", @"file,pipe,crypto,data", @"-i", source]
+            arrayByAddingObjectsFromArray:[vlad_codecs(@"mp4+light+slow") arrayByAddingObject:out]], scratch, 0, 1);
+    }
+    if (!why && light) {
+        NSFileManager *files = NSFileManager.defaultManager;
+        unsigned long long was = [files attributesOfItemAtPath:source.stringByResolvingSymlinksInPath error:nil].fileSize;
+        if ([files attributesOfItemAtPath:out error:nil].fileSize > was * 0.95) {
+            return vlad_both(@"It's already light: it wouldn't get smaller", @"Ya es liviano: no quedaría más chico");
+        }
+    }
     // Asked for the first sound of a file that has none: say that, as for the rest.
     if (why && [codecs containsObject:@"0:a:0"]) {
         NSString *said = [NSString stringWithContentsOfFile:[scratch stringByAppendingPathComponent:@"vlad-errores.txt"]

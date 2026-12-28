@@ -377,6 +377,28 @@ static NSData *vlad_html_table(VladTable *table, NSString *title) {
     return [out dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:YES];
 }
 
+// The sheets of a workbook: of one, "out"; of several, a folder with one each.
+NSString *vlad_book(VladJob *job, NSString *source, NSString *format, NSString *out) {
+    BOOL several = vlad_sheet_count(source) > 1;
+    NSString *folder = [out.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"paginas"];
+    NSError *error = nil;
+    if (several && ![NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:NO
+            attributes:nil error:&error]) return vlad_why(error, vlad_both(@"Couldn't create the folder", @"No se pudo crear la carpeta"));
+    __block NSUInteger made = 0;
+    return vlad_each_sheet(job, source, ^NSString *(NSString *name, NSMutableArray *rows) {
+        VladTable *table = [VladTable new];
+        table.rows = rows;
+        NSData *data = [format isEqualToString:@"csv"] ? vlad_separated(table, @",") : [format isEqualToString:@"json"] ? vlad_json(table) : nil;
+        if (!data) return vlad_both(@"That format isn't available", @"Ese formato no está disponible");
+        if (!several) return vlad_store(data, out);
+        // In their order, and with no name twice.
+        NSString *safe = [[name componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/:\n"]] componentsJoinedByString:@"-"];
+        if (safe.length > 60) safe = [safe substringWithRange:[safe rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 60)]];
+        NSString *file = [NSString stringWithFormat:@"%02lu - %@.%@", ++made, safe, format];
+        return vlad_store(data, [folder stringByAppendingPathComponent:file]);
+    });
+}
+
 NSString *vlad_table(VladJob *job, NSString *source, NSString *format, NSString *out) {
     NSError *error = nil;
     NSDictionary *about = [NSFileManager.defaultManager attributesOfItemAtPath:source.stringByResolvingSymlinksInPath error:nil];
@@ -408,6 +430,10 @@ NSString *vlad_table(VladJob *job, NSString *source, NSString *format, NSString 
     }
     if (job.cancelled) return vlad_both(@"Canceled", @"Cancelado");
     [job report:0.5];
+    if ([format isEqualToString:@"xlsx"]) {
+        NSArray *rows = table.names ? [@[table.names] arrayByAddingObjectsFromArray:table.rows] : table.rows;
+        return vlad_write_book(job, source.lastPathComponent.stringByDeletingPathExtension, rows, out);
+    }
     NSData *made = [format isEqualToString:@"csv"] ? vlad_separated(table, @",")
         : [format isEqualToString:@"tsv"] ? vlad_separated(table, @"\t")
         : [format isEqualToString:@"json"] ? vlad_json(table)

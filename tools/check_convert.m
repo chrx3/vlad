@@ -343,6 +343,9 @@ static NSMutableArray<NSString *> *make_samples(void) {
 
 // ---- what every pair must give ----
 
+static BOOL sound(NSString *path);
+static NSString *piece(NSString *path, NSString *name);
+
 static BOOL holds(NSString *source, NSString *format, NSString *out, NSString **said) {
     VladKind kind = vlad_kind(source);
     BOOL directory = NO;
@@ -356,6 +359,10 @@ static BOOL holds(NSString *source, NSString *format, NSString *out, NSString **
         if ([own isEqualToString:@"webp"]) { w = 1; h = 1; }
         if ([own isEqualToString:@"icns"]) { w = h = 32; }
         if ([own isEqualToString:@"ico"]) { w = h = 64; }
+        if ([format isEqualToString:@"pptx1"]) {
+            *said = @"una lámina";
+            return sound(out) && piece(out, @"ppt/slides/slide1.xml") && !piece(out, @"ppt/slides/slide2.xml");
+        }
         if ([format isEqualToString:@"pdf"]) {
             PDFDocument *pdf = [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:out]];
             CGRect box = [[pdf pageAtIndex:0] boundsForBox:kPDFDisplayBoxMediaBox];
@@ -388,12 +395,18 @@ static BOOL holds(NSString *source, NSString *format, NSString *out, NSString **
             CGSize paper = vlad_paper(NSLocale.currentLocale.countryCode);
             return directory && pages.count == 2 && fabs(s.w - paper.width * 2) <= 1 && fabs(s.h - paper.height * 2) <= 1;
         }
+        if ([format isEqualToString:@"pptx"]) {
+            *said = @"dos láminas";
+            return sound(out) && piece(out, @"ppt/slides/slide2.xml") && !piece(out, @"ppt/slides/slide3.xml");
+        }
         NSString *all = words_of(out);
         *said = @"texto";
         return says(flat(all), TILDES) && says(flat(all), @"Renglón número 90");
     }
     if (kind == VladCSV || kind == VladTSV || kind == VladJSON) {
-        NSString *all = text_of(out);
+        BOOL book = [format isEqualToString:@"xlsx"];
+        if (book && !sound(out)) { *said = @"no es un libro sano"; return NO; }
+        NSString *all = book ? piece(out, @"xl/worksheets/sheet1.xml") : text_of(out);
         *said = [NSString stringWithFormat:@"%lu bytes", all.length];
         BOOL right = says(all, @"Pérez, Ángela") && says(all, @"Ñandú") && says(all, @"🎉") && says(all, @"código");
         if ([format isEqualToString:@"json"]) {
@@ -410,7 +423,7 @@ static BOOL holds(NSString *source, NSString *format, NSString *out, NSString **
     if (kind == VladAudio || kind == VladOtherAudio) {
         double t = seconds_of(out, AVMediaTypeAudio);
         *said = [NSString stringWithFormat:@"%.2f s", t];
-        if ([format isEqualToString:@"flac"] || [format isEqualToString:@"mp3"]) {
+        if ([@[@"flac", @"mp3", @"opus"] containsObject:format]) {
             if (t < 0) { *said = [NSString stringWithFormat:@"%llu bytes", [disk attributesOfItemAtPath:out error:nil].fileSize];
                 return [disk attributesOfItemAtPath:out error:nil].fileSize > 4000; }
         }
@@ -453,6 +466,37 @@ static BOOL holds(NSString *source, NSString *format, NSString *out, NSString **
     return right && (emoji || [format isEqualToString:@"pdf"]);
 }
 
+// What a piece of an Office file says, as another program unpacks it.
+static NSString *piece(NSString *path, NSString *name) {
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/unzip"];
+    task.arguments = @[@"-p", path, name];
+    NSPipe *pipe = [NSPipe pipe];
+    task.standardOutput = pipe;
+    task.standardError = NSFileHandle.fileHandleWithNullDevice;
+    if (![task launchAndReturnError:nil]) return nil;
+    NSData *data = [pipe.fileHandleForReading readDataToEndOfFile];
+    [task waitUntilExit];
+    return task.terminationStatus ? nil : [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+}
+
+// Whether another program finds it whole, and every XML in it well written.
+static BOOL sound(NSString *path) {
+    NSTask *task = [NSTask launchedTaskWithLaunchPath:@"/usr/bin/unzip" arguments:@[@"-tqq", path]];
+    [task waitUntilExit];
+    if (task.terminationStatus) return NO;
+    for (NSString *name in @[@"\\[Content_Types\\].xml", @"_rels/.rels", @"xl/workbook.xml", @"xl/styles.xml", @"xl/worksheets/sheet1.xml",
+            @"ppt/presentation.xml", @"ppt/theme/theme1.xml", @"ppt/slideMasters/slideMaster1.xml", @"ppt/slideLayouts/slideLayout1.xml",
+            @"ppt/slides/slide1.xml", @"ppt/_rels/presentation.xml.rels", @"ppt/slides/_rels/slide1.xml.rels"]) {
+        if ([name hasPrefix:[path.pathExtension isEqualToString:@"xlsx"] ? @"ppt" : @"xl"]) continue;
+        NSString *said = piece(path, name);
+        if (!said || ![[NSXMLDocument alloc] initWithXMLString:said options:0 error:nil]) return NO;
+    }
+    return YES;
+}
+
+static NSUInteger times(NSString *all, NSString *words) { return [all componentsSeparatedByString:words].count - 1; }
+
 static void every_pair(NSArray<NSString *> *samples) {
     printf("\nPAIRS\n");
     for (NSString *source in samples) {
@@ -464,6 +508,11 @@ static void every_pair(NSArray<NSString *> *samples) {
             for (VladOffer *o in offers) {
                 VladJob *job = convert(@[source], o.format, nil);
                 NSString *out = job.outputs.firstObject, *said = job.failures.firstObject ?: @"";
+                // A film this short may come out larger, and then it says so.
+                if ([o.format isEqualToString:@"mp4+light"] && !out && says(said, @"Ya es liviano")) {
+                    expect(YES, [NSString stringWithFormat:@"%-18s → %-10s %@", source.lastPathComponent.UTF8String, o.format.UTF8String, said]);
+                    continue;
+                }
                 BOOL ok = job.status == VLAD_DONE_ALL && out && !job.moved
                     && [out.stringByDeletingLastPathComponent isEqualToString:source.stringByDeletingLastPathComponent]
                     && holds(source, o.format, out, &said);
@@ -557,6 +606,232 @@ static void check_pdfs(NSMutableString *long_text) {
     expect(part.status == VLAD_DONE_SOME && part.outputs.count == 2 && part.failures.count == 1
         && says(part.failures.firstObject, @"rota.png"), [NSString stringWithFormat:@"one broken of four: %lu done, «%@»",
             part.outputs.count, part.failures.firstObject ?: @""]);
+}
+
+// Three pages of their own size: red, then one stored on its side, then another.
+static void save_scan(NSString *path, int compression) {
+    CGImageDestinationRef to = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path],
+        CFSTR("public.tiff"), 3, NULL);
+    size_t sizes[3][2] = {{40, 30}, {40, 30}, {60, 20}};
+    for (int i = 0; i < 3; i++) {
+        CGImageRef page = a_picture(sizes[i][0], sizes[i][1], NO, kCGColorSpaceSRGB);
+        CGImageDestinationAddImage(to, page, (__bridge CFDictionaryRef)@{(id)kCGImagePropertyOrientation: @(i == 1 ? 6 : 1),
+            (id)kCGImagePropertyTIFFDictionary: @{(id)kCGImagePropertyTIFFCompression: @(compression)}});
+        CGImageRelease(page);
+    }
+    CGImageDestinationFinalize(to);
+    CFRelease(to);
+}
+
+// ---- Office ----
+
+// An Office file as another program would pack it.
+static NSString *pack(NSString *path, NSDictionary<NSString *, NSString *> *pieces) {
+    NSString *box = [work stringByAppendingPathComponent:[@"caja-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+    for (NSString *name in pieces) {
+        NSString *to = [box stringByAppendingPathComponent:name];
+        [disk createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+        put(to, pieces[name]);
+    }
+    [disk removeItemAtPath:path error:nil];
+    tool(@"/usr/bin/ditto", @[@"-c", @"-k", @"--norsrc", box, path]);
+    [disk removeItemAtPath:box error:nil];
+    return path;
+}
+
+#define LINK(id, type, target) @"<Relationship Id=\"" id @"\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/" type @"\" Target=\"" target @"\"/>"
+#define LINKS(all) @"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" all @"</Relationships>"
+#define NAMES @"xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+
+static NSString *a_book(NSString *path, BOOL several) {
+    NSString *sheet = @"<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+        "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c><c r=\"C1\" t=\"inlineStr\"><is><t>pagado</t></is></c><c r=\"E1\" t=\"str\"><f>1</f><v>total</v></c></row>"
+        "<row r=\"2\"><c r=\"A2\" s=\"1\"><v>46379</v></c><c r=\"B2\"><v>0.10000000000000001</v></c><c r=\"C2\" t=\"b\"><v>1</v></c><c r=\"E2\" s=\"2\"><v>46379.5</v></c></row>"
+        "<row r=\"3\"/><row r=\"9\"><c r=\"B9\" s=\"3\"><v>1.0625</v></c><c r=\"E9\" s=\"4\"><v>1234.5</v></c></row></sheetData></worksheet>";
+    return pack(path, @{
+        @"[Content_Types].xml": @"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>",
+        @"_rels/.rels": LINKS(LINK(@"a", @"officeDocument", @"/xl/workbook.xml")),
+        @"xl/workbook.xml": [NSString stringWithFormat:@"<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" " NAMES @"><sheets>"
+            "<sheet name=\"Año/1\" sheetId=\"1\" r:id=\"r1\"/>%@</sheets></workbook>", several ? @"<sheet name=\"Vacía\" sheetId=\"2\" r:id=\"r2\"/><sheet name=\"Otra\" sheetId=\"3\" r:id=\"r3\"/>" : @""],
+        @"xl/_rels/workbook.xml.rels": LINKS(LINK(@"r1", @"worksheet", @"worksheets/uno.xml") LINK(@"r2", @"worksheet", @"worksheets/dos.xml")
+            LINK(@"r3", @"worksheet", @"worksheets/uno.xml") LINK(@"s", @"sharedStrings", @"sharedStrings.xml") LINK(@"t", @"styles", @"styles.xml")),
+        @"xl/worksheets/uno.xml": sheet,
+        @"xl/worksheets/dos.xml": @"<worksheet><sheetData/></worksheet>",
+        @"xl/sharedStrings.xml": @"<sst><si><t>día</t></si><si><r><t>Pérez, </t></r><r><t>Ángela</t></r><rPh><t>no</t></rPh></si></sst>",
+        @"xl/styles.xml": @"<styleSheet><numFmts><numFmt numFmtId=\"170\" formatCode=\"[$-340A]dd\\-mm\\-yyyy hh:mm;@\"/><numFmt numFmtId=\"171\" formatCode=\"[h]:mm\"/>"
+            "<numFmt numFmtId=\"172\" formatCode=\"&quot;días&quot; #,##0.00\"/></numFmts><cellStyleXfs><xf numFmtId=\"9\"/></cellStyleXfs>"
+            "<cellXfs><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/><xf numFmtId=\"170\"/><xf numFmtId=\"171\"/><xf numFmtId=\"172\"/></cellXfs></styleSheet>",
+    });
+}
+
+static NSString *a_deck(NSString *path, NSString *second) {
+    NSString *(^slide)(NSString *) = ^(NSString *tree) {
+        return [NSString stringWithFormat:@"<p:sld xmlns:p=\"p\" xmlns:a=\"a\" xmlns:mc=\"mc\"><p:cSld><p:spTree>%@</p:spTree></p:cSld></p:sld>", tree];
+    };
+    return pack(path, @{
+        @"_rels/.rels": LINKS(LINK(@"a", @"officeDocument", @"ppt/presentation.xml")),
+        // Against the order of their names, and named again by a section.
+        @"ppt/presentation.xml": @"<p:presentation xmlns:p=\"p\" xmlns:s=\"s\" " NAMES @"><p:sldIdLst><p:sldId id=\"256\" r:id=\"r2\"/><p:sldId id=\"257\" r:id=\"r1\"/></p:sldIdLst>"
+            "<p:extLst><s:sldIdLst><s:sldId id=\"256\"/></s:sldIdLst></p:extLst></p:presentation>",
+        @"ppt/_rels/presentation.xml.rels": LINKS(LINK(@"r1", @"slide", @"slides/slide1.xml") LINK(@"r2", @"slide", @"slides/slide2.xml")
+            LINK(@"m", @"slideMaster", @"slideMasters/slideMaster1.xml")),
+        @"ppt/slides/slide1.xml": slide(second),
+        @"ppt/slides/slide2.xml": slide(@"<p:sp><p:nvPr><p:ph type=\"ctrTitle\"/></p:nvPr><p:txBody><a:p><a:r><a:t>Canción </a:t></a:r><a:r><a:t>del ñandú 🎉</a:t></a:r></a:p></p:txBody></p:sp>"
+            "<p:sp><p:nvPr><p:ph idx=\"1\"/></p:nvPr><p:txBody><a:p><a:r><a:t>uno</a:t></a:r></a:p><a:p><a:pPr lvl=\"1\"/><a:r><a:t>dos *</a:t></a:r></a:p><a:p/></p:txBody></p:sp>"
+            "<mc:AlternateContent><mc:Choice><p:sp><p:txBody><a:p><a:r><a:t>suelto</a:t></a:r></a:p></p:txBody></p:sp></mc:Choice>"
+            "<mc:Fallback><p:sp><p:txBody><a:p><a:r><a:t>suelto</a:t></a:r></a:p></p:txBody></p:sp></mc:Fallback></mc:AlternateContent>"
+            "<p:sp><p:nvPr><p:ph type=\"sldNum\"/></p:nvPr><p:txBody><a:p><a:fld><a:t>7</a:t></a:fld></a:p></p:txBody></p:sp>"),
+    });
+}
+
+static NSString *const A_TABLE = @"<p:graphicFrame><a:tbl><a:tr><a:tc><a:p><a:r><a:t>Año</a:t></a:r></a:p></a:tc><a:tc><a:p><a:r><a:t>a|b</a:t></a:r></a:p></a:tc></a:tr>"
+    "<a:tr><a:tc><a:p><a:r><a:t>2026</a:t></a:r></a:p></a:tc><a:tc/></a:tr></a:tbl></p:graphicFrame>";
+
+static void check_office(void) {
+    printf("\nEXCEL AND POWERPOINT\n");
+    NSString *home = folder(@"oficina");
+    NSString *(^at)(NSString *) = ^(NSString *name) { return [home stringByAppendingPathComponent:name]; };
+    NSString *said = @"día,\"Pérez, Ángela\",pagado,,total\n2026-12-23,0.1,TRUE,,2026-12-23 12:00:00\n,25:30:00,,,1234.5\n";
+    NSString *lone = a_book(at(@"libro.xlsx"), NO);
+    VladJob *csv = convert(@[lone], @"csv", nil);
+    NSString *got = text_of(csv.outputs.firstObject);
+    if ([got hasPrefix:@"\uFEFF"]) got = [got substringFromIndex:1];
+    expect([got isEqualToString:said], [NSString stringWithFormat:@"a workbook to CSV, dates and all: %@", csv.failures.firstObject ?: got]);
+    NSArray *rows = [NSJSONSerialization JSONObjectWithData:bytes_of(convert(@[lone], @"json", nil).outputs.firstObject) ?: NSData.data options:0 error:nil];
+    expect(rows.count == 2 && [rows[0][@"Pérez, Ángela"] isEqualToString:@"0.1"] && [rows[0][@"columna 4"] isEqualToString:@""], @"and to JSON");
+    NSString *many = a_book(at(@"varias.xlsx"), YES);
+    NSArray *notes = [vlad_offers(@[many], 0) valueForKey:@"note"];
+    VladJob *sheets = convert(@[many], @"csv", nil);
+    NSArray *files = [[disk contentsOfDirectoryAtPath:sheets.outputs.firstObject ?: @"" error:nil] sortedArrayUsingSelector:@selector(compare:)];
+    expect([notes isEqual:@[@"Por hoja", @"Por hoja"]] && [sheets.outputs.firstObject.lastPathComponent isEqualToString:@"varias hojas"]
+        && files.count == 2 && [files[0] hasPrefix:@"01 - A"] && [files[1] isEqualToString:@"02 - Otra.csv"],
+        [@"one of several sheets says so, and gives a folder: " stringByAppendingString:[files componentsJoinedByString:@", "] ?: @""]);
+
+    // What a table holds comes back the same, and only what is a number is one.
+    NSString *table = at(@"tabla.csv"), *all = @"código,n,largo,coma,texto\n007,-12.50,123456789012,\"1,5\",\" <a> & \"\"b\"\"\n=1+1\"\n+56,0,1e5,.5,ñ🎉\n";
+    put(table, all);
+    NSString *book = convert(@[table], @"xlsx", nil).outputs.firstObject, *inside = piece(book, @"xl/worksheets/sheet1.xml");
+    NSString *back = text_of(convert(@[book ?: @""], @"csv", nil).outputs.firstObject);
+    if ([back hasPrefix:@"\uFEFF"]) back = [back substringFromIndex:1];
+    expect([back isEqualToString:all], [@"a CSV goes to a workbook and back: " stringByAppendingString:back ?: @"nothing"]);
+    expect(times(inside, @"<v>") == 2 && says(inside, @"<v>-12.50</v>") && says(inside, @"<v>0</v>") && !says(inside, @"<f>"),
+        @"007, 1,5 and long numbers stay as they are written, and no text is a formula");
+    put(at(@"celda.csv"), [NSString stringWithFormat:@"a,b\n%@,1\n", [@"" stringByPaddingToLength:40000 withString:@"x" startingAtIndex:0]]);
+    VladJob *wide = convert(@[at(@"celda.csv")], @"xlsx", nil);
+    expect(wide.status == VLAD_DONE_NONE && says(wide.failures.firstObject, @"demasiado larga"), @"what Excel cannot hold is not cut in silence");
+    put(at(@"raro.csv"), @"a,b\n\x01x\x0b,2\n");
+    expect(sound(convert(@[at(@"raro.csv")], @"xlsx", nil).outputs.firstObject ?: @"/x.xlsx"), @"nor does an odd character break the workbook");
+
+    NSString *deck = a_deck(at(@"charla.pptx"), A_TABLE);
+    VladJob *txt = convert(@[deck], @"txt", nil), *md = convert(@[deck], @"md", nil);
+    expect([text_of(txt.outputs.firstObject) isEqualToString:@"Canción del ñandú 🎉\nuno\ndos *\nsuelto\n\nAño\ta|b\n2026\t\n"],
+        [@"the text of each slide, in order and once: " stringByAppendingString:text_of(txt.outputs.firstObject) ?: txt.failures.firstObject ?: @""]);
+    expect([text_of(md.outputs.firstObject) isEqualToString:@"## Canción del ñandú 🎉\n\n- uno\n    - dos \\*\n\nsuelto\n\n## Diapositiva 2\n\n| Año | a\\|b |\n|---|---|\n| 2026 |  |\n"],
+        [@"and as Markdown: " stringByAppendingString:text_of(md.outputs.firstObject) ?: md.failures.firstObject ?: @""]);
+    NSString *mute = at(@"muda.pptx");
+    pack(mute, @{@"_rels/.rels": LINKS(LINK(@"a", @"officeDocument", @"ppt/presentation.xml")), @"ppt/presentation.xml": @"<p:presentation xmlns:p=\"p\"/>"});
+    VladJob *none = convert(@[mute], @"txt", nil);
+    expect(none.status == VLAD_DONE_NONE && says(none.failures.firstObject, @"no tiene texto"), @"a presentation without text says so");
+
+    // Broken in every way: none may end the app, nor leave anything.
+    NSData *whole = bytes_of(lone);
+    NSUInteger fell = 0, tried = 0;
+    for (NSUInteger i = 0; i < 60; i++) {
+        NSMutableData *hurt = [whole mutableCopy];
+        if (i % 3 == 0) hurt.length = whole.length * (i + 1) / 61;
+        else for (int k = 0; k < 8; k++) ((uint8_t *)hurt.mutableBytes)[(i * 7919 + k * 104729) % (i % 3 == 1 ? 400 : whole.length)] ^= 0x5A + k;
+        // The index, where a wrong number would read past the end.
+        if (i % 3 == 2) memset((uint8_t *)hurt.mutableBytes + whole.length - 12 - i % 8, 0xFF, 4);
+        NSString *path = at(@"herido.xlsx");
+        [hurt writeToFile:path atomically:NO];
+        vlad_offers(@[path], 0);
+        VladJob *job = convert(@[path], @"csv", nil);
+        tried++;
+        fell += job.status == VLAD_DONE_NONE && job.failures.firstObject.length;
+        for (NSString *made in job.outputs) [disk removeItemAtPath:made error:nil];
+    }
+    expect(fell >= 40, [NSString stringWithFormat:@"%lu damaged workbooks, %lu say so", tried, fell]);
+    for (NSArray *k in @[@[@"rota.xlsx", @"csv", @"dañado"], @[@"rota.pptx", @"txt", @"dañado"]]) {
+        put(at(k[0]), @"esto no es un zip, ni se le parece");
+        VladJob *job = convert(@[at(k[0])], k[1], nil);
+        expect(job.status == VLAD_DONE_NONE && says(job.failures.firstObject, k[2]), [NSString stringWithFormat:@"%@: «%@»", k[0], job.failures.firstObject]);
+    }
+    uint8_t old[600] = {0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1};
+    [[NSData dataWithBytes:old length:sizeof old] writeToFile:at(@"clave.xlsx") atomically:NO];
+    expect(says(convert(@[at(@"clave.xlsx")], @"csv", nil).failures.firstObject, @"contraseña"), @"a workbook with a password says so");
+
+    // Pictures and pages into slides.
+    NSString *scan = at(@"escaneo.tiff"), *photo = at(@"foto.png"), *turned = at(@"girada.jpg"), *drawing = at(@"dibujo.svg");
+    save_scan(scan, 5);
+    [disk copyItemAtPath:[work stringByAppendingPathComponent:@"de-png/foto.png"] toPath:photo error:nil];
+    [disk copyItemAtPath:[work stringByAppendingPathComponent:@"de-jpg/girada.jpg"] toPath:turned error:nil];
+    [disk copyItemAtPath:[work stringByAppendingPathComponent:@"de-svg/dibujo.svg"] toPath:drawing error:nil];
+    NSArray *chosen = @[photo, scan, turned, drawing];
+    expect([[vlad_offers(chosen, 0) valueForKey:@"format"] containsObject:@"pptx1"], @"pictures are offered a presentation");
+    VladJob *show = convert(chosen, @"pptx1", nil);
+    NSString *made = show.outputs.firstObject;
+    NSString *one = piece(made, @"ppt/slides/slide1.xml"), *five = piece(made, @"ppt/slides/slide5.xml");
+    expect(show.status == VLAD_DONE_ALL && show.outputs.count == 1 && [made.lastPathComponent isEqualToString:@"foto y 3 más.pptx"] && sound(made)
+        && piece(made, @"ppt/slides/slide6.xml") && !piece(made, @"ppt/slides/slide7.xml"), @"four pictures, one of three pages: six slides");
+    // 40 by 30 in 12192000 by 6858000, and 30 by 40 stored on its side.
+    expect(says(one, @"<a:off x=\"1524000\" y=\"0\"/><a:ext cx=\"9144000\" cy=\"6858000\"/>")
+        && says(five, @"<a:ext cx=\"5143500\" cy=\"6858000\"/>") && piece(made, @"ppt/media/image1.png") == nil && says(one, @"descr=\"foto\""),
+        @"each one whole, upright and in the middle");
+    put(at(@"rota.png"), @"no soy una imagen");
+    VladJob *hurt = convert(@[photo, at(@"rota.png")], @"pptx1", nil);
+    expect(hurt.status == VLAD_DONE_NONE && !hurt.outputs.count && says(hurt.failures.firstObject, @"rota.png"), @"one that is broken fails it, by its name");
+
+    // PDFs into one.
+    NSString *report = at(@"informe.pdf"), *sheet = at(@"hoja.pdf");
+    [disk copyItemAtPath:[work stringByAppendingPathComponent:@"de-pdf/informe.pdf"] toPath:report error:nil];
+    [disk copyItemAtPath:[work stringByAppendingPathComponent:@"pdf/girado.pdf"] toPath:sheet error:nil];
+    VladOffer *join = vlad_offers(@[report, sheet], 0).firstObject;
+    VladJob *joined = convert(@[report, sheet], @"pdf1", nil);
+    PDFDocument *pdf = [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:joined.outputs.firstObject ?: @"/x"]];
+    expect([join.format isEqualToString:@"pdf1"] && [join.note isEqualToString:@"Todos juntos"] && vlad_offers(@[report], 0).count == 6, @"several PDFs are offered one, and one is not");
+    expect(joined.status == VLAD_DONE_ALL && pdf.pageCount == 3 && says(pdf.string, @"Renglón número 90") && [pdf pageAtIndex:2].rotation == 90
+        && [joined.outputs.firstObject.lastPathComponent isEqualToString:@"informe y 1 más.pdf"], @"two PDFs in one: their pages, in order, with their words");
+    VladJob *shut = convert(@[report, [work stringByAppendingPathComponent:@"pdf/secreto.pdf"]], @"pdf1", nil);
+    expect(shut.status == VLAD_DONE_NONE && says(shut.failures.firstObject, @"secreto.pdf") && says(shut.failures.firstObject, @"contraseña"), @"one with a password says which");
+    // All of them fit: see "every format fits on the smallest panel".
+    NSUInteger most = 0;
+    NSArray *names = @[@"a.png", @"a.gif", @"a.webp", @"a.svg", @"a.dng", @"a.txt", @"a.md", @"a.docx", @"a.rtf", @"a.html", @"a.pdf", @"a.csv", @"a.json", @"a.wav", @"a.mov", @"a.mkv", @"a.ogg", @"a.xlsx", @"a.pptx"];
+    for (NSString *name in names) for (int k = 1; k <= 2; k++) {
+        NSString *path = [@"/x" stringByAppendingPathComponent:name];
+        most = MAX(most, vlad_offers(k == 1 ? @[path] : @[path, [@"/y" stringByAppendingPathComponent:name]], 0xFF).count);
+    }
+    // One less room is left for a GIF that moves.
+    expect(most <= 15, [NSString stringWithFormat:@"%lu formats at most, and 16 fit", most]);
+
+    NSString *ffmpeg = vlad_tool(@"ffmpeg");
+    if (ffmpeg) {
+        NSString *gif = at(@"mueve.gif"), *film = at(@"pesado.mov");
+        CGImageRef clear = a_picture(41, 31, YES, kCGColorSpaceSRGB);
+        save_picture(gif, @"com.compuserve.gif", @[(__bridge id)clear, (__bridge id)clear, (__bridge id)clear],
+            @{(id)kCGImagePropertyGIFDictionary: @{(id)kCGImagePropertyGIFDelayTime: @0.5}});
+        CGImageRelease(clear);
+        BOOL offered = [[vlad_offers(@[gif], VLAD_FFMPEG) valueForKey:@"format"] containsObject:@"mp4"]
+            && ![[vlad_offers(@[gif], 0) valueForKey:@"format"] containsObject:@"mp4"]
+            && ![[vlad_offers(@[[work stringByAppendingPathComponent:@"de-gif/foto.gif"]], VLAD_FFMPEG) valueForKey:@"format"] containsObject:@"mp4"];
+        VladJob *moving = convert(@[gif], @"mp4", nil);
+        NSString *still = at(@"cuadro.png");
+        if (moving.outputs.count) tool(ffmpeg, @[@"-nostdin", @"-loglevel", @"error", @"-i", moving.outputs[0], @"-frames:v", @"1", still]);
+        Seen s = look(still);
+        expect(offered && moving.status == VLAD_DONE_ALL && s.w == 40 && s.h == 30 && s.r > 235 && s.g > 235 && s.b > 235,
+            [NSString stringWithFormat:@"a GIF that moves to MP4, white where it was clear: %zu×%zu, %d,%d,%d %@", s.w, s.h, s.r, s.g, s.b, moving.failures.firstObject ?: @""]);
+        tool(ffmpeg, @[@"-nostdin", @"-loglevel", @"error", @"-f", @"lavfi", @"-i", @"testsrc2=s=640x360:r=30:d=2", @"-codec:v", @"libx264", @"-qp", @"8", @"-pix_fmt", @"yuv420p", film]);
+        VladJob *light = convert(@[film], @"mp4+light", nil);
+        NSString *thin = light.outputs.firstObject;
+        AVAssetTrack *track = thin ? [[AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:thin] options:nil] tracksWithMediaType:AVMediaTypeVideo].firstObject : nil;
+        FourCharCode codec = track ? CMFormatDescriptionGetMediaSubType((__bridge CMFormatDescriptionRef)track.formatDescriptions[0]) : 0;
+        expect([thin.lastPathComponent isEqualToString:@"pesado.mp4"] && codec == 'hvc1' && track.naturalSize.width == 640
+            && fabs(seconds_of(thin, AVMediaTypeVideo) - 2) < 0.1, [NSString stringWithFormat:@"a lighter film: %lu KB from %lu KB %@", bytes_of(thin).length / 1024, bytes_of(film).length / 1024, light.failures.firstObject ?: @""]);
+        NSString *least = at(@"minimo.mp4");
+        tool(ffmpeg, @[@"-nostdin", @"-loglevel", @"error", @"-i", film, @"-codec:v", @"libx264", @"-crf", @"51", @"-pix_fmt", @"yuv420p", least]);
+        VladJob *again = convert(@[least], @"mp4+light", nil);
+        expect(again.status == VLAD_DONE_NONE && says(again.failures.firstObject, @"Ya es liviano"), @"and one that would not shrink says so, and leaves nothing");
+    }
+    expect(tidy(work), @"no half-made folders are left");
 }
 
 static void check_looks(void) {
@@ -707,22 +982,21 @@ static void check_bad(void) {
         }
     }
     expect(marked, @"every format that takes another program says which");
-    expect(tidy(work), @"no half-made folders are left");
-}
-
-// Three pages of their own size: red, then one stored on its side, then another.
-static void save_scan(NSString *path, int compression) {
-    CGImageDestinationRef to = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path],
-        CFSTR("public.tiff"), 3, NULL);
-    size_t sizes[3][2] = {{40, 30}, {40, 30}, {60, 20}};
-    for (int i = 0; i < 3; i++) {
-        CGImageRef page = a_picture(sizes[i][0], sizes[i][1], NO, kCGColorSpaceSRGB);
-        CGImageDestinationAddImage(to, page, (__bridge CFDictionaryRef)@{(id)kCGImagePropertyOrientation: @(i == 1 ? 6 : 1),
-            (id)kCGImagePropertyTIFFDictionary: @{(id)kCGImagePropertyTIFFCompression: @(compression)}});
-        CGImageRelease(page);
+    // With no program of its own for it, one that opens on the screen; it says so.
+    NSString *(^exact)(NSString *, NSUInteger) = ^NSString *(NSString *name, NSUInteger tools) {
+        for (VladOffer *o in vlad_offers(@[name], tools)) if ([o.format hasPrefix:@"pdf+"]) return [NSString stringWithFormat:@"%@ %@", o.format, o.note];
+        return @"";
+    };
+    NSUInteger apps = VLAD_PAGES | VLAD_KEYNOTE;
+    expect([exact(@"/x/a.docx", apps) isEqualToString:@"pdf+app Abre Pages"] && [exact(@"/x/a.pptx", apps) isEqualToString:@"pdf+app Abre Keynote"]
+        && [exact(@"/x/a.docx", apps | VLAD_OFFICE) isEqualToString:@"pdf+lo Con LibreOffice"] && ![exact(@"/x/a.docx", VLAD_KEYNOTE) length]
+        && ![exact(@"/x/a.pptx", 0) length], @"an exact PDF with LibreOffice, or with Pages and Keynote");
+    put([home stringByAppendingPathComponent:@"rota.pptx"], @"nada");
+    if (vlad_apps() & VLAD_KEYNOTE) {
+        VladJob *shut = convert(@[[home stringByAppendingPathComponent:@"rota.pptx"]], @"pdf+app", nil);
+        expect(shut.status == VLAD_DONE_NONE && says(shut.failures.firstObject, @"dañado"), @"one that is damaged never gets to open them");
     }
-    CGImageDestinationFinalize(to);
-    CFRelease(to);
+    expect(tidy(work), @"no half-made folders are left");
 }
 
 // Where a number of a big-endian TIFF is: the "tag" of its page "page", or with
@@ -758,7 +1032,8 @@ static void check_pages(void) {
     NSArray *offers = vlad_offers(@[scan], 0);
     BOOL said = YES;
     for (VladOffer *o in offers) {
-        NSString *note = [@[@"icns", @"ico"] containsObject:o.format] ? @"Solo la 1.ª página" : @"Por página";
+        NSString *note = [@[@"icns", @"ico"] containsObject:o.format] ? @"Solo la 1.ª página"
+            : [o.format isEqualToString:@"pptx1"] ? @"Una por lámina" : @"Por página";
         said = said && ([o.format isEqualToString:@"pdf"] ? !o.note.length : [o.note isEqualToString:note]);
     }
     expect(said && offers.count > 6, @"a TIFF of several pages says which formats give one each");
@@ -780,6 +1055,8 @@ static void check_pages(void) {
         NSString *got = job.failures.firstObject ?: @"";
         if ([o.format isEqualToString:@"pdf"]) {
             ok = ok && [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:out]].pageCount == 3;
+        } else if ([o.format isEqualToString:@"pptx1"]) {
+            ok = ok && sound(out) && piece(out, @"ppt/slides/slide3.xml") && !piece(out, @"ppt/slides/slide4.xml");
         } else if ([@[@"icns", @"ico"] containsObject:o.format]) {
             ok = ok && [out.lastPathComponent isEqualToString:[@"escaneo." stringByAppendingString:o.format]];
         } else {
@@ -1290,6 +1567,7 @@ int main(void) {
         NSMutableString *long_text = [NSMutableString stringWithFormat:@"%@\n", SAID];
         for (int i = 1; i <= 90; i++) [long_text appendFormat:@"Renglón número %d\n", i];
         check_pdfs(long_text);
+        check_office();
         check_looks();
         check_privacy();
         check_bad();

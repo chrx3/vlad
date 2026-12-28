@@ -7,7 +7,7 @@
 #import "vlad.h"
 
 // Programs that add formats when they are already installed. Never installed here.
-enum { VLAD_FFMPEG = 1, VLAD_PANDOC = 2, VLAD_OFFICE = 4 };
+enum { VLAD_FFMPEG = 1, VLAD_PANDOC = 2, VLAD_OFFICE = 4, VLAD_PAGES = 8, VLAD_KEYNOTE = 16 };
 
 // How a job ended.
 enum { VLAD_DONE_ALL = 0, VLAD_DONE_SOME = 1, VLAD_DONE_NONE = 2, VLAD_DONE_CANCELLED = 3 };
@@ -53,6 +53,8 @@ VladKind vlad_kind(NSString *path);
 NSString *vlad_format_of(NSString *path);
 NSArray<VladOffer *> *vlad_offers(NSArray<NSString *> *paths, NSUInteger tools);
 NSUInteger vlad_tools(void);
+/// Of Pages and Keynote, which are there. Apart: these open on the screen.
+NSUInteger vlad_apps(void);
 NSString *vlad_tool(NSString *name);
 void vlad_tool_dirs(NSArray<NSString *> *dirs);
 /// Starts converting. "done" runs on the main thread.
@@ -83,19 +85,47 @@ NSData *vlad_encoded(NSArray *images, NSString *type, NSDictionary *about);
 /// as ImageIO and CoreGraphics call a cut file a success.
 NSString *vlad_store(NSData *data, NSString *out);
 NSString *vlad_pictures_pdf(VladJob *job, NSArray<NSString *> *sources, NSString *out);
+/// Every image a file holds, upright and in sRGB if "standard": its pages, or the
+/// only one there is to take. "k" is how many points each pixel is.
+NSString *vlad_each_picture(NSString *source, VladJob *job, BOOL standard, NSString *(^take)(CGImageRef image, double k));
+/// A presentation with a picture on each slide.
+NSString *vlad_pictures_slides(VladJob *job, NSArray<NSString *> *sources, NSString *out);
 NSString *vlad_document(VladJob *job, NSString *source, NSString *format, NSString *out, NSString *scratch);
 NSString *vlad_from_pdf(VladJob *job, NSString *source, NSString *format, NSString *out);
+/// Several PDFs, one after the other.
+NSString *vlad_join_pdfs(VladJob *job, NSArray<NSString *> *sources, NSString *out);
 /// An image for each page of "source", as "draw" makes it: of one page, "out";
 /// of several, in a folder of their own beside it.
 NSString *vlad_each_page(VladJob *job, NSString *source, NSString *format, NSString *out, NSUInteger count,
     NSString *(^draw)(NSUInteger page, NSString *to));
 NSString *vlad_table(VladJob *job, NSString *source, NSString *format, NSString *out);
+NSString *vlad_book(VladJob *job, NSString *source, NSString *format, NSString *out);
+NSString *vlad_from_slides(VladJob *job, NSString *source, NSString *format, NSString *out);
 NSString *vlad_media(VladJob *job, NSString *source, NSString *format, NSString *out);
+NSString *vlad_faithful(VladJob *job, NSString *source, NSString *out, NSString *scratch);
 NSString *vlad_external(VladJob *job, NSString *source, NSString *format, NSString *out, NSString *scratch);
 
 /// The text of a file, whatever its encoding, and the name textutil knows it by.
 NSString *vlad_decode(NSData *data, NSString **encoding);
 /// The size of a page in points: Letter or A4, as the region uses.
 CGSize vlad_paper(NSString *region);
+/// A plain text to go inside Markdown, with what would be read as a mark escaped.
+NSString *vlad_plain_md(NSString *s);
+/// How many sheets with cells a workbook has; 0 if it cannot be read.
+NSUInteger vlad_sheet_count(NSString *source);
+/// The rows of each sheet that has any, as text and one sheet at a time.
+NSString *vlad_each_sheet(VladJob *job, NSString *source, NSString *(^take)(NSString *name, NSMutableArray<NSArray<NSString *> *> *rows));
+/// A workbook of one sheet.
+NSString *vlad_write_book(VladJob *job, NSString *name, NSArray<NSArray<NSString *> *> *rows, NSString *out);
+
+/// A presentation written slide by slide, each one filled by a picture.
+@interface VladDeck : NSObject
+/// "size" is that of the slides, in points.
++ (instancetype)to:(NSString *)out size:(CGSize)size;
+- (void)add:(NSData *)picture png:(BOOL)png size:(CGSize)size named:(NSString *)name;
+/// Nil if it was written, or why not.
+- (NSString *)finish;
+@end
+
 /// Markdown as a whole page of HTML.
 NSString *vlad_markdown_html(NSString *markdown, NSString *title);
