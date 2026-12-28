@@ -350,32 +350,46 @@ pub fn key_bindings(s: State, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Char { ch: 119u32 }, cmd, Msg.Toggle)
     // The panel goes and Vlad stays: quitting for good is the button's.
     v.key(ui.KeyIn.Char { ch: 113u32 }, cmd, Msg.Toggle)
-    // In the text of a search these two are the field's.
-    if s.query.is_empty() || !s.keys.finding {
-        v.key(ui.KeyIn.Char { ch: 122u32 }, cmd, Msg.Undo)
-        v.key(ui.KeyIn.Char { ch: 99u32 }, cmd, Msg.CopyChosen)
-        if words_ready(s) { v.key(ui.KeyIn.Char { ch: 97u32 }, cmd, Msg.Words(WordsMsg.All)) }
-    }
     for n in 1u32..=9u32 {
         v.key(ui.KeyIn.Char { ch: 48u32 + n }, cmd, Msg.Nth { n: n.to_u64() })
     }
-    v.key(ui.KeyIn.Down, none, Msg.Nav(Way.Down))
     v.key(ui.KeyIn.PageUp, none, Msg.Nav(Way.PageUp))
     v.key(ui.KeyIn.PageDown, none, Msg.Nav(Way.PageDown))
-    // In the text of a search these move the caret.
-    let results = !s.keys.finding || s.peek.on
-    if results {
-        v.key(ui.KeyIn.Up, none, Msg.Nav(Way.Up))
-        v.key(ui.KeyIn.Left, none, Msg.Nav(Way.Left))
-        v.key(ui.KeyIn.Right, none, Msg.Nav(Way.Right))
-        v.key(ui.KeyIn.Home, none, Msg.Nav(Way.Home))
-        v.key(ui.KeyIn.End, none, Msg.Nav(Way.End))
-        v.key(ui.KeyIn.Space, none, Msg.Look)
-    }
-    if s.query.is_empty() || s.peek.on { v.key(ui.KeyIn.Backspace, none, Msg.Erase) }
-    if s.keys.picked != 0u64 || s.peek.on { v.key(ui.KeyIn.Backspace, cmd, Msg.Erase) }
+    edit_keys(s, mut v, false)
     if !s.mac.rows.is_empty() {
         v.key(ui.KeyIn.Enter, cmd, Msg.MacReveal)
         v.key(ui.KeyIn.Char { ch: 99u32 }, ui.Mods { cmd: true, opt: true }, Msg.MacPath)
     }
+}
+
+/// The keys of the panel that a text field would take for its own editing. Bound
+/// to the field itself (`owned`) they come before it; bound to the window they
+/// answer while the field does not have the focus.
+pub fn edit_keys(s: State, mut v: ui.View<Msg>, owned: bool) {
+    let none = ui.Mods {}
+    let cmd = ui.Mods { cmd: true }
+    // In the text of a search these are the field's.
+    if s.query.is_empty() || !s.keys.finding {
+        bind(mut v, owned, ui.KeyIn.Char { ch: 122u32 }, cmd, Msg.Undo)
+        bind(mut v, owned, ui.KeyIn.Char { ch: 99u32 }, cmd, Msg.CopyChosen)
+        if words_ready(s) { bind(mut v, owned, ui.KeyIn.Char { ch: 97u32 }, cmd, Msg.Words(WordsMsg.All)) }
+    }
+    bind(mut v, owned, ui.KeyIn.Down, none, Msg.Nav(Way.Down))
+    // In the text of a search these move the caret.
+    let results = !s.keys.finding || s.peek.on
+    if results {
+        bind(mut v, owned, ui.KeyIn.Up, none, Msg.Nav(Way.Up))
+        bind(mut v, owned, ui.KeyIn.Left, none, Msg.Nav(Way.Left))
+        bind(mut v, owned, ui.KeyIn.Right, none, Msg.Nav(Way.Right))
+        bind(mut v, owned, ui.KeyIn.Home, none, Msg.Nav(Way.Home))
+        bind(mut v, owned, ui.KeyIn.End, none, Msg.Nav(Way.End))
+        bind(mut v, owned, ui.KeyIn.Space, none, Msg.Look)
+    }
+    if s.query.is_empty() || s.peek.on { bind(mut v, owned, ui.KeyIn.Backspace, none, Msg.Erase) }
+    if s.keys.picked != 0u64 || s.peek.on { bind(mut v, owned, ui.KeyIn.Backspace, cmd, Msg.Erase) }
+}
+
+/// A key of the node just declared, or of the whole window.
+pub fn bind(mut v: ui.View<Msg>, owned: bool, key: ui.KeyIn, mods: ui.Mods, move msg: Msg) {
+    if owned { v.on_key(key, mods, move msg) } else { v.key(key, mods, move msg) }
 }

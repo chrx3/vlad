@@ -14,8 +14,10 @@
 enum { MONO = 4, FIELDS = 6 };
 
 static CTFontRef vlad_face(CGFloat size, int face) CF_RETURNS_RETAINED {
-    // Blood's mono comes out as the fixed-pitch UI font (Menlo), not SF Mono.
-    CTFontRef font = CTFontCreateUIFontForLanguage(face == MONO ? kCTFontUIFontUserFixedPitch : kCTFontUIFontSystem, size, NULL);
+    // Blood's mono is SF Mono; the fixed-pitch UI font of CoreText is Menlo.
+    CTFontRef font = face == MONO
+        ? (CTFontRef)CFBridgingRetain([NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular])
+        : CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, size, NULL);
     if (face > 0 && face < MONO) {
         CGFloat weight = face == 1 ? 0.23 : face == 2 ? 0.30 : 0.40;
         CTFontDescriptorRef heavier = CTFontDescriptorCreateWithAttributes((__bridge CFDictionaryRef)@{

@@ -1045,6 +1045,8 @@ fn filter_name(t: Tongue, f: Filter) -> str {
         .Mac => "Mac"
     }
 }
+            // The field edits with these keys unless they are bound to it.
+            if s.want_open && !converting(s) { if s.launch { launch_arrows(mut v, true) } else { edit_keys(s, mut v, true) } }
 
 /// The filters spread out of the middle of the bar as it comes out of the body.
 fn filters(s: State, mut v: ui.View<Msg>, b: Pane) {

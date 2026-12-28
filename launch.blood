@@ -411,8 +411,7 @@ pub fn launch_keys(s: State, mut v: ui.View<Msg>) {
     let cmd = ui.Mods { cmd: true }
     v.key(ui.KeyIn.Enter, none, Msg.Take)
     v.key(ui.KeyIn.Enter, cmd, Msg.MacReveal)
-    v.key(ui.KeyIn.Up, none, Msg.Nav(Way.Up))
-    v.key(ui.KeyIn.Down, none, Msg.Nav(Way.Down))
+    launch_arrows(mut v, false)
     v.key(ui.KeyIn.PageUp, none, Msg.Nav(Way.PageUp))
     v.key(ui.KeyIn.PageDown, none, Msg.Nav(Way.PageDown))
     v.key(ui.KeyIn.Tab, none, Msg.Nav(Way.Down))
@@ -426,6 +425,13 @@ pub fn launch_keys(s: State, mut v: ui.View<Msg>) {
     for n in 1u32..=9u32 {
         v.key(ui.KeyIn.Char { ch: 48u32 + n }, cmd, Msg.Nth { n: n.to_u64() })
     }
+}
+
+/// The arrows of the rows, on the field itself (`owned`) or on the window: see
+/// `edit_keys`.
+pub fn launch_arrows(mut v: ui.View<Msg>, owned: bool) {
+    bind(mut v, owned, ui.KeyIn.Up, ui.Mods {}, Msg.Nav(Way.Up))
+    bind(mut v, owned, ui.KeyIn.Down, ui.Mods {}, Msg.Nav(Way.Down))
 }
 
 // ---- what is done with a row ----
