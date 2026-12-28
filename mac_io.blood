@@ -191,7 +191,7 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
             }
         }
         if has_emoji(s.mac.hits[at].name) {
-            let wide = mac_name_w(s, panel_w(s)) - alias_room(s, key)
+            let wide = mac_name_w(s, beside_names_w(s)) - alias_room(s, key)
             let found = false
             for i in 0u64..s.mac.names.len() {
                 if s.mac.names[i].key == key && s.mac.names[i].side == wide.to_u32_sat().to_u64() {
@@ -201,6 +201,8 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
             }
             if !found && !resizing(s) {
                 let image = name_picture(s.mac.hits[at].name, wide, scale, mut w)
+                // One of another width would be drawn stretched.
+                drop_named(mut s.mac.names, key, mut w)
                 s.mac.names.push(MacIcon { key, image, side: wide.to_u32_sat().to_u64(), seen: true })
                 new = true
             }
@@ -263,6 +265,18 @@ pub fn load_sources(mut s: State, scale: u64, mut w: ui.Window) -> bool needs { 
 fn has_source(s: State, bundle: str) -> bool {
     for i in s.sources { if i.bundle == bundle { return true } }
     false
+}
+
+fn drop_named(mut list: Vec<MacIcon>, key: u64, mut w: ui.Window) needs { ui.WindowHost } {
+    let i = 0u64
+    while i < list.len() {
+        if list[i].key != key {
+            i += 1u64
+        } else {
+            w.release_image(list[i].image)
+            let _ = try { let _gone = list.remove(i)?; true } catch { _ => false }
+        }
+    }
 }
 
 /// Keeps at most "keep" of them, letting go of those not in view first.

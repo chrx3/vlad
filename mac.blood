@@ -727,6 +727,7 @@ pub fn mac_reset(mut s: State) {
     s.mac.held = 0u64
     s.mac.state = 0u64
     s.deeds.armed = 0u64
+    s.beside = Beside {}
 }
 
 // ---- the chosen row ----
@@ -740,7 +741,7 @@ pub fn mac_row_of(s: State, key: u64) -> Option<u64> {
 }
 
 /// How wide the list of rows is, in a body of that width.
-pub fn list_w(s: State, width: f32) -> f32 { width - 2.0 * MAC_SIDE }
+pub fn list_w(s: State, width: f32) -> f32 { width - 2.0 * MAC_SIDE - beside_take(s, width) }
 
 /// Where a row starts and how wide it is, in a body of that width.
 pub fn row_span(s: State, r: MacRow, width: f32) -> (f32, f32) {

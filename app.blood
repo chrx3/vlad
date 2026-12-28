@@ -1021,7 +1021,10 @@ fn clips_view(s: State, mut v: ui.View<Msg>, b: Pane) {
         }
     }
     peek_view(s, mut v, b)
-    if s.launch { launch_foot(s, mut v, b.w, b.h - head) }
+    if s.launch {
+        beside_view(s, mut v, b.w, b.h - head)
+        launch_foot(s, mut v, b.w, b.h - head)
+    }
 }
 
 /// What a body holds, clipped to it and hanging from its edges, so that both

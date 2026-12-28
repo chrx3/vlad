@@ -10,6 +10,7 @@
 #include <mach/mach.h>
 #include <stdint.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 
 #import "vlad.h"
 
@@ -24,6 +25,9 @@ NSURL *vlad_mac_target(NSString *path);
 NSURL *vlad_openable(NSString *text);
 NSString *vlad_mac_escape(NSString *word);
 uint64_t vlad_heard(uint64_t *out, size_t cap);
+uint64_t vlad_beside(const uint8_t *path, size_t n, uint64_t w, uint64_t h, uint64_t *info, size_t room, uint8_t *out, size_t cap);
+uint64_t vlad_beside_forget(void);
+BOOL vlad_beside_reads(NSString *path, uint32_t flags);
 
 static int failed;
 static void check(BOOL ok, const char *what) {
@@ -569,6 +573,51 @@ static void pasting(void) {
     check(vlad_key_of_v(NULL) < 128, "and in the one in use");
 }
 
+// One file of the panel beside the list, waited for: what was answered at last.
+static uint64_t shown(NSString *path, uint64_t info[8], NSMutableData *out) {
+    NSData *name = [path dataUsingEncoding:NSUTF8StringEncoding];
+    double start = now_ms();
+    uint64_t got = 2;
+    while (got == 2 && now_ms() - start < 15000) {
+        got = vlad_beside(name.bytes, name.length, 200, 100, info, 8, out.mutableBytes, out.length);
+        if (got == 2) pump(0.01);
+    }
+    return got;
+}
+
+// What the panel says of a file (native/beside.m), about files made here.
+static void beside(NSString *work) {
+    NSString *note = [work stringByAppendingPathComponent:@"nota.txt"];
+    [@"hola\n" writeToFile:note atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    NSString *picture = [work stringByAppendingPathComponent:@"franja.png"];
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:400 pixelsHigh:100
+        bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    memset(rep.bitmapData, 200, rep.bytesPerRow * 100);
+    [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:picture atomically:YES];
+    NSMutableData *out = [NSMutableData dataWithLength:200 * 100 * 4];
+    uint64_t info[8] = {0};
+    check(shown(picture, info, out) == 1 && info[0] == 200 && info[1] == 50 && info[2] == 1 && info[3] > 0 && info[4] > 0 && !info[7],
+        "an image shows its thumbnail, within its room, with its size and date");
+    check(shown(note, info, out) == 1 && info[0] > 0 && info[0] <= 200 && info[1] <= 100 && info[3] == 5 && !info[7],
+        "a document shows a picture and its bytes");
+    check(shown(work, info, out) == 1 && info[0] == 100 && info[1] == 100 && !info[2] && info[7] == 1 && !info[3],
+        "a folder shows its icon and no size");
+    check(shown([work stringByAppendingPathComponent:@"no-esta"], info, out) == 0, "a file that is gone shows nothing");
+    NSData *name = [note dataUsingEncoding:NSUTF8StringEncoding];
+    check(!vlad_beside(name.bytes, name.length, 200, 100, info, 8, out.mutableBytes, 10)
+        && !vlad_beside(name.bytes, name.length, 4000, 100, info, 8, out.mutableBytes, out.length), "no room, nothing is asked");
+    check(vlad_beside(name.bytes, name.length, 200, 100, info, 8, out.mutableBytes, out.length) == 2
+        && vlad_beside_forget() == 1, "one asked and left behind is let go of");
+    pump(0.3);
+    NSString *home = NSHomeDirectory();
+    check(vlad_beside_reads([home stringByAppendingPathComponent:@"Documents/a.pdf"], 0)
+        && vlad_beside_reads([home stringByAppendingPathComponent:@"Library/Mobile Documents/com~apple~CloudDocs/a.pdf"], 0)
+        && !vlad_beside_reads([home stringByAppendingPathComponent:@"Library/Mail/a.emlx"], 0)
+        && !vlad_beside_reads(@"/Volumes/Disco/a.pdf", 0)
+        && !vlad_beside_reads([home stringByAppendingPathComponent:@"Documents/a.pdf"], SF_DATALESS),
+        "of other apps, other disks and the cloud only the icon");
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc > 1) return gone();
@@ -584,6 +633,7 @@ int main(int argc, char **argv) {
         dates();
         zones();
         glyphs();
+        beside(work);
         check(!apart(@(argv[0]), work), "an app taken away is not offered");
         printf("     memory: %.1f MB before, %.1f MB after searching\n", before, resident_mb());
         pump(1.0);

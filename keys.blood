@@ -328,6 +328,8 @@ pub fn mark_step(mut s: State, dt: f32) {
     s.keys.right = edge_to(s, s.keys.right, r, right, dt)
     s.keys.top = edge_to(s, s.keys.top, t, !down, dt)
     s.keys.bottom = edge_to(s, s.keys.bottom, b, down, dt)
+    // While the list changes its width the frame changes with it, not after.
+    if beside_sliding(s) { s.keys.right = Spring { x: r } }
 }
 
 pub fn mark_moving(s: State) -> bool {

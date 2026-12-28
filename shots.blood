@@ -32,9 +32,19 @@ fn shot(move s: State, path: str, over: Option<(f32, f32)> = .None, home: str = 
             more = load_images(mut state, home, 2u64, mut w)
             if load_peek(mut state, home, 2u64, mut w) { more = true }
             if load_mac_icons(mut state, 2u64, mut w) { more = true }
+            if load_beside(mut state, home, 2u64, mut w) { more = true }
             if load_sources(mut state, 2u64, mut w) { more = true }
         }
         if more { r.invalidate(ui.app.MAIN) }
+    }
+    // The picture of a file comes from away: a picture waits for it, not for long.
+    let until = Native.now() + 3000u64
+    while state.beside.shown.coming && Native.now() < until {
+        let more = false
+        let _ = r.with_window(ui.app.MAIN) { mut w => more = load_beside(mut state, home, 2u64, mut w) }
+        if more { r.invalidate(ui.app.MAIN) }
+        r.wake_now()
+        let _ = r.next(mut state, still_frame, view, update)
     }
     let ok = false
     let _ = r.with_window(ui.app.MAIN) { mut w => ok = w.screenshot(path) }
@@ -421,7 +431,7 @@ fn mac_sample(w: f32, h: f32, filter: Filter, state: u64, t: Tongue) -> State ne
 
 /// The launcher: just opened, looking for something, a sum, with Command held,
 /// floating, without a notch, and with only the web to offer.
-fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
     shot(launch_sample("", t), "${dir}/53-lanzador.png")
     shot(launch_sample("ca", t), "${dir}/54-lanzador-buscar.png")
     shot(launch_sample(say(t, "200+19%", "12*1,19"), t), "${dir}/55-lanzador-calculo.png")
@@ -454,6 +464,7 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     action_shots(dir, t)
     reach_shots(dir, t)
     timer_shots(dir, t)
+    beside_shots(dir, t)
     // Web shortcuts: asked for by name, the bare word and a new one.
     for (typed, name) in [("gh vlad", "83-atajo"), ("gh", "84-atajo-palabra"), ("mdn https://developer.mozilla.org/search?q={}", "85-atajo-guardar")] {
         shot(launch_sample(typed, t), "${dir}/${name}.png")
@@ -629,6 +640,114 @@ fn action_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     for h in s.mac.hits { await_icon(icon_of(h), 64u64) }
     settle_all(mut s)
     shot(move s, "${dir}/67-lanzador-poner-alias.png")
+}
+
+/// What the panel beside the list shows of each thing, as the person would see
+/// it: copies, a snippet, files of its own made here, and an app, which has none.
+fn beside_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.sys.Stdio } {
+    let home = "${dir}/muestras"
+    let made = try {
+        std.sys.Fs.make_dir_all("${home}/images")?
+        std.sys.Fs.make_dir_all("${home}/small")?
+        std.sys.Fs.make_dir_all("${home}/Documents/Casa")?
+        std.sys.Fs.write("${home}/Documents/carta.txt", std.bytes.of_str(say(t, "Dear neighbours,\n\nThe water will be off on Thursday from 9 to 13.\nPlease fill what you need the night before.\n\nThank you,\nThe committee\n", "Vecinas y vecinos:\n\nEl jueves cortan el agua de 9 a 13.\nLlenen lo que necesiten la noche anterior.\n\nGracias,\nEl comité\n")))?
+        true
+    } catch { _ => false }
+    if !made { return }
+    sample_picture("${home}/images/90.png", note_words(t))
+    sample_picture("${home}/Documents/casa.png", [])
+    let long = say(t, "Call the plumber about the kitchen sink, which has been dripping since Monday, and ask how much a new tap would be. While they are here, have them look at the pressure in the upstairs shower and at the valve by the meter, which nobody has turned in years and may well be stuck. Pay them by transfer and keep the receipt for the accounts of the building, together with the photos of before and after.", "Llamar al gásfiter por el lavaplatos de la cocina, que gotea desde el lunes, y preguntar cuánto sale una llave nueva. Ya que esté en la casa, que revise la presión de la ducha de arriba y la llave de paso junto al medidor, que nadie ha movido en años y puede estar pegada. Pagarle por transferencia y guardar la boleta para las cuentas del edificio, junto con las fotos de antes y después.")
+    let code = "fn cart_total(cart: Vec<Item>) -> u64 {\n\tlet total = 0u64\n\tfor item in cart {\n\t\ttotal += item.price * item.count\n\t}\n\tif total > 50000u64 { return total - total / 10u64 }\n\ttotal\n}"
+    let clips: Vec<Clip> = [
+        beside_copy(91u64, long, Look.Plain, Kind.Text, say(t, "Notes", "Notas"))
+        beside_copy(92u64, code, Look.Code, Kind.Text, "Terminal")
+        beside_copy(93u64, say(t, "https://example.com/catalog/kitchen/taps?colour=brass&in_stock=yes#reviews", "https://ejemplo.cl/catalogo/cocina/llaves?color=bronce&stock=si#opiniones"), Look.Link, Kind.Text, "Safari")
+        beside_copy(94u64, "#CA5B2E", Look.Color, Kind.Text, say(t, "Digital Color Meter", "Medidor de color digital"))
+        beside_copy(95u64, say(t, "The cake 🎂 for Carla is at 5 pm 🎉 bring candles 🕯️", "La torta 🎂 de Carla es a las 17 🎉 lleven velas 🕯️"), Look.Plain, Kind.Text, say(t, "Messages", "Mensajes"))
+        Clip { id: 90u64, at: DAY, kind: Kind.Image, bytes: 240000u64, w: 1600u64, h: 1000u64, app: "Safari", read: true, words: say(t, "cabin", "casa") }
+    ]
+    let files = [
+        (MacKind.Document, "carta.txt", "${home}/Documents/carta.txt")
+        (MacKind.Image, "casa.png", "${home}/Documents/casa.png")
+        (MacKind.Folder, "Casa", "${home}/Documents/Casa")
+    ]
+    for (id, name) in [(91u64, "99a-panel-texto"), (92u64, "99b-panel-codigo"), (93u64, "99c-panel-enlace"), (94u64, "99d-panel-color"), (95u64, "99e-panel-emoji"), (90u64, "99f-panel-imagen")] {
+        let s = beside_sample(t, home, clips, files, "${id}")
+        shot(move s, "${dir}/${name}.png", .None, home)
+    }
+    for (at, name) in [("carta.txt", "99g-panel-documento"), ("casa.png", "99h-panel-archivo-imagen"), ("Casa", "99i-panel-carpeta"), ("Calculator", "99j-panel-app-sin-panel"), ("saludo", "99k-panel-fragmento")] {
+        let s = beside_sample(t, home, clips, files, at)
+        shot(move s, "${dir}/${name}.png", .None, home)
+    }
+    // Half way, a low screen, the narrowest island that has one and one that has none.
+    let half = beside_sample(t, home, clips, files, "91")
+    half.beside.open = Spring { x: 0.5 }
+    mark_step(mut half, 0.01)
+    shot(move half, "${dir}/99l-panel-a-medias.png", .None, home)
+    for (vw, vh, name) in [(900.0f32, 380.0f32, "99m-panel-bajo"), (610.0, 700.0, "99n-panel-angosto"), (500.0, 500.0, "99o-panel-sin-lugar")] {
+        let s = beside_sample(t, home, clips, files, "91")
+        s.screen = Screen { center_x: vw / 2.0, top: vh, notch_w: 185.0, notch_h: 32.0, vw, vh }
+        snap_size(mut s)
+        rearrange(mut s)
+        settle_all(mut s)
+        shot(move s, "${dir}/${name}.png", .None, home)
+    }
+}
+
+fn beside_copy(id: u64, text: str, look: Look, kind: Kind, app: str) -> Clip needs { Native } {
+    let c = Clip { id, at: DAY, kind, bytes: text.len(), app: app.clone(), text: text.clone(), look }
+    break_lines(mut c)
+    c
+}
+
+/// The launcher looking for "ca", with the row "at" chosen: a copy by its id,
+/// or whatever has that name.
+fn beside_sample(t: Tongue, home: str, clips: Vec<Clip>, files: [(MacKind, str, str); 3], at: str) -> State needs { Native } {
+    let s = sized(PANEL_W, PANEL_H, t)
+    s.history.clips.clear()
+    s.now = 20810u64 * DAY + 52000000u64
+    // The chosen copy goes last: only the latest that answer show.
+    for chosen in [false, true] {
+        for c in clips {
+            if ("${c.id}" == at) != chosen { continue }
+            let one = beside_copy(c.id, c.text, c.look, c.kind, c.app)
+            one.at = s.now - (100u64 - c.id) * 60000u64
+            if c.kind == Kind.Image {
+                one.w = c.w
+                one.h = c.h
+                one.bytes = c.bytes
+                one.read = true
+                one.words = c.words.clone()
+            }
+            s.history.clips.push(move one)
+        }
+    }
+    s.snippets.list = [Snippet { name: "saludo ca", text: say(t, "Hello,\n\nThanks for writing. I will look at it today and answer before {time}.\n\nBest,\nAna", "Hola:\n\nGracias por escribir. Lo reviso hoy y respondo antes de las {time}.\n\nSaludos,\nAna") }]
+    launch_on(mut s)
+    snap_size(mut s)
+    s.query = if at == "saludo" { "saludo ca" } else { "ca" }
+    let hits: Vec<MacHit> = [MacHit { key: mac_key("/System/Applications/Calculator.app"), kind: MacKind.App, name: "Calculator", path: "/System/Applications/Calculator.app" }]
+    for (kind, name, path) in files {
+        hits.push(MacHit { key: mac_key(path), kind, name: name.clone(), path: path.clone(), changed: s.now - 3u64 * DAY })
+    }
+    s.mac.home = home.clone()
+    s.mac.found = hits.len()
+    s.mac.hits = move hits
+    s.mac.asked = mac_wanted(s)
+    s.mac.state = MAC_DONE
+    rearrange(mut s)
+    for r in s.mac.rows {
+        let h = s.mac.hits[r.hit]
+        if (h.kind == MacKind.Clip && h.path == at) || h.name == at || (at == "saludo" && h.kind == MacKind.Snippet) {
+            s.mac.picked = h.key
+            break
+        }
+    }
+    s.keys.finding = false
+    mac_show(mut s)
+    for hit in s.mac.hits { await_icon(icon_of(hit), 64u64) }
+    settle_all(mut s)
+    s
 }
 
 /// The launcher with a favorite app, a favorite folder and two aliases.

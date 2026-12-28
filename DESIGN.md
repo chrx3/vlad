@@ -397,7 +397,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   lately and the user's folders go up; caches, libraries, dependencies and what
   is hidden go down. **[test]**
 - Nothing searched for here is saved or leaves the Mac (the launcher learns: see
-  §14), and Vlad does not open files to read them. Quick Look only when asked.
+  §14), and Vlad does not open files to read them. Of one, the panel beside the
+  launcher's list (§14) only asks macOS for its thumbnail or icon, size, date
+  and, of an image, pixels. Quick Look only when asked.
 
 ## 12. Converting
 
@@ -693,6 +695,32 @@ checks the ones marked **[test]**; the rest are checked by looking.
   drop beats and a pill says it. By the clock of the wall: one that ended during
   sleep is told once on waking, saying how long ago. No system notification.
   **[test]** (`tools/check_timer.m`)
+
+### The panel beside the list
+
+- With a copy, a snippet or a file chosen for 0.12 s the list narrows to the
+  left of 270 pt and the panel shows it on the right. Between two of those it
+  changes at once; on any other row the list is whole again. Running down the
+  list does not open and shut it. The frame of the chosen row changes width
+  with the list, not after. **[test]**
+- The list moves with the spring of the house; with Reduce Motion it changes
+  with no travel. **[test]** The window keeps its size.
+- None on a body under 560 pt, with ⌘K, or in the lists of windows and menus.
+  **[test]**
+- On top, what it holds: the lines of a text, as code if it is, with an ellipsis
+  for what does not fit **[test]**; an image within its room; a colour large,
+  with how it was copied; of a file its thumbnail or icon, and its name.
+- Under it up to 5 lines of data, a label on the left and its value on the
+  right, with thin rules, only those that exist: source, type, dimensions, size
+  or characters, folder, and copied or modified. **[test]** Where it is low,
+  the last give way to the content. **[test]**
+- A copy shows what the history already holds. What is of other apps, on another
+  disk or not yet downloaded shows its icon: asking for a thumbnail could bring
+  a question of macOS or a download. **[test]** (`tools/check_search.m`)
+- Pictures are asked for off the main thread, one at a time, never while
+  typing, and are let go of when the row changes and when it closes.
+- It is one description for a screen reader, of its data: the row already said
+  its name. **[test]**
 
 ### Emoji and signs
 

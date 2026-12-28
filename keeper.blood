@@ -555,6 +555,20 @@ fn ask_image(home: str, id: u64, needed: u64, pw: u64, ph: u64, scale: u64) -> u
     Native.thumb_ask(std.bytes.of_str(small_path(home, id)), std.bytes.of_str(image_path(home, id)), needed, pw, ph, scale.to_f32())
 }
 
+/// The picture of a group of lines of a sheet with emoji.
+fn draw_group(sheet: Sheet, group: u64, w: u64, h: u64, scale: u64, mut rgba: [u8]) -> u64 needs { Native } {
+    let first = group * CHUNK
+    let lines: Vec<Line> = []
+    let k = first
+    while k < first + CHUNK && k < sheet.lines.len() {
+        let l = sheet.lines[k]
+        lines.push(Line { y: l.y, size: l.size, face: l.face, alpha: l.alpha, text: l.text.clone() })
+        k += 1u64
+    }
+    let top = if lines.is_empty() { 0.0 } else { lines[0u64].y - BLEED }
+    draw_letters(lines, top, w, h, scale, mut rgba)
+}
+
 /// Makes the pictures the preview needs, one each time: the image at its size,
 /// or the groups of lines with emoji in view. Lets go of the rest.
 pub fn load_peek(mut s: State, home: str, scale: u64, mut w: ui.Window) -> bool needs { ui.WindowHost, Native } {
@@ -608,16 +622,7 @@ pub fn load_peek(mut s: State, home: str, scale: u64, mut w: ui.Window) -> bool 
         let ok = if key == 0u64 {
             Native.thumb_take(std.bytes.of_str(small_path(home, c.id)), pw, ph, scale.to_f32(), mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
         } else {
-            let first = (key - 1u64) * CHUNK
-            let lines: Vec<Line> = []
-            let k = first
-            while k < first + CHUNK && k < s.peek.sheet.lines.len() {
-                let l = s.peek.sheet.lines[k]
-                lines.push(Line { y: l.y, size: l.size, face: l.face, alpha: l.alpha, text: l.text.clone() })
-                k += 1u64
-            }
-            let top = if lines.is_empty() { 0.0 } else { lines[0u64].y - BLEED }
-            draw_letters(lines, top, pw, ph, scale, mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
+            draw_group(s.peek.sheet, key - 1u64, pw, ph, scale, mut rgba.items.slice_mut(0u64, pw * ph * 4u64))
         }
         // One that could not be made is kept as such, or it would be tried forever.
         let image = if ok == 1u64 { w.upload_image(rgba, pw, ph) } else { ui.ImageId.none() }

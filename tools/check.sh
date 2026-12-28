@@ -20,7 +20,7 @@ trap cleanup EXIT
 frameworks="-framework AppKit -framework QuartzCore -framework CoreText -framework ImageIO
     -framework UniformTypeIdentifiers -framework ServiceManagement -framework Vision
     -framework PDFKit -framework AVFoundation -framework CoreMedia -framework CoreVideo
-    -framework CoreServices -framework Quartz -framework Carbon
+    -framework CoreServices -framework Quartz -framework QuickLookThumbnailing -framework Carbon
     -framework NaturalLanguage -framework Security -framework CoreAudio
     -framework AudioToolbox -framework IOKit -lz"
 clang -fobjc-arc -Inative tools/check_clips.m native/*.m -o "$work/check" $frameworks

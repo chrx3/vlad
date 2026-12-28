@@ -415,8 +415,34 @@ fn group_words(sheet: Sheet, group: u64) -> str {
     out
 }
 
+/// The lines of a sheet from "top", in a box "tall": the pictures of those with
+/// emoji once they are there. "id" is what the pictures were made for. Only what
+/// is in view is declared.
+pub fn sheet_lines(mut v: ui.View<Msg>, sheet: Sheet, pics: Vec<Pic>, id: u64, top: f32, tall: f32) {
+    let drawn = 1000000000u64
+    for i in 0u64..sheet.lines.len() {
+        let y = sheet.lines[i].y
+        if y + LINE < top { continue }
+        if y > top + tall { break }
+        let group = i / CHUNK
+        let picture: Option<Pic> = if sheet.emoji.contains(group) {
+            for p in pics { if p.id == id && p.key == group + 1u64 && !p.image.is_none() { break .Some(p) } } else { .None }
+        } else { .None }
+        if picture is .Some(p) && p.wide == sheet.w {
+            if drawn == group { continue }
+            drawn = group
+            let (x, gy, gw, gh) = group_box(sheet, group)
+            v.col("g${group}-at", place_at(x, gy)) { mut v => v.image_styled("g${group}", ui.Size { w: gw, h: gh }, p.image, ui.StyleId.none()) }
+            say_over(mut v, "g${group}-said", place_at(x, gy), gw, gh, group_words(sheet, group))
+        } else {
+            let l = sheet.lines[i]
+            line_at(mut v, "l${i}", PAD, l.y, l.text, l.size, l.face, l.alpha)
+        }
+    }
+}
+
 /// The lines, in a list of one tall row, as the history does: only a list can
-/// start above its box. Only what is in view is declared.
+/// start above its box.
 fn peek_lines(s: State, c: Clip, mut v: ui.View<Msg>, w: f32, h: f32) {
     if s.peek.sheet.id != c.id || h <= 0.0 { return }
     let top = whole(s.peek.scroll.x)
@@ -429,24 +455,7 @@ fn peek_lines(s: State, c: Clip, mut v: ui.View<Msg>, w: f32, h: f32) {
                 v.col("swatch", ui.Box { style: swatch, w: .Fixed(SWATCH), h: .Fixed(SWATCH) }) { mut v => v.decorative() }
             }
         }
-        let drawn = 1000000000u64
-        for i in 0u64..s.peek.sheet.lines.len() {
-            let y = s.peek.sheet.lines[i].y
-            if y + LINE < top { continue }
-            if y > top + h { break }
-            let group = i / CHUNK
-            let picture: Option<Pic> = if s.peek.sheet.emoji.contains(group) { pic_of(s, group + 1u64) } else { .None }
-            if picture is .Some(p) && p.wide == s.peek.sheet.w {
-                if drawn == group { continue }
-                drawn = group
-                let (x, gy, gw, gh) = group_box(s.peek.sheet, group)
-                v.col("g${group}-at", place_at(x, gy)) { mut v => v.image_styled("g${group}", ui.Size { w: gw, h: gh }, p.image, ui.StyleId.none()) }
-                say_over(mut v, "g${group}-said", place_at(x, gy), gw, gh, group_words(s.peek.sheet, group))
-            } else {
-                let l = s.peek.sheet.lines[i]
-                line_at(mut v, "l${i}", PAD, l.y, l.text, l.size, l.face, l.alpha)
-            }
-        }
+        sheet_lines(mut v, s.peek.sheet, s.peek.pics, s.peek.id, top, h)
     }
     v.end(move list)
 }
