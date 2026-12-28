@@ -58,6 +58,12 @@ void vlad_select_files(NSArray<NSString *> *paths) {
     vlad_hint = nil;
 }
 
+// The same for files with no folder of their own: what comes out goes to Downloads.
+void vlad_select_loose(NSArray<NSString *> *paths) {
+    vlad_select_files(paths);
+    vlad_hint = paths.firstObject.lastPathComponent.stringByDeletingPathExtension;
+}
+
 // Chooses what to convert: copied text, the file of a copied image or some
 // files. "named" is what results are called when they have no folder of their own.
 uint64_t vlad_select(uint64_t kind, const uint8_t *what, size_t n, const uint8_t *named, size_t m) {

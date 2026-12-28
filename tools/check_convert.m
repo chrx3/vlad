@@ -1221,6 +1221,28 @@ static void check_tongues(void) {
     VladJob *missing = convert(gone, @"pdf", nil);
     expect(says(missing.failures.firstObject, @"The file is gone"), @"why it failed, in English");
     NSString *empty = [home stringByAppendingPathComponent:@"empty.txt"];
+
+    NSData *photo = [NSData dataWithContentsOfFile:[work stringByAppendingPathComponent:@"de-png/foto.png"]];
+    [board setData:photo forType:NSPasteboardTypePNG];
+    expect([to draggingEntered:info] == NSDragOperationNone, @"nor is the picture a spreadsheet adds to its text");
+    [board clearContents];
+    [board setData:photo forType:NSPasteboardTypePNG];
+    [board setString:@"https://ejemplo.cl/foto.png" forType:NSPasteboardTypeString];
+    while (vlad_heard(news, 3)) {}
+    expect([to draggingEntered:info] == NSDragOperationCopy && [to performDragOperation:info], @"a photo of a web page, with no file, is taken");
+    BOOL told = NO;
+    while (vlad_heard(news, 3)) if (news[0] == VLAD_DROPPED && news[1] == 1) told = YES;
+    n = vlad_offer(out, sizeof out);
+    offer = [[NSString alloc] initWithBytes:out length:n encoding:NSUTF8StringEncoding];
+    expect(told && [offer hasPrefix:@"1\tIma"] && [offer containsString:@"\njpg\t"], @"and can be converted");
+
+    // Vlad hears late of the press that began it, or before it is written down.
+    NSInteger settled = board.changeCount;
+    expect(!vlad_carries(board, settled), @"a window dragged carries nothing");
+    [board clearContents];
+    expect(!vlad_carries(board, settled), @"nothing is carried until it is written down");
+    [board setString:[NSURL fileURLWithPath:[work stringByAppendingPathComponent:@"de-png/foto.png"]].absoluteString forType:NSPasteboardTypeFileURL];
+    expect(vlad_carries(board, settled), @"and then it is seen, in the same drag");
     put(empty, @"");
     VladJob *both = convert(@[gone[0], empty], @"pdf", nil);
     expect(both.failures.count == 2 && [both.failures[1] isEqualToString:@"empty.txt: The file is empty"],

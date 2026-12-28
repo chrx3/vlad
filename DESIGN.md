@@ -390,7 +390,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   and the work goes on. **[test]**
 - With files over it, the island opens and shows "Drop to Convert", and does not
   close while they are there. The empty part of the window lets them through, as
-  it does clicks. A card of Vlad's dropped on the island does nothing. **[test]**
+  it does clicks. A photo with no file, as from Photos or a web page, counts as
+  one, and what comes out goes to Downloads. A card of Vlad's dropped on the island does nothing. **[test]**
 - The formats are pills of 96×40 in centred rows; all of them fit at 460×320.
   **[test]**
 - What loses something says so in the pill itself. What cannot be done is not

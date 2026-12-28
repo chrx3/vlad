@@ -340,3 +340,5 @@ uint64_t vlad_polished(uint64_t id, uint64_t keep);
 // drop.m and convert_ui.m
 void vlad_land_on(NSView *view);
 void vlad_select_files(NSArray<NSString *> *paths);
+void vlad_select_loose(NSArray<NSString *> *paths);
+BOOL vlad_carries(NSPasteboard *board, NSInteger settled);
