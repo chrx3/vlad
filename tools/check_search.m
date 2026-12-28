@@ -5,6 +5,7 @@
 //
 //   sh tools/check.sh
 #import <AppKit/AppKit.h>
+#import <Carbon/Carbon.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
 #include <mach/mach.h>
 #include <stdint.h>
@@ -488,6 +489,76 @@ static void glyphs(void) {
     check(data && ring[0] > 100 && ring[3] > 100, "a black one has a light ring");
 }
 
+// What the launcher pastes, of paste.m. No key is pressed and nothing is asked:
+// a block says what is seen and another takes the place of the keys.
+static void pasting(void) {
+    VladPasteWorld fine = {.reaches = YES, .target = 100, .front = 100, .me = 7};
+    VladPasteWorld w = fine;
+    check(vlad_paste_step(w, NO) == VLAD_PASTE_POST && vlad_paste_step(w, YES) == VLAD_PASTE_POST,
+        "it pastes in the app that has the keyboard");
+    w.reaches = NO;
+    check(vlad_paste_step(w, NO) == VLAD_PASTE_ASK, "without the permission it asks for it");
+    w = fine; w.secure = YES;
+    check(vlad_paste_step(w, NO) == VLAD_PASTE_TELL, "and presses nothing with secure input on");
+    w = fine; w.front = 101;
+    BOOL other = vlad_paste_step(w, NO) == VLAD_PASTE_TELL;
+    w = fine; w.target = w.front = w.me;
+    BOOL own = vlad_paste_step(w, NO) == VLAD_PASTE_TELL;
+    w = fine; w.target = w.front = 0;
+    check(other && own && vlad_paste_step(w, NO) == VLAD_PASTE_TELL, "nor in another app, in Vlad or in none");
+    w = fine; w.keyed = YES;
+    BOOL keyed = vlad_paste_step(w, NO) == VLAD_PASTE_WAIT && vlad_paste_step(w, YES) == VLAD_PASTE_TELL;
+    w = fine; w.held = YES;
+    check(keyed && vlad_paste_step(w, NO) == VLAD_PASTE_WAIT && vlad_paste_step(w, YES) == VLAD_PASTE_TELL,
+        "it waits for the keyboard and for the keys held, not for ever");
+
+    // The whole of it, with a made-up app that takes a few looks to be ready.
+    NSMutableArray<NSString *> *done = [NSMutableArray array];
+    __block int looks = 0;
+    __block VladPasteWorld now = fine;
+    vlad_paste_pretend(^VladPasteWorld {
+        VladPasteWorld seen = now;
+        seen.keyed = ++looks < 4;
+        return seen;
+    }, ^(NSString *what) { [done addObject:what]; });
+    uint64_t news[3];
+    while (vlad_heard(news, 3)) {}
+    vlad_paste();
+    BOOL at_once = done.count == 0;
+    pump(0.4);
+    check(at_once && done.count == 1 && [done.firstObject hasPrefix:@"v "] && !vlad_heard(news, 3),
+        "⌘V is pressed once, and only when the app is ready");
+
+    [done removeAllObjects];
+    now.reaches = NO;
+    vlad_paste();
+    pump(0.1);
+    check([done isEqualToArray:@[@"ask"]] && vlad_heard(news, 3) && news[0] == VLAD_DEED
+        && news[1] == VLAD_DEED_NO_REACH * 1000, "without the permission it says so and asks, with no key");
+
+    [done removeAllObjects];
+    now = fine;
+    now.held = YES;
+    vlad_paste();
+    pump(0.5);
+    BOOL still = !vlad_heard(news, 3) && !done.count;
+    pump(0.8);
+    check(still && !done.count && vlad_heard(news, 3) && news[1] == VLAD_DEED_PASTE_BY_HAND * 1000,
+        "a key held for a second leaves it to be pasted by hand");
+    vlad_paste_pretend(nil, nil);
+
+    // The key of "v", in layouts that every Mac has.
+    struct { const char *ident; int key; } layouts[] = {
+        {"com.apple.keylayout.US", 9}, {"com.apple.keylayout.Dvorak", 47}, {"com.apple.keylayout.DVORAK-QWERTYCMD", 9},
+    };
+    for (size_t i = 0; i < sizeof layouts / sizeof *layouts; i++) {
+        NSArray *found = CFBridgingRelease(TISCreateInputSourceList((__bridge CFDictionaryRef)@{
+            (__bridge NSString *)kTISPropertyInputSourceID: @(layouts[i].ident)}, true));
+        check(found.count && vlad_key_of_v((__bridge void *)found.firstObject) == layouts[i].key, layouts[i].ident);
+    }
+    check(vlad_key_of_v(NULL) < 128, "and in the one in use");
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc > 1) return gone();
@@ -498,6 +569,7 @@ int main(int argc, char **argv) {
         searching();
         launcher();
         deeds();
+        pasting();
         tongues();
         dates();
         zones();

@@ -574,6 +574,12 @@ checks the ones marked **[test]**; the rest are checked by looking.
   **[test]** ↑ from the first goes to the last.
 - The foot says what the keys do with the chosen row: Open, Copy, Run or Search.
   Only what is a file can be shown in the Finder or dragged. **[test]**
+- ⌘⏎ on a row that copies (a sum, a copy, an emoji, a colour) pastes: it copies
+  as Enter does, closes and presses ⌘V in the app one was in, once that app has
+  the keyboard and no modifier is held, within a second. With secure input on,
+  another app in front or no Accessibility it presses nothing and says that it
+  was copied. The clipboard keeps it. ⌘K lists it and the foot says it where it
+  fits. **[test]** (`tools/check_search.m`)
 - ⌘C copies the chosen row and the panel stays, with "Copied" on the row: a file
   or an app itself, a sum its answer, a copy its content, an address or a search
   its address, which opens nothing. A command or a setting has nothing to copy.

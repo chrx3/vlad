@@ -155,6 +155,7 @@ comandos. Escribe y aprieta Enter:
 | Una app, una carpeta, un archivo o un ajuste del sistema | Lo abre; ⌘Enter lo muestra en el Finder |
 | Un cálculo: `12*1,19`, `200+19%`, `raíz de 16`, o una de las preguntas de abajo | Copia el resultado |
 | Algo que copiaste | Lo copia de nuevo |
+| Un resultado, una copia, un emoji o un color, con ⌘Enter | Lo copia, cierra y lo pega en la app en la que estabas (necesita Accesibilidad) |
 | Una dirección web: `github.com` | La abre en tu navegador |
 | `:fuego` o `:fire` | Copia el emoji o el símbolo (`→`, `⌘`, `€`); una palabra suelta muestra unos pocos bajo lo demás |
 | Un color: `#FF5733`, `#f53`, `rgb(255, 87, 51)`, `hsl(11, 100%, 60%)` | Lo muestra y lo copia como HEX, RGB, HSL o SwiftUI |

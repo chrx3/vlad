@@ -350,26 +350,30 @@ pub fn take_copies(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.
     }
 }
 
+/// Puts a copy of the history back on the clipboard. False if it could not.
+pub fn put_back(mut s: State, home: str, id: u64) -> bool needs { Native, std.sys.Fs, std.sys.Stdio } {
+    let .Some(i) = find(s.history, id) else { return false }
+    let what = content_of(s.history.clips[i], home)
+    if !what.is_empty() && Native.put(kind_code(s.history.clips[i].kind), what) == 1u64 {
+        s.now = Native.now()
+        s.rising = id
+        s.rose_at = s.now
+        let _ = note(mut s, home, "^\t${id}\t${s.now}\n")
+        return true
+    }
+    // The panel may be closing: then the island tells it.
+    s.said = SAID_GONE
+    tell(mut s, Word.Gone)
+    complain("could not copy")
+    false
+}
+
 /// Does what the view asked for.
 pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio } {
     let orders = std.mem.replace(mut s.orders, [])
     for order in orders {
         match order {
-            .Copy { id } => {
-                let .Some(i) = find(s.history, id) else { continue }
-                let what = content_of(s.history.clips[i], home)
-                if !what.is_empty() && Native.put(kind_code(s.history.clips[i].kind), what) == 1u64 {
-                    s.now = Native.now()
-                    s.rising = id
-                    s.rose_at = s.now
-                    let _ = note(mut s, home, "^\t${id}\t${s.now}\n")
-                } else {
-                    // The panel may be closing: then the island tells it.
-                    s.said = SAID_GONE
-                    tell(mut s, Word.Gone)
-                    complain("could not copy")
-                }
-            }
+            .Copy { id } => { let _ = put_back(mut s, home, id) }
             .Delete { id } => {
                 // Its files stay while the log still names it.
                 if note(mut s, home, "-\t${id}\n") {
@@ -385,6 +389,7 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
             .Favourites => if !save_favourites(home, s.favourites) { complain("could not save the favorites") }
 
             .Quicks => if !save_quicks(home, s.quicks) { complain("could not save the shortcuts") }
+            .Put => put_obey(mut s, home)
             .Past(what) => past_obey(mut s, home, what)
             .Ignore => {
                 let _ = Native.ignore(std.bytes.of_str(ignore_lines(s)))

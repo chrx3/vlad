@@ -151,6 +151,7 @@ Type and press Enter:
 | An app, a folder, a file or a system setting | Opens it; ⌘Enter shows it in the Finder |
 | A sum: `200+19%`, `(3+4)*2`, `sqrt(16)`, or one of the questions below | Copies the answer |
 | Something you copied | Copies it again |
+| An answer, a copy, an emoji or a color, with ⌘Enter | Copies it, closes and pastes it in the app you were in (needs Accessibility) |
 | A web address: `github.com` | Opens it in your browser |
 | `:fire` or `:fuego` | Copies the emoji or the sign (`→`, `⌘`, `€`); a plain word shows a few under the rest |
 | A color: `#FF5733`, `#f53`, `rgb(255, 87, 51)`, `hsl(11, 100%, 60%)` | Shows it and copies it as HEX, RGB, HSL or SwiftUI |

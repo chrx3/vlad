@@ -80,6 +80,7 @@ extern service Native {
     fn mac_look(path: [u8]) -> u64 = "vlad_mac_look";
     fn mac_looking() -> u64 = "vlad_mac_looking";
     fn mac_run(what: [u8]) -> u64 = "vlad_mac_run";
+    fn paste() -> u64 = "vlad_paste";
     fn hotkey_used(code: u64, held: u64) -> u64 = "vlad_hotkey_used";
     fn convert_select(kind: u64, what: [u8], named: [u8]) -> u64 = "vlad_select";
     fn convert_offer(mut out: [u8]) -> u64 = "vlad_offer";

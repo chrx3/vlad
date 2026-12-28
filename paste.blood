@@ -1,0 +1,65 @@
+namespace vlad
+
+// Pasting from the launcher: the row goes to the clipboard as copying it does,
+// the launcher closes and native/paste.m sends ⌘V to the app in use. Pure but
+// for "put_obey".
+
+/// The action of the list of ⌘K: see actions.blood.
+pub const ACT_PASTE: u64 = 50u64
+
+/// What "Order.Put" leaves on the clipboard, and whether it is pasted then.
+pub struct Putting {
+    /// A copy of the history, or else the text.
+    clip: u64 = 0u64
+    text: str = ""
+    paste: bool = false
+}
+
+/// ⌘⏎: copies what the row copies, closes, and pastes it where one was. False
+/// for any other row, which is left to ⌘⏎ as before.
+pub fn paste_row(mut s: State, key: u64) -> bool {
+    if !s.launch { return false }
+    let .Some(i) = mac_hit(s, key) else { return false }
+    let kind = s.mac.hits[i].kind
+    if !copies_text(kind) { return false }
+    let path = s.mac.hits[i].path.clone()
+    launch_learn(mut s, i)
+    s.putting = if kind == MacKind.Clip { Putting { clip: number(path), paste: true } } else { Putting { text: move path, paste: true } }
+    put_away(mut s, key)
+    true
+}
+
+/// Sends what is in "putting" on its way, and closes.
+fn put_away(mut s: State, key: u64) {
+    // Its row says how it went, if it cannot be pasted: see deeds.blood.
+    s.deeds.ran = key
+    s.orders.push(Order.Put)
+    drop_keys(mut s)
+    set_open(mut s, false)
+}
+
+/// The action that ⌘⏎ runs on the row the list of actions is about.
+pub fn second_act(s: State) -> u64 {
+    let kind = if s.actions.over is .Some(over) { over.kind }
+        else if mac_hit(s, mac_taken(s)) is .Some(i) { s.mac.hits[i].kind }
+        else { MacKind.Command }
+    if copies_text(kind) { ACT_PASTE } else { ACT_MAC_REVEAL }
+}
+
+/// What goes on the clipboard for what is not a copy of the history.
+pub fn put_text(s: State) -> str { s.putting.text.clone() }
+
+/// Does "Order.Put": puts it and, if asked, pastes it. What could not be put is
+/// told, and nothing is pasted: it would be what was there before.
+pub fn put_obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio } {
+    let paste = s.putting.paste
+    let done = if s.putting.clip != 0u64 {
+        put_back(mut s, home, s.putting.clip)
+    } else {
+        let put = Native.put(kind_code(Kind.Text), std.bytes.of_str(put_text(s))) == 1u64
+        if !put { tell(mut s, Word.Done { said: SAID_DEED + DEED_FAILED * 1000u64 }) }
+        put
+    }
+    s.putting = Putting {}
+    if done && paste { let _ = Native.paste() }
+}

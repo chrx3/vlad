@@ -26,6 +26,7 @@ const DEED_NOT_ALLOWED: u64 = 17u64
 const DEED_NO_APPEARANCE: u64 = 18u64
 const DEED_FAILED: u64 = 19u64
 const DEED_NO_REACH: u64 = 20u64
+const DEED_PASTE_BY_HAND: u64 = 25u64
 /// What a row or the notch says of how one went: this and what was told.
 pub const SAID_DEED: u64 = 100000u64
 
@@ -279,6 +280,7 @@ pub fn deed_words(t: Tongue, said: u64) -> str {
         DEED_NOT_AWAKE => say(t, "Couldn't keep it awake", "No se pudo mantener despierto")
         DEED_NOT_ALLOWED => say(t, "Allow Vlad in Settings › Automation", "Permite Vlad en Ajustes › Automatización")
         DEED_NO_REACH => say(t, "Allow Vlad in Settings › Accessibility", "Permite Vlad en Ajustes › Accesibilidad")
+        DEED_PASTE_BY_HAND => say(t, "Copied: paste it with ⌘V", "Copiado: pégalo con ⌘V")
         DEED_NO_APPEARANCE => say(t, "Couldn't change the appearance", "No se pudo cambiar la apariencia")
         _ => say(t, "Couldn't do that", "No se pudo hacer")
     }

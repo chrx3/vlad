@@ -587,6 +587,12 @@ pub fn launch_foot(s: State, mut v: ui.View<Msg>, width: f32, tall: f32) {
                     let (_side, _said, _cap, wide) = foot_size(mut v, copy, "⌘C")
                     if right - wide >= least { right -= foot_action(mut v, "copy", copy, "⌘C", spoken, right, Msg.CopyChosen) + 4.0 }
                 }
+                if copies_text(kind) {
+                    let paste = say(s.tongue, "Paste", "Pegar")
+                    let spoken = say(s.tongue, "Paste the chosen one", "Pegar lo elegido")
+                    let (_side, _said, _cap, wide) = foot_size(mut v, paste, "⌘⏎")
+                    if right - wide >= least { let _ = foot_action(mut v, "paste", paste, "⌘⏎", spoken, right, Msg.MacReveal) }
+                }
                 if is_file(kind) {
                     let show = say(s.tongue, "Show in Finder", "Mostrar en el Finder")
                     let (_side, _said, _cap, wide) = foot_size(mut v, show, "⌘⏎")

@@ -57,6 +57,7 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
         out.push(action(ACT_MAC_COPY, say(t, "Copy Address", "Copiar dirección"), "⌘C", "link"))
     } else if copies_text(h.kind) {
         out.push(action(ACT_MAC_COPY, say(t, "Copy Without Closing", "Copiar sin cerrar"), "⌘C", "doc.on.doc"))
+        out.push(action(ACT_PASTE, say(t, "Paste", "Pegar"), "⌘⏎", "doc.on.clipboard"))
     }
     if h.other.starts_with(OWN) { out.push(action(ACT_QUICK_DELETE, say(t, "Delete Shortcut", "Borrar atajo"), "", "trash")) }
     // A row about making a shortcut is not one to come back to.
@@ -213,6 +214,8 @@ fn action_run(mut s: State, h: MacHit, code: u64, mut cmds: ui.Cmds<Msg>) {
         s.mac.picked = h.key
         mac_show(mut s)
         if mac_row_of(s, h.key) is .Some(i) { follow_span(mut s, mac_top(s) + s.mac.rows[i].y, MAC_ROW) }
+    } else if code == ACT_PASTE {
+        let _ = paste_row(mut s, h.key)
     } else if code == ACT_MAC_LOOK {
         mac_look(mut s, h.key)
     } else {
@@ -288,7 +291,7 @@ pub fn actions_take(mut s: State, msg: Msg, mut cmds: ui.Cmds<Msg>) -> bool {
                 s.mac.held = 0u64
                 if click { take_action(mut s, key, mut cmds) }
             }
-            .MacReveal => act_on_row(mut s, ACT_MAC_REVEAL, mut cmds)
+            .MacReveal => act_on_row(mut s, second_act(s), mut cmds)
             .MacPath => act_on_row(mut s, ACT_MAC_PATH, mut cmds)
             .Look => act_on_row(mut s, ACT_MAC_LOOK, mut cmds)
             .CopyChosen => act_on_row(mut s, ACT_MAC_COPY, mut cmds)

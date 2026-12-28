@@ -125,6 +125,8 @@ pub struct State {
     said: u64 = 0u64
     /// The commands of the launcher that ask twice or last: see deeds.blood.
     deeds: Deeds = Deeds {}
+    /// What the launcher is putting on the clipboard: see paste.blood.
+    putting: Putting = Putting {}
     /// The images being worked on: see polish.blood.
     works: Vec<Work> = []
     rising: u64 = 0u64
@@ -267,6 +269,8 @@ pub enum Order {
 
     /// The web shortcuts changed.
     Quicks
+    /// Puts "putting" on the clipboard and maybe pastes it: see paste.blood.
+    Put
     Convert(ConvertOrder)
     Past(PastOrder)
     /// A picture of an area of the screen.
