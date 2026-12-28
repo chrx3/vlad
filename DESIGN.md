@@ -638,8 +638,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The emoji is the icon of its row, in its colours and with no plate; a sign is
   white on the plate of the symbols. Whole at 1x and 2x. **[test]**
   (`tools/check_search.m`)
-- The table is Vlad's own (`emoji.blood`), with the flags made from the code of
-  each country.
+- The table (`emoji.blood`) has every emoji macOS 26 draws, but for skin tones:
+  Vlad's own names first, and for the rest those of Unicode (`LICENSE-UNICODE`).
+  The flags are made from the code of each country. **[test]**
 
 ### A colour typed
 

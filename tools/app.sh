@@ -27,6 +27,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp build/vlad "$app/Contents/MacOS/Vlad"
 cp tools/Vlad.icns "$app/Contents/Resources/Vlad.icns"
 cp -R sounds "$app/Contents/Resources/sounds"
+cp LICENSE-UNICODE "$app/Contents/Resources/LICENSE-UNICODE"
 
 # The glass Vlad is made of (NSGlassEffectView) starts with macOS 26.
 cat > "$app/Contents/Info.plist" <<PLIST

@@ -328,4 +328,4 @@ draws it again. Read [`DESIGN.md`](DESIGN.md) before touching the interface.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The names of most emoji are from Unicode: [its license](LICENSE-UNICODE).

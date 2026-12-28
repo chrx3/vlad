@@ -32,7 +32,7 @@ test "every entry has a character and its names and words in both languages" {
     let keys = Set.new<u64>()
     let signs = GLYPH_SIGNS.len()
     let pictures = GLYPH_PICTURES.len()
-    assert pictures >= 500u64 && pictures <= 700u64
+    assert pictures >= 1600u64 && GLYPH_FLAGS.len() >= 250u64
     for i in 0u64..glyph_count() {
         let f = glyph_line(i).split("|")
         assert f.len() == 5u64
@@ -50,7 +50,7 @@ test "they are found in both languages, with and without accents, and by other w
     for (typed, glyph) in [
         (":fire", "🔥"), (":fuego", "🔥"), (":FUEGO", "🔥"), (":risa", "😂"), (":lol", "😂"), (":corazon", "❤️"), (":corazón", "❤️"), (":heart", "❤️")
         (":ok", "👌"), (":flecha", "→"), (":arrow", "→"), (":flecha abajo", "↓"), (":euro", "€"), (":grados", "°"), (":chile", "🇨🇱")
-        (":japon", "🇯🇵"), (":cl", "🇨🇱"), (":zzzz", ""), (":uego", "")
+        (":japon", "🇯🇵"), (":cl", "🇨🇱"), (":blood", "🩸"), (":sangre", "🩸"), (":vampire", "🧛"), (":vampiro", "🧛"), (":zzzz", ""), (":uego", "")
     ] {
         assert first_of(typed) == glyph
     }

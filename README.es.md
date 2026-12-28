@@ -334,4 +334,4 @@ El ícono ya viene hecho en `tools/Vlad.icns`; si cambias `tools/icon.m`,
 
 ## Licencia
 
-[MIT](LICENSE)
+[MIT](LICENSE). Los nombres de la mayoría de los emojis son de Unicode: [su licencia](LICENSE-UNICODE).
