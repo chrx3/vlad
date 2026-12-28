@@ -69,6 +69,10 @@ fn alias_label(mut v: ui.View<Msg>, alias: str, x: f32) {
     }
 }
 
+/// Whether what was typed was looked for in the name of the row. A result or a
+/// site of the web is not there for its letters: none of them is lit.
+fn was_found(kind: MacKind) -> bool { kind != MacKind.Sum && kind != MacKind.Site && kind != MacKind.Web && kind != MacKind.Tint }
+
 /// The name, with what the search found in it lit. Says how wide it is.
 fn mac_name(mut v: ui.View<Msg>, name: str, words: Vec<Vec<u32>>, room: f32) -> f32 {
     let (end, cut) = fit_end(mut v, name, mac_name_font(true), room)
@@ -151,7 +155,7 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
                     v.decorative()
                 }
             } else {
-                wide = mac_name(mut v, h.name, words, room)
+                wide = mac_name(mut v, h.name, if was_found(h.kind) { words.clone() } else { [] }, room)
             }
             if !alias.is_empty() {
                 alias_label(mut v, alias, WORDS_X + wide + 6.0)

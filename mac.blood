@@ -523,6 +523,8 @@ pub fn mac_rank(h: MacHit, words: Vec<Vec<u32>>, now: u64, home: str) -> i64 {
     score += if used < 1u64 { 1400i64 } else if used < 7u64 { 900i64 } else if used < 30u64 { 450i64 } else { 0i64 }
     if ago(now, h.changed) < 7u64 { score += 250i64 }
     score += mac_place(h, home)
+    // Of two alike, the one that turns the Mac off comes after.
+    if h.kind == MacKind.Command && turns_off(h.path) { score -= 100i64 }
     // Of two alike, the shorter name is the closer one.
     let long = h.name.len()
     score -= (if long > 80u64 { 80u64 } else { long }).to_i64()
@@ -699,6 +701,7 @@ pub fn mac_reset(mut s: State) {
     s.mac.picked = 0u64
     s.mac.held = 0u64
     s.mac.state = 0u64
+    s.deeds.armed = 0u64
 }
 
 // ---- the chosen row ----

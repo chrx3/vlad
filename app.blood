@@ -95,6 +95,8 @@ pub enum Msg {
     MacGrab { key: u64 }
     MacPull
     MacRelease { key: u64, inside: bool }
+    /// A command that asks twice: see "deeds.blood".
+    Deed(DeedMsg)
     /// ⌘Enter and ⌘⌥C.
     MacReveal
     MacPath
@@ -222,7 +224,11 @@ pub fn show_settings(mut s: State) {
 
 pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     if tour_takes(mut s, msg) { return }
-    if actions_take(mut s, msg, mut cmds) { return }
+    if deed_before(mut s, msg) { return }
+    if actions_take(mut s, msg, mut cmds) {
+        deed_after(mut s, mut cmds)
+        return
+    }
     match move msg {
         .Tick => s.ticked = true
         // The pointer moved over or left an idle window: look again.
@@ -499,6 +505,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             }
         }
         .Touch => refocus(s, mut cmds)
+        .Deed(what) => deed_msg(mut s, what)
         .Knock => {
             s.knocked = true
             s.follow = !s.want_open
@@ -553,6 +560,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             set_open(mut s, false)
         }
     }
+    deed_after(mut s, mut cmds)
     if s.arm {
         s.arm = false
         cmds.after(std.time.millis(UNDO_MS), Msg.Expire { seq: s.trash_seq })
@@ -1082,6 +1090,7 @@ fn search(s: State, mut v: ui.View<Msg>, b: Pane) {
             v.field("search", empty, value, ui.FieldSpec { w: .Fixed(at.search_w), h: .Fixed(at.search_h), style: ink }, |move text| Msg.Query(move text))
             // The field edits with these keys unless they are bound to it.
             if s.want_open && !covered(s) { if s.launch { launch_arrows(mut v, true) } else { edit_keys(s, mut v, true) } }
+            deed_field(s, mut v)
         } else {
             let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.12)), corners: .Capsule }
             let shown = v.style(ui.Style { opacity: at.show })

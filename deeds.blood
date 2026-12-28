@@ -1,0 +1,283 @@
+namespace vlad
+
+// More of what the system can do, for the launcher: the sound, the microphone, a
+// few switches, keeping the Mac awake and turning it off. A closed list, as in
+// native/system.m, which does them. They show when something is typed. Pure.
+
+/// As in native/vlad.h.
+pub const HEARD_DEED: u64 = 30u64
+const DEED_VOLUME: u64 = 1u64
+const DEED_MUTED: u64 = 2u64
+const DEED_UNMUTED: u64 = 3u64
+const DEED_NO_VOLUME: u64 = 4u64
+const DEED_MIC_MUTED: u64 = 5u64
+const DEED_MIC_ON: u64 = 6u64
+const DEED_NO_MIC: u64 = 7u64
+const DEED_SHOWN: u64 = 8u64
+const DEED_HIDDEN: u64 = 9u64
+const DEED_FINDER_LATER: u64 = 10u64
+const DEED_EJECTED: u64 = 11u64
+const DEED_NO_DISKS: u64 = 12u64
+const DEED_DISK_BUSY: u64 = 13u64
+const DEED_AWAKE: u64 = 14u64
+const DEED_SLEEPS: u64 = 15u64
+const DEED_NOT_AWAKE: u64 = 16u64
+const DEED_NOT_ALLOWED: u64 = 17u64
+const DEED_NO_APPEARANCE: u64 = 18u64
+const DEED_FAILED: u64 = 19u64
+/// What a row or the notch says of how one went: this and what was told.
+pub const SAID_DEED: u64 = 100000u64
+
+/// Kept awake until it is let go.
+pub const AWAKE_FOREVER: u64 = std.u64.MAX
+/// A double click is one gesture: the second choice counts after this.
+const SURE_MS: i64 = 500i64
+
+pub struct Deeds {
+    /// The row that asked to be chosen again, whether it can be by now and how
+    /// many times one has asked. "wait" says a countdown has to start.
+    armed: u64 = 0u64
+    sure: bool = false
+    asks: u64 = 0u64
+    wait: bool = false
+    /// The row of the last one run, to say on it how it went.
+    ran: u64 = 0u64
+    /// Until when the Mac is kept awake, on the clock of the history; 0 it is not.
+    awake: u64 = 0u64
+}
+
+@derive(Copy)
+pub enum DeedMsg {
+    /// The countdown of that time of asking is over.
+    Sure { ask: u64 }
+    /// Some other key: nothing is turned off.
+    Drop
+}
+
+struct SystemDeed {
+    code: str
+    icon: str
+    english: str
+    spanish: str
+    /// Other words to find it by, in both languages.
+    also: str
+    about: str
+}
+
+fn system_deeds(t: Tongue) -> Vec<SystemDeed> {
+    let output = say(t, "The output in use", "La salida en uso")
+    let screen = say(t, "The screen stays on", "La pantalla sigue encendida")
+    let asks = say(t, "Asks twice. Apps can ask to save", "Pide confirmar. Las apps piden guardar")
+    [
+        SystemDeed { code: "volume.up", icon: "symbol:speaker.wave.3", english: "Volume Up", spanish: "Subir el volumen", also: "louder sonido más alto", about: output.clone() }
+        SystemDeed { code: "volume.down", icon: "symbol:speaker.wave.1", english: "Volume Down", spanish: "Bajar el volumen", also: "quieter sonido más bajo", about: output.clone() }
+        SystemDeed { code: "volume.mute", icon: "symbol:speaker.slash", english: "Mute or Unmute Sound", spanish: "Silenciar o activar el sonido", also: "mute silencio volume volumen", about: output.clone() }
+        SystemDeed { code: "volume.0", icon: "symbol:speaker", english: "Volume 0%", spanish: "Volumen al 0 %", also: "sound sonido", about: output.clone() }
+        SystemDeed { code: "volume.25", icon: "symbol:speaker.wave.1", english: "Volume 25%", spanish: "Volumen al 25 %", also: "sound sonido", about: output.clone() }
+        SystemDeed { code: "volume.50", icon: "symbol:speaker.wave.2", english: "Volume 50%", spanish: "Volumen al 50 %", also: "sound sonido", about: output.clone() }
+        SystemDeed { code: "volume.75", icon: "symbol:speaker.wave.2", english: "Volume 75%", spanish: "Volumen al 75 %", also: "sound sonido", about: output.clone() }
+        SystemDeed { code: "volume.100", icon: "symbol:speaker.wave.3", english: "Volume 100%", spanish: "Volumen al 100 %", also: "sound sonido max máximo", about: output }
+        SystemDeed { code: "mic", icon: "symbol:mic.slash", english: "Mute or Unmute Microphone", spanish: "Silenciar o activar el micrófono", also: "mic mute silencio", about: say(t, "The microphone in use", "El micrófono en uso") }
+        SystemDeed { code: "appearance", icon: "symbol:circle.lefthalf.filled", english: "Switch Light or Dark Mode", spanish: "Cambiar entre modo claro y oscuro", also: "appearance theme apariencia tema", about: say(t, "macOS asks for permission once", "macOS pide permiso una vez") }
+        SystemDeed { code: "hidden", icon: "symbol:eye", english: "Show or Hide Hidden Files", spanish: "Mostrar u ocultar archivos ocultos", also: "finder dotfiles", about: say(t, "The Finder restarts", "El Finder se reinicia") }
+        SystemDeed { code: "eject", icon: "symbol:eject", english: "Eject External Disks", spanish: "Expulsar discos externos", also: "unmount usb disk disco", about: say(t, "Never internal or network disks", "Nunca los internos ni los de red") }
+        SystemDeed { code: "trash", icon: "symbol:trash", english: "Open Trash", spanish: "Abrir la Papelera", also: "bin basura", about: say(t, "Only opens it", "Solo la abre") }
+        SystemDeed { code: "saver", icon: "symbol:photo.tv", english: "Start Screen Saver", spanish: "Iniciar el protector de pantalla", also: "screensaver salvapantallas", about: say(t, "Starts now", "Empieza ahora") }
+        SystemDeed { code: "hide", icon: "symbol:eye.slash", english: "Hide Other Apps", spanish: "Ocultar las demás apps", also: "windows ventanas", about: say(t, "All but the one in front", "Todas menos la de delante") }
+        SystemDeed { code: "awake.1", icon: "symbol:cup.and.saucer", english: "Keep Awake for 1 Hour", spanish: "Mantener despierto 1 hora", also: "coffee café caffeinate", about: screen.clone() }
+        SystemDeed { code: "awake.4", icon: "symbol:cup.and.saucer", english: "Keep Awake for 4 Hours", spanish: "Mantener despierto 4 horas", also: "coffee café caffeinate", about: screen.clone() }
+        SystemDeed { code: "awake.on", icon: "symbol:cup.and.saucer.fill", english: "Keep Awake Until Stopped", spanish: "Mantener despierto sin límite", also: "coffee café caffeinate", about: screen }
+        SystemDeed { code: "awake.off", icon: "symbol:moon.zzz", english: "Let Your Mac Sleep", spanish: "Dejar que se duerma", also: "awake despierto coffee café", about: "" }
+        SystemDeed { code: "restart", icon: "symbol:arrow.clockwise", english: "Restart", spanish: "Reiniciar", also: "reboot mac", about: asks.clone() }
+        SystemDeed { code: "shutdown", icon: "symbol:power", english: "Shut Down", spanish: "Apagar el Mac", also: "power off", about: asks.clone() }
+        SystemDeed { code: "logout", icon: "symbol:rectangle.portrait.and.arrow.right", english: "Log Out", spanish: "Cerrar sesión", also: "sign out logout salir", about: asks }
+    ]
+}
+
+/// What is left of being kept awake, empty if it is not.
+fn awake_left(s: State) -> str {
+    let until = s.deeds.awake
+    if until == 0u64 || (until != AWAKE_FOREVER && until <= s.now) { return "" }
+    if until == AWAKE_FOREVER { return say(s.tongue, "Awake until you stop it", "Despierto hasta que lo detengas") }
+    let minutes = (until - s.now + 59999u64) / 60000u64
+    let h = minutes / 60u64
+    let m = minutes % 60u64
+    let left = if h == 0u64 { "${m} min" } else if m == 0u64 { "${h} h" } else { "${h} h ${m} min" }
+    say(s.tongue, "Awake · ${left} left", "Despierto · quedan ${left}")
+}
+
+/// Their rows, among what the launcher looks through.
+pub fn add_system(mut s: State) {
+    let t = s.tongue
+    let left = awake_left(s)
+    for d in system_deeds(t) {
+        // There is only something to let sleep while it is kept awake.
+        if d.code == "awake.off" && left.is_empty() { continue }
+        let about = if d.code.starts_with("awake.") && !left.is_empty() { left.clone() } else { d.about.clone() }
+        let _ = add_own(mut s, MacHit {
+            key: mac_key("vlad:${d.code}"), kind: MacKind.Command, name: say(t, d.english, d.spanish), other: "${say(t, d.spanish, d.english)} ${d.also}"
+            path: d.code.clone(), icon: d.icon.clone(), about
+        })
+    }
+}
+
+// ---- asking twice ----
+
+fn turns_off(code: str) -> bool { code == "restart" || code == "shutdown" || code == "logout" }
+
+/// What has nothing to tell: it is seen.
+fn seen(code: str) -> bool { code == "trash" || code == "saver" || code == "hide" }
+
+/// The armed row says what a second choice does. Its place was decided by its
+/// own name, so it does not move.
+pub fn deed_ask(mut s: State) {
+    if s.deeds.armed == 0u64 { return }
+    let t = s.tongue
+    for i in 0u64..s.mac.hits.len() {
+        if s.mac.hits[i].key != s.deeds.armed { continue }
+        let code = s.mac.hits[i].path.clone()
+        s.mac.hits[i].name = if code == "restart" { say(t, "Press Enter again to restart", "Enter otra vez para reiniciar") }
+            else if code == "shutdown" { say(t, "Press Enter again to shut down", "Enter otra vez para apagar") }
+            else { say(t, "Press Enter again to log out", "Enter otra vez para cerrar sesión") }
+        s.mac.hits[i].about = say(t, "Any other key cancels", "Cualquier otra tecla lo cancela")
+    }
+}
+
+/// Takes back the question. True if there was one.
+pub fn deed_disarm(mut s: State) -> bool {
+    if s.deeds.armed == 0u64 { return false }
+    s.deeds.armed = 0u64
+    mac_show(mut s)
+    true
+}
+
+/// Before a command runs. True when there is nothing else to do: it only asked,
+/// or it was sent from here and the panel stays.
+pub fn deed_holds(mut s: State, i: u64) -> bool {
+    let key = s.mac.hits[i].key
+    if s.deeds.armed != key { s.deeds.armed = 0u64 }
+    if s.mac.hits[i].kind != MacKind.Command { return false }
+    let code = s.mac.hits[i].path.clone()
+    // The island's own and those of before are not of this list.
+    let ours = false
+    for d in system_deeds(s.tongue) { if d.code == code { ours = true } }
+    if !ours { return false }
+    if turns_off(code) {
+        if s.deeds.armed != key {
+            s.deeds.armed = key
+            s.deeds.sure = false
+            s.deeds.asks += 1u64
+            s.deeds.wait = true
+            s.mac.picked = key
+            s.keys.finding = false
+            // The pointer may rest where it is: moving it takes the question back.
+            s.keys.sample = true
+            mac_show(mut s)
+            return true
+        }
+        if !s.deeds.sure { return true }
+        s.deeds.armed = 0u64
+    }
+    s.deeds.ran = key
+    // A floating drop has no notch to tell it in: the launcher stays and its row
+    // says it.
+    if s.mode == Mode.Floating && !s.lent && !seen(code) {
+        s.mac.orders.push(MacOrder.Open { key })
+        // The question is answered: the row goes back to its name.
+        if turns_off(code) { mac_show(mut s) }
+        return true
+    }
+    false
+}
+
+/// What any other thing done takes back. True if that is all it does.
+pub fn deed_before(mut s: State, msg: Msg) -> bool {
+    match msg {
+        .Escape => return deed_disarm(mut s)
+        .Nav(_) | .Query(_) | .Scroll { .. } | .Nth { .. } | .Launcher | .Toggle | .LostKeys | .Search | .Find | .Settings
+        | .Actions | .Act { .. } | .CopyChosen | .MacReveal | .MacPath | .Look | .NextFilter { .. } => { let _ = deed_disarm(mut s) }
+        _ => {}
+    }
+    false
+}
+
+/// Starts the countdown of a question, with the keys back in the field, which
+/// is what tells a held Enter apart.
+pub fn deed_after(mut s: State, mut cmds: ui.Cmds<Msg>) {
+    if !s.deeds.wait { return }
+    s.deeds.wait = false
+    cmds.after(std.time.millis(SURE_MS), Msg.Deed(DeedMsg.Sure { ask: s.deeds.asks }))
+    if s.typing { cmds.focus(search_id()) }
+}
+
+pub fn deed_msg(mut s: State, what: DeedMsg) {
+    match what {
+        .Sure { ask } => if ask == s.deeds.asks { s.deeds.sure = true }
+        .Drop => { let _ = deed_disarm(mut s) }
+    }
+}
+
+/// The keys of the field of the launcher before it has them: a held Enter is one
+/// press, and while a question waits any other key takes it back.
+pub fn deed_key(armed: bool, e: ui.InputKind, mods: ui.Mods) -> ui.Reply<Msg> {
+    let .Key { key, repeat } = e else { return .Pass }
+    let plain = !mods.cmd && !mods.shift && !mods.opt && !mods.ctrl
+    let enter = key == ui.KeyIn.Enter && plain
+    if enter && repeat { return .Take }
+    if !armed || enter || key == ui.KeyIn.Escape { return .Pass }
+    .Send(Msg.Deed(DeedMsg.Drop))
+}
+
+/// Hangs "deed_key" on the field, which has just been declared.
+pub fn deed_field(s: State, mut v: ui.View<Msg>) {
+    if !s.launch { return }
+    let armed = s.deeds.armed != 0u64
+    v.on_input { move e => deed_key(armed, e.kind, e.mods) }
+}
+
+// ---- how it went ----
+
+/// News of one: its row says it, and with the panel closed, the notch does.
+pub fn deed_heard(mut s: State, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
+    let what = a / 1000u64
+    if what == DEED_AWAKE { s.deeds.awake = if b == 0u64 { AWAKE_FOREVER } else { b } }
+    if what == DEED_SLEEPS { s.deeds.awake = 0u64 }
+    s.said = SAID_DEED + a
+    s.copied = s.deeds.ran
+    if !s.want_open {
+        tell(mut s, Word.Done { said: s.said })
+    } else {
+        // The rows say how long is left.
+        if what == DEED_AWAKE || what == DEED_SLEEPS { mac_show(mut s) }
+    }
+    cmds.after(std.time.millis(1600), Msg.Forget)
+}
+
+pub fn deed_words(t: Tongue, said: u64) -> str {
+    let a = said - SAID_DEED
+    let what = a / 1000u64
+    let n = a % 1000u64
+    match what {
+        DEED_VOLUME => say(t, "Volume ${n}%", "Volumen al ${n} %")
+        DEED_MUTED => say(t, "Sound muted", "Sonido silenciado")
+        DEED_UNMUTED => say(t, "Sound on", "Sonido activado")
+        DEED_NO_VOLUME => say(t, "No volume control here", "Aquí no hay control de volumen")
+        DEED_MIC_MUTED => say(t, "Microphone muted", "Micrófono silenciado")
+        DEED_MIC_ON => say(t, "Microphone on", "Micrófono activado")
+        DEED_NO_MIC => say(t, "Can't mute a microphone", "No hay micrófono que silenciar")
+        DEED_SHOWN => say(t, "Hidden files shown", "Archivos ocultos a la vista")
+        DEED_HIDDEN => say(t, "Hidden files hidden", "Archivos ocultos escondidos")
+        DEED_FINDER_LATER => say(t, "It shows when the Finder restarts", "Se verá al reiniciar el Finder")
+        DEED_EJECTED => if n == 1u64 { say(t, "1 disk ejected", "1 disco expulsado") } else { say(t, "${n} disks ejected", "${n} discos expulsados") }
+        DEED_NO_DISKS => say(t, "No external disks", "No hay discos externos")
+        DEED_DISK_BUSY => if n == 1u64 { say(t, "1 disk is in use: not ejected", "1 disco en uso: no se expulsó") } else { say(t, "${n} disks are in use: not ejected", "${n} discos en uso: no se expulsaron") }
+        DEED_AWAKE => if n == 0u64 { say(t, "Awake until you stop it", "Despierto hasta que lo detengas") }
+            else if n == 1u64 { say(t, "Awake for 1 hour", "Despierto durante 1 hora") }
+            else { say(t, "Awake for ${n} hours", "Despierto durante ${n} horas") }
+        DEED_SLEEPS => say(t, "Your Mac can sleep again", "Tu Mac ya puede dormir")
+        DEED_NOT_AWAKE => say(t, "Couldn't keep it awake", "No se pudo mantener despierto")
+        DEED_NOT_ALLOWED => say(t, "Allow Vlad in Settings › Automation", "Permite Vlad en Ajustes › Automatización")
+        DEED_NO_APPEARANCE => say(t, "Couldn't change the appearance", "No se pudo cambiar la apariencia")
+        _ => say(t, "Couldn't do that", "No se pudo hacer")
+    }
+}

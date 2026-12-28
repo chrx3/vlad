@@ -5,6 +5,7 @@
 //
 //   sh tools/check.sh
 #import <AppKit/AppKit.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
 #include <mach/mach.h>
 #include <stdint.h>
 #include <sys/resource.h>
@@ -106,12 +107,96 @@ static int drawn(NSString *name) {
     return solid;
 }
 
+// Whether this process holds the assertion that keeps the Mac awake.
+static BOOL asserted(void) {
+    CFDictionaryRef all = NULL;
+    if (IOPMCopyAssertionsByProcess(&all) != kIOReturnSuccess || !all) return NO;
+    NSDictionary<NSNumber *, NSArray<NSDictionary *> *> *by = CFBridgingRelease(all);
+    for (NSDictionary *one in by[@(getpid())]) {
+        if ([one[(__bridge NSString *)kIOPMAssertionNameKey] isEqual:@"Vlad keeps the Mac awake"]) return YES;
+    }
+    return NO;
+}
+
+// The last news of a command, after what was on its way has arrived.
+static BOOL deed_news(uint64_t *what, uint64_t *until) {
+    pump(0.05);
+    BOOL any = NO;
+    uint64_t news[3];
+    while (vlad_heard(news, 3)) {
+        if (news[0] != VLAD_DEED) continue;
+        *what = news[1], *until = news[2], any = YES;
+    }
+    return any;
+}
+
+static uint64_t run(NSString *name) {
+    NSData *data = [name dataUsingEncoding:NSUTF8StringEncoding];
+    return vlad_mac_run(data.bytes, data.length);
+}
+
+// The other commands, of system.m. None is done here: a block takes their place
+// and only notes their names. Keeping awake is done for real and let go at once,
+// as it changes nothing that stays.
+static void deeds(void) {
+    NSMutableArray<NSString *> *asked = [NSMutableArray array];
+    vlad_system_pretend(^BOOL(NSString *what) {
+        [asked addObject:what];
+        return YES;
+    });
+    // First one that would do no harm: the rest only go if the block takes it.
+    if (run(@"awake.off") != 1 || ![asked isEqualToArray:@[@"awake.off"]]) {
+        check(NO, "a block takes the place of the commands");
+        return;
+    }
+    [asked removeAllObjects];
+    NSArray *all = @[@"volume.up", @"volume.down", @"volume.mute", @"volume.0", @"volume.25", @"volume.50", @"volume.75",
+        @"volume.100", @"mic", @"appearance", @"hidden", @"eject", @"trash", @"saver", @"hide", @"awake.1", @"awake.4",
+        @"awake.on", @"awake.off", @"restart", @"shutdown", @"logout"];
+    NSUInteger known = 0;
+    for (NSString *name in all) known += run(name) == 1;
+    check(known == all.count && [asked isEqualToArray:all], "every command of the list is known");
+    NSUInteger strangers = 0;
+    for (NSString *name in @[@"", @"volume", @"volume.101", @"volume.up ", @"Restart", @"restart;rm", @"reboot",
+             @"awake.2", @"empty", @"quit"]) strangers += run(name) != 0;
+    check(!strangers && asked.count == all.count, "and nothing else is");
+    vlad_system_pretend(nil);
+
+    check(vlad_power_event(@"restart") == 'rest' && vlad_power_event(@"shutdown") == 'shut'
+        && vlad_power_event(@"logout") == 'rlgo' && !vlad_power_event(@"sleep"), "each way of turning off has its event");
+    check(vlad_volume_step(0.5, 1) == 9 / 16.0f && vlad_volume_step(0.5, -1) == 7 / 16.0f && vlad_volume_step(1, 1) == 1
+        && vlad_volume_step(0, -1) == 0, "the volume goes by the sixteen steps of the keys");
+
+    NSDictionary *usb = @{NSURLVolumeIsLocalKey: @YES, NSURLVolumeIsInternalKey: @NO};
+    NSDictionary *image = @{NSURLVolumeIsLocalKey: @YES, NSURLVolumeIsEjectableKey: @YES};
+    NSDictionary *inside = @{NSURLVolumeIsLocalKey: @YES, NSURLVolumeIsInternalKey: @YES, NSURLVolumeIsEjectableKey: @YES};
+    NSDictionary *network = @{NSURLVolumeIsLocalKey: @NO, NSURLVolumeIsInternalKey: @NO, NSURLVolumeIsEjectableKey: @YES};
+    NSDictionary *start = @{NSURLVolumeIsLocalKey: @YES, NSURLVolumeIsInternalKey: @NO, NSURLVolumeIsRootFileSystemKey: @YES};
+    check(vlad_may_eject(usb, @"/Volumes/USB") && vlad_may_eject(image, @"/Volumes/Installer"), "external disks are ejected");
+    check(!vlad_may_eject(inside, @"/Volumes/Data") && !vlad_may_eject(network, @"/Volumes/share")
+        && !vlad_may_eject(start, @"/Volumes/Start") && !vlad_may_eject(usb, @"/") && !vlad_may_eject(usb, @"/System/Volumes/Data")
+        && !vlad_may_eject(@{NSURLVolumeIsLocalKey: @YES}, @"/Volumes/unknown") && !vlad_may_eject(@{}, @"/Volumes/x"),
+        "and never an internal or a network one");
+
+    uint64_t what = 0, until = 0, before = vlad_now();
+    BOOL held = run(@"awake.1") == 1 && vlad_awake() && asserted();
+    check(held && deed_news(&what, &until) && what == VLAD_DEED_AWAKE * 1000 + 1
+        && until >= before + 3600000 && until < before + 3610000, "the Mac is kept awake for an hour");
+    check(run(@"awake.on") == 1 && asserted() && deed_news(&what, &until) && what == VLAD_DEED_AWAKE * 1000 && !until,
+        "or until it is let go");
+    check(run(@"awake.off") == 1 && !vlad_awake() && !asserted() && deed_news(&what, &until) && what == VLAD_DEED_SLEEPS * 1000,
+        "and then it can sleep");
+}
+
 // The launcher. Its commands are never run here: they would lock this Mac.
 static void launcher(void) {
     int blank = 0;
     for (NSString *name in @[@"doc.on.clipboard", @"gearshape", @"lock", @"display", @"moon", @"doc.on.doc", @"link", @"paintpalette", @"equal", @"globe", @"safari",
         @"play.rectangle", @"chevron.left.forwardslash.chevron.right", @"book.closed", @"map", @"character.bubble",
-        @"magnifyingglass", @"text.bubble", @"character.book.closed", @"checkmark", @"plus"]) {
+        @"magnifyingglass", @"text.bubble", @"character.book.closed", @"checkmark", @"plus",
+             @"speaker", @"speaker.wave.1", @"speaker.wave.2", @"speaker.wave.3", @"speaker.slash", @"mic.slash", @"circle.lefthalf.filled",
+             @"eye", @"eye.slash", @"eject", @"trash", @"photo.tv", @"cup.and.saucer", @"cup.and.saucer.fill", @"moon.zzz",
+             @"arrow.clockwise", @"power", @"rectangle.portrait.and.arrow.right"]) {
         int solid = drawn([@"symbol:" stringByAppendingString:name]);
         // The veil behind is faint: what is solid is the symbol.
         if (solid < 40 || solid > 1600) { blank++; printf("     %s: %d\n", name.UTF8String, solid); }
@@ -412,6 +497,7 @@ int main(int argc, char **argv) {
         pure(work);
         searching();
         launcher();
+        deeds();
         tongues();
         dates();
         zones();

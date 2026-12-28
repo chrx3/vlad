@@ -335,6 +335,9 @@ pub fn launch_compose(mut s: State) -> f32 {
         let from = s.mac.hits.len()
         add_deeds(mut s)
         let upto = s.mac.hits.len()
+        // These only show when one of them is a favorite.
+        add_system(mut s)
+        deed_ask(mut s)
         add_favourites(mut s, mut y)
         let recent: Vec<MacHit> = [h.clone() for h in s.mac.recent if !is_starred(s, h.key)]
         if !recent.is_empty() { put_head(mut s, say(t, "Recent Apps", "Apps recientes"), mut y) }
@@ -348,12 +351,14 @@ pub fn launch_compose(mut s: State) -> f32 {
     }
     if glyph_asked(typed) is .Some(words) { return compose_glyphs(mut s, words, mut y) }
     add_deeds(mut s)
+    add_system(mut s)
     let whole_alias = add_aliased(mut s, fold(typed))
     let order: Vec<u64> = []
     for i in mac_order(s) {
         if whole_alias is .Some(at) { if at == i { continue } }
         order.push(i)
     }
+    deed_ask(mut s)
     // Its alias typed whole, a row goes before everything.
     if whole_alias is .Some(at) { put_row(mut s, at, mut y) }
     quick_first(mut s, typed, mut order, mut y)
@@ -484,6 +489,7 @@ pub fn launch_learn(mut s: State, i: u64) {
 /// Does what a row is for. True when it was one of the launcher's own.
 pub fn launch_run(mut s: State, i: u64) -> bool {
     if quick_run(mut s, i) { return true }
+    if deed_holds(mut s, i) { return true }
     let kind = s.mac.hits[i].kind
     if kind == MacKind.Command {
         let code = s.mac.hits[i].path.clone()

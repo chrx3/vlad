@@ -138,7 +138,8 @@ test "apps and commands come before files, and the web is the last" {
     assert row_kind(d.s, d.s.mac.rows.len() - 1u64) == MacKind.Web
     // One that only has it inside a word is worth less than a file that starts so.
     assert row_name(d.s, d.s.mac.rows.len() - 6u64) == "Pick a Color"
-    assert d.s.mac.rows.len() == 1u64 + 1u64 + 12u64 + 1u64 + 5u64
+    // Logic, three commands, the files, Pick a Color and the five of the web.
+    assert d.s.mac.rows.len() == 1u64 + 3u64 + 12u64 + 1u64 + 5u64
     assert d.s.mac.heads.len() == 2u64 && d.s.mac.heads[0u64].text == "More on Your Mac"
     // A batch that arrives again does not pile up the rows that are Vlad's.
     let n = d.s.mac.hits.len()

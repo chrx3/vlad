@@ -93,9 +93,9 @@ test "a whole word or its start adds three after the best, and no less than thre
     let d = launched(0u64)
     types(mut d, "mail")
     launch_answer(mut d.s, MAC_DONE, some_apps())
-    // The app, then the three, and the web the last.
+    // The app, then the three, and the five of the web.
     assert row_name(d.s, 0u64) == "Mail" && row_kind(d.s, 0u64) == MacKind.App && chosen_name(d.s) == "Mail"
-    assert glyphs_of(d.s).len() == 3u64 && d.s.mac.rows.len() == 5u64
+    assert glyphs_of(d.s).len() == 3u64 && d.s.mac.rows.len() == 9u64
     assert row_kind(d.s, 1u64) == MacKind.Glyph && row_kind(d.s, 4u64) == MacKind.Web
     for typed in ["fu", "ue", "uego", "zzzz"] { assert glyphs_of(asking(typed).s).is_empty() }
     assert glyphs_of(asking("fue").s)[0u64] == "🔥"

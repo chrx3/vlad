@@ -164,6 +164,11 @@ comandos. Escribe y aprieta Enter:
 | Un atajo y palabras: `gh vlad`, `yt lofi` | Las busca en ese sitio |
 | Cualquier otra cosa | **Usar “…” con**, al final de la lista: Google, YouTube, Google Maps, Wikipedia o el Diccionario de tu Mac |
 
+| `silencio`, `volumen 50`, `micrófono`, `modo oscuro`, `ocultos`, `expulsar`, `papelera`, `protector`, `ocultar` | El sonido, el micrófono, claro u oscuro, los archivos ocultos del Finder, los discos externos, la Papelera, el protector de pantalla y las demás apps |
+| `despierto` o `café` | Mantiene despiertos el Mac y su pantalla 1 hora, 4 horas o hasta que lo detengas |
+| `reiniciar`, `apagar`, `cerrar sesión` | Te pide Enter otra vez; cualquier otra tecla lo cancela |
+| Cualquier otra cosa | La busca en Google, siempre en la última fila |
+
 ↑ y ↓ (o Tab) eligen, ⌘1 a ⌘9 abren una de las que están a la vista, ⌘Y es la vista
 rápida, ⌘⌥C copia la ruta y Esc borra el texto y después cierra. ⌘C copia la fila elegida
 y deja el panel abierto: el archivo o la app, el resultado de un cálculo, una copia, o la
@@ -191,6 +196,11 @@ escribiendo una palabra, un espacio y una dirección con `{}` donde van las pala
 `mdn https://developer.mozilla.org/es/search?q={}`, y aprieta Enter; sin `{}` la palabra abre
 esa dirección. Para borrar uno, clic derecho en su fila. Se quedan en tu Mac, y nada de lo que
 escribes se envía hasta que ejecutas una fila web.
+
+Estos comandos de más solo salen al escribir. Ninguno borra nada y al expulsar nunca se
+tocan los discos internos ni los de red. Cambiar entre claro y oscuro pide la primera vez
+el permiso de Automatización. No hay reproducir, pausar ni saltar de canción: macOS no
+ofrece una forma fiable de hacerlo sin más permisos.
 
 Aprende de ti: lo que eliges después de escribir algo sale primero la próxima vez. En
 **Ajustes → General** lo olvidas todo con un botón, y ahí también eliges otro atajo:
