@@ -10,6 +10,8 @@ namespace vlad
     Sum, Command, Clip, Site, Web, Glyph, Tint, Snippet
     // Of what other apps have: see reach.blood.
     Window, Item
+    // Of an app that is open: see quit.blood.
+    Running
 }
 
 pub struct MacHit {
@@ -550,7 +552,7 @@ pub fn mac_group_name(t: Tongue, kind: MacKind) -> str {
         .Image => say(t, "Images", "Imágenes")
         .Other => say(t, "Other", "Otros")
         // The launcher names its own groups.
-        .Sum | .Command | .Clip | .Site | .Web | .Glyph | .Tint | .Snippet | .Window | .Item => ""
+        .Sum | .Command | .Clip | .Site | .Web | .Glyph | .Tint | .Snippet | .Window | .Item | .Running => ""
     }
 }
 
@@ -562,6 +564,7 @@ pub fn mac_order(s: State) -> Vec<u64> {
     let keys: Vec<u64> = []
     let n = if s.mac.hits.len() > 9999u64 { 9999u64 } else { s.mac.hits.len() }
     for i in 0u64..n {
+        if s.launch && quit_stray(s, i) { continue }
         let score = mac_rank(s.mac.hits[i], words, s.now, s.mac.home)
         // In the launcher a row also answers to its alias: see favourites.blood.
         if s.launch { score = alias_score(s, fold(s.query.trim()), s.mac.hits[i].key, score) }
@@ -849,7 +852,7 @@ pub fn mac_clip(kind: MacKind) -> Kind { if is_file(kind) { Kind.Files } else { 
 pub fn mac_copy(mut s: State, key: u64, path: bool, mut cmds: ui.Cmds<Msg>) {
     let .Some(i) = mac_hit(s, key) else { return }
     let kind = s.mac.hits[i].kind
-    if kind == MacKind.Command || kind == MacKind.Setting || (path && !is_file(kind)) { return }
+    if kind == MacKind.Command || kind == MacKind.Setting || kind == MacKind.Running || (path && !is_file(kind)) { return }
     // A snippet is filled in as it goes: see snippets.blood.
     if kind == MacKind.Snippet {
         s.putting = Putting { snippet: s.mac.hits[i].path.clone() }
@@ -979,6 +982,7 @@ fn mac_kind_word(t: Tongue, kind: MacKind) -> str {
         .Snippet => say(t, "Snippet", "Fragmento")
         .Window => say(t, "Window", "Ventana")
         .Item => say(t, "Menu Item", "Menú")
+        .Running => "App"
     }
 }
 

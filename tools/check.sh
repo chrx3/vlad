@@ -42,6 +42,10 @@ clang -fobjc-arc -Inative tools/check_recipe.m native/*.m -o "$work/recipe" $fra
 # Moving windows: the arithmetic, and only windows of its own.
 clang -fobjc-arc -Inative tools/check_place.m native/*.m -o "$work/place" $frameworks
 "$work/place"
+# Quitting apps: made up ones, and two tiny ones of its own.
+clang -fobjc-arc -Inative tools/check_quit.m native/*.m -o "$work/quit" $frameworks
+mkdir "$work/quitting"
+VLAD_WORK="$work/quitting" "$work/quit"
 # What improves an image, by itself and from the menu of a card.
 clang -fobjc-arc -Inative tools/check_polish.m native/*.m -o "$work/polish" $frameworks
 mkdir "$work/polished"

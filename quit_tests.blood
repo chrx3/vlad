@@ -1,0 +1,301 @@
+namespace vlad
+
+// Quitting apps without a window, through the real path of events. The open apps
+// are made up and nothing is ever asked of one.
+
+const CHROME: str = "501\t1000\tcom.google.Chrome\tGoogle Chrome\t/Applications/Google Chrome.app"
+const SAFARI: str = "502\t2000\tcom.apple.Safari\tSafari\t/Applications/Safari.app"
+const NOTES: str = "503\t3000\tcom.apple.Notes\tNotes\t/Applications/Notes.app"
+const ODD: str = "504\t4000\tx.odd\tCafé \"quit all\" 100% 🎉\t"
+
+/// The launcher with "text" typed, and these apps open, the first in front.
+fn quitting(text: str, apps: Vec<str>) -> Desk {
+    let d = launched(0u64)
+    apps_open(mut d, apps)
+    types(mut d, text)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    d
+}
+
+/// What the native side hands over of the open apps.
+fn apps_open(mut d: Desk, apps: Vec<str>) {
+    quit_read(mut d.s, std.text.join(apps, "\n"))
+    show_it(mut d)
+}
+
+fn all_three() -> Vec<str> { [SAFARI.clone(), CHROME.clone(), NOTES.clone()] }
+
+fn quit_names(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0u64..s.mac.rows.len() {
+        if row_kind(s, i) == MacKind.Running { out.push(row_name(s, i)) }
+    }
+    out
+}
+
+fn asked_of(s: State) -> Vec<(str, bool)> { [(o.who.clone(), o.force) for o in s.quit.orders] }
+
+/// ⌘K and then the action of that name.
+fn pick_action(mut d: Desk, typed: str) {
+    command_k(mut d)
+    types(mut d, typed)
+    press(mut d, ui.KeyIn.Enter)
+}
+
+test "quit, cerrar and salir de bring the open apps that answer, on top" {
+    for (tongue, typed, first) in [
+        (Tongue.English, "quit chrome", "Quit Google Chrome"), (Tongue.Spanish, "cerrar chrome", "Cerrar Google Chrome")
+        (Tongue.Spanish, "salir de chrome", "Cerrar Google Chrome"), (Tongue.English, "Quit gc", "Quit Google Chrome")
+    ] {
+        let d = launched(0u64)
+        d.s.tongue = tongue
+        apps_open(mut d, all_three())
+        types(mut d, typed)
+        launch_answer(mut d.s, MAC_DONE, some_apps())
+        show_it(mut d)
+        assert row_name(d.s, 0u64) == first && chosen_name(d.s) == first && quit_names(d.s).len() == 1u64
+    }
+    // Alone, all of them, the one in front first.
+    for typed in ["quit", "cerrar"] {
+        let d = quitting(typed, all_three())
+        assert quit_names(d.s) == ["Quit Safari", "Quit Google Chrome", "Quit Notes"]
+        assert row_name(d.s, 0u64) == "Quit Safari"
+    }
+    // Nothing else brings them, and by their name they are not found.
+    for typed in ["chrome", "quito", "cerrarchrome", "safari"] {
+        assert quit_names(quitting(typed, all_three()).s).is_empty()
+    }
+    // Five at most with a name.
+    let many: Vec<str> = []
+    for i in 1u64..=8u64 { many.push("${600u64 + i}\t1\tx.app${i}\tPaper ${i}\t") }
+    assert quit_names(quitting("quit paper", many).s).len() == 5u64
+}
+
+test "logging out stays first while it is being typed" {
+    let apps: Vec<str> = ["700\t1\tx.session\tSession\t/Applications/Session.app"]
+    for (tongue, typed) in [(Tongue.Spanish, "cerrar ses"), (Tongue.Spanish, "cerrar sesión"), (Tongue.English, "log out")] {
+        let d = launched(0u64)
+        d.s.tongue = tongue
+        apps_open(mut d, [apps[0u64].clone()])
+        types(mut d, typed)
+        launch_answer(mut d.s, MAC_DONE, some_apps())
+        show_it(mut d)
+        assert run_of(d.s) == "logout"
+    }
+    assert row_name(quitting("quit session", apps).s, 0u64) == "Quit Session"
+}
+
+test "Enter asks the app to quit and closes" {
+    let d = quitting("quit chrome", all_three())
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && d.s.deeds.armed == 0u64
+    assert asked_of(d.s) == [("501\t1000\tcom.google.Chrome", false)]
+    // It is not learned, and cannot be kept.
+    assert d.s.habits.is_empty()
+    let e = quitting("quit chrome", all_three())
+    command_k(mut e)
+    let labels: Vec<str> = []
+    for i in 0u64..e.s.mac.rows.len() { labels.push(row_name(e.s, i)) }
+    assert labels == ["Quit", "Force Quit…"]
+    assert !can_keep(MacKind.Running)
+}
+
+test "forcing is only from the list of actions and takes two choices" {
+    for (tongue, typed, action, said, lost) in [
+        (Tongue.English, "quit chrome", "force", "Press Enter again to force quit Google Chrome", "Unsaved changes are lost")
+        (Tongue.Spanish, "cerrar chrome", "forzar", "Enter otra vez para forzar Google Chrome", "Se pierde lo que no guardaste")
+    ] {
+        let d = launched(0u64)
+        d.s.tongue = tongue
+        apps_open(mut d, all_three())
+        types(mut d, typed)
+        launch_answer(mut d.s, MAC_DONE, some_apps())
+        show_it(mut d)
+        let key = d.s.mac.picked
+        pick_action(mut d, action)
+        assert d.s.want_open && !d.s.actions.on && d.s.deeds.armed == key && asked_of(d.s).is_empty()
+        let .Some(i) = mac_hit(d.s, key) else { assert false; return }
+        assert chosen_name(d.s) == said && d.s.mac.hits[i].about == lost
+        // Too soon it is not a second choice.
+        press(mut d, ui.KeyIn.Enter)
+        assert d.s.want_open && asked_of(d.s).is_empty()
+        waited(mut d)
+        press(mut d, ui.KeyIn.Enter)
+        assert !d.s.want_open && asked_of(d.s) == [("501\t1000\tcom.google.Chrome", true)]
+    }
+}
+
+test "any other key takes the question back, and Enter is then a plain quit" {
+    for by in 0u64..6u64 {
+        let d = quitting("quit chrome", all_three())
+        pick_action(mut d, "force")
+        waited(mut d)
+        assert d.s.deeds.armed != 0u64
+        match by {
+            0u64 => press(mut d, ui.KeyIn.Down)
+            1u64 => press(mut d, ui.KeyIn.Escape)
+            2u64 => press(mut d, ui.KeyIn.Left)
+            3u64 => types(mut d, " ")
+            4u64 => command(mut d, ui.KeyIn.Char { ch: 99u32 })
+            _ => command_k(mut d)
+        }
+        assert d.s.deeds.armed == 0u64 && asked_of(d.s).is_empty() && d.s.want_open
+    }
+    let d = quitting("quit chrome", all_three())
+    pick_action(mut d, "force")
+    press(mut d, ui.KeyIn.Escape)
+    assert row_name(d.s, 0u64) == "Quit Google Chrome"
+    press(mut d, ui.KeyIn.Enter)
+    assert asked_of(d.s) == [("501\t1000\tcom.google.Chrome", false)]
+}
+
+test "an app that goes while it is asked about is still the one asked about" {
+    let d = quitting("quit", all_three())
+    press(mut d, ui.KeyIn.Down)
+    pick_action(mut d, "force")
+    waited(mut d)
+    // It quits by itself, and another takes its process number.
+    apps_open(mut d, [SAFARI.clone(), NOTES.clone(), "501\t9000\tx.other\tOther\t"])
+    assert chosen_name(d.s) == "Press Enter again to force quit Google Chrome"
+    press(mut d, ui.KeyIn.Enter)
+    // The old one: the native side finds it gone, never the newcomer.
+    assert asked_of(d.s) == [("501\t1000\tcom.google.Chrome", true)]
+    // With no question it just leaves, and those there keep their order.
+    let e = quitting("quit", all_three())
+    apps_open(mut e, [NOTES.clone(), "501\t9000\tx.other\tOther\t", SAFARI.clone()])
+    assert quit_names(e.s) == ["Quit Safari", "Quit Notes", "Quit Other"]
+}
+
+test "what is told of one is said in both languages, on the row or in the notch" {
+    for (what, english, spanish) in [(40u64, "That app is still open", "Esa app sigue abierta"), (41u64, "That app is already closed", "Esa app ya está cerrada")] {
+        let said = SAID_DEED + what * 1000u64
+        assert said_words(Tongue.English, said) == english && said_words(Tongue.Spanish, said) == spanish
+        let d = quitting("quit chrome", all_three())
+        press(mut d, ui.KeyIn.Enter)
+        news(mut d, what, 0u64)
+        assert d.s.telling > 0.0 && word_of(d.s) == english
+    }
+}
+
+test "a floating drop stays open and its row says it" {
+    let s = closed(0u64, PANEL_W)
+    float_at(mut s, 600.0, 500.0)
+    let d = desk(move s)
+    launch_key(mut d)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    still(mut d)
+    apps_open(mut d, all_three())
+    types(mut d, "quit chrome")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    let key = d.s.mac.picked
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.launch && asked_of(d.s).len() == 1u64
+    news(mut d, 40u64, 0u64)
+    assert d.s.copied == key && said_words(d.s.tongue, d.s.said) == "That app is still open"
+}
+
+test "an app row of an open app also offers to quit it, never to force it" {
+    let d = launched(0u64)
+    apps_open(mut d, all_three())
+    types(mut d, "safari")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    let .Some(i) = mac_hit(d.s, d.s.mac.picked) else { assert false; return }
+    let codes: Vec<u64> = [a.code for a in actions_of(d.s, d.s.mac.hits[i])]
+    assert codes.contains(ACT_QUIT) && !codes.contains(ACT_QUIT_FORCE)
+    pick_action(mut d, "quit")
+    assert !d.s.want_open && asked_of(d.s) == [("502\t2000\tcom.apple.Safari", false)]
+    // One that is not open has nothing to quit.
+    let e = quitting("chess", all_three())
+    command_k(mut e)
+    for r in 0u64..e.s.mac.rows.len() { assert row_name(e.s, r) != "Quit" }
+}
+
+test "quitting all of them is shown when asked whole, and takes two choices" {
+    for (typed, yes) in [
+        ("quit all", true), ("cerrar todas", true), ("cerrar todas las apps", true), ("quit all app", true), ("cerrar todo", true)
+        ("quit", false), ("quit a", false), ("all", false), ("cerrar todas las notas", false), ("apps", false)
+    ] {
+        let d = quitting(typed, all_three())
+        let has = commands_in(d.s).contains("quit.all")
+        if has != yes { dbg("${typed}: ${has}") }
+        assert has == yes
+    }
+    for (tongue, typed, name, said) in [
+        (Tongue.English, "quit all", "Quit All Apps", "Press Enter again to quit all apps")
+        (Tongue.Spanish, "cerrar todas", "Cerrar todas las apps", "Enter otra vez para cerrar todas")
+    ] {
+        let d = launched(0u64)
+        d.s.tongue = tongue
+        apps_open(mut d, all_three())
+        types(mut d, typed)
+        launch_answer(mut d.s, MAC_DONE, some_apps())
+        show_it(mut d)
+        assert chosen_name(d.s) == name
+        press(mut d, ui.KeyIn.Enter)
+        assert d.s.want_open && chosen_name(d.s) == said && asked_of(d.s).is_empty()
+        press(mut d, ui.KeyIn.Enter)
+        assert asked_of(d.s).is_empty()
+        waited(mut d)
+        press(mut d, ui.KeyIn.Enter)
+        assert !d.s.want_open && asked_of(d.s).len() == 3u64
+        for (_who, force) in asked_of(d.s) { assert !force }
+    }
+    let e = quitting("quit all", all_three())
+    press(mut e, ui.KeyIn.Enter)
+    waited(mut e)
+    press(mut e, ui.KeyIn.Down)
+    press(mut e, ui.KeyIn.Up)
+    press(mut e, ui.KeyIn.Enter)
+    assert e.s.want_open && asked_of(e.s).is_empty()
+}
+
+test "quitting all is a command like any other: a favorite of it shows on an empty field" {
+    let d = quitting("quit all", all_three())
+    star_key(mut d)
+    press(mut d, ui.KeyIn.Escape)
+    assert row_name(d.s, 0u64) == "Quit All Apps" && d.s.query.is_empty()
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && row_name(d.s, 0u64) == "Press Enter again to quit all apps" && asked_of(d.s).is_empty()
+}
+
+test "names with odd characters are shown and asked about as they are" {
+    let d = quitting("quit café", [ODD.clone(), SAFARI.clone()])
+    assert row_name(d.s, 0u64) == "Quit Café \"quit all\" 100% 🎉"
+    pick_action(mut d, "force")
+    // With emoji the question leaves the name out: its picture would not follow.
+    assert chosen_name(d.s) == "Press Enter again to force quit"
+    waited(mut d)
+    press(mut d, ui.KeyIn.Enter)
+    assert asked_of(d.s) == [("504\t4000\tx.odd", true)]
+    // A name is never taken for a shortcut of one's own: see quick.blood.
+    let f = quitting("quit", ["506\t1\tz\tatajo:x\t"])
+    command_k(mut f)
+    assert row_name(f.s, 0u64) == "Quit" && f.s.mac.rows.len() == 2u64
+    // Lines that are not understood are left out.
+    let e = quitting("quit", ["", "x\ty", "0\t1\tz\tNone\t", "505\t1\tz\t\t", SAFARI.clone()])
+    assert quit_names(e.s) == ["Quit Safari"]
+}
+
+test "the open apps are read again when one opens or closes, and only then" {
+    let d = quitting("quit", all_three())
+    assert d.s.quit.read && !d.s.quit.fresh
+    send(mut d.s, Msg.Heard { what: HEARD_RUNNING, a: 0u64, b: 0u64 })
+    assert d.s.quit.fresh
+    // Opened again, they are read anew.
+    launch_key(mut d)
+    launch_key(mut d)
+    assert d.s.launch && !d.s.quit.read
+}
+
+test "forcing one that closed while the list of actions was open says so and asks nothing" {
+    let d = quitting("quit chrome", all_three())
+    command_k(mut d)
+    apps_open(mut d, [SAFARI.clone(), NOTES.clone()])
+    types(mut d, "force")
+    press(mut d, ui.KeyIn.Enter)
+    assert asked_of(d.s).is_empty() && d.s.deeds.armed == 0u64 && !d.s.want_open
+    assert word_of(d.s) == "That app is already closed"
+}

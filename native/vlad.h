@@ -26,6 +26,8 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
     VLAD_UPDATE = 24,
     // What was asked of the windows or the menus is read: see reach.m.
     VLAD_REACH = 26,
+    // Apps opened or closed: see quit.m.
+    VLAD_RUNNING = 36,
     // How a command of the launcher went: see system.m.
     VLAD_DEED = 30,
     VLAD_RECIPES = 32 };
@@ -41,7 +43,9 @@ enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DE
     // Of the windows and the menus: see reach.m.
     VLAD_DEED_WINDOW_GONE = 30, VLAD_DEED_NO_ITEM = 31, VLAD_DEED_NO_READ = 32,
     // Of the Shortcuts app: see recipe.m.
-    VLAD_DEED_RECIPE_DONE = 45, VLAD_DEED_RECIPE_FAILED = 46 };
+    VLAD_DEED_RECIPE_DONE = 45, VLAD_DEED_RECIPE_FAILED = 46,
+    // Of quitting apps: see quit.m.
+    VLAD_DEED_STILL_OPEN = 40, VLAD_DEED_APP_GONE = 41 };
 // Out, with its version as one number; none newer; nobody answered; how much of it
 // is here, of 100; it could not be; only by hand, and its page is open; and that
 // this one is the new one.
@@ -338,6 +342,9 @@ uint64_t vlad_chime(uint64_t what);
 void vlad_chime_unseen(NSString *folder);
 void vlad_chime_render(double seconds, double *peak, double *rms);
 NSArray<NSString *> *vlad_chime_held(BOOL *engine);
+
+// reach.m: a title of another app as it travels, one line and not too long.
+NSString *vlad_reach_clean(NSString *text);
 
 // drag.m
 void vlad_tell(uint64_t what, uint64_t a, uint64_t b);

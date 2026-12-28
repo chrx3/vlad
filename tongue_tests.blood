@@ -233,12 +233,48 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
     for said in [SAID_KEPT, SAID_TOO_LONG, SAID_NO_ROOM] { out.push(said_words(t, said)) }
     for what in 1u64..=25u64 { for n in 0u64..3u64 { out.push(said_words(t, SAID_DEED + what * 1000u64 + n)) } }
     for what in 30u64..=32u64 { out.push(said_words(t, SAID_DEED + what * 1000u64)) }
+    for what in 40u64..=41u64 { out.push(said_words(t, SAID_DEED + what * 1000u64)) }
     reach_screens(mut out, t)
     recipe_screens(mut out, t)
-    for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Site, MacKind.Web, MacKind.Glyph, MacKind.Tint, MacKind.Snippet, MacKind.Window, MacKind.Item] {
+    quit_screens(mut out, t)
+    for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Site, MacKind.Web, MacKind.Glyph, MacKind.Tint, MacKind.Snippet, MacKind.Window, MacKind.Item, MacKind.Running] {
         out.push(mac_menu(t, kind))
         out.push(mac_kind_word(t, kind))
     }
+}
+
+/// Quitting apps: one by name, all of them, both asking, and the actions of
+/// their rows. Their names are made up.
+fn quit_screens(mut out: Vec<str>, t: Tongue) {
+    for (english, spanish, armed) in [("quit uno", "cerrar uno", false), ("quit all", "cerrar todas", false), ("quit uno", "cerrar uno", true), ("quit all", "cerrar todas", true)] {
+        let s = open_at(t, plain_clips())
+        launch_on(mut s)
+        s.turn = Spring { x: 1.0 }
+        s.size.w = Spring { x: LAUNCH_W }
+        s.size.h = Spring { x: LAUNCH_H }
+        quit_read(mut s, "7\t1\tx.uno\tUno\t/Applications/Uno.app\n")
+        s.query = say(t, english, spanish)
+        launch_answer(mut s, MAC_DONE, "0\t9\t0\t0\tUno\tUno\t/Applications/Uno.app\n")
+        if armed {
+            let .Some(i) = mac_hit(s, s.mac.picked) else { assert false; return }
+            deed_arm(mut s, s.mac.hits[i].key)
+        }
+        written(mut out, s)
+        for h in s.mac.hits { out.push(mac_spoken(t, h, s.mac.home, s.now)) }
+        let cmds = ui.Cmds<Msg>.new()
+        let _ = actions_take(mut s, Msg.Actions, mut cmds)
+        written(mut out, s)
+    }
+    // On the row of the app itself.
+    let s = open_at(t, plain_clips())
+    launch_on(mut s)
+    s.turn = Spring { x: 1.0 }
+    quit_read(mut s, "7\t1\tx.uno\tUno\t/Applications/Uno.app\n")
+    s.query = "uno"
+    launch_answer(mut s, MAC_DONE, "0\t9\t0\t0\tUno\tUno\t/Applications/Uno.app\n")
+    let cmds = ui.Cmds<Msg>.new()
+    let _ = actions_take(mut s, Msg.Actions, mut cmds)
+    written(mut out, s)
 }
 
 /// The lists of windows and of menu items: reading, with rows, filtered and with

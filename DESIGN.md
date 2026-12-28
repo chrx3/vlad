@@ -728,6 +728,22 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - They need Accessibility, asked for only when one of the two is chosen; without
   it nothing opens. **[test]** (`tools/check_reach.m`)
 
+### Quitting apps
+
+- "quit", "cerrar" or "salir de" and a name bring, on top, "Quit …" for the open
+  apps that answer it, up to 5; the verb alone lists them all, the one in front
+  first. Only apps with a place in the Dock, never Vlad nor the Finder. While
+  "cerrar ses…" is typed, logging out stays first. **[test]**
+- Enter asks the app to quit as its menu does, so it can ask to save; one that
+  quits says nothing, and one still open after 5 seconds is said so. ⌘K on the
+  row of an open app offers it too. **[test]** (`tools/check_quit.m`)
+- Forcing is only in ⌘K of those rows and always asks twice, in the row, like
+  restarting, with "Unsaved changes are lost" under it. **[test]** "quit all" or
+  "cerrar todas" offers to quit all of them, and asks twice too. **[test]**
+- An app is the one that was read: same process, start and bundle, or nothing is
+  done and it is said to be closed. **[test]** (`tools/check_quit.m`) These rows
+  are not learned, favorites nor aliases, except "Quit All Apps". **[test]**
+
 ## 15. Pictures of the screen
 
 - An area or a window, all of it, or only the text of an area: three commands of

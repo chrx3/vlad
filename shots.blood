@@ -505,6 +505,19 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     for hit in asking.mac.hits { await_icon(icon_of(hit), 64u64) }
     settle_all(mut asking)
     shot(move asking, "${dir}/98-lanzador-reiniciar.png")
+    // Quitting apps: by name, and about to force one.
+    for (armed, name) in [(false, "98b-lanzador-cerrar"), (true, "98c-lanzador-forzar")] {
+        let s = launch_sample("", t)
+        quit_read(mut s, "7\t1\tcom.apple.TextEdit\tTextEdit\t/System/Applications/TextEdit.app\n8\t1\tcom.apple.Notes\tNotes\t/System/Applications/Notes.app\n")
+        s.query = say(t, "quit", "cerrar")
+        rearrange(mut s)
+        if armed {
+            if mac_hit(s, s.mac.picked) is .Some(i) { deed_arm(mut s, s.mac.hits[i].key) }
+        }
+        for hit in s.mac.hits { await_icon(icon_of(hit), 64u64) }
+        settle_all(mut s)
+        shot(move s, "${dir}/${name}.png")
+    }
     let told = sized(PANEL_W, PANEL_H, t)
     set_open(mut told, false)
     settle_all(mut told)
