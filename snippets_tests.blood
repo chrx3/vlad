@@ -49,7 +49,7 @@ test "a text copy is saved as a snippet from the list of actions, with only its 
         types(mut d, "snippet")
         press(mut d, ui.KeyIn.Enter)
         assert name_field(d) && d.s.actions.text.is_empty() && actions_hint(d.s) == "Name the snippet"
-        assert d.s.mac.rows.is_empty() && d.s.mac.note == "A name to find it by, up to 40 characters"
+        assert d.s.actions.rows.is_empty() && d.s.actions.note == "A name to find it by, up to 40 characters"
         types(mut d, "My letters")
         assert chosen_name(d.s) == "Save Snippet “My letters”"
         press(mut d, ui.KeyIn.Enter)

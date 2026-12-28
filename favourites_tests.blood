@@ -97,8 +97,8 @@ test "an alias is written in the same field, and its row shows it" {
     command(mut d, ui.KeyIn.Char { ch: 107u32 })
     types(mut d, "alias")
     press(mut d, ui.KeyIn.Enter)
-    assert d.s.actions.on && d.s.actions.naming && d.s.actions.text.is_empty() && d.s.mac.rows.is_empty()
-    assert d.s.mac.note == "Small letters and numbers, up to 16"
+    assert d.s.actions.on && d.s.actions.naming && d.s.actions.text.is_empty() && d.s.actions.rows.is_empty()
+    assert d.s.actions.note == "Small letters and numbers, up to 16"
     // Only small letters and numbers get in.
     types(mut d, "Wéb 1\t!")
     assert d.s.actions.text == "web1" && row_name(d.s, 0u64) == "Save Alias “web1”"
@@ -126,7 +126,7 @@ test "no two rows have the same alias" {
     types(mut d, "alias")
     press(mut d, ui.KeyIn.Enter)
     types(mut d, "doc")
-    assert d.s.mac.rows.is_empty() && d.s.mac.note == "“doc” is already the alias of a.pdf"
+    assert d.s.actions.rows.is_empty() && d.s.actions.note == "“doc” is already the alias of a.pdf"
     press(mut d, ui.KeyIn.Enter)
     assert d.s.actions.naming && d.s.favourites.len() == 1u64 && d.s.orders.is_empty()
     // Escape goes back to the actions, then to the results.
@@ -202,7 +202,7 @@ test "with the list full, no more are offered" {
     for i in 0u64..FAVOURITES_KEPT { d.s.favourites.push(kept_file("${i}.pdf", false, "f${i}")) }
     d.s.favourites[0u64].starred = false
     command(mut d, ui.KeyIn.Char { ch: 107u32 })
-    for i in 0u64..d.s.mac.rows.len() { assert row_name(d.s, i) != "Add to Favorites" && row_name(d.s, i) != "Set Alias…" }
+    for i in 0u64..corner_rows(d.s).len() { assert row_name(d.s, i) != "Add to Favorites" && row_name(d.s, i) != "Set Alias…" }
     press(mut d, ui.KeyIn.Escape)
     star_key(mut d)
     assert d.s.favourites.len() == FAVOURITES_KEPT && d.s.orders.is_empty()

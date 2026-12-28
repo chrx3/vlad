@@ -240,6 +240,8 @@ pub struct State {
     /// favourites.blood and actions.blood.
     favourites: Vec<Favourite> = []
     actions: Actions = Actions {}
+    /// The app one was in as the launcher opened: see corner.blood.
+    front: Front = Front {}
 
     /// The web shortcuts of one's own: see quick.blood.
     quicks: Vec<Quick> = []
@@ -1085,6 +1087,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     s.scroll = pull_to(s.scroll, s.scroll_goal, 320.0, 36.0, dt)
     // Before the mark, which follows the width of the list in the same frame.
     beside_step(mut s, dt, real_dt)
+    corner_step(mut s, dt)
     mark_step(mut s, dt)
     flow_step(mut s, dt)
     hub_step(mut s, dt)
@@ -1135,5 +1138,5 @@ pub fn animating(s: State) -> bool {
         || (docked && loose(s.screen) && ((!called(s) && s.linger > 0.0) || !resting(s.stub, stub_goal(s), 0.004)))
         || magnitude(s.reach.v) > 0.05 || magnitude(s.stub.v) > 0.05
         || magnitude(s.x.v) > 2.0 || magnitude(s.y.v) > 2.0
-        || (roomy(s) && zooming(s)) || mark_moving(s) || peek_moving(s) || beside_moving(s) || flow_moving(s) || glance_moving(s)
+        || (roomy(s) && zooming(s)) || mark_moving(s) || peek_moving(s) || beside_moving(s) || flow_moving(s) || glance_moving(s) || corner_moving(s)
 }

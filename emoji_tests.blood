@@ -266,8 +266,10 @@ test "a press on a cell is its emoji, and Command K gives the arrows back" {
     assert mac_at(d.s, b.x + from + cells[9u64].w / 2.0, y + cells[9u64].h / 2.0) == d.s.mac.hits[cells[9u64].hit].key
     press(mut d, ui.KeyIn.Right)
     let chosen = d.s.mac.picked
+    // Behind the menu of ⌘K it stays as it was, and the arrows are not its own.
     command_k(mut d)
-    assert d.s.actions.on && !grid_on(d.s)
+    press(mut d, ui.KeyIn.Right)
+    assert d.s.actions.on && grid_on(d.s) && d.s.mac.picked == chosen
     press(mut d, ui.KeyIn.Escape)
     assert grid_on(d.s) && d.s.mac.picked == chosen
 }

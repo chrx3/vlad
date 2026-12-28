@@ -86,7 +86,7 @@ test "with Reduce Motion the list changes its width at once" {
     assert d.s.beside.open.x == 0.0
 }
 
-test "a narrow island, the list of actions and what is not a copy or a file have no panel" {
+test "a narrow island, other lists and what is not a copy or a file have no panel" {
     let d = beside_desk()
     beside_choose(mut d.s, "lo-1.pdf")
     assert beside_row(d.s) == d.s.mac.picked
@@ -94,8 +94,6 @@ test "a narrow island, the list of actions and what is not a copy or a file have
     d.s.size.w = Spring { x: BESIDE_LEAST - 2.0 }
     assert beside_row(d.s) == 0u64
     d.s.size.w = wide
-    command(mut d, ui.KeyIn.Char { ch: 107u32 })
-    assert d.s.actions.on && beside_row(d.s) == 0u64
     // Nor in the lists of windows and menus.
     let other = beside_desk()
     beside_choose(mut other.s, "lo-1.pdf")
@@ -106,6 +104,21 @@ test "a narrow island, the list of actions and what is not a copy or a file have
         types(mut e, text)
         assert !e.s.mac.rows.is_empty() && beside_row(e.s) == 0u64
     }
+}
+
+test "the menu of ⌘K neither brings the panel nor takes it away" {
+    let d = beside_desk()
+    beside_choose(mut d.s, "lo-1.pdf")
+    beside_run(mut d.s, 0.05)
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    still(mut d)
+    assert d.s.actions.on && !d.s.beside.on && d.s.beside.open.x == 0.0 && !animating(d.s)
+    press(mut d, ui.KeyIn.Escape)
+    still(mut d)
+    assert !d.s.actions.on && d.s.beside.on && d.s.beside.open.x == 1.0
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    still(mut d)
+    assert d.s.actions.on && d.s.beside.on && d.s.beside.open.x == 1.0
 }
 
 test "a copy brings it, and the history it goes back to has none" {

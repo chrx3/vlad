@@ -98,7 +98,7 @@ fn beside_worthy(kind: MacKind) -> bool {
 
 /// The chosen row if it has a panel now, zero if not.
 pub fn beside_row(s: State) -> u64 {
-    if !s.launch || s.actions.on || s.reached.on || s.welcome || covered(s) || panel_w(s) < BESIDE_LEAST { return 0u64 }
+    if !s.launch || s.reached.on || s.welcome || covered(s) || panel_w(s) < BESIDE_LEAST { return 0u64 }
     let key = mac_taken(s)
     let .Some(i) = mac_hit(s, key) else { return 0u64 }
     if beside_worthy(s.mac.hits[i].kind) { key } else { 0u64 }
@@ -119,7 +119,8 @@ pub fn beside_step(mut s: State, dt: f32, real_dt: f32) {
         s.beside.near = 0u64
     } else if s.beside.on {
         s.beside.key = row
-    } else {
+    } else if !s.actions.on {
+        // Under the menu of ⌘K nothing comes: the list stays still behind it.
         if row != s.beside.near {
             s.beside.near = row
             s.beside.wait = 0.0
@@ -141,7 +142,7 @@ pub fn beside_moving(s: State) -> bool {
     let row = beside_row(s)
     if row == 0u64 {
         if s.beside.on { return true }
-    } else if !s.beside.on || s.beside.key != row {
+    } else if (!s.beside.on && !s.actions.on) || (s.beside.on && s.beside.key != row) {
         return true
     }
     beside_sliding(s)
@@ -383,7 +384,7 @@ pub fn beside_view(s: State, mut v: ui.View<Msg>, width: f32, tall: f32) {
     if !s.launch || show <= 0.0 || shown.key == 0u64 || shown.key != s.beside.key { return }
     let (x, w, high) = beside_box(s, width, tall)
     if w < 40.0 || high < BESIDE_CONTENT { return }
-    let comes = v.style(ui.Style { opacity: most(smooth(show) * turn_show(s), 0.02), clip_children: true })
+    let comes = v.style(ui.Style { opacity: most(smooth(show) * turn_show(s) * corner_dim(s), 0.02), clip_children: true })
     let line = v.style(ui.Style { bg: .Some(veil(0.14)) })
     v.col("beside-at", place_at(x, 0.0)) { mut v =>
         v.stack("beside", ui.Box { style: comes, w: .Fixed(w + MAC_SIDE), h: .Fixed(high) }) { mut v =>
@@ -405,7 +406,8 @@ pub fn beside_view(s: State, mut v: ui.View<Msg>, width: f32, tall: f32) {
                 }
             }
             v.decorative()
-            say_over(mut v, "beside-said", place_at(0.0, 0.0), w, high, beside_spoken(s.tongue, shown.facts))
+            // Behind the menu of ⌘K it only shows, like the results.
+            if !s.actions.on { say_over(mut v, "beside-said", place_at(0.0, 0.0), w, high, beside_spoken(s.tongue, shown.facts)) }
         }
     }
 }

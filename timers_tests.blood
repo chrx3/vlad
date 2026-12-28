@@ -136,7 +136,7 @@ test "⌘K cancels it or gives it one more minute" {
     launch_answer(mut d.s, MAC_DONE, "")
     show_it(mut d)
     command_k(mut d)
-    let labels: Vec<str> = [row_name(d.s, i) for i in 0u64..d.s.mac.rows.len()]
+    let labels: Vec<str> = [row_name(d.s, i) for i in 0u64..corner_rows(d.s).len()]
     assert labels.len() == 2u64 && labels[0u64] == "Cancel" && labels[1u64] == "Add 1 Minute"
     press(mut d, ui.KeyIn.Down)
     press(mut d, ui.KeyIn.Enter)

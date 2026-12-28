@@ -170,6 +170,8 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
             let px = if r.look == MacLook.Cell { GRID_ICON.to_u32_sat().to_u64() * scale } else { cards_icon_side(s, r, side) }
             if y + r.h >= from && y <= to && px > 0u64 { want.push((r, px)) }
         }
+        // And those of the menu of ⌘K, over them.
+        if s.actions.on { for r in s.actions.rows { want.push((r, side)) } }
     }
     let done = 0u64
     let new = false

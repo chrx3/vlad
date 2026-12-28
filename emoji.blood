@@ -321,10 +321,10 @@ pub fn grid_on(s: State) -> bool { s.launch && !s.mac.rows.is_empty() && s.mac.r
 /// What names the picture of a cell, apart from that of a row of the same one.
 pub fn grid_icon_key(key: u64) -> u64 { key | 9223372036854775808u64 }
 
-/// Left and right move in the grid while it shows; the rest of the time they are
-/// the text's: see "launch_arrows".
+/// Left and right move in the grid while it shows; the rest of the time, and with
+/// the menu of ⌘K over it, they are the text's: see "launch_arrows".
 pub fn grid_arrows(s: State, mut v: ui.View<Msg>, owned: bool) {
-    if !grid_on(s) { return }
+    if !grid_on(s) || s.actions.on { return }
     bind(mut v, owned, ui.KeyIn.Left, ui.Mods {}, Msg.Nav(Way.Left))
     bind(mut v, owned, ui.KeyIn.Right, ui.Mods {}, Msg.Nav(Way.Right))
 }
@@ -367,11 +367,14 @@ pub fn grid_move(mut s: State, way: Way) {
     mac_choose_at(mut s, best)
 }
 
+/// The room of a name in the foot: what the three actions leave, so that they stay
+/// where they are as the choice moves.
+pub fn grid_words(width: f32) -> f32 { most(width - 420.0, 60.0) }
+
 /// What the foot says of the chosen one: a cell bears no name, so it does.
 pub fn grid_name(s: State, mut v: ui.View<Msg>, h: MacHit, width: f32) -> str {
     if !grid_on(s) { return quick_kind(s.tongue, h) }
-    // What the three actions leave: the same ones stay as the choice moves.
-    let (end, cut) = fit_end(mut v, h.name, ui.Font.sized(12.0, ui.FACE_REGULAR), most(width - 340.0, 60.0))
+    let (end, cut) = fit_end(mut v, h.name, ui.Font.sized(12.0, ui.FACE_REGULAR), grid_words(width))
     if cut { "${h.name[0u64..end]}…" } else { h.name.clone() }
 }
 

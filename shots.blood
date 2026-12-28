@@ -691,6 +691,54 @@ fn action_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     for h in s.mac.hits { await_icon(icon_of(h), 64u64) }
     settle_all(mut s)
     shot(move s, "${dir}/67-lanzador-poner-alias.png")
+    corner_shots(dir, t)
+}
+
+/// The menu of ⌘K over each kind of thing, and the foot that says where it pastes.
+fn corner_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    let file = say(t, "Camping trip budget.numbers", "Presupuesto del camping.numbers")
+    for (name, typed, over_file, small, act, filter) in [
+        ("menu-1-app", "", false, false, 0u64, ""), ("menu-2-archivo", "", true, false, 0u64, "")
+        ("menu-3-filtrar", "ca", false, false, 0u64, "co"), ("menu-4-sin-nada", "ca", false, false, 0u64, "zzz")
+        ("menu-5-alias", "", true, false, ACT_MAC_ALIAS, "presu"), ("menu-6-fragmento", say(t, "carrots", "canela"), false, false, ACT_SNIPPET_SAVE, say(t, "Shopping list", "Lista de compras"))
+        ("menu-7-tonos", say(t, ":waving hand", ":mano saludando"), false, false, ACT_TONE, ""), ("menu-8-calculo", "12*1,5", false, false, 0u64, "")
+        ("menu-9-minimo", "", true, true, 0u64, ""), ("menu-10-tonos-minimo", say(t, ":waving hand", ":mano saludando"), false, true, ACT_TONE, "")
+    ] {
+        let s = favourite_sample(typed, t)
+        s.front.app = "Safari"
+        if over_file {
+            let path = "/Users/ana/Documents/${file}"
+            s.favourites.push(Favourite { key: mac_key(path), starred: true, alias: "", kind: MacKind.Document, path: path.clone(), name: file.clone(), other: file.clone() })
+            rearrange(mut s)
+            s.mac.picked = mac_key(path)
+        }
+        if small {
+            s.screen = Screen { vw: MIN_W, vh: MIN_H, center_x: MIN_W / 2.0, top: MIN_H }
+            snap_size(mut s)
+            rearrange(mut s)
+        }
+        // Only a copy of the history is saved as a snippet.
+        for r in s.mac.rows { if act == ACT_SNIPPET_SAVE && s.mac.hits[r.hit].kind == MacKind.Clip { s.mac.picked = s.mac.hits[r.hit].key } }
+        let cmds = ui.Cmds<Msg>.new()
+        let _ = actions_take(mut s, Msg.Actions, mut cmds)
+        if act != 0u64 { let _ = actions_take(mut s, Msg.Act { code: act }, mut cmds) }
+        if !filter.is_empty() { let _ = actions_take(mut s, Msg.Query(filter.clone()), mut cmds) }
+        for h in s.mac.hits { await_icon(icon_of(h), 64u64) }
+        settle_all(mut s)
+        shot(move s, "${dir}/${name}.png")
+    }
+    // The foot: with the app one was in, with a long name and without it.
+    for (name, app, small) in [("pie-1-pegar-en", "Safari", false), ("pie-2-nombre-largo", "Microsoft Remote Desktop Beta", false), ("pie-3-sin-app", "", false), ("pie-4-minimo", "Safari", true)] {
+        let s = launch_sample("12*1,5", t)
+        s.front.app = app.clone()
+        if small {
+            s.screen = Screen { vw: MIN_W, vh: MIN_H, center_x: MIN_W / 2.0, top: MIN_H }
+            snap_size(mut s)
+            rearrange(mut s)
+            settle_all(mut s)
+        }
+        shot(move s, "${dir}/${name}.png")
+    }
 }
 
 /// The large answers: each kind, a number too long for its side, a list as

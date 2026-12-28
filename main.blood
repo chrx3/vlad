@@ -84,6 +84,7 @@ extern service Native {
     fn beside(path: [u8], w: u64, h: u64, mut info: [u64], mut rgba: [u8]) -> u64 = "vlad_beside";
     fn beside_forget() -> u64 = "vlad_beside_forget";
     fn paste() -> u64 = "vlad_paste";
+    fn front_app(mut out: [u8]) -> u64 = "vlad_front_app";
     // The windows and the menus of other apps: see reach.blood.
     fn reach_ask(what: u64) -> u64 = "vlad_reach_ask";
     fn reach_take(mut out: [u8]) -> u64 = "vlad_reach_take";
@@ -395,6 +396,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
         if feed_reach(mut s) { r.invalidate(ui.app.MAIN) }
         if feed_recipes(mut s) { r.invalidate(ui.app.MAIN) }
         if feed_quit(mut s) { r.invalidate(ui.app.MAIN) }
+        if feed_front(mut s) { r.invalidate(ui.app.MAIN) }
         // To Blood this is what losing the window is: it cancels the press.
         if s.let_go {
             s.let_go = false

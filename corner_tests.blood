@@ -1,0 +1,191 @@
+namespace vlad
+
+// The menu of ⌘K over the results, and the foot under them, through the real
+// path of events.
+
+fn corner_click(mut d: Desk, x: f32, y: f32) {
+    event(mut d, .Down { x, y })
+    event(mut d, .Up { x, y })
+}
+
+/// The body of the island, the top of what is under its head and the menu there.
+fn corner_place(s: State) -> (Pane, f32, CornerBox) {
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    (b, b.y + head_of(s), corner_box(s, b.w, b.h - head_of(s)))
+}
+
+/// Where each result is, as one line.
+fn corner_under(s: State) -> str {
+    let out: Vec<str> = []
+    for r in s.mac.rows { out.push("${s.mac.hits[r.hit].name}@${r.y}") }
+    std.text.join(out, "|")
+}
+
+fn corner_menu(mut d: Desk) {
+    command_k(mut d)
+    still(mut d)
+}
+
+test "the menu of ⌘K is in the lower right corner, and the results stay as they were" {
+    let d = launched(0u64)
+    press(mut d, ui.KeyIn.Down)
+    still(mut d)
+    let under = corner_under(d.s)
+    let scroll = d.s.scroll.x
+    let picked = d.s.mac.picked
+    corner_menu(mut d)
+    let (b, top, at) = corner_place(d.s)
+    assert at.w == 300.0 && at.h <= 300.0 && at.x + at.w <= b.w && at.x > b.w / 2.0
+    assert at.y >= 0.0 && top + at.y + at.h <= b.y + b.h - foot_of(d.s)
+    assert corner_under(d.s) == under && d.s.scroll.x == scroll && d.s.mac.picked == picked
+    assert corner_dim(d.s) < 0.5
+    // Behind it nothing is read, but for the menu, the field and the foot.
+    let h = listen(d.s)
+    assert h.mute == 0u64 && !spoke(h, "App Safari, in Applications, button")
+    assert spoke(h, "Open, ⏎, button, selected, selected") && spoke(h, "Filter actions, text field")
+    press(mut d, ui.KeyIn.Escape)
+    still(mut d)
+    assert corner_under(d.s) == under && d.s.scroll.x == scroll && d.s.mac.picked == picked && corner_dim(d.s) == 1.0
+}
+
+test "a press outside the menu closes it and does nothing else" {
+    let d = launched(0u64)
+    let (b, top, _) = corner_place(d.s)
+    // Over a result, over the field's old place and over the foot.
+    for (x, y) in [(b.x + 60.0, top + 70.0), (b.x + 60.0, b.y + 20.0), (b.x + 90.0, b.y + b.h - 12.0)] {
+        corner_menu(mut d)
+        corner_click(mut d, x, y)
+        assert !d.s.actions.on && d.s.want_open && d.s.launch && d.s.mac.orders.is_empty() && d.s.orders.is_empty()
+        assert chosen_name(d.s) == "Safari"
+        // The keyboard is still in the field.
+        types(mut d, "s")
+        assert d.s.query == "s"
+        press(mut d, ui.KeyIn.Escape)
+        launch_answer(mut d.s, MAC_DONE, some_apps())
+        still(mut d)
+    }
+}
+
+test "a press on a line of the menu does it, and between two lines nothing" {
+    let d = launched(0u64)
+    corner_menu(mut d)
+    let (b, top, at) = corner_place(d.s)
+    let x = b.x + at.x + 40.0
+    corner_click(mut d, x, top + at.y + 10.0)
+    assert d.s.actions.on && d.s.mac.orders.is_empty()
+    types(mut d, "co")
+    assert d.s.actions.text == "co"
+    press(mut d, ui.KeyIn.Escape)
+    still(mut d)
+    let r = d.s.actions.rows[1u64]
+    corner_click(mut d, x, top + at.y + CORNER_TITLE + r.y + r.h / 2.0)
+    assert !d.s.want_open && d.s.mac.orders.len() == 1u64 && d.s.mac.orders[0u64] is .Reveal { .. }
+}
+
+test "what was looked for stays up there while the field filters" {
+    let d = launched(0u64)
+    types(mut d, "saf")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    still(mut d)
+    corner_menu(mut d)
+    types(mut d, "path")
+    assert d.s.query == "saf" && d.s.actions.text == "path" && chosen_name(d.s) == "Copy Path"
+    let said: Vec<str> = []
+    written(mut said, d.s)
+    assert said.contains("saf") && said.contains("path") && said.contains("Copy Path")
+}
+
+test "the menu scrolls on its own, and the arrows keep the chosen line in it" {
+    let d = launched(0u64)
+    d.s.favourites = [kept_file("a.pdf", true, "a"), kept_file("b.pdf", true, "")]
+    launch_key(mut d)
+    launch_key(mut d)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    still(mut d)
+    assert chosen_name(d.s) == "a.pdf"
+    corner_menu(mut d)
+    let (_, _, at) = corner_place(d.s)
+    assert d.s.actions.tall > at.view && d.s.actions.goal == 0.0
+    // Its edge cuts a line, so that the list is seen to go on.
+    let cut = false
+    for r in d.s.actions.rows { if at.view == r.y + 18.0 { cut = true } }
+    assert cut
+    let scroll = d.s.scroll.x
+    send(mut d.s, Msg.Scroll { dy: 40.0, precise: true })
+    assert d.s.actions.scroll.x == 40.0 && d.s.scroll.x == scroll && d.s.scroll_goal == scroll
+    // Up from the first is the last, which shows whole.
+    press(mut d, ui.KeyIn.Up)
+    still(mut d)
+    let last = d.s.actions.rows[d.s.actions.rows.len() - 1u64]
+    assert d.s.actions.picked == d.s.mac.hits[last.hit].key
+    assert last.y + last.h - d.s.actions.scroll.x <= at.view + 0.5
+    press(mut d, ui.KeyIn.Down)
+    still(mut d)
+    assert chosen_name(d.s) == "Open" && d.s.actions.goal == 0.0 && d.s.actions.scroll.x < 0.5
+}
+
+test "what deletes or forces comes last in the menu, apart from the rest" {
+    let d = launched(0u64)
+    d.s.favourites = [kept_file("a.pdf", true, "a")]
+    d.s.snippets.list = [Snippet { name: "Uno", text: "one" }]
+    types(mut d, "uno")
+    launch_answer(mut d.s, MAC_DONE, "")
+    still(mut d)
+    assert row_kind(d.s, 0u64) == MacKind.Snippet
+    corner_menu(mut d)
+    assert row_name(d.s, d.s.actions.rows.len() - 1u64) == "Delete Snippet"
+    assert !d.s.actions.rules.is_empty()
+    // A hairline is between the last two, and none over the first.
+    let n = d.s.actions.rows.len()
+    assert d.s.actions.rows[n - 1u64].y == d.s.actions.rows[n - 2u64].y + CORNER_ROW + 9.0
+    assert d.s.actions.rows[0u64].y == 0.0
+}
+
+test "with less motion the menu is simply there" {
+    for calm in [false, true] {
+        let d = launched(0u64)
+        d.s.calm = calm
+        command_k(mut d)
+        step(mut d.s, Input { px: 0.0, py: 0.0, down: false, screen: d.s.screen }, 0.0083)
+        assert (d.s.actions.grow.x == 1.0) == calm
+        still(mut d)
+        assert d.s.actions.grow.x == 1.0 && !corner_moving(d.s)
+    }
+}
+
+test "the foot has what Enter does and the menu, and no other button" {
+    let d = launched(0u64)
+    let h = listen(d.s)
+    assert spoke(h, "Open the chosen one, button") && spoke(h, "Actions for the chosen one, button")
+    for gone in ["Copy the chosen one, button", "Show in Finder, button", "Paste the chosen one, button"] { assert !spoke(h, gone) }
+}
+
+test "pasting says the app it goes to, in the menu and in the foot" {
+    let d = launched(0u64)
+    // It is asked for as the launcher opens, never while drawing.
+    assert d.s.front.ask && d.s.front.app.is_empty()
+    types(mut d, "12*1.5")
+    still(mut d)
+    assert !spoke(listen(d.s), "Paste in Safari, the chosen one, button")
+    d.s.front.app = "Safari"
+    assert spoke(listen(d.s), "Paste in Safari, the chosen one, button")
+    corner_menu(mut d)
+    assert listed(d.s)[2u64] == "Paste in Safari ⌘⏎"
+    press(mut d, ui.KeyIn.Escape)
+    still(mut d)
+    // A long name is cut.
+    d.s.front.app = "An Application With A Very Long Name That Never Ends"
+    let said: Vec<str> = []
+    written(mut said, d.s)
+    let cut = false
+    for line in said { if line.starts_with("Paste in An") && line.ends_with("…") { cut = true } }
+    assert cut
+    // What cannot be pasted says nothing about it.
+    press(mut d, ui.KeyIn.Escape)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    still(mut d)
+    let other: Vec<str> = []
+    written(mut other, d.s)
+    for line in other { assert !line.starts_with("Paste") }
+}

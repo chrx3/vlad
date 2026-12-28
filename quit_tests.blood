@@ -96,7 +96,7 @@ test "Enter asks the app to quit and closes" {
     let e = quitting("quit chrome", all_three())
     command_k(mut e)
     let labels: Vec<str> = []
-    for i in 0u64..e.s.mac.rows.len() { labels.push(row_name(e.s, i)) }
+    for i in 0u64..corner_rows(e.s).len() { labels.push(row_name(e.s, i)) }
     assert labels == ["Quit", "Force Quit…"]
     assert !can_keep(MacKind.Running)
 }
@@ -210,7 +210,7 @@ test "an app row of an open app also offers to quit it, never to force it" {
     // One that is not open has nothing to quit.
     let e = quitting("chess", all_three())
     command_k(mut e)
-    for r in 0u64..e.s.mac.rows.len() { assert row_name(e.s, r) != "Quit" }
+    for r in 0u64..corner_rows(e.s).len() { assert row_name(e.s, r) != "Quit" }
 }
 
 test "quitting all of them is shown when asked whole, and takes two choices" {
@@ -273,7 +273,7 @@ test "names with odd characters are shown and asked about as they are" {
     // A name is never taken for a shortcut of one's own: see quick.blood.
     let f = quitting("quit", ["506\t1\tz\tatajo:x\t"])
     command_k(mut f)
-    assert row_name(f.s, 0u64) == "Quit" && f.s.mac.rows.len() == 2u64
+    assert row_name(f.s, 0u64) == "Quit" && f.s.actions.rows.len() == 2u64
     // Lines that are not understood are left out.
     let e = quitting("quit", ["", "x\ty", "0\t1\tz\tNone\t", "505\t1\tz\t\t", SAFARI.clone()])
     assert quit_names(e.s) == ["Quit Safari"]

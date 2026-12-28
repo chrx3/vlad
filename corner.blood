@@ -1,0 +1,375 @@
+namespace vlad
+
+// The menu of ⌘K, in the lower right corner over the results, and the app one
+// was in, which paste goes to. What it lists is in "actions.blood": here is
+// where its lines go, how they move and how they are drawn. The results stay
+// still behind it, and its field is that of the launcher, moved into it.
+
+const CORNER_W: f32 = 300.0
+/// The most it takes, if the island leaves it that much.
+const CORNER_MOST: f32 = 300.0
+pub const CORNER_ROW: f32 = 30.0
+/// The room of the hairline between two groups, and that of a note.
+const CORNER_RULE: f32 = 9.0
+const CORNER_NOTE: f32 = 36.0
+/// The name over the lines, and the field with its hairline under them.
+const CORNER_TITLE: f32 = 30.0
+const CORNER_BOTTOM: f32 = 44.0
+const CORNER_INPUT: f32 = 30.0
+/// Between the menu and the right edge of the island, and its foot.
+const CORNER_AIR: f32 = 8.0
+/// The lines from the sides of the menu.
+const CORNER_SIDE: f32 = 6.0
+/// What shows of the line cut by the edge of a list longer than the menu.
+const CORNER_PEEK: f32 = 18.0
+/// The size it grows from, of the whole.
+const CORNER_FROM: f32 = 0.86
+
+/// The groups of the lines: what is done with the row, what keeps it at hand
+/// and what deletes or forces.
+pub const CORNER_DOES: u64 = 0u64
+pub const CORNER_KEEPS: u64 = 1u64
+pub const CORNER_ENDS: u64 = 2u64
+
+pub fn corner_group(code: u64) -> u64 {
+    if code == ACT_MAC_STAR || code == ACT_MAC_UP || code == ACT_MAC_DOWN || code == ACT_MAC_ALIAS || code == ACT_MAC_UNALIAS { CORNER_KEEPS }
+    else if code == ACT_QUIT || code == ACT_QUIT_FORCE || code == ACT_SNIPPET_DROP || code == ACT_QUICK_DELETE { CORNER_ENDS }
+    else { CORNER_DOES }
+}
+
+// ---- the app one was in ----
+
+/// The app that had the front as the launcher opened, by its name: read then,
+/// and never while drawing.
+pub struct Front {
+    ask: bool = false
+    app: str = ""
+}
+
+/// Reads it once per opening. Says whether there is something new to draw.
+pub fn feed_front(mut s: State) -> bool needs { Native } {
+    if !std.mem.replace(mut s.front.ask, false) || !s.launch || !s.want_open { return false }
+    let buf: Vec<u8> = []
+    for _i in 0u64..160u64 { buf.push(0u8) }
+    let n = Native.front_app(mut buf.items.slice_mut(0u64, 160u64))
+    s.front.app = std.text.from_utf8_lossy(buf.view_of()[0u64..n])
+    !s.front.app.is_empty()
+}
+
+/// What pasting says: where it goes, when it is known.
+pub fn paste_words(t: Tongue, app: str) -> str {
+    if app.is_empty() { say(t, "Paste", "Pegar") } else { say(t, "Paste in ${app}", "Pegar en ${app}") }
+}
+
+// ---- where it goes ----
+
+/// A menu, from the top of what is under the head of the island.
+@derive(Copy)
+pub struct CornerBox {
+    x: f32
+    y: f32
+    w: f32
+    h: f32
+    /// How much of its list shows.
+    view: f32
+}
+
+/// Where it is once grown, in a body that wide with "tall" under its head.
+pub fn corner_box(s: State, width: f32, tall: f32) -> CornerBox {
+    let w = whole(if width - 2.0 * CORNER_AIR < CORNER_W { width - 2.0 * CORNER_AIR } else { CORNER_W })
+    let bottom = tall - foot_of(s) - CORNER_AIR / 2.0
+    let room = if bottom - 2.0 < CORNER_MOST { bottom - 2.0 } else { CORNER_MOST }
+    let view = most(corner_cut(s, room - CORNER_TITLE - CORNER_BOTTOM), CORNER_ROW)
+    let h = whole(CORNER_TITLE + view + CORNER_BOTTOM)
+    CornerBox { x: width - CORNER_AIR - w, y: bottom - h, w, h, view }
+}
+
+/// How much of its list shows in that room: all of it, or down to the middle of
+/// a line, so that it is seen to go on.
+fn corner_cut(s: State, room: f32) -> f32 {
+    if s.actions.tall <= room { return s.actions.tall }
+    let cut = room
+    for r in s.actions.rows { if r.y + CORNER_PEEK <= room { cut = r.y + CORNER_PEEK } }
+    cut
+}
+
+/// As it is now, growing out of its corner.
+fn corner_now(s: State, width: f32, tall: f32) -> CornerBox {
+    let at = corner_box(s, width, tall)
+    let k = mix(CORNER_FROM, 1.0, s.actions.grow.x)
+    let w = whole(at.w * k)
+    let h = whole(at.h * k)
+    CornerBox { x: at.x + at.w - w, y: at.y + at.h - h, w, h, view: most(h - CORNER_TITLE - CORNER_BOTTOM, 0.0) }
+}
+
+fn corner_shows(s: State) -> f32 { smooth(clamp01(s.actions.grow.x * 1.5)) }
+
+/// How much of the results shows behind it.
+pub fn corner_dim(s: State) -> f32 { if s.actions.on { 1.0 - 0.55 * corner_shows(s) } else { 1.0 } }
+
+/// How much of its list shows, in the island as it is.
+fn corner_view_h(s: State) -> f32 {
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    corner_box(s, b.w, b.h - head_of(s)).view
+}
+
+// ---- its lines ----
+
+fn corner_at(s: State, key: u64) -> Option<u64> {
+    for i in 0u64..s.actions.rows.len() {
+        if s.mac.hits[s.actions.rows[i].hit].key == key { return .Some(i) }
+    }
+    .None
+}
+
+/// A hairline between two groups of lines.
+pub fn corner_rule(mut s: State, mut y: f32) {
+    s.actions.rules.push(y + whole(CORNER_RULE / 2.0))
+    y += CORNER_RULE
+}
+
+/// Whether that key is one of its lines.
+pub fn corner_holds(s: State, key: u64) -> bool { corner_at(s, key) is .Some(_) }
+
+fn corner_last(s: State) -> f32 { most(s.actions.tall - corner_view_h(s), 0.0) }
+
+/// Scrolls until the chosen line shows whole, with what is over it: the hairline
+/// of its group is not cut in two.
+fn corner_follow(mut s: State) {
+    let .Some(i) = corner_at(s, s.actions.picked) else { return }
+    let r = s.actions.rows[i]
+    let view = corner_view_h(s)
+    if r.y < s.actions.goal { s.actions.goal = if i == 0u64 { 0.0 } else { r.y } }
+    else if r.y + r.h > s.actions.goal + view { s.actions.goal = r.y + r.h - view }
+    s.actions.goal = clamp(s.actions.goal, 0.0, corner_last(s))
+    if s.calm { s.actions.scroll = Spring { x: s.actions.goal } }
+}
+
+pub fn corner_choose(mut s: State, i: u64) {
+    if i >= s.actions.rows.len() { return }
+    s.actions.picked = s.mac.hits[s.actions.rows[i].hit].key
+    corner_follow(mut s)
+}
+
+/// After the lines were made again: the chosen one stays, or the first is.
+pub fn corner_keep(mut s: State) {
+    if corner_at(s, s.actions.picked) is .None {
+        s.actions.picked = if s.actions.rows.is_empty() { 0u64 } else { s.mac.hits[s.actions.rows[0u64].hit].key }
+    }
+    s.actions.goal = clamp(s.actions.goal, 0.0, corner_last(s))
+}
+
+/// The arrows among its lines: up from the first goes to the last, and back.
+pub fn corner_move(mut s: State, way: Way) {
+    let n = s.actions.rows.len()
+    if n == 0u64 { return }
+    let i = if corner_at(s, s.actions.picked) is .Some(at) { at } else { 0u64 }
+    let step = std.f32.floor(corner_view_h(s) / CORNER_ROW).to_u32_sat().to_u64()
+    match way {
+        .Up => corner_choose(mut s, if i == 0u64 { n - 1u64 } else { i - 1u64 })
+        .Down => corner_choose(mut s, if i + 1u64 == n { 0u64 } else { i + 1u64 })
+        .PageUp => corner_choose(mut s, if i > step { i - step } else { 0u64 })
+        .PageDown => corner_choose(mut s, if i + step < n { i + step } else { n - 1u64 })
+        .Home => corner_choose(mut s, 0u64)
+        .End => corner_choose(mut s, n - 1u64)
+        .Left | .Right => {}
+    }
+}
+
+pub fn corner_scroll(mut s: State, dy: f32, precise: bool) {
+    s.actions.goal = clamp(s.actions.goal + dy, 0.0, corner_last(s))
+    if precise || s.calm { s.actions.scroll = Spring { x: s.actions.goal } }
+}
+
+// ---- how it moves ----
+
+/// Where the mark of the chosen line belongs, in the list.
+fn corner_mark(s: State) -> Option<f32> {
+    if corner_at(s, s.actions.picked) is .Some(i) { return .Some(s.actions.rows[i].y) }
+    .None
+}
+
+/// Its growth, its list and the mark of its chosen line. With less motion it is
+/// simply there.
+pub fn corner_step(mut s: State, dt: f32) {
+    if !s.actions.on { return }
+    s.actions.grow = if s.calm { Spring { x: 1.0 } } else { settle(s, s.actions.grow, 1.0, 420.0, 32.0, dt) }
+    if resting(s.actions.grow, 1.0, 0.004) { s.actions.grow = Spring { x: 1.0 } }
+    s.actions.scroll = pull_to(s.actions.scroll, s.actions.goal, 320.0, 36.0, dt)
+    let .Some(y) = corner_mark(s) else { return }
+    // It appears where it is.
+    s.actions.mark = if s.calm || s.actions.grow.x < 0.5 { Spring { x: y } } else { pull_to(s.actions.mark, y, 520.0, 42.0, dt) }
+}
+
+pub fn corner_moving(s: State) -> bool {
+    if !s.actions.on { return false }
+    let mark = if corner_mark(s) is .Some(y) { !resting(s.actions.mark, y, 0.3) } else { false }
+    !resting(s.actions.grow, 1.0, 0.004) || !resting(s.actions.scroll, s.actions.goal, 0.3) || mark
+}
+
+// ---- how it is drawn ----
+
+/// A press there closes the menu and does nothing else, or nothing at all. It is
+/// not a control, neither for the keyboard nor for VoiceOver: those have Escape.
+pub fn corner_press(mut v: ui.View<Msg>, closes: bool) {
+    v.on_input { move e =>
+        match e.kind {
+            .Down { .. } => .Send(if closes { Msg.Actions } else { Msg.Touch })
+            _ => .Pass
+        }
+    }
+}
+
+/// A line: its icon, what it does and its key.
+fn corner_row(s: State, mut v: ui.View<Msg>, h: MacHit, w: f32, y: f32) {
+    let key = h.key
+    let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.11)), radius: 8.0 }
+    v.col("${key}-at", place_at(CORNER_SIDE, y)) { mut v =>
+        v.stack("${key}", ui.Box { w: .Fixed(w), h: .Fixed(CORNER_ROW) }) { mut v =>
+            let spoken = if h.about.is_empty() { h.name.clone() } else { "${h.name}, ${h.about}" }
+            named(mut v, "row", spoken, w, CORNER_ROW, face, Msg.MacOpen { key })
+            if s.typing && s.actions.picked == key { v.describe(ui.SELECTED, say(s.tongue, "selected", "elegida")) }
+            if mac_icon_of(s, key) is .Some(image) {
+                v.col("icon-at", place_at(6.0, 5.0)) { mut v =>
+                    v.image_styled("icon", ui.Size { w: 20.0, h: 20.0 }, image, v.style(ui.Style { fade_enter: true }))
+                    v.decorative()
+                }
+            }
+            let font = ui.Font.sized(12.0, ui.FACE_MEDIUM)
+            let cap = if h.about.is_empty() { 0.0 } else { most(whole(v.measure_text(h.about, font)) + 10.0, 22.0) }
+            let (end, cut) = fit_end(mut v, h.name, ui.Font.sized(13.0, ui.FACE_REGULAR), w - 34.0 - cap - 14.0)
+            let name = if cut { "${h.name[0u64..end]}…" } else { h.name.clone() }
+            line_at(mut v, "label", 34.0, 7.0, name, 13.0, ui.FACE_REGULAR, 0.92)
+            v.decorative()
+            if !h.about.is_empty() {
+                let plate = v.style(ui.Style { bg: .Some(veil(0.16)), radius: 5.0 })
+                let ink = v.style(ui.Style { color: .Some(white(0.92)), font: ui.Font.aligned(12.0, ui.FACE_MEDIUM, .Center), skip_text_measure: true })
+                v.col("keys-at", place_at(w - cap - 6.0, 6.0)) { mut v =>
+                    v.col("keys", ui.Box { style: plate, w: .Fixed(cap), h: .Fixed(18.0), justify: .Center }) { mut v =>
+                        v.decorative()
+                        v.text_box("t", h.about, .Fill, .Hug, ink)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Its lines, under the name of what they are about: what shows, clipped.
+fn corner_list(s: State, mut v: ui.View<Msg>, at: CornerBox) {
+    let from = s.actions.scroll.x
+    let clip = v.style(ui.Style { clip_children: true })
+    v.col("list-at", place_at(0.0, CORNER_TITLE)) { mut v =>
+        v.stack("list", ui.Box { style: clip, w: .Fixed(at.w), h: .Fixed(at.view) }) { mut v =>
+            let wide = at.w - 2.0 * CORNER_SIDE
+            if corner_mark(s) is .Some(_) {
+                let frame = v.style(ui.Style { bg: .Some(veil(0.07)), radius: 8.0, border_w: 1.5, border: .Some(veil(0.92)) })
+                v.col("chosen-at", place_at(CORNER_SIDE, whole(most(s.actions.mark.x - from, 0.0)))) { mut v =>
+                    v.col("chosen", ui.Box { style: frame, w: .Fixed(wide), h: .Fixed(CORNER_ROW) }) { mut v => v.decorative() }
+                }
+            }
+            let line = v.style(ui.Style { bg: .Some(veil(0.16)) })
+            for i in 0u64..s.actions.rules.len() {
+                let y = s.actions.rules[i] - from
+                if y < 0.0 || y > at.view { continue }
+                v.col("rule${i}-at", place_at(14.0, whole(y))) { mut v =>
+                    v.col("rule${i}", ui.Box { style: line, w: .Fixed(at.w - 28.0), h: .Fixed(1.0) }) { mut v => v.decorative() }
+                }
+            }
+            for r in s.actions.rows {
+                let y = r.y - from
+                // A line that starts under the edge is not declared at all.
+                if y + r.h <= 0.0 || y >= at.view { continue }
+                corner_row(s, mut v, s.mac.hits[r.hit], wide, whole(y))
+            }
+            if !s.actions.note.is_empty() {
+                let ink = v.style(ui.Style { color: .Some(white(0.72)), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
+                v.col("note-at", place_at(14.0, whole(s.actions.note_y - from))) { mut v =>
+                    v.col("note", ui.Box { w: .Fixed(at.w - 28.0), h: .Fixed(CORNER_NOTE), justify: .Center }) { mut v =>
+                        v.text_box("t", s.actions.note, .Fixed(at.w - 28.0), .Hug, ink)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The menu, over the results: "tall" is what is under the head of a body that
+/// wide. A press anywhere else over them only closes it.
+pub fn corner_view(s: State, mut v: ui.View<Msg>, b: Pane, tall: f32) {
+    let .Some(over) = s.actions.over else { return }
+    let clear = v.style(ui.Style { bg: .Some(veil(0.0)) })
+    v.rect("corner-out", ui.Box { style: clear, w: .Fixed(b.w), h: .Fixed(most(tall - foot_of(s), 0.0)) })
+    v.decorative()
+    corner_press(mut v, true)
+    let at = corner_now(s, b.w, tall)
+    let shows = corner_shows(s)
+    // Dark enough to be read over the list, which shows through it blurred.
+    let panel = v.style(ui.Style {
+        overlay: true, blocks_input: false, frost: 1.0, bg: .Some(shade(if s.plain { 0.94 } else { 0.7 }))
+        radius: 14.0, border_w: 1.0, border: .Some(veil(0.22)), shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.35
+        clip_children: true, opacity: most(shows, UNSEEN)
+    })
+    v.col("corner-at", place_at(at.x, at.y)) { mut v =>
+        v.stack("corner", ui.Box { style: panel, w: .Fixed(at.w), h: .Fixed(at.h) }) { mut v =>
+            // A press between its lines is not one outside.
+            v.rect("base", ui.Box { style: clear, w: .Fixed(at.w), h: .Fixed(at.h) })
+            v.decorative()
+            corner_press(mut v, false)
+            let name = about_whom(s.tongue, over)
+            let font = ui.Font.sized(12.0, ui.FACE_SEMIBOLD)
+            let (end, cut) = fit_end(mut v, name, font, at.w - 28.0)
+            let title = if cut { "${name[0u64..end]}…" } else { name.clone() }
+            line_at(mut v, "about", 14.0, 10.0, title, 12.0, ui.FACE_SEMIBOLD, 0.72)
+            corner_list(s, mut v, at)
+            let line = v.style(ui.Style { bg: .Some(veil(0.16)) })
+            v.col("base-line-at", place_at(0.0, at.h - CORNER_BOTTOM + 4.0)) { mut v =>
+                v.col("base-line", ui.Box { style: line, w: .Fixed(at.w), h: .Fixed(1.0) }) { mut v => v.decorative() }
+            }
+        }
+        v.on_input { move e =>
+            match e.kind {
+                .Wheel { dy, precise, .. } => .Send(Msg.Scroll { dy, precise })
+                _ => .Pass
+            }
+        }
+    }
+}
+
+/// The head of the island and the field while the menu is open: what was looked
+/// for stays up there as it was, and the field, the same one and with the same
+/// keyboard, goes to the foot of the menu.
+pub fn corner_field(s: State, mut v: ui.View<Msg>, b: Pane) {
+    let spot = spots(s, b)
+    let head = head_of(s)
+    let clear = v.style(ui.Style { bg: .Some(veil(0.0)) })
+    v.stack("search-was", ui.Box { pad: ui.Insets { left: b.x, top: b.y, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.rect("out", ui.Box { style: clear, w: .Fixed(b.w), h: .Fixed(head) })
+        v.decorative()
+        corner_press(mut v, true)
+        let was = v.style(ui.Style { bg: .Some(veil(0.08)), corners: .Capsule, opacity: most(spot.show, 0.004) })
+        v.col("was-at", place_at(spot.search_x, spot.search_y)) { mut v =>
+            v.row("was", ui.Box { style: was, w: .Fixed(spot.search_w), h: .Fixed(spot.search_h), align: .Center, pad: ui.Insets { left: 40.0, top: 0.0, right: 10.0, bottom: 0.0 } }) { mut v =>
+                v.decorative()
+                if s.query.is_empty() { label(mut v, "t", say(s.tongue, "Search apps, files and copies", "Busca apps, archivos y copias"), 17.0, ui.FACE_REGULAR, 0.5) }
+                else { label(mut v, "t", s.query, 17.0, ui.FACE_REGULAR, 1.0) }
+            }
+        }
+    }
+    let at = corner_now(s, b.w, b.h - head)
+    let fade = v.style(ui.Style { overlay: true, blocks_input: false, opacity: most(corner_shows(s), 0.004) })
+    let x = b.x + at.x + CORNER_AIR
+    let y = b.y + head + at.y + at.h - CORNER_INPUT - 5.0
+    v.stack("search-at", ui.Box { style: fade, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 } }) { mut v =>
+        let ink = v.style(ui.Style {
+            pad: ui.Insets { left: 10.0, top: 6.0, right: 10.0, bottom: 6.0 }
+            bg: .Some(veil(0.1)), hover_bg: .Some(veil(0.1)), pressed_bg: .Some(veil(0.1)), radius: 9.0
+            color: .Some(white(1.0)), font: ui.Font.sized(13.0, ui.FACE_REGULAR)
+        })
+        v.field("search", actions_hint(s), field_text(s), ui.FieldSpec { w: .Fixed(at.w - 2.0 * CORNER_AIR), h: .Fixed(CORNER_INPUT), style: ink }, |move text| Msg.Query(move text))
+        // The field edits with these keys unless they are bound to it.
+        if s.want_open && !covered(s) { launch_arrows(mut v, true) }
+        deed_field(s, mut v)
+    }
+}

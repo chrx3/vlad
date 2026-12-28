@@ -120,6 +120,21 @@ static void look(pid_t target, double until, BOOL ready) {
     }
 }
 
+uint64_t vlad_app_name(NSString *name, pid_t pid, uint8_t *out, size_t cap) {
+    if (!name.length || pid <= 0 || pid == getpid()) return 0;
+    NSUInteger used = 0;
+    [name getBytes:out maxLength:cap usedLength:&used encoding:NSUTF8StringEncoding options:0
+        range:NSMakeRange(0, name.length) remainingRange:NULL];
+    return used;
+}
+
+uint64_t vlad_front_app(uint8_t *out, size_t cap) {
+    @autoreleasepool {
+        NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+        return vlad_app_name(front.localizedName, front.processIdentifier, out, cap);
+    }
+}
+
 uint64_t vlad_paste(void) {
     @autoreleasepool {
         // Taken at once, while the launcher still has the keyboard and has not

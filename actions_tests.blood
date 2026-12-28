@@ -7,27 +7,27 @@ fn command_k(mut d: Desk) { command(mut d, ui.KeyIn.Char { ch: 107u32 }) }
 /// The words of the rows in view of the list, in order.
 fn rows_said(s: State) -> str {
     let out: Vec<str> = []
-    for i in 0u64..s.mac.rows.len() { out.push(row_name(s, i)) }
+    for i in 0u64..corner_rows(s).len() { out.push(row_name(s, i)) }
     std.text.join(out, "|")
 }
 
 /// Moves the choice to the row of that name.
 fn go_down_to(mut d: Desk, name: str) {
-    for _i in 0u64..d.s.mac.rows.len() {
+    for _i in 0u64..corner_rows(d.s).len() {
         if chosen_name(d.s) == name { break }
         press(mut d, ui.KeyIn.Down)
     }
     assert chosen_name(d.s) == name
 }
 
-test "Command and K list what can be done with the chosen row, in the same island" {
+test "Command and K list what can be done with the chosen row, over the results" {
     let d = launched(0u64)
     command_k(mut d)
     assert d.s.actions.on && d.s.want_open && d.s.launch && d.s.typing && d.s.mac.orders.is_empty()
     assert rows_said(d.s) == "Open|Show in Finder|Quick Look|Copy|Copy Path|Add to Favorites|Set Alias…"
-    assert d.s.mac.heads.len() == 1u64 && d.s.mac.heads[0u64].text == "Safari" && chosen_name(d.s) == "Open"
+    assert about_whom(d.s.tongue, d.s.actions.over ?? return) == "Safari" && chosen_name(d.s) == "Open" && d.s.mac.rows.len() == 13u64
     // Its keys are beside each.
-    assert d.s.mac.hits[d.s.mac.rows[1u64].hit].about == "⌘⏎"
+    assert d.s.mac.hits[d.s.actions.rows[1u64].hit].about == "⌘⏎"
     command_k(mut d)
     assert !d.s.actions.on && d.s.want_open && chosen_name(d.s) == "Safari" && d.s.mac.rows.len() == 13u64
 }
@@ -57,11 +57,11 @@ test "typing filters the actions, and Escape goes back one step at a time" {
     types(mut d, "copy pa")
     assert d.s.query == "saf" && d.s.actions.text == "copy pa" && rows_said(d.s) == "Copy Path" && chosen_name(d.s) == "Copy Path"
     types(mut d, "zz")
-    assert d.s.mac.rows.is_empty() && d.s.mac.note == "No such action"
+    assert d.s.actions.rows.is_empty() && d.s.actions.note == "No such action"
     press(mut d, ui.KeyIn.Enter)
     assert d.s.actions.on && d.s.want_open && d.s.mac.orders.is_empty()
     press(mut d, ui.KeyIn.Escape)
-    assert d.s.actions.on && d.s.actions.text.is_empty() && d.s.mac.rows.len() == 7u64
+    assert d.s.actions.on && d.s.actions.text.is_empty() && d.s.actions.rows.len() == 7u64
     press(mut d, ui.KeyIn.Escape)
     assert !d.s.actions.on && d.s.want_open && d.s.query == "saf" && chosen_name(d.s) == "Safari"
     // The field is the search again, and what is typed goes after what was there.
@@ -109,7 +109,7 @@ test "a row of the list answers to a click, and has no menu of its own" {
     let l = layout(d.s)
     let b = if on_edge(d.s) { l.edge } else { l.drop }
     assert mac_at(d.s, b.x + 60.0, b.y + head_of(d.s) + mac_top(d.s) + d.s.mac.rows[0u64].y + 20.0) == 0u64
-    let key = d.s.mac.hits[d.s.mac.rows[0u64].hit].key
+    let key = d.s.mac.hits[d.s.actions.rows[0u64].hit].key
     send(mut d.s, Msg.MacOpen { key })
     assert !d.s.want_open && d.s.mac.orders.len() == 1u64
 }
@@ -124,7 +124,7 @@ test "opening the launcher again starts on the results" {
     assert d.s.launch && !d.s.actions.on && d.s.query.is_empty()
 }
 
-test "the list fits the smallest island and every action can be reached" {
+test "the menu fits the smallest island and every action can be reached" {
     let s = closed(0u64, PANEL_W)
     s.screen = Screen { notch_w: 185.0, notch_h: 32.0, vw: MIN_W, vh: MIN_H, center_x: MIN_W / 2.0, top: MIN_H }
     let d = desk(move s)
@@ -136,8 +136,12 @@ test "the list fits the smallest island and every action can be reached" {
     press(mut d, ui.KeyIn.Up)
     still(mut d)
     assert chosen_name(d.s) == "Set Alias…"
-    let y = mac_top(d.s) + d.s.mac.rows[d.s.mac.place].y - d.s.scroll.x
-    assert y >= 0.0 && y + LAUNCH_ROW <= view_h(d.s) + 0.5
+    let l = layout(d.s)
+    let b = if on_edge(d.s) { l.edge } else { l.drop }
+    let at = corner_box(d.s, b.w, b.h - head_of(d.s))
+    assert at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= b.w && at.y + at.h <= b.h - head_of(d.s) - foot_of(d.s)
+    let y = d.s.actions.rows[d.s.actions.rows.len() - 1u64].y - d.s.actions.scroll.x
+    assert y >= -0.5 && y + CORNER_ROW <= at.view + 0.5
     // The foot keeps what opens the list and Enter.
     command_k(mut d)
     let h = listen(d.s)

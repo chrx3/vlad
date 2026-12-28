@@ -103,7 +103,7 @@ test "the list of actions runs it or shows it in the app" {
     command_k(mut d)
     assert d.s.actions.on && chosen_name(d.s) == "Run"
     let found = false
-    for i in 0u64..d.s.mac.rows.len() { if row_name(d.s, i) == "Open in Shortcuts" { found = true } }
+    for i in 0u64..corner_rows(d.s).len() { if row_name(d.s, i) == "Open in Shortcuts" { found = true } }
     assert found
     send(mut d.s, Msg.Act { code: ACT_RECIPE_OPEN })
     assert !d.s.want_open && d.s.recipes.go.is_empty() && d.s.recipes.open == .Some("${ONE}\tSunrise lights")

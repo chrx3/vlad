@@ -387,6 +387,9 @@ fn action_screens(mut out: Vec<str>, t: Tongue) {
     let _ = actions_take(mut s, Msg.Actions, mut cmds)
     assert s.actions.on
     written(mut out, s)
+    // The menu scrolls: its last lines too.
+    corner_scroll(mut s, 999.0, true)
+    written(mut out, s)
     for typed in ["zzz", ""] {
         let _ = actions_take(mut s, Msg.Query(typed.clone()), mut cmds)
         written(mut out, s)
