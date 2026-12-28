@@ -80,6 +80,7 @@ extern service Native {
     fn mac_look(path: [u8]) -> u64 = "vlad_mac_look";
     fn mac_looking() -> u64 = "vlad_mac_looking";
     fn mac_run(what: [u8]) -> u64 = "vlad_mac_run";
+    fn paste() -> u64 = "vlad_paste";
     fn hotkey_used(code: u64, held: u64) -> u64 = "vlad_hotkey_used";
     fn convert_select(kind: u64, what: [u8], named: [u8]) -> u64 = "vlad_select";
     fn convert_offer(mut out: [u8]) -> u64 = "vlad_offer";
@@ -259,6 +260,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     s.favourites = load_favourites(home)
 
     s.quicks = load_quicks(home)
+    s.snippets.list = load_snippets(home)
     s.past.list = load_past(home)
     // The native side writes in the same language: see "native/tongue.m".
     let spoken = tell_tongue(s.tongue)

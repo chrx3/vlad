@@ -1,0 +1,377 @@
+namespace vlad
+
+// Texts of one's own found by a name. One is made from a text copy, in the list
+// of ⌘K, and the launcher copies or pastes it with what it holds between braces
+// filled in. Vlad never listens to the keyboard: nothing expands while typing in
+// other apps. Pure but for the file "fragmentos" and the copy it reads.
+
+pub struct Snippet {
+    name: str
+    text: str
+}
+
+pub struct Snippets {
+    list: Vec<Snippet> = []
+    /// The copy being kept and the name given to it: see "Order.Keep".
+    clip: u64 = 0u64
+    name: str = ""
+}
+
+const SNIPPETS_MOST: u64 = 200u64
+/// In characters.
+const SNIPPET_LONG: u64 = 10000u64
+const SNIPPET_NAME_LONG: u64 = 40u64
+/// As much of its text as its second line says.
+const SNIPPET_SHOWN: u64 = 48u64
+
+pub const ACT_SNIPPET_SAVE: u64 = 51u64
+/// The row that keeps what was written as name.
+pub const ACT_SNIPPET_NAME: u64 = 52u64
+pub const ACT_SNIPPET_DROP: u64 = 53u64
+
+/// "path" of the row that says how one is made; no name of one can be read there.
+const SNIPPET_HELP: str = "fragmento:help"
+const SNIPPET_WORDS: [str; 4] = ["snippet", "snippets", "fragmento", "fragmentos"]
+
+// ---- the names ----
+
+/// As a name is written in the field: one line, and not too long.
+pub fn name_typed(text: str) -> str {
+    let out = ""
+    let n = 0u64
+    for ch in text.chars() {
+        if n == SNIPPET_NAME_LONG { break }
+        let c: u32 = ch
+        std.text.push_scalar(mut out, if c < 32u32 || c == 127u32 { 32u32 } else { c })
+        n += 1u64
+    }
+    out
+}
+
+fn chars_of(text: str) -> u64 {
+    let n = 0u64
+    for _ch in text.chars() { n += 1u64 }
+    n
+}
+
+/// Told apart without case or accents.
+fn snippet_at(list: Vec<Snippet>, name: str) -> Option<u64> {
+    let key = fold(name)
+    for i in 0u64..list.len() { if fold(list[i].name) == key { return .Some(i) } }
+    .None
+}
+
+/// Puts one in the place of that of its name, or at the end. False when there is
+/// no room.
+fn set_snippet(mut list: Vec<Snippet>, one: Snippet) -> bool {
+    if snippet_at(list, one.name) is .Some(i) {
+        list[i] = Snippet { name: one.name.clone(), text: one.text.clone() }
+        return true
+    }
+    if list.len() >= SNIPPETS_MOST { return false }
+    list.push(Snippet { name: one.name.clone(), text: one.text.clone() })
+    true
+}
+
+// ---- what is filled in ----
+
+/// "December 28, 2026" or "28 de diciembre de 2026".
+fn snippet_date(t: Tongue, now: u64) -> str {
+    let (y, m, d) = civil(now / DAY)
+    if t == Tongue.English {
+        let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        return "${months[m - 1u64]} ${d}, ${y}"
+    }
+    let months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+    "${d} de ${months[m - 1u64]} de ${y}"
+}
+
+/// The text with {date}, {time} and {clipboard}, or their names in Spanish,
+/// filled in. Anything else stays, and what is brought in is not looked at.
+pub fn fill_in(text: str, t: Tongue, now: u64, clipboard: str) -> str {
+    let out = ""
+    let from = 0u64
+    let i = 0u64
+    while i < text.len() {
+        if text.byte(i) != 123u8 {
+            i += 1u64
+            continue
+        }
+        let end = i + 1u64
+        while end < text.len() && end - i <= 13u64 && text.byte(end) != 125u8 { end += 1u64 }
+        if end >= text.len() || text.byte(end) != 125u8 {
+            i += 1u64
+            continue
+        }
+        let word = text[i + 1u64..end].clone()
+        let value: Option<str> = if word == "date" || word == "fecha" { .Some(snippet_date(t, now)) }
+            else if word == "time" || word == "hora" { .Some(hour(now)) }
+            else if word == "clipboard" || word == "portapapeles" { .Some(clipboard.clone()) }
+            else { .None }
+        if value is .Some(v) {
+            out.push(text[from..i])
+            out.push(v)
+            from = end + 1u64
+            i = end + 1u64
+        } else {
+            i += 1u64
+        }
+    }
+    out.push(text[from..text.len()])
+    out
+}
+
+/// The text of the one of that name, filled in.
+pub fn snippet_text(s: State, name: str, clipboard: str) -> Option<str> {
+    let .Some(i) = snippet_at(s.snippets.list, name) else { return .None }
+    .Some(fill_in(s.snippets.list[i].text, s.tongue, s.now, clipboard))
+}
+
+/// The latest copy of text in the history.
+fn latest_text(s: State) -> Option<u64> {
+    // One just copied again only takes its place when the panel opens.
+    if find(s.history, s.rising) is .Some(i) && s.history.clips[i].kind == Kind.Text { return .Some(i) }
+    let i = s.history.clips.len()
+    while i > 0u64 {
+        i -= 1u64
+        if s.history.clips[i].kind == Kind.Text { return .Some(i) }
+    }
+    .None
+}
+
+/// The text last copied, whole, empty if none.
+pub fn last_copied(s: State, home: str) -> str needs { std.sys.Fs } {
+    let .Some(i) = latest_text(s) else { return "" }
+    std.text.from_utf8_lossy(content_of(s.history.clips[i], home).view_of())
+}
+
+// ---- the rows ----
+
+/// The start of its text, on one line and without emoji: Blood draws none there.
+fn snippet_shown(text: str) -> str {
+    let line = gist(text, 0u64)
+    let out = ""
+    let n = 0u64
+    for ch in line.chars() {
+        if n == SNIPPET_SHOWN {
+            out.push("…")
+            break
+        }
+        let one = ""
+        std.text.push_scalar(mut one, ch)
+        if has_emoji(one) { continue }
+        out.push(one)
+        n += 1u64
+    }
+    out.trim().clone()
+}
+
+fn snippet_hit(one: Snippet) -> MacHit {
+    MacHit {
+        key: mac_key("vlad:snippet:${fold(one.name)}"), kind: MacKind.Snippet, name: one.name.clone(), path: one.name.clone()
+        icon: "symbol:text.quote", about: snippet_shown(one.text)
+    }
+}
+
+pub fn about_snippets(h: MacHit) -> bool { h.kind == MacKind.Command && h.path == SNIPPET_HELP }
+
+fn help_hit(s: State) -> MacHit {
+    let t = s.tongue
+    let about = if latest_text(s) is .Some(_) { say(t, "⏎ names your last copy, or use ⌘K on a text copy", "⏎ nombra tu última copia, o usa ⌘K en otra") }
+        else { say(t, "Copy a text, find it here and press ⌘K", "Copia un texto, búscalo aquí y pulsa ⌘K") }
+    MacHit {
+        key: mac_key("vlad:snippet:help"), kind: MacKind.Command, name: say(t, "Create a Snippet", "Crear un fragmento")
+        path: SNIPPET_HELP.clone(), icon: "symbol:text.quote", about
+    }
+}
+
+/// Puts the one whose name is all that was typed, and gives those that only
+/// start so, or all of them and how to make one when they are asked for: they go
+/// after the apps, with "put_snippets".
+pub fn add_snippets(mut s: State, typed: str, mut y: f32) -> Vec<u64> {
+    let key = fold(typed)
+    let asked = false
+    for word in SNIPPET_WORDS { if key == word { asked = true } }
+    let exact: Option<MacHit> = .None
+    let near: Vec<MacHit> = []
+    if asked { near.push(help_hit(s)) }
+    for one in s.snippets.list {
+        let name = fold(one.name)
+        if name == key { exact = .Some(snippet_hit(one)) }
+        else if asked || name.starts_with(key) { near.push(snippet_hit(one)) }
+    }
+    if exact is .Some(h) {
+        let at = add_own(mut s, h.clone())
+        put_row(mut s, at, mut y)
+    }
+    let out: Vec<u64> = []
+    for h in near { out.push(add_own(mut s, h.clone())) }
+    out
+}
+
+/// Slips them in after the last app, and never before the first "sure" rows,
+/// those asked for by name.
+pub fn put_snippets(mut s: State, list: Vec<u64>, sure: u64, mut y: f32) {
+    if list.is_empty() { return }
+    let at = sure
+    for i in sure..s.mac.rows.len() { if s.mac.hits[s.mac.rows[i].hit].kind == MacKind.App { at = i + 1u64 } }
+    let top = if at < s.mac.rows.len() { s.mac.rows[at].y } else { y }
+    let tall = list.len().to_f32() * MAC_ROW
+    let next: Vec<MacRow> = []
+    for i in 0u64..at { next.push(s.mac.rows[i]) }
+    for i in 0u64..list.len() { next.push(MacRow { hit: list[i], y: top + i.to_f32() * MAC_ROW }) }
+    for i in at..s.mac.rows.len() { next.push(MacRow { hit: s.mac.rows[i].hit, y: s.mac.rows[i].y + tall }) }
+    s.mac.rows = move next
+    y += tall
+}
+
+// ---- what is done ----
+
+/// Enter on a snippet copies it; on the row that says how, names the last copy.
+/// False for any other row.
+pub fn snippet_run(mut s: State, i: u64) -> bool {
+    if about_snippets(s.mac.hits[i]) {
+        name_latest(mut s)
+        return true
+    }
+    if s.mac.hits[i].kind != MacKind.Snippet { return false }
+    let key = s.mac.hits[i].key
+    s.putting = Putting { snippet: s.mac.hits[i].path.clone() }
+    put_away(mut s, key)
+    true
+}
+
+/// Opens the field that asks for the name of the last copy.
+fn name_latest(mut s: State) {
+    let .Some(i) = latest_text(s) else { return }
+    let hit = clip_hit(s, s.history.clips[i])
+    actions_open(mut s)
+    if !s.actions.on { return }
+    s.actions.over = .Some(move hit)
+    actions_name_snippet(mut s)
+}
+
+/// The copy of the history a row is, if it is a text that can be kept.
+pub fn keepable(s: State, h: MacHit) -> Option<u64> {
+    if h.kind != MacKind.Clip { return .None }
+    let id = number(h.path)
+    let .Some(i) = find(s.history, id) else { return .None }
+    let c = s.history.clips[i]
+    if c.kind != Kind.Text || c.bytes > 4u64 * SNIPPET_LONG { return .None }
+    .Some(id)
+}
+
+/// What the list says while the name is written: the row that saves it.
+pub fn snippet_naming(s: State) -> Option<str> {
+    let t = s.tongue
+    let name = s.actions.text.trim().clone()
+    if name.is_empty() { return .None }
+    if snippet_at(s.snippets.list, name) is .Some(_) { return .Some(say(t, "Replace Snippet “${name}”", "Reemplazar fragmento “${name}”")) }
+    if s.snippets.list.len() >= SNIPPETS_MOST { return .None }
+    .Some(say(t, "Save Snippet “${name}”", "Guardar fragmento “${name}”"))
+}
+
+/// And what it says under it.
+pub fn snippet_note(s: State) -> str {
+    let t = s.tongue
+    if s.actions.text.trim().is_empty() { return say(t, "A name to find it by, up to 40 characters", "Un nombre para encontrarlo, hasta 40 caracteres") }
+    if snippet_naming(s) is .None { return say(t, "No room: delete one first, 200 at most", "No caben más: borra uno, 200 como máximo") }
+    ""
+}
+
+/// Asks for the copy to be read and kept under that name. False if there is no
+/// name to save yet.
+pub fn keep_snippet(mut s: State) -> bool {
+    let .Some(over) = s.actions.over else { return false }
+    if snippet_naming(s) is .None { return false }
+    let .Some(id) = keepable(s, over) else { return false }
+    s.snippets.clip = id
+    s.snippets.name = s.actions.text.trim().clone()
+    s.orders.push(Order.Keep)
+    true
+}
+
+/// Does "Order.Keep": the copy, which may be in a file of its own, under its
+/// name. Its row says how it went.
+pub fn keep_obey(mut s: State, home: str) needs { std.sys.Fs, std.sys.Stdio } {
+    let id = s.snippets.clip
+    let name = std.mem.replace(mut s.snippets.name, "")
+    s.snippets.clip = 0u64
+    let .Some(i) = find(s.history, id) else { s.said = SAID_GONE; return }
+    let text = std.text.from_utf8_lossy(content_of(s.history.clips[i], home).view_of())
+    if text.is_empty() { s.said = SAID_GONE }
+    else if chars_of(text) > SNIPPET_LONG { s.said = SAID_TOO_LONG }
+    else if set_snippet(mut s.snippets.list, Snippet { name, text }) {
+        s.said = SAID_KEPT
+        if !save_snippets(home, s.snippets.list) { std.sys.Stdio.eprintln("vlad: could not save the snippets") }
+        mac_show(mut s)
+    } else { s.said = SAID_NO_ROOM }
+}
+
+pub fn drop_snippet(mut s: State, name: str) {
+    let left: Vec<Snippet> = []
+    for one in s.snippets.list { if one.name != name { left.push(Snippet { name: one.name.clone(), text: one.text.clone() }) } }
+    s.snippets.list = move left
+    s.orders.push(Order.Snippets)
+    mac_show(mut s)
+}
+
+// ---- the file ----
+
+pub fn snippets_text(list: Vec<Snippet>) -> str {
+    let out = ""
+    for one in list {
+        escape(one.name, mut out)
+        out.push("\t")
+        escape(one.text, mut out)
+        out.push("\n")
+    }
+    out
+}
+
+/// A line that is not understood is left out.
+pub fn parse_snippets(text: str) -> Vec<Snippet> {
+    let out: Vec<Snippet> = []
+    for line in text.split("\n") {
+        let f = line.split("\t")
+        if f.len() != 2u64 { continue }
+        let name = unescape(f[0u64])
+        let body = unescape(f[1u64])
+        if name.trim().is_empty() || name_typed(name) != name || body.is_empty() || chars_of(body) > SNIPPET_LONG { continue }
+        let _ = set_snippet(mut out, Snippet { name, text: body })
+    }
+    out
+}
+
+pub fn load_snippets(home: str) -> Vec<Snippet> needs { std.sys.Fs } {
+    if home.is_empty() { return [] }
+    let raw: Vec<u8> = try { std.sys.Fs.read("${home}/fragmentos")? } catch { _ => [] }
+    parse_snippets(std.text.from_utf8_lossy(raw.view_of()))
+}
+
+/// Whole and swapped, and only this user's to read. With nothing to keep there
+/// is no file.
+pub fn save_snippets(home: str, list: Vec<Snippet>) -> bool needs { std.sys.Fs } {
+    if home.is_empty() { return true }
+    let path = "${home}/fragmentos"
+    let fresh = "${path}.nuevo"
+    if list.is_empty() {
+        return try {
+            if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+            true
+        } catch { _ => false }
+    }
+    let _ = try { std.sys.Fs.remove(fresh)?; true } catch { _ => false }
+    let whole = try {
+        let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(fresh), .Append, 384u32)?
+        let wrote = try {
+            std.sys.Fs.write_all(fd, std.bytes.of_str(snippets_text(list)))?
+            std.sys.Fs.sync(fd, std.os.SyncMode.Ordered)?
+            true
+        } catch { _ => false }
+        std.sys.Fs.close(move fd)?
+        wrote
+    } catch { _ => false }
+    if !whole { return false }
+    try { std.sys.Fs.rename(fresh, path)?; true } catch { _ => false }
+}

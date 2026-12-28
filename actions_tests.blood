@@ -36,7 +36,7 @@ test "each kind of row has its own list" {
     let d = launched(0u64)
     types(mut d, "12*1.5")
     command_k(mut d)
-    assert rows_said(d.s) == "Copy|Copy Without Closing"
+    assert rows_said(d.s) == "Copy|Copy Without Closing|Paste"
     press(mut d, ui.KeyIn.Escape)
     let e = launched(0u64)
     types(mut e, "lock")

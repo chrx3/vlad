@@ -45,6 +45,10 @@ pub const SAID_UNREADABLE: u64 = 4u64
 pub const SAID_PREPARING: u64 = 5u64
 pub const SAID_IGNORED: u64 = 6u64
 pub const SAID_GONE: u64 = 7u64
+// Of a snippet: see snippets.blood.
+pub const SAID_KEPT: u64 = 8u64
+pub const SAID_TOO_LONG: u64 = 9u64
+pub const SAID_NO_ROOM: u64 = 10u64
 
 /// A reading this slow is the first one, which readies the model.
 pub const SLOW_MS: i64 = 2000i64
@@ -57,6 +61,9 @@ pub fn said_words(t: Tongue, said: u64) -> str {
     else if said == SAID_PREPARING { say(t, "Getting ready…", "Preparando la lectura…") }
     else if said == SAID_IGNORED { say(t, "No longer saved", "Desde ahora no se guarda") }
     else if said == SAID_GONE { say(t, "Not there any more", "Ya no está") }
+    else if said == SAID_KEPT { say(t, "Snippet saved", "Fragmento guardado") }
+    else if said == SAID_TOO_LONG { say(t, "Too long for a snippet", "Muy largo para fragmento") }
+    else if said == SAID_NO_ROOM { say(t, "No room for another snippet", "No caben más fragmentos") }
     else if said >= SAID_DEED { deed_words(t, said) }
     else if said >= ACT_CUT { improve_words(t, said) }
     else { say(t, "Copied", "Copiado") }

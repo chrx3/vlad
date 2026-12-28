@@ -32,7 +32,8 @@ enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DE
     VLAD_DEED_MIC_MUTED = 5, VLAD_DEED_MIC_ON = 6, VLAD_DEED_NO_MIC = 7, VLAD_DEED_SHOWN = 8, VLAD_DEED_HIDDEN = 9,
     VLAD_DEED_FINDER_LATER = 10, VLAD_DEED_EJECTED = 11, VLAD_DEED_NO_DISKS = 12, VLAD_DEED_DISK_BUSY = 13,
     VLAD_DEED_AWAKE = 14, VLAD_DEED_SLEEPS = 15, VLAD_DEED_NOT_AWAKE = 16, VLAD_DEED_NOT_ALLOWED = 17,
-    VLAD_DEED_NO_APPEARANCE = 18, VLAD_DEED_FAILED = 19, VLAD_DEED_NO_REACH = 20 };
+    VLAD_DEED_NO_APPEARANCE = 18, VLAD_DEED_FAILED = 19, VLAD_DEED_NO_REACH = 20,
+    VLAD_DEED_PASTE_BY_HAND = 25 };
 // Out, with its version as one number; none newer; nobody answered; how much of it
 // is here, of 100; it could not be; only by hand, and its page is open; and that
 // this one is the new one.
@@ -151,6 +152,20 @@ float vlad_volume_step(float now, int way);
 BOOL vlad_may_eject(NSDictionary<NSURLResourceKey, id> *is, NSString *path);
 uint32_t vlad_power_event(NSString *what);
 BOOL vlad_awake(void);
+
+// paste.m: ⌘V into the app in use, once it has the keyboard back: see
+// paste.blood. 1 that it was taken on; how it ends is told as a VLAD_DEED.
+uint64_t vlad_paste(void);
+// The rest is for tools/check_search.m. What is seen at each look: whether Vlad
+// may press keys, secure input, the app in front at the start and now, Vlad
+// itself, whether Vlad still has the keyboard and whether a modifier is held.
+typedef struct { BOOL reaches, secure; pid_t target, front, me; BOOL keyed, held; } VladPasteWorld;
+typedef enum { VLAD_PASTE_WAIT, VLAD_PASTE_POST, VLAD_PASTE_TELL, VLAD_PASTE_ASK } VladPasteStep;
+VladPasteStep vlad_paste_step(VladPasteWorld now, BOOL late);
+/// The key that writes "v" with ⌘ in a layout; in the one in use with NULL.
+uint16_t vlad_key_of_v(void *layout);
+/// Blocks take the place of what is seen, and of the keys and the question.
+void vlad_paste_pretend(VladPasteWorld (^see)(void), void (^act)(NSString *what));
 
 // shot.m: "area", "words" or "screen".
 uint64_t vlad_shoot(NSString *what);

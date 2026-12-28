@@ -7,7 +7,7 @@ namespace vlad
 @derive(Copy, Eq) pub enum MacKind {
     App, Setting, Folder, Document, Image, Other
     // Of the launcher only: see launch.blood.
-    Sum, Command, Clip, Site, Web, Glyph, Tint
+    Sum, Command, Clip, Site, Web, Glyph, Tint, Snippet
 }
 
 pub struct MacHit {
@@ -546,7 +546,7 @@ pub fn mac_group_name(t: Tongue, kind: MacKind) -> str {
         .Image => say(t, "Images", "Imágenes")
         .Other => say(t, "Other", "Otros")
         // The launcher names its own groups.
-        .Sum | .Command | .Clip | .Site | .Web | .Glyph | .Tint => ""
+        .Sum | .Command | .Clip | .Site | .Web | .Glyph | .Tint | .Snippet => ""
     }
 }
 
@@ -845,8 +845,13 @@ pub fn mac_copy(mut s: State, key: u64, path: bool, mut cmds: ui.Cmds<Msg>) {
     let .Some(i) = mac_hit(s, key) else { return }
     let kind = s.mac.hits[i].kind
     if kind == MacKind.Command || kind == MacKind.Setting || (path && !is_file(kind)) { return }
+    // A snippet is filled in as it goes: see snippets.blood.
+    if kind == MacKind.Snippet {
+        s.putting = Putting { snippet: s.mac.hits[i].path.clone() }
+        s.orders.push(Order.Put)
+    }
     // A copy goes back as it was, with all its text.
-    if kind == MacKind.Clip { s.orders.push(Order.Copy { id: number(s.mac.hits[i].path) }) }
+    else if kind == MacKind.Clip { s.orders.push(Order.Copy { id: number(s.mac.hits[i].path) }) }
     else { s.mac.orders.push(if path { MacOrder.Path { key } } else { MacOrder.Copy { key } }) }
     s.copied = key
     s.said = SAID_COPIED
@@ -966,6 +971,7 @@ fn mac_kind_word(t: Tongue, kind: MacKind) -> str {
         .Site | .Web => "Web"
         .Glyph => "Emoji"
         .Tint => "Color"
+        .Snippet => say(t, "Snippet", "Fragmento")
     }
 }
 

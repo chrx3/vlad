@@ -1,0 +1,104 @@
+namespace vlad
+
+// Pasting from the launcher, through the real path of events. Nothing here
+// touches the clipboard or presses a key: what was asked is looked at. The
+// native side is checked in tools/check_search.m.
+
+fn paste_key(mut d: Desk) { command(mut d, ui.KeyIn.Enter) }
+
+/// Closed, with one thing asked of the system: to put and paste.
+fn pasted(s: State) -> bool {
+    let puts = 0u64
+    for order in s.orders { if order is .Put { puts += 1u64 } }
+    !s.want_open && !s.typing && puts == 1u64 && s.mac.orders.is_empty() && s.putting.paste
+}
+
+test "Command and Enter paste a sum, a colour and a sign, and Enter still only copies" {
+    for (typed, text) in [("12*1.5", "18"), (":fire", "🔥"), ("#f53", "#FF5533")] {
+        let d = launched(0u64)
+        types(mut d, typed)
+        launch_answer(mut d.s, MAC_DONE, some_apps())
+        show_it(mut d)
+        paste_key(mut d)
+        assert pasted(d.s)
+        assert put_text(d.s) == text && d.s.putting.clip == 0u64
+    }
+    let d = launched(0u64)
+    types(mut d, "12*1.5")
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && d.s.mac.orders.len() == 1u64 && d.s.mac.orders[0u64] is .Open { .. }
+    for order in d.s.orders { assert !(order is .Put) }
+}
+
+test "Command and Enter paste a copy of the history" {
+    let d = launched(6u64)
+    types(mut d, "a b c d e f g")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    press(mut d, ui.KeyIn.Down)
+    paste_key(mut d)
+    assert pasted(d.s) && d.s.putting.clip == 5u64
+}
+
+test "Command and Enter on a file still show it in the Finder, and on a command do nothing" {
+    let d = launched(0u64)
+    paste_key(mut d)
+    assert d.s.mac.orders.len() == 1u64 && d.s.mac.orders[0u64] is .Reveal { .. }
+    for order in d.s.orders { assert !(order is .Put) }
+    let e = launched(0u64)
+    types(mut e, "lock")
+    paste_key(mut e)
+    assert e.s.want_open && e.s.mac.orders.is_empty() && e.s.orders.is_empty()
+}
+
+/// The labels and keys of the list of actions of the chosen row.
+fn listed(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    let .Some(over) = s.actions.over else { return out }
+    for a in actions_of(s, over) { out.push("${a.label} ${a.keys}") }
+    out
+}
+
+test "the list of Command and K offers Paste after Copy, and runs it" {
+    for by_key in [false, true] {
+        let d = launched(0u64)
+        types(mut d, "12*1.5")
+        command(mut d, ui.KeyIn.Char { ch: 107u32 })
+        let list = listed(d.s)
+        assert list.len() == 3u64 && list[1u64] == "Copy Without Closing ⌘C" && list[2u64] == "Paste ⌘⏎"
+        if by_key {
+            paste_key(mut d)
+        } else {
+            types(mut d, "paste")
+            press(mut d, ui.KeyIn.Enter)
+        }
+        assert pasted(d.s) && put_text(d.s) == "18" && !d.s.actions.on
+    }
+    // Not for what is not copied.
+    let d = launched(0u64)
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    for line in listed(d.s) { assert !line.starts_with("Paste") }
+}
+
+test "the foot says Paste where it fits" {
+    for (tongue, word) in [(Tongue.English, "Paste"), (Tongue.Spanish, "Pegar")] {
+        let d = launched(0u64)
+        d.s.tongue = tongue
+        types(mut d, "12*1.5")
+        let said: Vec<str> = []
+        written(mut said, d.s)
+        let shown = false
+        for line in said { if line == word { shown = true } }
+        assert shown
+    }
+}
+
+test "what could not be pasted is told in the notch" {
+    let d = launched(0u64)
+    types(mut d, "12*1.5")
+    paste_key(mut d)
+    news(mut d, 25u64, 0u64)
+    assert d.s.word is .Done { .. }
+    assert said_words(Tongue.English, d.s.said) == "Copied: paste it with ⌘V"
+    assert said_words(Tongue.Spanish, d.s.said) == "Copiado: pégalo con ⌘V"
+}
