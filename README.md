@@ -160,6 +160,7 @@ Type and press Enter:
 | Circle to Search | Lets you draw around anything on the screen |
 | Switch Windows | Lists your open windows; type to filter, Enter goes to one. Asks for Accessibility |
 | Search Menu Items | Lists the menus of the app in front; Enter runs one. Asks for Accessibility |
+| The name of one of your Apple Shortcuts | Runs it in the background; ⌘K also opens it in Shortcuts |
 | Lock Screen, Turn Off Display, Sleep, Clipboard History, Vlad Settings | Runs it |
 | A shortcut and words: `gh vlad`, `yt lofi` | Searches them on that site |
 | Anything else | **Use “…” with**, at the end of the list: Google, YouTube, Google Maps, Wikipedia or the Dictionary of your Mac |

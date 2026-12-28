@@ -1,0 +1,147 @@
+namespace vlad
+
+// The shortcuts of the Shortcuts app without a window, through the real path of
+// events. The list and the news are made up: nothing is listed nor run here. The
+// native side is checked in tools/check_recipe.m.
+
+const ONE: str = "00000000-0000-0000-0000-00000000000A"
+const TWO: str = "00000000-0000-0000-0000-00000000000B"
+
+fn made_recipes() -> str { "1\n${ONE}\tSunrise lights\n${TWO}\tSafari (work)\n" }
+
+/// The launcher with "text" typed and the list read.
+fn recipe_asked(text: str) -> Desk {
+    let d = launched(0u64)
+    types(mut d, text)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    let _ = recipes_read(mut d.s, made_recipes())
+    show_it(mut d)
+    d
+}
+
+fn recipes_in(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0u64..s.mac.rows.len() {
+        let h = s.mac.hits[s.mac.rows[i].hit]
+        if is_recipe(h) { out.push(h.name.clone()) }
+    }
+    out
+}
+
+/// News of the native side: how it went, its seconds and the row it was of.
+fn recipe_news(mut d: Desk, what: u64, seconds: u64, key: u64) {
+    send(mut d.s, Msg.Heard { what: HEARD_DEED, a: what * 1000u64 + seconds, b: key })
+    show_it(mut d)
+}
+
+test "shortcuts are found by name once something is typed, and say what they are" {
+    let d = recipe_asked("sunr")
+    assert recipes_in(d.s) == ["Sunrise lights"] && chosen_name(d.s) == "Sunrise lights"
+    let .Some(i) = mac_hit(d.s, d.s.mac.picked) else { assert false; return }
+    assert quick_kind(Tongue.English, d.s.mac.hits[i]) == "Apple Shortcut"
+    assert quick_kind(Tongue.Spanish, d.s.mac.hits[i]) == "Atajo de Apple"
+    // An app with the same start goes first.
+    let e = recipe_asked("safari")
+    assert recipes_in(e.s) == ["Safari (work)"] && row_kind(e.s, 0u64) == MacKind.App
+    // Not on an empty field, and none before the list is read.
+    let f = recipe_asked("")
+    assert recipes_in(f.s).is_empty()
+    let g = launched(0u64)
+    types(mut g, "sunr")
+    launch_answer(mut g.s, MAC_DONE, some_apps())
+    show_it(mut g)
+    assert recipes_in(g.s).is_empty() && g.s.mac.note.is_empty()
+}
+
+test "opening the launcher asks for the list" {
+    let d = launched(0u64)
+    assert d.s.recipes.ask
+}
+
+test "Enter closes the launcher and leaves it to be run by its identifier" {
+    let d = recipe_asked("sunr")
+    let key = d.s.mac.picked
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && d.s.recipes.go.len() == 1u64 && d.s.mac.orders.is_empty()
+    assert d.s.recipes.go[0u64].0 == ONE && d.s.recipes.go[0u64].1 == key
+}
+
+test "one that ends well says nothing unless it took long, and one that fails says so" {
+    let d = recipe_asked("sunr")
+    let key = d.s.mac.picked
+    press(mut d, ui.KeyIn.Enter)
+    recipe_news(mut d, 45u64, 2u64, key)
+    assert d.s.telling <= 0.0
+    recipe_news(mut d, 45u64, 3u64, key)
+    assert d.s.telling > 0.0 && word_of(d.s) == "Shortcut finished"
+    recipe_news(mut d, 46u64, 0u64, key)
+    assert word_of(d.s) == "The shortcut failed"
+    d.s.tongue = Tongue.Spanish
+    assert word_of(d.s) == "El atajo falló"
+}
+
+test "on a floating drop the launcher stays and the row says how the shortcut went" {
+    let s = closed(0u64, PANEL_W)
+    float_at(mut s, 600.0, 500.0)
+    let d = desk(move s)
+    launch_key(mut d)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    still(mut d)
+    types(mut d, "sunr")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    let _ = recipes_read(mut d.s, made_recipes())
+    show_it(mut d)
+    let key = d.s.mac.picked
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.launch && d.s.recipes.go.len() == 1u64
+    recipe_news(mut d, 45u64, 0u64, key)
+    assert d.s.copied == key && said_words(d.s.tongue, d.s.said) == "Shortcut finished"
+}
+
+test "the list of actions runs it or shows it in the app" {
+    let d = recipe_asked("sunr")
+    command_k(mut d)
+    assert d.s.actions.on && chosen_name(d.s) == "Run"
+    let found = false
+    for i in 0u64..d.s.mac.rows.len() { if row_name(d.s, i) == "Open in Shortcuts" { found = true } }
+    assert found
+    send(mut d.s, Msg.Act { code: ACT_RECIPE_OPEN })
+    assert !d.s.want_open && d.s.recipes.go.is_empty() && d.s.recipes.open == .Some("${ONE}\tSunrise lights")
+}
+
+test "a favorite shows with nothing typed, before and after the list is read, and keeps it through a new name" {
+    let d = recipe_asked("sunr")
+    let key = d.s.mac.picked
+    star_key(mut d)
+    let kept = favourites_text(d.s.favourites)
+    // A new start: only what was written down, and no list yet.
+    let e = launched(0u64)
+    e.s.favourites = parse_favourites(kept)
+    assert e.s.favourites.len() == 1u64
+    e.s.recipes.list = []
+    mac_show(mut e.s)
+    assert row_name(e.s, 0u64) == "Sunrise lights" && quick_kind(e.s.tongue, e.s.mac.hits[e.s.mac.rows[0u64].hit]) == "Apple Shortcut"
+    press(mut e, ui.KeyIn.Enter)
+    assert e.s.recipes.go.len() == 1u64 && e.s.recipes.go[0u64].0 == ONE && e.s.recipes.go[0u64].1 == key
+    // Renamed in the app, it is the same one.
+    let f = launched(0u64)
+    f.s.favourites = parse_favourites(kept)
+    let _ = recipes_read(mut f.s, "1\n${ONE}\tSunset lights\n")
+    mac_show(mut f.s)
+    assert row_name(f.s, 0u64) == "Sunset lights" && recipes_in(f.s) == ["Sunset lights"]
+}
+
+test "names that are odd, repeated or too many are taken as they are, up to 500" {
+    let d = recipe_asked("")
+    let odd = "1\n${ONE}\tTwin (1)\n${TWO}\tTwin (1)\n00000000-0000-0000-0000-00000000000C\t☕️ 00000000-0000-0000-0000-00000000000A\n${ONE}\tAgain\nshort\tNo\n${ONE}\t \nnothing\n"
+    let _ = recipes_read(mut d.s, odd)
+    assert d.s.recipes.list.len() == 3u64 && d.s.recipes.list[0u64].key != d.s.recipes.list[1u64].key
+    let many = "1\n"
+    for i in 0u64..600u64 { many.push("00000000-0000-0000-0000-${100000000000u64 + i}\tn${i}\n") }
+    let _ = recipes_read(mut d.s, many)
+    assert d.s.recipes.list.len() == 500u64
+    // What is not a list changes nothing, and an empty one clears it.
+    assert !recipes_read(mut d.s, "junk") && d.s.recipes.list.len() == 500u64
+    let _ = recipes_read(mut d.s, "1\n")
+    assert d.s.recipes.list.is_empty()
+}

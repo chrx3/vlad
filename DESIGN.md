@@ -627,6 +627,18 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - One that works says nothing: it is seen. No window, one in full screen or
   fixed, a single display and nothing to restore are told on the notch.
   **[test]** Accessibility is asked for only when one is chosen.
+- The shortcuts of the Shortcuts app show by name once something is typed, apps
+  first on a tie, as "Apple Shortcut". The list is read off the main thread when
+  the launcher opens, at most once a minute, for 5 s at most, and kept in memory
+  only: without it there are no rows and nothing is said. **[test]**
+  (`tools/check_recipe.m`) Favorites and aliases go by their identifier, so a
+  new name keeps them, and show before the list is read. **[test]**
+- Enter closes and runs one by its identifier, with no shell, no limit of time
+  and its output dropped; while it runs, choosing it again does nothing, and
+  quitting Vlad does not stop it. It says nothing if it ends well within 3 s,
+  "Shortcut finished" after that and "The shortcut failed" if it does not. On a
+  floating drop the launcher stays and the row says it. ⌘K opens it in
+  Shortcuts. **[test]**
 - Sums read and write numbers as the language of the interface does. What is not
   a whole sum shows nothing. **[test]**
 - ⌘K lists everything that can be done with the chosen row, each with its key, in

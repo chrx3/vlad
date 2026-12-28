@@ -152,7 +152,7 @@ pub fn shift_favourite(mut s: State, key: u64, up: bool) {
 pub fn favourite_hit(mut s: State, at: u64) -> Option<u64> {
     if mac_hit(s, s.favourites[at].key) is .Some(i) { return .Some(i) }
     let f = s.favourites[at]
-    if f.kind == MacKind.Command { return .None }
+    if f.kind == MacKind.Command { return recipe_kept(mut s, at) }
     let h = MacHit { key: f.key, kind: f.kind, name: f.name.clone(), other: f.other.clone(), path: f.path.clone() }
     .Some(add_own(mut s, move h))
 }

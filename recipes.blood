@@ -1,0 +1,156 @@
+namespace vlad
+
+// The shortcuts of Apple's Shortcuts app in the launcher. In the code they are
+// "recipes": "shortcuts" are already the web ones and the keys. Found by name
+// once something is typed; native/recipe.m lists and runs them. All of it is pure
+// but "feed_recipes". The list is kept in memory only.
+
+/// As in native/vlad.h.
+pub const HEARD_RECIPES: u64 = 32u64
+const DEED_RECIPE_DONE: u64 = 45u64
+const DEED_RECIPE_FAILED: u64 = 46u64
+/// The entry of ⌘K that shows one in the app.
+pub const ACT_RECIPE_OPEN: u64 = 79u64
+/// What the path of a row starts with, before the identifier.
+const RECIPE: str = "recipe:"
+const RECIPES_MOST: u64 = 500u64
+const RECIPE_NAME: u64 = 600u64
+/// One that ends well before this many seconds says nothing: it is seen.
+const RECIPE_SLOW: u64 = 3u64
+
+pub struct Recipe {
+    id: str
+    name: str
+    /// That of its row, from the identifier: renaming it keeps favorite and alias.
+    key: u64
+}
+
+pub struct Recipes {
+    list: Vec<Recipe> = []
+    /// Orders for the loop: to read the list, to take it, to run some, with the
+    /// key of the row of each, and to show one in the app.
+    ask: bool = false
+    fresh: bool = false
+    go: Vec<(str, u64)> = []
+    open: Option<str> = .None
+}
+
+pub fn is_recipe(h: MacHit) -> bool { h.kind == MacKind.Command && h.path.starts_with(RECIPE) }
+
+fn recipe_key(id: str) -> u64 { mac_key("vlad:${RECIPE}${id}") }
+
+fn recipe_hit(t: Tongue, key: u64, move path: str, name: str) -> MacHit {
+    MacHit {
+        key, kind: MacKind.Command, name: name.clone(), path, icon: "symbol:square.stack.3d.up"
+        about: say(t, "Runs in the background", "Se ejecuta en segundo plano")
+    }
+}
+
+/// Their rows: those whose name answers what was typed, and those that are
+/// favorites or have an alias, which show with the name they have now.
+pub fn add_recipes(mut s: State) {
+    let t = s.tongue
+    let words = mac_words(s.query)
+    for i in 0u64..s.recipes.list.len() {
+        let r = s.recipes.list[i]
+        if favourite_at(s, r.key) is .None && mac_tier(r.name, words) == TIER_NONE { continue }
+        let h = recipe_hit(t, r.key, "${RECIPE}${r.id}", r.name)
+        let _ = add_own(mut s, move h)
+    }
+}
+
+/// The row of a favorite or alias that the list does not have, or not yet.
+pub fn recipe_kept(mut s: State, at: u64) -> Option<u64> {
+    let f = s.favourites[at]
+    if !f.path.starts_with(RECIPE) { return .None }
+    let h = recipe_hit(s.tongue, f.key, f.path.clone(), f.name)
+    .Some(add_own(mut s, move h))
+}
+
+fn recipe_id(path: str) -> str { path[RECIPE.len()..path.len()].clone() }
+
+/// Before a row runs: true if it was one of these.
+pub fn recipe_run(mut s: State, i: u64) -> bool {
+    if !is_recipe(s.mac.hits[i]) { return false }
+    let key = s.mac.hits[i].key
+    s.recipes.go.push((recipe_id(s.mac.hits[i].path), key))
+    // A floating drop has no notch to tell it in: the launcher stays and its row
+    // says it.
+    if s.mode == Mode.Floating && !s.lent { return true }
+    drop_keys(mut s)
+    set_open(mut s, false)
+    true
+}
+
+/// "Open in Shortcuts" of the list of actions.
+pub fn recipe_open(mut s: State, key: u64) {
+    let .Some(i) = mac_hit(s, key) else { return }
+    if !is_recipe(s.mac.hits[i]) { return }
+    let id = recipe_id(s.mac.hits[i].path)
+    let name = s.mac.hits[i].name
+    s.recipes.open = .Some("${id}\t${name}")
+    drop_keys(mut s)
+    set_open(mut s, false)
+}
+
+/// News of how one went: "b" is the key of its row. True if it was such news.
+pub fn recipe_heard(mut s: State, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) -> bool {
+    let what = a / 1000u64
+    if what != DEED_RECIPE_DONE && what != DEED_RECIPE_FAILED { return false }
+    // A quick one that went well is only told where its row waits for it.
+    let waited = s.want_open && s.mode == Mode.Floating && !s.lent
+    if what == DEED_RECIPE_DONE && a % 1000u64 < RECIPE_SLOW && !waited { return true }
+    s.said = SAID_DEED + what * 1000u64
+    s.copied = b
+    if !s.want_open { tell(mut s, Word.Done { said: s.said }) }
+    cmds.after(std.time.millis(1600), Msg.Forget)
+    true
+}
+
+/// Takes in the list: a first line and then one per shortcut, its identifier and
+/// its name. Says whether there is something new to draw.
+pub fn recipes_read(mut s: State, text: str) -> bool {
+    let lines = text.split("\n")
+    if lines.is_empty() || lines[0u64] != "1" { return false }
+    let list: Vec<Recipe> = []
+    for i in 1u64..lines.len() {
+        let f = lines[i].split("\t")
+        if f.len() != 2u64 || f[0u64].len() != 36u64 || list.len() == RECIPES_MOST { continue }
+        let name = f[1u64].trim().clone()
+        if name.is_empty() { continue }
+        let key = recipe_key(f[0u64])
+        let again = false
+        for had in list { if had.key == key { again = true } }
+        if again { continue }
+        let cut = if name.len() <= RECIPE_NAME { name.clone() } else { name[0u64..name.floor_char_boundary(RECIPE_NAME)].clone() }
+        list.push(Recipe { id: f[0u64].clone(), name: cut, key })
+    }
+    s.recipes.list = move list
+    if !s.want_open || !s.launch { return false }
+    mac_show(mut s)
+    true
+}
+
+fn take_recipes(mut s: State) -> bool needs { Native } {
+    let none: Vec<u8> = []
+    let n = Native.recipes_take(mut none.items.slice_mut(0u64, 0u64))
+    if n == 0u64 { return false }
+    let buf = std.Vec.with_capacity<u8>(n)
+    for _i in 0u64..n { buf.push(0u8) }
+    if Native.recipes_take(mut buf.items.slice_mut(0u64, n)) != n { return false }
+    recipes_read(mut s, std.text.from_utf8_lossy(buf.view_of()))
+}
+
+/// Does what was asked of the native side. Says whether there is something new to
+/// draw.
+pub fn feed_recipes(mut s: State) -> bool needs { Native } {
+    let ask = std.mem.replace(mut s.recipes.ask, false)
+    // The native side reads it once a minute at most.
+    if ask && s.want_open && s.launch { let _ = Native.recipes_ask() }
+    let go = std.mem.replace(mut s.recipes.go, [])
+    // One already running is left alone.
+    for r in go { let _ = Native.recipes_run(std.bytes.of_str(r.0), r.1) }
+    if std.mem.replace(mut s.recipes.open, .None) is .Some(what) { let _ = Native.recipes_open(std.bytes.of_str(what)) }
+    if !std.mem.replace(mut s.recipes.fresh, false) { return false }
+    take_recipes(mut s)
+}

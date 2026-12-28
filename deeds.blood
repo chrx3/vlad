@@ -250,6 +250,7 @@ pub fn deed_field(s: State, mut v: ui.View<Msg>) {
 
 /// News of one: its row says it, and with the panel closed, the notch does.
 pub fn deed_heard(mut s: State, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
+    if recipe_heard(mut s, a, b, mut cmds) { return }
     let what = a / 1000u64
     if what == DEED_AWAKE { s.deeds.awake = if b == 0u64 { AWAKE_FOREVER } else { b } }
     if what == DEED_SLEEPS { s.deeds.awake = 0u64 }
@@ -298,6 +299,8 @@ pub fn deed_words(t: Tongue, said: u64) -> str {
         DEED_WINDOW_GONE => say(t, "That window is gone", "Esa ventana ya no está")
         DEED_NO_ITEM => say(t, "That menu item isn't available now", "Ese menú no está disponible ahora")
         DEED_NO_READ => say(t, "Couldn't read them", "No se pudieron leer")
+        DEED_RECIPE_DONE => say(t, "Shortcut finished", "Atajo terminado")
+        DEED_RECIPE_FAILED => say(t, "The shortcut failed", "El atajo falló")
         _ => say(t, "Couldn't do that", "No se pudo hacer")
     }
 }

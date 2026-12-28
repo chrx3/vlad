@@ -63,6 +63,7 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
         if keepable(s, h) is .Some(_) { out.push(action(ACT_SNIPPET_SAVE, say(t, "Save as Snippet…", "Guardar como fragmento…"), "", "text.badge.plus")) }
         if h.kind == MacKind.Snippet { out.push(action(ACT_SNIPPET_DROP, say(t, "Delete Snippet", "Borrar fragmento"), "", "trash")) }
     }
+    if is_recipe(h) { out.push(action(ACT_RECIPE_OPEN, say(t, "Open in Shortcuts", "Abrir en Atajos"), "", "arrow.up.forward.app")) }
     if h.other.starts_with(OWN) { out.push(action(ACT_QUICK_DELETE, say(t, "Delete Shortcut", "Borrar atajo"), "", "trash")) }
     // A row about making a shortcut is not one to come back to.
     if can_keep(h.kind) && !about_quicks(h) && !about_snippets(h) {
@@ -102,7 +103,7 @@ fn answers(label: str, typed: str) -> bool {
 }
 
 /// The name of the row the list is about. Blood draws no emoji.
-fn about_whom(t: Tongue, h: MacHit) -> str { if has_emoji(h.name) { mac_kind_word(t, h.kind) } else { h.name.clone() } }
+fn about_whom(t: Tongue, h: MacHit) -> str { if has_emoji(h.name) { quick_kind(t, h) } else { h.name.clone() } }
 
 /// Who has the alias being written, if it is another row.
 fn taken_words(s: State, key: u64) -> str {
@@ -226,6 +227,8 @@ fn action_run(mut s: State, h: MacHit, code: u64, mut cmds: ui.Cmds<Msg>) {
         if mac_row_of(s, h.key) is .Some(i) { follow_span(mut s, mac_top(s) + s.mac.rows[i].y, MAC_ROW) }
     } else if code == ACT_SNIPPET_DROP {
         drop_snippet(mut s, h.path)
+    } else if code == ACT_RECIPE_OPEN {
+        recipe_open(mut s, h.key)
     } else if code == ACT_PASTE {
         let _ = paste_row(mut s, h.key)
     } else if code == ACT_MAC_LOOK {
