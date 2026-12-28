@@ -133,7 +133,7 @@ pub fn tone_ask(mut s: State) {
     s.keys.finding = false
     s.mac.picked = mac_key_at(s, s.tone)
     mac_show(mut s)
-    follow_span(mut s, mac_top(s) + s.mac.rows[s.tone].y, MAC_ROW)
+    follow_row(mut s, s.tone)
 }
 
 /// Takes the tone of that row for good and goes back to the results. Nothing is

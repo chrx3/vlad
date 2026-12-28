@@ -295,8 +295,10 @@ fn mark_goal(s: State) -> Option<(f32, f32, f32, f32)> {
         return .Some((c.x, c.y, c.x + c.w, c.y + c.h))
     }
     if mac_row_of(s, s.mac.picked) is .Some(i) {
-        let y = mac_top(s) + s.mac.rows[i].y
-        return .Some((MAC_SIDE, y, s.mosaic.w - MAC_SIDE, y + MAC_ROW))
+        let r = s.mac.rows[i]
+        let y = mac_top(s) + r.y
+        let (from, wide) = row_span(s, r, s.mosaic.w)
+        return .Some((from, y, from + wide, y + r.h))
     }
     .None
 }

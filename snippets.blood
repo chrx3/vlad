@@ -215,14 +215,7 @@ pub fn put_snippets(mut s: State, list: Vec<u64>, sure: u64, mut y: f32) {
     if list.is_empty() { return }
     let at = sure
     for i in sure..s.mac.rows.len() { if s.mac.hits[s.mac.rows[i].hit].kind == MacKind.App { at = i + 1u64 } }
-    let top = if at < s.mac.rows.len() { s.mac.rows[at].y } else { y }
-    let tall = list.len().to_f32() * MAC_ROW
-    let next: Vec<MacRow> = []
-    for i in 0u64..at { next.push(s.mac.rows[i]) }
-    for i in 0u64..list.len() { next.push(MacRow { hit: list[i], y: top + i.to_f32() * MAC_ROW }) }
-    for i in at..s.mac.rows.len() { next.push(MacRow { hit: s.mac.rows[i].hit, y: s.mac.rows[i].y + tall }) }
-    s.mac.rows = move next
-    y += tall
+    y += slip_rows(mut s, at, list, y)
 }
 
 // ---- what is done ----

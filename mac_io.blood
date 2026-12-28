@@ -165,7 +165,7 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
         let to = s.scroll.x + view_h(s) + 200.0
         for r in s.mac.rows {
             let y = top + r.y
-            if y + MAC_ROW >= from && y <= to { want.push(r.hit) }
+            if y + r.h >= from && y <= to { want.push(r.hit) }
         }
     }
     let done = 0u64

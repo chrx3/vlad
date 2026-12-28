@@ -38,6 +38,21 @@ pub struct MacHit {
 pub struct MacRow {
     hit: u64
     y: f32
+    h: f32 = MAC_ROW
+    /// Where it starts and how wide it is; a width of 0 is all of the list.
+    x: f32 = 0.0
+    w: f32 = 0.0
+    look: MacLook = MacLook.Line
+}
+
+/// How a row is drawn. All of them are chosen, run and followed alike.
+@derive(Copy, Eq)
+pub enum MacLook {
+    Line
+    /// A large one, for an answer.
+    Card
+    /// One of a grid.
+    Cell
 }
 
 /// The name of the section or of one of its groups.
@@ -113,6 +128,8 @@ pub const HEARD_MAC: u64 = 7u64
 pub const MAC_KEY: u64 = 4611686018427387904u64
 
 pub const MAC_ROW: f32 = 44.0
+/// The same in the launcher.
+pub const LAUNCH_ROW: f32 = 44.0
 const MAC_HEAD: f32 = 26.0
 const MAC_LINE: f32 = 30.0
 /// Between the last card and the section, less the air under the history.
@@ -722,6 +739,37 @@ pub fn mac_row_of(s: State, key: u64) -> Option<u64> {
     .None
 }
 
+/// How wide the list of rows is, in a body of that width.
+pub fn list_w(s: State, width: f32) -> f32 { width - 2.0 * MAC_SIDE }
+
+/// Where a row starts and how wide it is, in a body of that width.
+pub fn row_span(s: State, r: MacRow, width: f32) -> (f32, f32) {
+    (MAC_SIDE + r.x, if r.w > 0.0 { r.w } else { list_w(s, width) - r.x })
+}
+
+/// Scrolls until all of a row shows.
+pub fn follow_row(mut s: State, i: u64) {
+    let r = s.mac.rows[i]
+    follow_span(mut s, mac_top(s) + r.y, r.h)
+}
+
+/// Puts some lines before the row at "at", or at "end" if there is none, and
+/// moves down the rest. Says how much room they take.
+pub fn slip_rows(mut s: State, at: u64, hits: Vec<u64>, end: f32) -> f32 {
+    let top = if at < s.mac.rows.len() { s.mac.rows[at].y } else { end }
+    let tall = hits.len().to_f32() * LAUNCH_ROW
+    let next: Vec<MacRow> = []
+    for i in 0u64..at { next.push(s.mac.rows[i]) }
+    for i in 0u64..hits.len() { next.push(MacRow { hit: hits[i], y: top + i.to_f32() * LAUNCH_ROW, h: LAUNCH_ROW }) }
+    for i in at..s.mac.rows.len() {
+        let r = s.mac.rows[i]
+        r.y += tall
+        next.push(r)
+    }
+    s.mac.rows = move next
+    tall
+}
+
 fn mac_key_at(s: State, i: u64) -> u64 { s.mac.hits[s.mac.rows[i].hit].key }
 
 /// After the rows change the chosen one stays chosen, and if it is gone the
@@ -751,8 +799,7 @@ fn mac_choose_at(mut s: State, i: u64) {
     s.mac.picked = mac_key_at(s, i)
     s.mac.place = i
     s.keys.picked = 0u64
-    let y = mac_top(s) + s.mac.rows[i].y
-    follow_span(mut s, y, MAC_ROW)
+    follow_row(mut s, i)
 }
 
 /// Back up to the copies: the lowest card, the leftmost of those level with it.
@@ -777,7 +824,7 @@ fn to_cards(mut s: State) -> bool {
 pub fn mac_move(mut s: State, way: Way) -> bool {
     let n = s.mac.rows.len()
     if n == 0u64 { return false }
-    let step = std.f32.floor(view_h(s) / MAC_ROW).to_u32_sat().to_u64()
+    let step = std.f32.floor(view_h(s) / if s.launch { LAUNCH_ROW } else { MAC_ROW }).to_u32_sat().to_u64()
     if mac_row_of(s, s.mac.picked) is .Some(i) {
         match way {
             .Up => if i > 0u64 { mac_choose_at(mut s, i - 1u64) } else { let _ = to_cards(mut s) }
@@ -895,7 +942,8 @@ pub fn mac_at(s: State, x: f32, y: f32) -> u64 {
     if x < b.x + MAC_SIDE || x >= b.x + b.w - MAC_SIDE || y < b.y + head || y >= b.y + b.h - foot_of(s) { return 0u64 }
     let in_y = y - b.y - head + scrolled(s, b) - mac_top(s)
     for r in s.mac.rows {
-        if in_y >= r.y && in_y < r.y + MAC_ROW { return s.mac.hits[r.hit].key }
+        let (from, wide) = row_span(s, r, b.w)
+        if in_y >= r.y && in_y < r.y + r.h && x >= b.x + from && x < b.x + from + wide { return s.mac.hits[r.hit].key }
     }
     0u64
 }

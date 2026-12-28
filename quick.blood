@@ -280,14 +280,8 @@ pub fn quick_aside(mut s: State, typed: str, mut y: f32) {
     }
     let at = 0u64
     for i in 0u64..s.mac.rows.len() { if s.mac.hits[s.mac.rows[i].hit].kind == MacKind.App { at = i + 1u64 } }
-    let top = if at < s.mac.rows.len() { s.mac.rows[at].y } else { y }
-    let next: Vec<MacRow> = []
     let hit = add_own(mut s, move row)
-    for i in 0u64..at { next.push(s.mac.rows[i]) }
-    next.push(MacRow { hit, y: top })
-    for i in at..s.mac.rows.len() { next.push(MacRow { hit: s.mac.rows[i].hit, y: s.mac.rows[i].y + MAC_ROW }) }
-    s.mac.rows = move next
-    y += MAC_ROW
+    y += slip_rows(mut s, at, [hit], y)
 }
 
 /// The last section: what was typed, taken to one of these. Google is first.

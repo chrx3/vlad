@@ -146,7 +146,7 @@ fn reach_back(mut s: State) {
     mac_show(mut s)
     s.scroll_goal = 0.0
     scroll_by(mut s, scroll, true)
-    if mac_row_of(s, key) is .Some(i) { follow_span(mut s, mac_top(s) + s.mac.rows[i].y, MAC_ROW) }
+    if mac_row_of(s, key) is .Some(i) { follow_row(mut s, i) }
 }
 
 /// The messages the list takes: true when "update" has nothing else to do.

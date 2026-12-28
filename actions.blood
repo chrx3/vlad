@@ -201,7 +201,7 @@ fn back_to_list(mut s: State, key: u64, finding: bool) {
     mac_show(mut s)
     s.scroll_goal = 0.0
     scroll_by(mut s, scroll, true)
-    if mac_row_of(s, key) is .Some(i) { follow_span(mut s, mac_top(s) + s.mac.rows[i].y, MAC_ROW) }
+    if mac_row_of(s, key) is .Some(i) { follow_row(mut s, i) }
 }
 
 /// Escape goes back one step: the alias, what was typed and then the list.
@@ -235,7 +235,7 @@ fn action_run(mut s: State, h: MacHit, code: u64, mut cmds: ui.Cmds<Msg>) {
         s.keys.finding = false
         s.mac.picked = h.key
         mac_show(mut s)
-        if mac_row_of(s, h.key) is .Some(i) { follow_span(mut s, mac_top(s) + s.mac.rows[i].y, MAC_ROW) }
+        if mac_row_of(s, h.key) is .Some(i) { follow_row(mut s, i) }
     } else if code == ACT_SNIPPET_DROP {
         drop_snippet(mut s, h.path)
     } else if code == ACT_RECIPE_OPEN {
@@ -369,10 +369,10 @@ pub fn action_row(s: State, mut v: ui.View<Msg>, h: MacHit, w: f32, y: f32, live
     let key = h.key
     let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.11)), radius: 12.0 }
     v.col("${key}-at", place_at(MAC_SIDE, y)) { mut v =>
-        v.stack("${key}", ui.Box { w: .Fixed(w), h: .Fixed(MAC_ROW) }) { mut v =>
+        v.stack("${key}", ui.Box { w: .Fixed(w), h: .Fixed(LAUNCH_ROW) }) { mut v =>
             if live {
                 let spoken = if h.about.is_empty() { h.name.clone() } else { "${h.name}, ${h.about}" }
-                named(mut v, "row", spoken, w, MAC_ROW - 2.0, face, Msg.MacOpen { key })
+                named(mut v, "row", spoken, w, LAUNCH_ROW - 2.0, face, Msg.MacOpen { key })
                 v.on_drag { e => mac_drag_msg(key, e) }
                 if s.typing && s.mac.picked == key { v.describe(ui.SELECTED, say(s.tongue, "selected", "elegida")) }
             }

@@ -315,8 +315,8 @@ fn add_favourites(mut s: State, mut y: f32) {
 }
 
 fn put_row(mut s: State, hit: u64, mut y: f32) {
-    s.mac.rows.push(MacRow { hit, y })
-    y += MAC_ROW
+    s.mac.rows.push(MacRow { hit, y, h: LAUNCH_ROW })
+    y += LAUNCH_ROW
 }
 
 fn put_head(mut s: State, move text: str, mut y: f32) {
@@ -450,7 +450,7 @@ pub fn launch_numbered(s: State) -> Vec<u64> {
     let out: Vec<u64> = []
     let top = mac_top(s)
     for r in s.mac.rows {
-        let mid = top + r.y + MAC_ROW / 2.0
+        let mid = top + r.y + r.h / 2.0
         if out.len() < NUMBERED && mid >= s.scroll_goal && mid < s.scroll_goal + view_h(s) { out.push(s.mac.hits[r.hit].key) }
     }
     out

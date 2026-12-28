@@ -209,7 +209,6 @@ pub fn mac_section(s: State, mut v: ui.View<Msg>, width: f32, from: f32, room: f
 }
 
 fn mac_rows(s: State, mut v: ui.View<Msg>, width: f32, from: f32, room: f32, live: bool, top: f32) {
-    let w = width - 2.0 * MAC_SIDE
     for i in 0u64..s.mac.heads.len() {
         let y = top + s.mac.heads[i].y
         if y + 30.0 < from || y > from + room { continue }
@@ -219,9 +218,10 @@ fn mac_rows(s: State, mut v: ui.View<Msg>, width: f32, from: f32, room: f32, liv
     let numbers: Vec<u64> = if s.launch && s.typing && s.keys.cmd && live { launch_numbered(s) } else { [] }
     for r in s.mac.rows {
         let y = top + r.y
-        if y + MAC_ROW < from || y > from + room { continue }
+        if y + r.h < from || y > from + room { continue }
         let number = 0u64
         for i in 0u64..numbers.len() { if numbers[i] == s.mac.hits[r.hit].key { number = i + 1u64 } }
+        let (_x, w) = row_span(s, r, width)
         if s.actions.on { action_row(s, mut v, s.mac.hits[r.hit], w, y, live) }
         else { mac_row(s, mut v, s.mac.hits[r.hit], words, w, y, live, number) }
     }
