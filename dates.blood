@@ -72,6 +72,46 @@ fn long_date(t: Tongue, day: u64) -> str {
     "${names[week]}, ${d} de ${months[m - 1u64]} de ${y}"
 }
 
+/// "Feb 11" or "11 feb": a day as large as it shows on a card.
+fn cards_day(t: Tongue, day: u64) -> str {
+    let (_y, m, d) = civil(day)
+    if t == Tongue.English {
+        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        return "${months[m - 1u64]} ${d}"
+    }
+    let months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+    "${d} ${months[m - 1u64]}"
+}
+
+/// The same with its year: "Feb 11, 2027" or "11 feb 2027".
+fn cards_short_date(t: Tongue, day: u64) -> str {
+    let (y, _m, _d) = civil(day)
+    say(t, "${cards_day(t, day)}, ${y}", "${cards_day(t, day)} ${y}")
+}
+
+fn cards_weekday(t: Tongue, day: u64) -> str { long_date(t, day).split(",")[0u64].clone() }
+
+/// "Thursday, in 45 days": what a day of the calendar is from today.
+fn cards_day_from(t: Tongue, day: u64, today: u64) -> str {
+    let name = cards_weekday(t, day)
+    if day == today { return say(t, "${name}, today", "${name}, hoy") }
+    if day > today {
+        let n = days_words(t, day - today)
+        return say(t, "${name}, in ${n}", "${name}, en ${n}")
+    }
+    let n = days_words(t, today - day)
+    say(t, "${name}, ${n} ago", "${name}, hace ${n}")
+}
+
+/// "13 weeks, 2 days": a long count, said again. Empty for under two weeks.
+fn cards_weeks_over(t: Tongue, n: u64) -> str {
+    if n < 14u64 { return "" }
+    let weeks = span_words(t, 2u64, n / 7u64)
+    if n % 7u64 == 0u64 { return weeks }
+    let rest = days_words(t, n % 7u64)
+    say(t, "${weeks}, ${rest}", "${weeks} y ${rest}")
+}
+
 /// The word is the "n"th of one of the lists, or 0.
 fn placed(word: str, lists: [str]) -> u64 {
     for i in 0u64..lists.len {
@@ -181,7 +221,13 @@ fn days_between(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
             // "15 dic y 10 ene" goes over the end of the year.
             let .Some(last) = day_of(b, if b.y == 0u64 { first } else { today }, true) else { return .None }
             let n = if last >= first { last - first } else { first - last }
-            return .Some(Sum { said: "${long_date(t, first)} → ${long_date(t, last)}", answer: days_words(t, n) })
+            let (start, end) = (cards_weekday(t, first), cards_weekday(t, last))
+            // Spanish has no capital for them in the middle of a line.
+            let spanish = "De ${start} a ${end}".replace(" Lunes", " lunes").replace(" Martes", " martes").replace(" Miércoles", " miércoles").replace(" Jueves", " jueves").replace(" Viernes", " viernes").replace(" Sábado", " sábado").replace(" Domingo", " domingo")
+            return .Some(Sum {
+                said: "${long_date(t, first)} → ${long_date(t, last)}", answer: days_words(t, n)
+                asked: "${cards_short_date(t, first)} – ${cards_short_date(t, last)}", asked_is: say(t, "${start} to ${end}", spanish), answer_is: cards_weeks_over(t, n)
+            })
         }
     }
     let since = placed(word, ["since desde"]) > 0u64
@@ -190,7 +236,10 @@ fn days_between(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
     let .Some(day) = day_of(date, today, !since) else { return .None }
     if (since && day > today) || (!since && day < today) { return .None }
     let said = if since { say(t, "since ${long_date(t, day)}", "desde el ${long_date(t, day)}") } else { say(t, "until ${long_date(t, day)}", "hasta el ${long_date(t, day)}") }
-    .Some(Sum { said, answer: days_words(t, if since { today - day } else { day - today }) })
+    let n = if since { today - day } else { day - today }
+    let counts = cards_weeks_over(t, n)
+    let answer_is = if !counts.is_empty() { counts } else if since { say(t, "Up to today", "Hasta hoy") } else { say(t, "From today", "Desde hoy") }
+    .Some(Sum { said, answer: days_words(t, n), asked: cards_day(t, day), asked_is: long_date(t, day), answer_is, dated: true })
 }
 
 /// Days, weeks, months or years, from 1 to 4.
@@ -219,6 +268,7 @@ fn days_on(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
     let .Some(date) = typed_date(w, 0u64, at, today) else { return .None }
     let .Some(start) = day_of(date, today, true) else { return .None }
     let said = if date.day is .Some(day) && day == today { say(t, "today", "hoy") } else { long_date(t, start) }
+    let asked = if date.day is .Some(d) && d == today { say(t, "Today", "Hoy") } else { cards_day(t, start) }
     let day = start
     let i = at
     while i < w.len() {
@@ -238,9 +288,11 @@ fn days_on(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
         }
         said.push(if back { " − " } else { " + " })
         said.push(span_words(t, span, n))
+        asked.push(if back { " − " } else { " + " })
+        asked.push(span_words(t, span, n))
         i += 3u64
     }
-    .Some(Sum { said, answer: long_date(t, day) })
+    .Some(Sum { said, answer: long_date(t, day), asked, big: cards_short_date(t, day), asked_is: long_date(t, start), answer_is: cards_day_from(t, day, today), dated: true })
 }
 
 /// "lunes en 3 semanas": that day of the week that many weeks from now.
@@ -257,7 +309,7 @@ fn weekday_on(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
     let day = then - (then + 3u64) % 7u64 + wanted - 1u64
     let name = long_date(t, day).split(",")[0u64].clone()
     let said = say(t, "${name} in ${span_words(t, 2u64, weeks)}", "${name} en ${span_words(t, 2u64, weeks)}")
-    .Some(Sum { said, answer: long_date(t, day) })
+    .Some(Sum { said, answer: long_date(t, day), big: cards_short_date(t, day), answer_is: cards_day_from(t, day, today) })
 }
 
 // ---- the clock of other places ----
@@ -487,7 +539,8 @@ fn clock_answer(t: Tongue, ask: ClockAsk, when: When) -> Option<Sum> {
     } else {
         say(t, "Time in ${ask.to_name}${other}", "Hora en ${ask.to_name}${other}")
     }
-    .Some(Sum { said, answer: hour(there) })
+    let (asked, asked_is) = if ask.at is .Some(m) { (hour(m * 60000u64), ask.from_name.clone()) } else { (hour(reads), say(t, "Here", "Aquí")) }
+    .Some(Sum { said, answer: hour(there), asked, asked_is, answer_is: "${ask.to_name}${other}" })
 }
 
 /// The answer to a question of days or of the clock.

@@ -1,0 +1,114 @@
+namespace vlad
+
+// The large answers of the launcher.
+
+/// Monday 28 December 2026 at 15:00 on the clock of the history.
+const CARDS_THEN: u64 = 20815u64 * DAY + 54000000u64
+
+/// The card of a question: what was asked, what it is, the answer and what it is.
+fn cards_of(t: Tongue, typed: str) -> str {
+    let .Some(c) = sum_of(t, typed, When { now: CARDS_THEN }) else { return "" }
+    let asked = if c.asked.is_empty() { c.said.clone() } else { c.asked.clone() }
+    let big = if c.big.is_empty() { c.answer.clone() } else { c.big.clone() }
+    "${asked} [${c.asked_is}] ${big} [${c.answer_is}]"
+}
+
+/// The launcher with "typed" in its field and nothing else found.
+fn cards_typed(typed: str) -> Desk {
+    let d = launched(0u64)
+    types(mut d, typed)
+    launch_answer(mut d.s, MAC_DONE, "")
+    still(mut d)
+    d
+}
+
+fn cards_key(s: State) -> u64 { s.mac.hits[s.mac.rows[0u64].hit].key }
+
+test "a card says what was asked and what each side is, in both languages" {
+    for (typed, said) in [
+        ("12*1.5", "12 × 1.5 [Calculation] 18 [Result]")
+        ("10 km to mi", "10 km [Kilometers] 6.2137 mi [Miles]")
+        ("-40 c to f", "−40 °C [Celsius] -40 °F [Fahrenheit]")
+        ("1 cup to ml", "1 cup [US Cups] 236.5882 ml [Milliliters]")
+        ("20% off 80", "80 − 20% [Discount] 64 [You save 16]")
+        ("15% tip on 80", "80 + 15% [With Tip] 92 [Tip: 12]")
+        ("52 as % of 900", "52 of 900 [Part of a Total] 5.7778% [Percentage]")
+        ("255 to hex", "255 [Decimal] 0xFF [Hexadecimal]")
+        ("today + 45 days", "Today + 45 days [Monday, December 28, 2026] Feb 11, 2027 [Thursday, in 45 days]")
+        ("today - 3 days", "Today − 3 days [Monday, December 28, 2026] Dec 25, 2026 [Friday, 3 days ago]")
+        ("days until 31 mar", "Mar 31 [Wednesday, March 31, 2027] 93 days [13 weeks, 2 days]")
+        ("days until tomorrow", "Dec 29 [Tuesday, December 29, 2026] 1 day [From today]")
+        ("days between 1 jan 2027 and 15 jan 2027", "Jan 1, 2027 – Jan 15, 2027 [Friday to Friday] 14 days [2 weeks]")
+        ("monday in 3 weeks", "Monday in 3 weeks [] Jan 18, 2027 [Monday, in 21 days]")
+    ] {
+        assert cards_of(Tongue.English, typed) == said
+    }
+    for (typed, said) in [
+        ("10 km a millas", "10 km [Kilómetros] 6,2137 mi [Millas]")
+        ("20% de descuento en 80", "80 − 20 % [Descuento] 64 [Ahorras 16]")
+        ("hoy + 45 días", "Hoy + 45 días [Lunes, 28 de diciembre de 2026] 11 feb 2027 [Jueves, en 45 días]")
+        ("días hasta el 31 de marzo", "31 mar [Miércoles, 31 de marzo de 2027] 93 días [13 semanas y 2 días]")
+        ("días entre 2 ene 2027 y 3 ene 2027", "2 ene 2027 – 3 ene 2027 [De sábado a domingo] 1 día []")
+    ] {
+        assert cards_of(Tongue.Spanish, typed) == said
+    }
+    for u in units() {
+        assert !cards_unit(Tongue.English, u.one).is_empty() && !cards_unit(Tongue.Spanish, u.one).is_empty()
+    }
+}
+
+test "the card of an hour says each place, or that one of them is here" {
+    for (typed, said) in [("5pm london in santiago", "17:00 [London] 14:00 [Santiago]"), ("time in tokyo", "15:00 [Here] 03:00 [Tokyo, tomorrow]")] {
+        let .Some(ask) = clock_ask(Tongue.English, typed) else { assert false; return }
+        let zones = Zones { asked: clock_key(ask, CARDS_THEN), from: if ask.at is .None { -180i64 } else { 0i64 }, to: if ask.at is .None { 540i64 } else { -180i64 } }
+        let .Some(c) = sum_of(Tongue.English, typed, When { now: CARDS_THEN, zones: move zones }) else { assert false; return }
+        assert "${c.asked} [${c.asked_is}] ${c.answer} [${c.answer_is}]" == said
+    }
+}
+
+test "an answer is a card across the list, and the rest goes under it" {
+    let d = cards_typed("12*3")
+    let card = d.s.mac.rows[0u64]
+    assert card.look == MacLook.Card && card.h == CARDS_H && card.w == 0.0
+    let next = d.s.mac.rows[1u64]
+    assert next.look == MacLook.Line && next.y >= card.y + card.h
+    assert d.s.mac.picked == cards_key(d.s) && launch_numbered(d.s)[0u64] == cards_key(d.s)
+    // Another letter is the same card with other words: nothing comes in anew.
+    let key = cards_key(d.s)
+    types(mut d, "4")
+    assert cards_key(d.s) == key && d.s.mac.rows[0u64].y == card.y && d.s.mac.rows[0u64].h == card.h
+    assert row_name(d.s, 0u64) == "408"
+    let h = listen(d.s)
+    assert spoke(h, "Calculator 408, 12 × 34, Calculation, Result, button, selected, selected")
+    // All of it shows when the keyboard comes back to it.
+    press(mut d, ui.KeyIn.Up)
+    still(mut d)
+    press(mut d, ui.KeyIn.Down)
+    still(mut d)
+    let y = mac_top(d.s) + d.s.mac.rows[0u64].y - d.s.scroll.x
+    assert d.s.mac.picked == key && y >= 0.0 && y + CARDS_H <= view_h(d.s) + 0.5
+    command(mut d, ui.KeyIn.Char { ch: 99u32 })
+    assert d.s.copied == key && d.s.want_open
+}
+
+test "what is copied from a card is the whole answer, however short it shows" {
+    let d = cards_typed("today + 45 days")
+    let h = d.s.mac.hits[d.s.mac.rows[0u64].hit].clone()
+    assert d.s.mac.card.big != h.path && h.path == h.name && h.path.contains("day, ")
+    press(mut d, ui.KeyIn.Enter)
+    let MacOrder.Open { key } = d.s.mac.orders[0u64] else { assert false; return }
+    let .Some(i) = mac_hit(d.s, key) else { assert false; return }
+    assert d.s.mac.hits[i].path == h.path
+}
+
+test "a colour typed is a card with its sample, and the other ways are rows" {
+    let d = cards_typed("#FF5733")
+    let card = d.s.mac.rows[0u64]
+    assert card.look == MacLook.Card && card.h == CARDS_H
+    for i in 1u64..4u64 { assert d.s.mac.rows[i].look == MacLook.Line && d.s.mac.rows[i].y >= card.y + card.h }
+    // Its sample is larger than the icon of a row.
+    assert cards_icon_side(d.s, card, 64u64) == 160u64 && cards_icon_side(d.s, d.s.mac.rows[1u64], 64u64) == 64u64
+    // The card of a sum has no icon to draw.
+    let sum = cards_typed("2+2")
+    assert cards_icon_side(sum.s, sum.s.mac.rows[0u64], 64u64) == 0u64
+}

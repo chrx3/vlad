@@ -7,8 +7,16 @@ namespace vlad
 
 pub struct Sum {
     /// What was understood: "1250 × 2".
-    said: str
-    answer: str
+    said: str = ""
+    answer: str = ""
+    /// For its card (see cards.blood): what was asked and the answer as they
+    /// show there, where not as above, and what each one is. Empty says nothing.
+    asked: str = ""
+    big: str = ""
+    asked_is: str = ""
+    answer_is: str = ""
+    /// "asked_is" is a long date, which may go without its weekday.
+    dated: bool = false
 }
 
 /// A longer text is not a sum somebody typed.
@@ -319,7 +327,7 @@ fn worked(t: Tongue, text: str) -> Option<Sum> {
     let got = try { read_sum(mut r)? } catch { _ => return .None }
     if ahead(mut r) != 0u32 || r.signs == 0u64 { return .None }
     let .Some(answer) = number_words(t, plain_of(got)) else { return .None }
-    .Some(Sum { said: r.said.clone(), answer })
+    .Some(Sum { said: r.said.clone(), answer, asked_is: say(t, "Calculation", "Cálculo"), answer_is: say(t, "Result", "Resultado") })
 }
 
 fn reader_of(t: Tongue, text: str) -> Reader {

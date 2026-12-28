@@ -451,6 +451,7 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     let web = launch_sample(say(t, "how to grow tomatoes", "cómo cultivar tomates"), t)
     shot(move web, "${dir}/59-lanzador-web.png")
     shot(launch_sample("github.com", t), "${dir}/60-lanzador-direccion.png")
+    cards_shots(dir, t)
     action_shots(dir, t)
     reach_shots(dir, t)
     timer_shots(dir, t)
@@ -631,6 +632,30 @@ fn action_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     shot(move s, "${dir}/67-lanzador-poner-alias.png")
 }
 
+/// The large answers: each kind, a number too long for its side, a list as
+/// narrow as one gets, one just copied and one with Command held.
+fn cards_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    for (typed, name) in [
+        (say(t, "999999*999999999", "999999*999999999"), "97-tarjeta-largo"), (say(t, "1234567+2345678+3456789+4567890+5678901+6789012", "1234567+2345678+3456789+4567890+5678901+6789012"), "97-tarjeta-pregunta-larga")
+        (say(t, "10 km to mi", "10 km a millas"), "97-tarjeta-millas"), (say(t, "20% off 80", "20% de descuento en 80"), "97-tarjeta-descuento")
+        (say(t, "today + 45 days", "hoy + 45 días"), "97-tarjeta-fecha"), (say(t, "days until 31 mar", "días hasta el 31 de marzo"), "97-tarjeta-faltan")
+    ] {
+        shot(launch_sample(typed, t), "${dir}/${name}.png")
+    }
+    for (typed, name) in [(say(t, "10 km to mi", "10 km a millas"), "98-tarjeta-angosta"), (say(t, "today + 45 days", "hoy + 45 días"), "98-tarjeta-angosta-fecha"), ("#FF573380", "98-tarjeta-angosta-color")] {
+        let narrow = launch_sample(typed, t)
+        narrow.mac.rows[0u64].w = 380.0
+        shot(move narrow, "${dir}/${name}.png")
+    }
+    let done = launch_sample("12*1.5", t)
+    done.copied = done.mac.picked
+    done.said = SAID_COPIED
+    shot(move done, "${dir}/99-tarjeta-copiada.png")
+    let held = launch_sample("#000000", t)
+    held.keys.cmd = true
+    shot(move held, "${dir}/99-tarjeta-numero.png")
+}
+
 /// The launcher with a favorite app, a favorite folder and two aliases.
 fn favourite_sample(query: str, t: Tongue) -> State needs { Native } {
     let s = launch_sample(query, t)
@@ -667,6 +692,8 @@ fn launch_sample(query: str, t: Tongue) -> State needs { Native } {
     s.mac.asked = mac_wanted(s)
     s.mac.state = MAC_DONE
     rearrange(mut s)
+    // The card of a colour has a larger sample.
+    for hit in s.mac.hits { await_icon(icon_of(hit), if hit.kind == MacKind.Tint { 2u64 * CARDS_SWATCH } else { 64u64 }) }
     for hit in s.mac.hits { await_icon(icon_of(hit), 64u64) }
     settle_all(mut s)
     s
