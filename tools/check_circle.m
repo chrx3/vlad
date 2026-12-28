@@ -1,7 +1,8 @@
-// Checks circle to search and the colour picker over pictures made here, without
-// ever putting anything on screen, taking a picture of it or opening an address:
-// what a line takes, where the card goes, what its keys do and what it leaves
-// behind. See tools/check.sh. With VLAD_SHOTS it also draws PNGs into that folder.
+// Checks "Read the Screen", the colour picker and the buttons under a picture of
+// the screen over pictures made here, without ever putting anything on screen,
+// taking a picture of it or opening an address: the order words are read in, what
+// is selected, where the card goes, what its keys do and what is left behind.
+// See tools/check.sh. With VLAD_SHOTS it also draws PNGs into that folder.
 #import <AppKit/AppKit.h>
 #import <CoreImage/CoreImage.h>
 #include <stdint.h>
@@ -26,6 +27,11 @@ uint64_t vlad_mac_run(const uint8_t *text, size_t n);
 @interface NSView (Checks)
 - (void)showStill:(CGImageRef)still;
 - (void)show:(int)state text:(NSString *)text link:(NSURL *)link;
+- (VladPage *)page;
+- (NSArray<VladSpot *> *)chosen;
+- (BOOL)done;
+- (void)took:(NSArray<VladSpot *> *)found;
+- (NSCursor *)cursorAt:(NSPoint)p;
 @end
 
 static int failures;
@@ -45,123 +51,95 @@ static BOOL wait_for(double most, BOOL (^done)(void)) {
 }
 static void moment(double seconds) { wait_for(seconds, ^{ return NO; }); }
 
-// ---- lines drawn by a hand that trembles ----
+// ---- the order words are read in ----
 
-enum { MOST = 4000 };
-typedef struct { NSPoint p[MOST]; size_t n; } Line;
-
-static void to(Line *l, CGFloat x, CGFloat y) { if (l->n < MOST) l->p[l->n++] = NSMakePoint(x, y); }
-
-// So much of an ellipse from its top, with this much of a tremble.
-static Line arc(NSRect r, double turns, double shake) {
-    static Line l;
-    l.n = 0;
-    int steps = 90 * MAX(1, turns);
-    for (int i = 0; i <= steps; i++) {
-        double a = 2 * M_PI * turns * i / steps - M_PI / 2, k = 1 + shake * sin(i * 2.3);
-        to(&l, NSMidX(r) + cos(a) * r.size.width / 2 * k, NSMidY(r) + sin(a) * r.size.height / 2 * k);
-    }
-    return l;
-}
-// As a hand goes around a block of text: along its sides, with round corners.
-static Line around(NSRect r) {
-    static Line l;
-    l.n = 0;
-    for (int i = 0; i <= 120; i++) {
-        double a = 2 * M_PI * i / 120 - M_PI / 2, c = cos(a), s = sin(a), k = 1 + 0.01 * sin(i * 2.3);
-        to(&l, NSMidX(r) + copysign(pow(fabs(c), 0.3), c) * r.size.width / 2 * k, NSMidY(r) + copysign(pow(fabs(s), 0.3), s) * r.size.height / 2 * k);
-    }
-    return l;
-}
-static Line drag(NSPoint a, NSPoint b) {
-    static Line l;
-    l.n = 0;
-    for (int i = 0; i <= 40; i++) to(&l, a.x + (b.x - a.x) * i / 40, a.y + (b.y - a.y) * i / 40 + sin(i) * 1.5);
-    return l;
-}
-
-static VladSpot *spot(NSString *text, CGFloat x, CGFloat y, CGFloat w, CGFloat h, NSInteger line) {
+static VladSpot *spot(NSString *text, CGFloat x, CGFloat y, CGFloat w, CGFloat h) {
     VladSpot *one = [VladSpot new];
     one.text = text;
     one.at = NSMakeRect(x, y, w, h);
-    one.line = line;
-    one.code = line < 0;
     return one;
 }
 
-// Four lines of five words of 60 by 20, 80 and 40 apart: "a0" to "d4".
-static NSArray<VladSpot *> *grid(void) {
+// A line of words from a place, each 8 points a letter and 6 apart, 14 tall.
+static NSArray<VladSpot *> *line(NSString *words, CGFloat x, CGFloat y) {
     NSMutableArray *all = [NSMutableArray array];
-    for (int y = 0; y < 4; y++) for (int x = 0; x < 5; x++) {
-        [all addObject:spot([NSString stringWithFormat:@"%c%d", 'a' + y, x], 100 + 80 * x, 100 + 40 * y, 60, 20, y)];
+    for (NSString *word in [words componentsSeparatedByString:@" "]) {
+        [all addObject:spot(word, x, y, 8 * word.length, 14)];
+        x += 8 * word.length + 6;
     }
     return all;
 }
 
-static BOOL takes(Line l, NSString *want) {
-    NSString *got = vlad_said_by(vlad_taken(grid(), l.p, l.n));
-    if (![got isEqualToString:want]) printf("     took “%s”, not “%s”\n", [got stringByReplacingOccurrencesOfString:@"\n" withString:@"/"].UTF8String, [want stringByReplacingOccurrencesOfString:@"\n" withString:@"/"].UTF8String);
+// Lines 18 apart.
+static NSArray<VladSpot *> *lines(NSArray<NSString *> *each, CGFloat x, CGFloat y) {
+    NSMutableArray *all = [NSMutableArray array];
+    for (NSString *one in each) [all addObjectsFromArray:line(one, x, y)], y += 18;
+    return all;
+}
+
+static VladPage *page_of(NSArray<NSArray<VladSpot *> *> *parts) {
+    VladPage *page = [VladPage new];
+    // Backwards and one by one: the order they come in says nothing.
+    NSMutableArray *all = [NSMutableArray array];
+    for (NSArray *part in parts) [all addObjectsFromArray:part];
+    for (NSInteger i = (NSInteger)all.count - 1; i >= 0; i--) [page add:@[all[i]]];
+    return page;
+}
+
+static BOOL reads(NSArray<VladSpot *> *words, NSString *want) {
+    NSString *got = vlad_page_text(words);
+    if (![got isEqualToString:want]) {
+        printf("     reads “%s”, not “%s”\n", [got stringByReplacingOccurrencesOfString:@"\n" withString:@"/"].UTF8String, [want stringByReplacingOccurrencesOfString:@"\n" withString:@"/"].UTF8String);
+    }
     return [got isEqualToString:want];
 }
 
-static void loops(void) {
-    // Around b1 and b2 and c1 and c2, by their middles: 210 and 290, 150 and 190.
-    NSRect four = NSMakeRect(150, 115, 200, 110);
-    expect(takes(arc(four, 1, 0), @"b1 b2\nc1 c2"), "a loop takes the words with their middle inside");
-    expect(takes(arc(four, 1, 0.02), @"b1 b2\nc1 c2"), "and so does one drawn by a hand that trembles");
-    expect(takes(arc(four, 0.86, 0), @"b1 b2\nc1 c2"), "one left open closes when it is let go");
-    expect(takes(arc(four, 1.3, 0), @"b1 b2\nc1 c2"), "one that goes on over its start takes the same");
-    expect(takes(arc(four, 2, 0.01), @"b1 b2\nc1 c2"), "and one that goes around twice does not leave out what is in it");
-    Line back = arc(four, 1, 0);
-    for (size_t i = 0; i < back.n / 2; i++) {
-        NSPoint a = back.p[i];
-        back.p[i] = back.p[back.n - 1 - i];
-        back.p[back.n - 1 - i] = a;
-    }
-    expect(takes(back, @"b1 b2\nc1 c2"), "it does not matter which way it goes around");
+static VladSpot *word(VladPage *page, NSString *text) {
+    for (VladSpot *one in page.words) if ([one.text isEqualToString:text]) return one;
+    printf("     there is no “%s”\n", text.UTF8String);
+    return nil;
+}
 
-    // An eight on its side: a loop around a0 and b0, and another around a3 and b3.
-    static Line eight;
-    eight.n = 0;
-    for (int i = 0; i <= 120; i++) {
-        double a = 2 * M_PI * i / 120 - M_PI / 2;
-        to(&eight, 250 + 200 * cos(a), 130 + 90 * sin(2 * a) / 1.6);
-    }
-    NSString *both = vlad_said_by(vlad_taken(grid(), eight.p, eight.n));
-    expect([both containsString:@"a0"] && [both containsString:@"b0"] && [both containsString:@"a3"] && [both containsString:@"b3"] && ![both containsString:@"c"],
-        "one that crosses itself takes what is on both sides");
-    // The bite of a crescent is outside, though its rectangle holds it.
-    static Line moon;
-    moon.n = 0;
-    for (int i = 0; i <= 60; i++) to(&moon, 90 + 340 * i / 60.0, 90);
-    for (int i = 0; i <= 60; i++) to(&moon, 430, 90 + 140 * i / 60.0);
-    for (int i = 0; i <= 60; i++) to(&moon, 430 - 90 * i / 60.0, 230);
-    for (int i = 0; i <= 60; i++) to(&moon, 340, 230 - 100 * i / 60.0);
-    for (int i = 0; i <= 60; i++) to(&moon, 340 - 250 * i / 60.0, 130);
-    expect(takes(moon, @"a0 a1 a2 a3\nb3\nc3"), "only what is inside it, and not all that is in its rectangle");
-    expect(takes(arc(NSMakeRect(600, 400, 100, 80), 1, 0), @""), "around nothing, it takes nothing");
+static void ordering(void) {
+    VladPage *one = page_of(@[lines(@[@"the smallest bat", @"weighs less than", @"a coin"], 100, 100)]);
+    expect(reads(one.words, @"the smallest bat\nweighs less than\na coin"), "words go from left to right and lines from top to bottom");
+    VladSpot *first = word(one, @"the"), *last = word(one, @"coin");
+    expect(reads([one from:word(one, @"smallest") to:word(one, @"less")], @"smallest bat\nweighs less"), "from a word to another, all that is read between");
+    expect(reads([one from:last to:first], @"the smallest bat\nweighs less than\na coin"), "whichever way it is dragged");
+    expect(reads([one paragraph:word(one, @"less")], @"the smallest bat\nweighs less than\na coin"), "lines that follow each other are one paragraph");
 
-    expect(takes(drag(NSMakePoint(110, 150), NSMakePoint(380, 152)), @"b0 b1 b2 b3 b4"), "a drag along a line takes all of it");
-    expect(takes(drag(NSMakePoint(200, 110), NSMakePoint(230, 195)), @"a0 a1 a2 a3 a4\nb0 b1 b2 b3 b4\nc0 c1 c2 c3 c4"), "and across some, every one it crosses");
-    static Line there;
-    there.n = 0;
-    for (int i = 0; i <= 40; i++) to(&there, 110 + 6 * i, 150 + sin(i));
-    for (int i = 40; i >= 0; i--) to(&there, 110 + 6 * i, 152 + sin(i));
-    expect(vlad_trace_of(there.p, there.n) == VLAD_ALONG && takes(there, @"b0 b1 b2 b3 b4"), "there and back along a line is not a loop");
-    static Line jump = {.p = {{20, 40}, {520, 260}}, .n = 2};
-    expect([vlad_said_by(vlad_taken(grid(), jump.p, jump.n)) hasPrefix:@"a0"], "a hand so quick that it leaves two points crosses what is in between");
+    VladPage *two = page_of(@[lines(@[@"first paragraph here", @"and its end"], 100, 100), lines(@[@"then the second", @"one ends"], 100, 160)]);
+    expect(reads(two.words, @"first paragraph here\nand its end\n\nthen the second\none ends"), "two paragraphs are copied with air between");
+    expect(reads([two paragraph:word(two, @"one")], @"then the second\none ends"), "and each is one of its own");
 
-    static Line click = {.p = {{210, 150}, {211, 151}}, .n = 2};
-    expect(vlad_trace_of(click.p, click.n) == VLAD_CLICKED && takes(click, @"b0 b1 b2 b3 b4"), "a click takes the line under it");
-    static Line between = {.p = {{170, 108}}, .n = 1}, nowhere = {.p = {{700, 500}}, .n = 1};
-    expect(takes(between, @"a0 a1 a2 a3 a4"), "between two words as well");
-    expect(takes(nowhere, @"") && !vlad_taken(grid(), nowhere.p, 0).count && !vlad_taken(@[], nowhere.p, 1).count, "and away from any, nothing");
+    // A side bar beside a text, at other heights: not a line of one is mixed in the other.
+    NSArray *side = @[line(@"Inbox", 20, 100), line(@"Sent", 20, 131), line(@"Drafts", 20, 162)];
+    VladPage *mail = page_of([side arrayByAddingObject:lines(@[@"dear reader this is", @"the message and it", @"goes on for a while", @"until it is over", @"with a signature"], 260, 100)]);
+    expect(reads(mail.words, @"Inbox\nSent\nDrafts\ndear reader this is\nthe message and it\ngoes on for a while\nuntil it is over\nwith a signature"), "a side bar is read whole, and then the text");
+    expect(reads([mail from:word(mail, @"reader") to:word(mail, @"over")], @"reader this is\nthe message and it\ngoes on for a while\nuntil it is over"), "and selecting in the text takes none of the side bar");
 
-    NSArray *codes = @[spot(@"https://vlad.example/x", 600, 100, 90, 90, -1), spot(@"hola", 600, 200, 60, 20, 0)];
-    static Line on = {.p = {{640, 150}}, .n = 1};
-    expect([vlad_said_by(vlad_taken(codes, on.p, on.n)) isEqualToString:@"https://vlad.example/x"], "a click on a code takes what it holds");
-    Line all = arc(NSMakeRect(560, 60, 180, 200), 1, 0);
-    expect([vlad_said_by(vlad_taken(codes, all.p, all.n)) isEqualToString:@"hola"], "with text beside it, the text is what is said");
+    // A title across two columns and a foot under them.
+    VladPage *paper = page_of(@[line(@"A title that goes all the way across the two columns", 100, 40),
+        lines(@[@"left column starts", @"and goes down here", @"to its own end"], 100, 80), lines(@[@"right column does", @"the very same thing", @"on its own side"], 420, 80),
+        line(@"the foot goes across as well under all of it", 100, 160)]);
+    expect(reads(paper.words, @"A title that goes all the way across the two columns\nleft column starts\nand goes down here\nto its own end\n\nright column does\nthe very same thing\non its own side\nthe foot goes across as well under all of it"),
+        "with two columns, each is read whole, between what goes across");
+    expect(reads([paper from:word(paper, @"down") to:word(paper, @"does")], @"down here\nto its own end\n\nright column does") , "a drag into the other column goes by the order of reading");
+    expect(reads([paper from:word(paper, @"down") to:word(paper, @"same")], @"down here the very same"), "and along one row, only what is in it");
+
+    VladPage *window = page_of(@[line(@"File", 20, 6), line(@"Edit", 90, 6), line(@"View", 160, 6), line(@"Help", 250, 6),
+        @[spot(@"Home", 20, 60, 40, 14), spot(@"Files", 20, 93, 44, 14)], lines(@[@"the content of this window", @"is read after its side", @"bar and after its menu"], 220, 60)]);
+    expect(reads(window.words, @"File Edit View Help\nHome\nFiles\nthe content of this window\nis read after its side\nbar and after its menu"), "a menu goes before the side bar and the content");
+
+    expect(reads([paper within:NSMakeRect(90, 70, 200, 60)], @"left column starts\nand goes down here\nto its own end"), "a rectangle takes the words with their middle inside");
+    VladPage *twice = page_of(@[line(@"once", 100, 100)]);
+    expect(![twice add:line(@"once", 101, 101)].count && twice.words.count == 1, "a word seen by two parts of the picture is one");
+    VladPage *linked = page_of(@[line(@"see www.vlad.example/bats or write hola@vlad.example about main.rs", 100, 100)]);
+    expect([word(linked, @"www.vlad.example/bats").link.absoluteString isEqualToString:@"https://www.vlad.example/bats"]
+        && [word(linked, @"hola@vlad.example").link.absoluteString isEqualToString:@"mailto:hola@vlad.example"] && !word(linked, @"main.rs").link && !word(linked, @"see").link,
+        "an address and a mail are links, and the name of a file is not");
+    expect([one at:NSMakePoint(105, 105)] == first && ![one at:NSMakePoint(600, 600)] && [one near:NSMakePoint(900, 105) block:0] == word(one, @"bat"),
+        "a point past the end of a line is at its last word");
 }
 
 // ---- where the card goes ----
@@ -355,25 +333,33 @@ static void reading(void) {
     CGImageRelease(still);
 }
 
-// ---- the hand and the card ----
+// ---- the screen, the hand and the card ----
 
 static NSView *view;
-static void mouse(NSEventType type, NSPoint at) {
-    NSEvent *e = [NSEvent mouseEventWithType:type location:[view convertPoint:at toView:nil] modifierFlags:0 timestamp:0 windowNumber:view.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+static void mouse(NSEventType type, NSPoint at, NSInteger clicks, NSEventModifierFlags held) {
+    NSEvent *e = [NSEvent mouseEventWithType:type location:[view convertPoint:at toView:nil] modifierFlags:held timestamp:0 windowNumber:view.window.windowNumber context:nil eventNumber:0 clickCount:clicks pressure:1];
     if (type == NSEventTypeLeftMouseDown) [view mouseDown:e];
     else if (type == NSEventTypeLeftMouseDragged) [view mouseDragged:e];
     else if (type == NSEventTypeLeftMouseUp) [view mouseUp:e];
     else [view rightMouseDown:e];
 }
-static void draw(Line l) {
-    mouse(NSEventTypeLeftMouseDown, l.p[0]);
-    for (size_t i = 1; i < l.n; i++) mouse(NSEventTypeLeftMouseDragged, l.p[i]);
-    mouse(NSEventTypeLeftMouseUp, l.p[l.n - 1]);
+static void clicks(NSPoint at, NSInteger n, NSEventModifierFlags held) {
+    mouse(NSEventTypeLeftMouseDown, at, n, held);
+    mouse(NSEventTypeLeftMouseUp, at, n, held);
 }
-static void click(CGFloat x, CGFloat y) {
-    mouse(NSEventTypeLeftMouseDown, NSMakePoint(x, y));
-    mouse(NSEventTypeLeftMouseUp, NSMakePoint(x, y));
+static void click(CGFloat x, CGFloat y) { clicks(NSMakePoint(x, y), 1, 0); }
+static void drag(NSPoint a, NSPoint b) {
+    mouse(NSEventTypeLeftMouseDown, a, 1, 0);
+    for (int i = 1; i <= 12; i++) mouse(NSEventTypeLeftMouseDragged, NSMakePoint(a.x + (b.x - a.x) * i / 12, a.y + (b.y - a.y) * i / 12), 1, 0);
+    mouse(NSEventTypeLeftMouseUp, b, 1, 0);
 }
+// The middle of the first word of the screen that says this.
+static NSPoint over_word(NSString *text) {
+    for (VladSpot *one in view.page.words) if ([one.text hasPrefix:text]) return NSMakePoint(NSMidX(one.at), NSMidY(one.at));
+    printf("     “%s” was not read\n", text.UTF8String);
+    return NSMakePoint(-1, -1);
+}
+static NSString *taken(void) { return vlad_page_text(view.chosen); }
 static NSButton *button(NSString *words) {
     for (NSView *one in vlad_circle_card().contentView.subviews) if ([one isKindOfClass:NSButton.class] && !one.hidden && [((NSButton *)one).words isEqualToString:words]) return (NSButton *)one;
     return nil;
@@ -393,7 +379,6 @@ static void type(NSString *key, unsigned short code, NSEventModifierFlags held) 
     if (card) [card sendEvent:e];
     else [view keyDown:e];
 }
-static BOOL read_it(void) { return wait_for(30, ^BOOL { return vlad_circle_card() && ![noted() hasPrefix:vlad_in_spanish() ? @"Leyendo" : @"Reading"] && ![noted() hasPrefix:vlad_in_spanish() ? @"Prepar" : @"Getting"]; }); }
 static BOOL over(void) { return !vlad_circle_card() && view.window.contentView != view; }
 
 static NSPasteboard *board;
@@ -401,7 +386,7 @@ static NSString *kept;
 static uint64_t kept_kind, kept_count;
 static void take(void) {
     uint64_t info[7];
-    uint8_t who[512], text[8192];
+    uint8_t who[512], text[16384];
     kept = nil;
     kept_kind = kept_count = 0;
     while (vlad_next(info, 7, who, sizeof who)) {
@@ -424,48 +409,86 @@ static NSString *sent(uint64_t bytes) {
 }
 
 static CGImageRef light;
-static const NSRect PARAGRAPH = {{100, 150}, {560, 96}}, PICTURE = {{100, 340}, {460, 260}}, CODE = {{810, 95}, {260, 250}};
-static void begin(CGImageRef still) { view = vlad_circle_unseen(still, NSMakeSize(PAGE_W, PAGE_H), 0); }
+static const NSRect PICTURE = {{100, 340}, {460, 260}}, CODE = {{840, 120}, {200, 200}};
+// A screen as large as the page, read to its end. The first reading on a Mac can
+// take minutes, while the model is readied.
+static BOOL begin(CGImageRef still) {
+    view = vlad_circle_unseen(still, NSMakeSize(PAGE_W, PAGE_H), 0);
+    return !still || wait_for(600, ^BOOL { return view.done; });
+}
 
-static void circling(void) {
+static void reading_screen(void) {
+    expect(begin(light), "the whole screen is read, band by band");
+    NSString *all = vlad_page_text(view.page.words);
+    NSRange a = [all rangeOfString:@"Common pipistrelle"], b = [all rangeOfString:@"The smallest bat"], c = [all rangeOfString:@"hedges."], d = [all rangeOfString:@"/bats today"];
+    expect(a.length && b.length && c.length && d.length && a.location < b.location && b.location < c.location && c.location < d.location, "and in the order it is written");
+    NSUInteger pipistrelles = [all componentsSeparatedByString:@"pipistrelle"].count - 1, twenty = [all componentsSeparatedByString:@"twenty"].count - 1;
+    expect(pipistrelles == 1 && twenty == 1, "nothing twice where two bands meet");
+    expect(view.page.codes.count == 1 && [view.page.codes[0].link.absoluteString isEqualToString:@"https://vlad.example/qr"], "with its code");
+    expect(!vlad_circle_card() && !view.chosen.count, "nothing is selected and there is no card");
+    expect(!NSApp.keyWindow && !view.window.visible, "none of it was put on screen");
+    expect([view cursorAt:over_word(@"smallest")] == NSCursor.IBeamCursor && [view cursorAt:NSMakePoint(700, 650)] == NSCursor.crosshairCursor
+        && [view cursorAt:over_word(@"https://vlad.example/bats")] == NSCursor.pointingHandCursor && [view cursorAt:NSMakePoint(940, 220)] == NSCursor.pointingHandCursor,
+        "the pointer is that of text over words, of a link over links and codes, and a cross elsewhere");
+    vlad_circle_end();
+}
+
+static void selecting(void) {
     uint64_t a = 0, b = 0;
     begin(light);
-    draw(around(PARAGRAPH));
-    expect(!vlad_circle_card(), "the card does not flash before there is something to say");
-    expect(read_it() && [written().string hasPrefix:@"The smallest bat"] && [written().string hasSuffix:@"hedges."], "what is circled is read");
+    drag(over_word(@"smallest"), over_word(@"insects"));
+    expect([taken() hasPrefix:@"smallest bat in Europe"] && [taken() hasSuffix:@"thousand insects"], "a drag selects word by word, in the order of reading");
+    NSRect around = NSZeroRect;
+    for (VladSpot *one in view.chosen) around = NSUnionRect(around, one.at);
     NSRect at = [view convertRect:[view.window convertRectFromScreen:vlad_circle_card().frame] fromView:nil];
-    expect(NSContainsRect(view.bounds, at) && !NSIntersectsRect(at, PARAGRAPH), "the card is beside it and does not cover it");
-    expect(button(@"Copy").leads && button(@"Search the Web") && button(@"Translate on the Web") && button(@"Copy Image") && !button(@"Open Link"), "it offers what can be done, and Copy first");
-    expect(!NSApp.keyWindow && !view.window.visible && !vlad_circle_card().visible, "none of it was put on screen");
+    expect(vlad_circle_card() && NSContainsRect(view.bounds, at) && !NSIntersectsRect(at, around), "the card comes beside it and does not cover it");
+    expect([written().string isEqualToString:taken()] && button(@"Copy").leads && button(@"Search the Web") && button(@"Translate on the Web") && !button(@"Copy Image") && !button(@"Open Link"),
+        "with its text, and what can be done with it");
     heard(VLAD_SHOT, &a, &b);
-    NSString *all = written().string;
+    take();
+    NSString *all = taken();
     type(@"\r", 36, 0);
     take();
     expect(over() && [[board stringForType:NSPasteboardTypeString] isEqualToString:all] && kept_count == 1 && kept_kind == VLAD_TEXT && [kept isEqualToString:all], "Return copies it, into the history as well, and it is over");
     expect(heard(VLAD_SHOT, &a, &b) && a == VLAD_SHOT_DONE, "and the island is told");
 
     begin(light);
-    draw(around(PARAGRAPH));
-    read_it();
-    written().selectedRange = [written().string rangeOfString:@"smallest bat"];
+    clicks(over_word(@"smallest"), 1, 0);
+    expect(!view.chosen.count && !vlad_circle_card(), "a click on a word selects nothing");
+    clicks(over_word(@"smallest"), 2, 0);
+    expect([taken() isEqualToString:@"smallest"] && vlad_circle_card(), "two clicks take the word");
+    clicks(over_word(@"smallest"), 3, 0);
+    expect([taken() hasPrefix:@"The smallest"] && [taken() hasSuffix:@"hedges."], "three, its paragraph");
+    clicks(over_word(@"insects"), 1, NSEventModifierFlagShift);
+    expect([taken() hasPrefix:@"The smallest"] && [taken() hasSuffix:@"insects"], "Shift and a click go on from where it began");
+    click(700, 650);
+    expect(!view.chosen.count && !vlad_circle_card() && !over(), "a click on nothing puts the selection away, and nothing else");
+    type(@"a", 0, NSEventModifierFlagCommand);
+    expect(vlad_circle_card() && [taken() containsString:@"Common pipistrelle"] && [taken() containsString:@"/bats today"], "Command A selects all");
+    NSString *whole = taken();
     type(@"c", 8, NSEventModifierFlagCommand);
     take();
-    expect(over() && [kept isEqualToString:@"smallest bat"], "of its text, only what is selected");
+    expect(over() && [kept isEqualToString:whole], "and Command C copies it");
 
     begin(light);
-    draw(around(PARAGRAPH));
-    read_it();
-    type(@"s", 1, 0);
-    expect(over() && heard(VLAD_CIRCLE, &a, &b) && a == VLAD_CIRCLE_SEARCH && [sent(b) isEqualToString:all] && !sent(b), "S hands over the text to be searched, once");
+    clicks(over_word(@"smallest"), 2, 0);
+    written().selectedRange = NSMakeRange(0, 4);
+    type(@"c", 8, NSEventModifierFlagCommand);
+    take();
+    expect(over() && [kept isEqualToString:@"smal"], "of the text of the card, only what is selected there");
+
     begin(light);
-    draw(around(PARAGRAPH));
-    read_it();
+    clicks(over_word(@"smallest"), 3, 0);
+    NSString *paragraph = taken();
+    type(@"s", 1, 0);
+    expect(over() && heard(VLAD_CIRCLE, &a, &b) && a == VLAD_CIRCLE_SEARCH && [sent(b) isEqualToString:paragraph] && !sent(b), "S hands over the text to be searched, once");
+    begin(light);
+    clicks(over_word(@"smallest"), 3, 0);
     type(@"t", 17, 0);
-    expect(over() && heard(VLAD_CIRCLE, &a, &b) && a == VLAD_CIRCLE_BACK && [sent(b) isEqualToString:all], "T, to be translated: in the language of the interface, to the other");
+    expect(over() && heard(VLAD_CIRCLE, &a, &b) && a == VLAD_CIRCLE_BACK && [sent(b) isEqualToString:paragraph], "T, to be translated: in the language of the interface, to the other");
     vlad_tongue(1);
     begin(light);
-    draw(around(PARAGRAPH));
-    read_it();
+    clicks(over_word(@"smallest"), 3, 0);
     [button(@"Traducir en la web") performClick:nil];
     expect(over() && heard(VLAD_CIRCLE, &a, &b) && a == VLAD_CIRCLE_TRANSLATE, "and in another one, to that of the interface");
     vlad_tongue(0);
@@ -475,37 +498,27 @@ static void circling(void) {
 
 static void linking(void) {
     begin(light);
-    click(300, 300);
-    expect(read_it() && [written().string isEqualToString:@"More at https://vlad.example/bats today"], "a click reads the line under it, and all of it");
-    expect(button(@"Open Link").leads && [button(@"Open Link").after isEqualToString:@"vlad.example"] && !button(@"Copy").leads, "with an address, opening it comes first and says where it goes");
+    NSPoint link = over_word(@"https://vlad.example/bats");
+    click(link.x, link.y);
+    expect(vlad_circle_card() && [taken() isEqualToString:@"https://vlad.example/bats"] && button(@"Open Link").leads && [button(@"Open Link").after isEqualToString:@"vlad.example"],
+        "a click on a link offers to open it, and says where it goes");
     moment(0.3);
     expect(!vlad_circle_opened(), "nothing opens by itself");
     type(@"o", 31, 0);
     expect(over() && [vlad_circle_opened() isEqualToString:@"https://vlad.example/bats"], "O opens it");
-    // The places where a strip of the page was read as if it were empty.
-    CGImageRef night = page(YES, @"https://vlad.example/qr", 2);
-    begin(night);
-    click(300, 300);
-    expect(read_it() && [written().string hasSuffix:@"/bats today"], "on a dark page too");
-    begin(night);
-    draw(drag(NSMakePoint(130, 170), NSMakePoint(140, 226)));
-    expect(read_it() && [written().string hasPrefix:@"The smallest bat"] && [written().string hasSuffix:@"hedges."], "and a drag down over three lines takes them whole");
-    vlad_circle_end();
-    CGImageRelease(night);
     begin(light);
-    draw(arc(CODE, 1, 0));
-    expect(read_it() && [written().string isEqualToString:@"https://vlad.example/qr"] && [button(@"Open Link").after isEqualToString:@"vlad.example"], "a code is read like the rest");
+    click(940, 220);
+    expect([taken() isEqualToString:@"https://vlad.example/qr"] && [button(@"Open Link").after isEqualToString:@"vlad.example"], "and so does a click on a code");
     type(@"\r", 36, 0);
     take();
-    expect([kept isEqualToString:@"https://vlad.example/qr"] && !vlad_circle_opened(), "and Return copies it, without opening it");
+    expect([kept isEqualToString:@"https://vlad.example/qr"] && !vlad_circle_opened(), "Return copies what it holds, without opening it");
     for (NSString *mean in @[@"javascript:alert(document.cookie)", @"file:///Applications/Calculator.app", @"tel:123456"]) {
         CGImageRef bad = page(NO, mean, 2);
         begin(bad);
-        draw(arc(CODE, 1, 0));
-        BOOL read = read_it() && [written().string isEqualToString:mean];
-        BOOL shut = !button(@"Open Link") && button(@"Copy").leads;
+        click(940, 220);
+        BOOL shut = vlad_circle_card() && [written().string isEqualToString:mean] && !button(@"Open Link") && button(@"Copy").leads;
         type(@"o", 31, 0);
-        expect(read && shut && vlad_circle_card() && !vlad_circle_opened(), [NSString stringWithFormat:@"a code with “%@” can be copied and never opened", [mean componentsSeparatedByString:@":"].firstObject].UTF8String);
+        expect(shut && vlad_circle_card() && !vlad_circle_opened(), [NSString stringWithFormat:@"a code with “%@” can be copied and never opened", [mean componentsSeparatedByString:@":"].firstObject].UTF8String);
         vlad_circle_end();
         CGImageRelease(bad);
     }
@@ -529,78 +542,55 @@ static Dot dot(NSInteger x, NSInteger y) {
 }
 static BOOL near_to(Dot d, double r, double g, double b) { return d.a > 0.99 && fabs(d.r - r) < 0.02 && fabs(d.g - g) < 0.02 && fabs(d.b - b) < 0.02; }
 
-// A line from one side to the other of a screen as wide as the largest.
-static void across(void) {
-    CGFloat w = 3008, h = 500, k = 2;
-    CGContextRef into = CGBitmapContextCreate(NULL, w * k, h * k, 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
-    CGContextTranslateCTM(into, 0, h * k);
-    CGContextScaleCTM(into, k, -k);
-    NSGraphicsContext *before = NSGraphicsContext.currentContext;
-    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:into flipped:YES];
-    [NSColor.whiteColor setFill];
-    NSRectFill(NSMakeRect(0, 0, w, h));
-    NSString *half = @"The smallest bat in Europe weighs less than a coin and can eat three thousand insects in one night";
-    NSString *all = [NSString stringWithFormat:@"%@ before %@", half, [half stringByReplacingOccurrencesOfString:@"The" withString:@"the"]];
-    say_at(all, 40, 240, 15, NSFontWeightRegular, NSColor.blackColor);
-    NSGraphicsContext.currentContext = before;
-    CGImageRef still = CGBitmapContextCreateImage(into);
-    CGContextRelease(into);
-    view = vlad_circle_unseen(still, NSMakeSize(w, h), 0);
-    click(640, 250);
-    expect(read_it() && [written().string isEqualToString:all], "a line longer than what is read at first is read whole");
-    vlad_circle_end();
-    view = vlad_circle_unseen(still, NSMakeSize(w, h), 0);
-    draw(around(NSMakeRect(20, 220, 1500, 60)));
-    expect(read_it() && [written().string isEqualToString:all], "and so is one that is circled");
-    vlad_circle_end();
-    CGImageRelease(still);
-}
-
-static void images(void) {
-    uint64_t a = 0, b = 0;
+static void areas(void) {
     begin(light);
-    draw(arc(PICTURE, 1, 0));
-    expect(read_it() && !written() && [noted() isEqualToString:@"There's no text in there"] && button(@"Copy Image").leads && !button(@"Copy") && !button(@"Search the Web"), "where there is no text it says so, and offers the image");
+    drag(NSMakePoint(90, 130), NSMakePoint(700, 260));
+    expect([taken() hasPrefix:@"The smallest bat"] && [taken() hasSuffix:@"hedges."] && vlad_circle_card(), "a drag from outside any word takes what is inside its rectangle");
+    expect(button(@"Copy").leads && button(@"Search the Web") && button(@"Translate on the Web") && button(@"Copy Image"), "and offers the picture of it as well");
+    drag(NSMakePoint(PICTURE.origin.x, PICTURE.origin.y), NSMakePoint(NSMaxX(PICTURE), NSMaxY(PICTURE)));
+    expect(!written() && [noted() isEqualToString:@"There's no text in there"] && button(@"Copy Image").leads && !button(@"Copy") && !button(@"Search the Web"), "where there is no text it says so, and offers the picture");
     take();
     type(@"\r", 36, 0);
     expect(over() && wait_for(10, ^BOOL { take(); return kept_count > 0; }) && kept_kind == VLAD_IMAGE, "Return copies it then, and it goes into the history");
     NSBitmapImageRep *cut = [NSBitmapImageRep imageRepWithData:[board dataForType:NSPasteboardTypePNG]];
-    expect(labs(cut.pixelsWide - 2 * (NSInteger)PICTURE.size.width) <= 4 && labs(cut.pixelsHigh - 2 * (NSInteger)PICTURE.size.height) <= 4, "it is as large as the loop, with all its pixels");
+    expect(labs(cut.pixelsWide - 2 * (NSInteger)PICTURE.size.width) <= 2 && labs(cut.pixelsHigh - 2 * (NSInteger)PICTURE.size.height) <= 2, "as large as the rectangle, with all its pixels");
     look_into(cut);
-    expect(!dot(2, 2).a && !dot(dots_w - 3, 2).a && !dot(2, dots_h - 3).a && !dot(dots_w - 3, dots_h - 3).a, "around the loop it is clear");
-    // The page was drawn with 0.35, 0.5, 0.75 there: neither darkened nor with a line.
     expect(near_to(dot(dots_w / 2, dots_h / 2), 0.35, 0.5, 0.75), "and in it is the page as it was, without the darkness");
-    BOOL inked = NO;
-    VladSkin skin = vlad_skin_now();
-    for (NSInteger y = 0; y < dots_h; y++) for (NSInteger x = 0; x < dots_w; x++) inked = inked || near_to(dot(x, y), skin.red, skin.green, skin.blue);
-    expect(!inked, "nor the line that was drawn");
     begin(light);
-    draw(around(PARAGRAPH));
-    read_it();
-    type(@"i", 34, 0);
-    expect(over() && wait_for(10, ^BOOL { take(); return kept_count > 0; }) && kept_kind == VLAD_IMAGE, "I copies the image of a text as well");
-    heard(VLAD_SHOT, &a, &b);
+    drag(NSMakePoint(700, 650), NSMakePoint(703, 653));
+    expect(!vlad_circle_card() && !view.chosen.count && !over(), "a tremble of the hand is a click, not a rectangle");
+    vlad_circle_end();
 }
 
+// Selecting does not wait for the end of the reading.
 static void hurrying(void) {
-    begin(light);
-    draw(around(PARAGRAPH));
-    // As it comes when the reading takes long.
-    [view show:0 text:@"" link:nil];
-    expect([noted() isEqualToString:@"Reading…"] && !button(@"Copy").enabled && button(@"Copy Image").enabled, "while it is read nothing can be done with the text, and the image can be copied");
-    type(@"s", 1, 0);
-    expect(vlad_circle_card() != nil, "nor is a text that nobody has seen sent anywhere");
-    type(@"\r", 36, 0);
-    expect(wait_for(30, ^BOOL { return over(); }), "Return pressed before it was read copies it as soon as it is");
-    take();
-    expect([kept hasPrefix:@"The smallest bat"], "and it is all there");
-    // The line comes before the picture of the screen does.
     begin(NULL);
-    draw(around(PARAGRAPH));
-    moment(0.3);
-    expect(!vlad_circle_card(), "a line drawn before the picture is there waits for it");
-    [view showStill:light];
-    expect(read_it() && [written().string hasPrefix:@"The smallest bat"], "and it is read when it comes");
+    [view took:line(@"the first words are here", 100, 100)];
+    clicks(NSMakePoint(110, 105), 2, 0);
+    expect([taken() isEqualToString:@"the"] && vlad_circle_card() && !view.done, "what has been read can be selected before all of it has");
+    drag(NSMakePoint(60, 80), NSMakePoint(700, 300));
+    [view took:line(@"and these came later", 100, 200)];
+    expect([taken() isEqualToString:@"the first words are here\nand these came later"] && [written().string isEqualToString:taken()], "and what is read later joins what is selected");
+    drag(NSMakePoint(60, 320), NSMakePoint(700, 420));
+    expect([noted() isEqualToString:@"Reading…"] && !button(@"Copy").enabled && button(@"Copy Image").enabled, "a rectangle with nothing read yet says it is reading, and its picture can be copied");
+    type(@"s", 1, 0);
+    expect(vlad_circle_card() != nil, "and a text that is not there is sent nowhere");
+    type(@"\r", 36, 0);
+    [view took:line(@"copied as soon as read", 100, 360)];
+    take();
+    expect(over() && [kept isEqualToString:@"copied as soon as read"], "Return pressed before copies it as soon as it is");
+}
+
+static void sweeping(void) {
+    vlad_circle_pretend(0, 0, 0);
+    begin(light);
+    CALayer *lit = [view valueForKey:@"_light"];
+    expect(lit.sublayers.count == 1 && wait_for(5, ^BOOL { return !lit.sublayers.count; }), "a line of light goes down it, and goes once all is read");
+    vlad_circle_end();
+    vlad_circle_pretend(1, 0, 0);
+    begin(light);
+    lit = [view valueForKey:@"_light"];
+    expect(!lit.sublayers.count, "with less motion there is none");
     vlad_circle_end();
 }
 
@@ -612,34 +602,16 @@ static void leaving(void) {
     type(@"\x1b", 53, 0);
     expect(over(), "Esc gives up");
     begin(light);
-    mouse(NSEventTypeRightMouseDown, NSMakePoint(300, 300));
+    mouse(NSEventTypeRightMouseDown, NSMakePoint(300, 300), 1, 0);
     expect(over(), "and so does a right click");
     take();
     expect(!heard(VLAD_SHOT, &a, &b) && !heard(VLAD_CIRCLE, &a, &b) && !kept_count, "without a word");
-
     begin(light);
-    draw(around(PARAGRAPH));
-    read_it();
+    clicks(over_word(@"smallest"), 2, 0);
     type(@"\x1b", 53, 0);
-    expect(over(), "Esc closes the card");
+    expect(over(), "Esc closes it all from the card");
     begin(light);
-    draw(around(PARAGRAPH));
-    read_it();
-    click(900, 600);
-    expect(over(), "and a click elsewhere");
-    begin(light);
-    draw(around(PARAGRAPH));
-    read_it();
-    NSWindow *first = vlad_circle_card();
-    draw(arc(NSMakeRect(100, 275, 400, 50), 1, 0));
-    expect(vlad_circle_card() != first && read_it() && [written().string hasPrefix:@"More at"], "drawing again elsewhere begins again");
-    vlad_circle_end();
-    begin(light);
-    click(900, 600);
-    moment(0.1);
-    expect(wait_for(30, ^BOOL { return view.subviews.count == 1; }) && !vlad_circle_card() && !over(), "a click on nothing says so and goes on");
-    click(300, 180);
-    expect(read_it() && [written().string hasPrefix:@"The smallest bat"], "and the next one is read");
+    view = view;
     vlad_circle_end();
     vlad_circle_end();
     expect(over(), "ending twice is ending once");
@@ -649,9 +621,9 @@ static void voices(void) {
     for (int spanish = 0; spanish < 2; spanish++) {
         vlad_tongue(spanish);
         begin(light);
-        expect(view.accessibilityLabel.length > 20 && [view.window.title isEqualToString:spanish ? @"Rodear para buscar" : @"Circle to Search"], spanish ? "in Spanish too" : "what can be done is said aloud");
-        click(300, 300);
-        read_it();
+        expect(view.accessibilityLabel.length > 20 && [view.window.title isEqualToString:spanish ? @"Leer la pantalla" : @"Read the Screen"], spanish ? "in Spanish too" : "what can be done is said aloud");
+        NSPoint link = over_word(@"https://vlad.example/bats");
+        drag(NSMakePoint(link.x - 250, link.y - 8), NSMakePoint(link.x + 150, link.y + 8));
         NSArray *want = spanish ? @[@"Abrir enlace, vlad.example", @"Copiar", @"Buscar en la web", @"Traducir en la web", @"Copiar imagen"] : @[@"Open Link, vlad.example", @"Copy", @"Search the Web", @"Translate on the Web", @"Copy Image"];
         NSMutableArray *got = [NSMutableArray array];
         BOOL whole = YES, drawn = YES, keyed = YES;
@@ -688,7 +660,7 @@ static void legible(void) {
     for (int k = 0; k < 3; k++) {
         vlad_circle_pretend(1, k == 1, k == 2);
         begin(light);
-        [view show:0 text:@"" link:nil];
+        clicks(over_word(@"smallest"), 2, 0);
         CGFloat shade = 0;
         for (NSView *one in vlad_circle_card().contentView.subviews) if (one.layer.backgroundColor) shade = MAX(shade, CGColorGetAlpha(one.layer.backgroundColor));
         // A white page, not even darkened, and on it the veil of a button.
@@ -707,31 +679,55 @@ static void leaks(void) {
     // Each on its own line: "__weak" is only for the first of a list.
     __weak NSWindow *window;
     __weak NSWindow *card;
+    __weak VladPage *page_;
     @autoreleasepool {
         begin(light);
-        draw(around(PARAGRAPH));
-        read_it();
+        clicks(over_word(@"smallest"), 2, 0);
         gone = view;
         window = view.window;
         card = vlad_circle_card();
-        expect(gone && window && card, "while it is on, it is all there");
+        page_ = view.page;
+        expect(gone && window && card && page_, "while it is on, it is all there");
         view = nil;
         vlad_circle_end();
     }
-    wait_for(5, ^BOOL { return !gone && !window && !card; });
-    expect(!gone && !window && !card, "once over, neither the picture, its window nor the card stay in memory");
+    wait_for(5, ^BOOL { return !gone && !window && !card && !page_; });
+    expect(!gone && !window && !card && !page_, "once over, neither the picture, what was read, its window nor the card stay in memory");
     @autoreleasepool {
-        begin(light);
-        draw(around(PARAGRAPH));
+        view = vlad_circle_unseen(light, NSMakeSize(PAGE_W, PAGE_H), 0);
         gone = view;
         window = view.window;
         view = nil;
         vlad_circle_end();
     }
-    expect(wait_for(10, ^BOOL { return !gone && !window; }) && !vlad_circle_card(), "nor given up while it was being read, and no card comes later");
+    expect(wait_for(30, ^BOOL { return !gone && !window; }) && !vlad_circle_card(), "nor given up while it was being read, and nothing comes later");
     BOOL shown = NO;
     for (NSWindow *one in NSApp.windows) shown = shown || one.visible;
     expect(!shown, "and nothing was ever on screen");
+}
+
+// A line from one side to the other of a screen as wide as the largest.
+static void across(void) {
+    CGFloat w = 3008, h = 500, k = 2;
+    CGContextRef into = CGBitmapContextCreate(NULL, w * k, h * k, 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextTranslateCTM(into, 0, h * k);
+    CGContextScaleCTM(into, k, -k);
+    NSGraphicsContext *before = NSGraphicsContext.currentContext;
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:into flipped:YES];
+    [NSColor.whiteColor setFill];
+    NSRectFill(NSMakeRect(0, 0, w, h));
+    NSString *half = @"The smallest bat in Europe weighs less than a coin and can eat three thousand insects in one night";
+    NSString *all = [NSString stringWithFormat:@"%@ before %@", half, [half stringByReplacingOccurrencesOfString:@"The" withString:@"the"]];
+    say_at(all, 40, 240, 15, NSFontWeightRegular, NSColor.blackColor);
+    NSGraphicsContext.currentContext = before;
+    CGImageRef still = CGBitmapContextCreateImage(into);
+    CGContextRelease(into);
+    view = vlad_circle_unseen(still, NSMakeSize(w, h), 0);
+    wait_for(60, ^BOOL { return view.done; });
+    clicks(over_word(@"before"), 3, 0);
+    expect([taken() isEqualToString:all], "a line longer than a part of the picture is read whole");
+    vlad_circle_end();
+    CGImageRelease(still);
 }
 
 // ---- pictures, to be looked at ----
@@ -788,48 +784,333 @@ static void picture(NSString *folder, NSString *name) {
     [png writeToFile:[folder stringByAppendingPathComponent:[name stringByAppendingString:@".png"]] atomically:YES];
 }
 
+// ---- under a picture of the screen ----
+
+@interface NSView (Hung)
+- (void)found:(NSArray<VladSpot *> *)words codes:(NSArray<VladSpot *> *)codes;
+- (void)leave;
+- (void)gone;
+- (void)copyText;
+- (NSRect)body;
+- (NSRect)hanging;
+- (NSRect)shelfPlace;
+@end
+
+// A picture of an area, 420 by 260 points at two pixels in each.
+static CGImageRef taken_of(NSString *what) CF_RETURNS_RETAINED {
+    CGContextRef to = CGBitmapContextCreate(NULL, 840, 520, 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextTranslateCTM(to, 0, 520);
+    CGContextScaleCTM(to, 2, -2);
+    NSGraphicsContext *before = NSGraphicsContext.currentContext;
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:to flipped:YES];
+    [[NSColor colorWithSRGBRed:0.96 green:0.96 blue:0.97 alpha:1] setFill];
+    NSRectFill(NSMakeRect(0, 0, 420, 260));
+    NSColor *ink = [NSColor colorWithSRGBRed:0.12 green:0.12 blue:0.14 alpha:1];
+    if ([what hasPrefix:@"text"]) {
+        say_at(@"Team lunch", 28, 30, 28, NSFontWeightBold, ink);
+        say_at(@"Friday at 13:00, on the second floor.", 28, 86, 17, NSFontWeightRegular, ink);
+        if ([what isEqualToString:@"text link"]) say_at(@"Menu at www.vlad.example/lunch", 28, 116, 17, NSFontWeightRegular, ink);
+    } else if ([what hasPrefix:@"code"]) {
+        CGImageRef code = code_of([what isEqualToString:@"code"] ? @"https://vlad.example/qr" : @"javascript:alert(1)");
+        CGContextSetInterpolationQuality(to, kCGInterpolationNone);
+        CGContextSaveGState(to);
+        CGContextTranslateCTM(to, 120, 220);
+        CGContextScaleCTM(to, 1, -1);
+        CGContextDrawImage(to, CGRectMake(0, 0, 180, 180), code);
+        CGContextRestoreGState(to);
+        CGImageRelease(code);
+    } else {
+        [[NSColor colorWithSRGBRed:0.35 green:0.5 blue:0.75 alpha:1] setFill];
+        NSRectFill(NSMakeRect(0, 0, 420, 260));
+        [[NSColor colorWithSRGBRed:0.95 green:0.75 blue:0.35 alpha:1] setFill];
+        [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(160, 80, 100, 100)] fill];
+    }
+    NSGraphicsContext.currentContext = before;
+    CGImageRef made = CGBitmapContextCreateImage(to);
+    CGContextRelease(to);
+    return made;
+}
+
+static const NSSize HUNG_SCREEN = {900, 600};
+static NSData *hung_png(CGImageRef image) { return [[[NSBitmapImageRep alloc] initWithCGImage:image] representationUsingType:NSBitmapImageFileTypePNG properties:@{}]; }
+
+// One that hangs, built as vlad_catch does but never shown, and its flight done.
+static NSView *hung(CGImageRef image, VladRest rest, NSSize notch) {
+    NSView *it = vlad_catch_unseen(image, NSMakeRect(200, 200, 420, 260), HUNG_SCREEN, notch, rest);
+    for (int i = 0; it && i < 4; i++) vlad_catch_pass(it, 1, NO, HUNG_SCREEN);
+    return it;
+}
+// Given its file, and read: its buttons are there if it holds anything.
+static VladMore *read_it(NSView *it, CGImageRef image, double most) {
+    uint64_t one = vlad_catch_hang(it);
+    vlad_catch_file(one, hung_png(image), 7);
+    __block VladMore *more;
+    wait_for(most, ^BOOL {
+        for (NSView *sub in it.subviews) if ([sub isKindOfClass:VladMore.class]) more = (VladMore *)sub;
+        return more != nil;
+    });
+    if (more) vlad_catch_pass(it, 2, NO, HUNG_SCREEN);
+    return more;
+}
+// Where the picture and its black are on the screen.
+static NSRect picture_at(NSView *it) { return NSOffsetRect(it.hanging, it.shelfPlace.origin.x, it.shelfPlace.origin.y); }
+static NSRect black_at(NSView *it) { return NSOffsetRect(it.body, it.shelfPlace.origin.x, it.shelfPlace.origin.y); }
+static BOOL going(NSView *it) { return [[it valueForKey:@"leaving"] boolValue]; }
+static NSArray<NSString *> *names(VladMore *more) { return [more.buttons valueForKey:@"accessibilityLabel"]; }
+static NSButton *named(VladMore *more, NSString *name) {
+    for (NSButton *one in more.buttons) if ([one.accessibilityLabel hasPrefix:name]) return one;
+    return nil;
+}
+
+static void hanging(void) {
+    CGImageRef text = taken_of(@"text link"), plain = taken_of(@"text"), code = taken_of(@"code"), bad = taken_of(@"code bad"), none = taken_of(@"none");
+    uint64_t a = 0, b = 0;
+    NSSize notch = NSMakeSize(185, 32);
+    NSView *it = hung(text, VLAD_NOTCH, notch);
+    if (!it) {
+        printf("skip what hangs: nothing here to paint it with\n");
+        return;
+    }
+    NSRect before = picture_at(it);
+    CGFloat narrow = NSHeight(it.body);
+    VladMore *more = read_it(it, text, 600);
+    expect([names(more) isEqualToArray:@[@"Copy Text", @"Search the Web", @"Translate on the Web", @"Open Link, vlad.example"]], "a picture with text and an address offers to copy, search, translate and open");
+    BOOL inside = YES;
+    for (NSButton *one in more.buttons) inside = inside && NSContainsRect(it.body, [it convertRect:one.bounds fromView:one]) && !NSIntersectsRect(it.hanging, [it convertRect:one.bounds fromView:one]);
+    expect(inside && NSHeight(it.body) > narrow + 60, "its buttons go under it, inside the black that holds it, which grows for them");
+    expect(NSEqualRects(picture_at(it), before), "and the picture does not move");
+    expect([[it valueForKey:@"stays"] doubleValue] >= 6, "and there is as long again to use them");
+    expect([more.text containsString:@"Friday at 13:00"] && [more.text hasPrefix:@"Team lunch"], "its text is as it is read");
+    expect(!vlad_circle_opened(), "nothing opens by itself");
+    BOOL whole = YES;
+    for (NSButton *one in more.buttons) {
+        NSString *words = [one valueForKey:@"words"];
+        CGFloat w = [words sizeWithAttributes:@{NSFontAttributeName: [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold]}].width;
+        if (w > NSWidth(one.frame) - 4) printf("     “%s” does not fit\n", words.UTF8String), whole = NO;
+    }
+    expect(whole, "and none of its words are cut");
+    NSArray *custom = it.accessibilityCustomActions;
+    expect(custom.count == 5 && [[custom[0] name] isEqualToString:@"Edit"] && [[custom[4] name] isEqualToString:@"Open Link, vlad.example"], "VoiceOver has all of it as actions of the picture");
+    take();
+    heard(VLAD_CIRCLE, &a, &b);
+    [named(more, @"Copy") performClick:nil];
+    take();
+    expect([[board stringForType:NSPasteboardTypeString] isEqualToString:more.text] && kept_kind == VLAD_TEXT && [kept isEqualToString:more.text]
+        && [named(more, @"Copied") isEqualTo:more.buttons[0]] && !going(it), "Copy Text puts it on the clipboard and in the history, says so, and the picture stays");
+    [named(more, @"Search") performClick:nil];
+    expect(heard(VLAD_CIRCLE, &a, &b) && a == VLAD_CIRCLE_SEARCH && [sent(b) isEqualToString:more.text] && going(it), "Search hands over the text, and the picture goes in");
+    [it gone];
+
+    it = hung(text, VLAD_NOTCH, notch);
+    more = read_it(it, text, 600);
+    [named(more, @"Translate") performClick:nil];
+    expect(heard(VLAD_CIRCLE, &a, &b) && a == VLAD_CIRCLE_BACK && [sent(b) isEqualToString:more.text], "and so does Translate");
+    [it gone];
+    it = hung(text, VLAD_NOTCH, notch);
+    more = read_it(it, text, 600);
+    [named(more, @"Open") performClick:nil];
+    expect([vlad_circle_opened() isEqualToString:@"https://www.vlad.example/lunch"] && going(it), "Open Link goes where it says");
+    [it gone];
+
+    it = hung(code, VLAD_NOTCH, notch);
+    more = read_it(it, code, 600);
+    expect([names(more) isEqualToArray:@[@"Copy Code", @"Open Link, vlad.example"]] && [[named(more, @"Open") valueForKey:@"symbol"] isEqualToString:@"qrcode"], "a code is copied or opened, with where it goes in view");
+    [it gone];
+    it = hung(bad, VLAD_NOTCH, notch);
+    more = read_it(it, bad, 600);
+    expect([names(more) isEqualToArray:@[@"Copy Code"]] && !more.link && NSHeight(more.frame) < 40, "one that does not lead to a safe place is only copied");
+    [it gone];
+
+    it = hung(none, VLAD_NOTCH, notch);
+    before = black_at(it);
+    expect(!read_it(it, none, 3) && NSEqualRects(black_at(it), before), "with nothing to say, it hangs as it did");
+    [it gone];
+
+    vlad_tongue(1);
+    it = hung(text, VLAD_NOTCH, notch);
+    more = read_it(it, text, 600);
+    expect([names(more) isEqualToArray:@[@"Copiar texto", @"Buscar en la web", @"Traducir en la web", @"Abrir enlace, vlad.example"]], "in Spanish too");
+    BOOL fits = YES;
+    for (NSButton *one in more.buttons) fits = fits && [[one valueForKey:@"words"] sizeWithAttributes:@{NSFontAttributeName: [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold]}].width <= NSWidth(one.frame) - 4;
+    expect(fits, "with its words whole");
+    [it gone];
+    vlad_tongue(0);
+
+    // Gone before it was read, or never held: nothing comes.
+    it = hung(text, VLAD_NOTCH, notch);
+    uint64_t one = vlad_catch_hang(it);
+    vlad_catch_file(one, hung_png(text), 7);
+    [it gone];
+    moment(1);
+    BOOL late = NO;
+    for (NSView *sub in it.subviews) late = late || [sub isKindOfClass:VladMore.class];
+    expect(!late, "one that has gone gets nothing, however late it was read");
+
+    __weak NSView *gone;
+    __weak VladMore *buttons;
+    @autoreleasepool {
+        it = hung(plain, VLAD_NOTCH, notch);
+        more = read_it(it, plain, 600);
+        expect([names(more) isEqualToArray:@[@"Copy Text", @"Search the Web", @"Translate on the Web"]], "text with no address has no link to open");
+        gone = it;
+        buttons = more;
+        [it gone];
+        it = nil;
+        more = nil;
+    }
+    expect(wait_for(5, ^BOOL { return !gone && !buttons; }), "once gone, neither it nor what was read stays in memory");
+    CGImageRelease(text);
+    CGImageRelease(plain);
+    CGImageRelease(code);
+    CGImageRelease(bad);
+    CGImageRelease(none);
+}
+
+// The black and the picture as the card paints them, at two pixels in a point,
+// over a page, and what is on the view over them.
+static void hung_picture(NSString *folder, NSString *name, NSView *it, VladRest rest, NSSize notch) {
+    NSSize s = HUNG_SCREEN;
+    [it setValue:@2 forKey:@"scale"];
+    NSData *bgra = vlad_catch_pass(it, 0, NO, NSMakeSize(s.width * 2, s.height * 2));
+    NSBitmapImageRep *out = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:s.width * 2 pixelsHigh:580 bitsPerSample:8 samplesPerPixel:4
+        hasAlpha:YES isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    NSGraphicsContext *to = [NSGraphicsContext graphicsContextWithBitmapImageRep:out];
+    NSGraphicsContext.currentContext = to;
+    CGContextRef on = to.CGContext;
+    [[NSColor colorWithSRGBRed:0.62 green:0.7 blue:0.8 alpha:1] setFill];
+    NSRectFill(NSMakeRect(0, 0, s.width * 2, 580));
+    CGDataProviderRef from = CGDataProviderCreateWithCFData((__bridge CFDataRef)bgra);
+    CGColorSpaceRef colours = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGImageRef painted = CGImageCreate(s.width * 2, s.height * 2, 8, 32, s.width * 2 * 4, colours, kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaPremultipliedFirst, from, NULL, false, kCGRenderingIntentDefault);
+    CGContextDrawImage(on, CGRectMake(0, 580 - s.height * 2, s.width * 2, s.height * 2), painted);
+    CGImageRelease(painted);
+    CGColorSpaceRelease(colours);
+    CGDataProviderRelease(from);
+    // Only a notch is drawn where there is one: it is the hardware.
+    if (notch.height && (rest == VLAD_NOTCH || rest == VLAD_PILL)) {
+        [NSColor.blackColor setFill];
+        [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect((s.width - notch.width), 580 - notch.height * 2, notch.width * 2, notch.height * 2 + 16) xRadius:16 yRadius:16] fill];
+    }
+    for (NSView *sub in it.subviews) {
+        if (![sub isKindOfClass:VladMore.class]) continue;
+        sub.hidden = NO;
+        NSRect shelf = it.shelfPlace, at = NSOffsetRect(sub.frame, shelf.origin.x, shelf.origin.y);
+        NSBitmapImageRep *seen = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:NSWidth(sub.bounds) * 2 pixelsHigh:NSHeight(sub.bounds) * 2
+            bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+        seen.size = sub.bounds.size;
+        [sub cacheDisplayInRect:sub.bounds toBitmapImageRep:seen];
+        CGContextDrawImage(on, CGRectMake(at.origin.x * 2, 580 - NSMaxY(at) * 2, at.size.width * 2, at.size.height * 2), seen.CGImage);
+    }
+    [to flushGraphics];
+    NSGraphicsContext.currentContext = nil;
+    [[out representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithFormat:@"%@/%@.png", folder, name] atomically:YES];
+}
+
+static void hung_pictures(NSString *folder) {
+    NSArray *kinds = @[@"text", @"text link", @"code", @"none"];
+    struct { const char *name; VladRest rest; NSSize notch; } rests[] = {{"notch", VLAD_NOTCH, {185, 32}}, {"bare", VLAD_BARE, {184, 25}}, {"pill", VLAD_PILL, {185, 32}}, {"pill-flat", VLAD_PILL, {0, 0}}};
+    for (int spanish = 0; spanish < 2; spanish++) {
+        vlad_tongue(spanish);
+        for (int r = 0; r < 4; r++) {
+            for (NSString *kind in kinds) {
+                if (r && ![kind isEqualToString:@"text link"]) continue;
+                CGImageRef image = taken_of(kind);
+                NSView *it = hung(image, rests[r].rest, rests[r].notch);
+                if (it) {
+                    read_it(it, image, [kind isEqualToString:@"none"] ? 3 : 60);
+                    hung_picture(folder, [NSString stringWithFormat:@"hung-%s-%@-%s", rests[r].name, [kind stringByReplacingOccurrencesOfString:@" " withString:@"-"], spanish ? "es" : "en"], it, rests[r].rest, rests[r].notch);
+                    [it gone];
+                }
+                CGImageRelease(image);
+            }
+        }
+    }
+    vlad_tongue(0);
+}
+
+// A screen with a side bar, two columns and a footer.
+static CGImageRef window_of(BOOL dark) CF_RETURNS_RETAINED {
+    CGContextRef to = CGBitmapContextCreate(NULL, PAGE_W * 2, PAGE_H * 2, 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextTranslateCTM(to, 0, PAGE_H * 2);
+    CGContextScaleCTM(to, 2, -2);
+    NSGraphicsContext *before = NSGraphicsContext.currentContext;
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:to flipped:YES];
+    NSColor *back = dark ? [NSColor colorWithSRGBRed:0.09 green:0.1 blue:0.12 alpha:1] : NSColor.whiteColor;
+    NSColor *ink = dark ? [NSColor colorWithSRGBRed:0.92 green:0.93 blue:0.95 alpha:1] : [NSColor colorWithSRGBRed:0.12 green:0.12 blue:0.14 alpha:1];
+    [back setFill];
+    NSRectFill(NSMakeRect(0, 0, PAGE_W, PAGE_H));
+    [[ink colorWithAlphaComponent:0.06] setFill];
+    NSRectFillUsingOperation(NSMakeRect(0, 0, 200, PAGE_H), NSCompositingOperationSourceOver);
+    NSArray *side = @[@"Inbox", @"Sent", @"Drafts", @"Archive", @"Invoices"];
+    for (NSUInteger i = 0; i < side.count; i++) say_at(side[i], 28, 80 + 34 * i, 15, NSFontWeightMedium, ink);
+    say_at(@"Quarterly report", 240, 60, 26, NSFontWeightBold, ink);
+    NSArray *left = @[@"Sales grew again this quarter,", @"mostly thanks to the new plan", @"for small teams. Write to us at", @"sales@vlad.example with any", @"question about the figures."];
+    NSArray *right = @[@"Costs stayed flat, and the team", @"shipped two releases ahead of", @"time. The full numbers are at", @"vlad.example/q4 for members of", @"the company only."];
+    for (NSUInteger i = 0; i < left.count; i++) say_at(left[i], 240, 130 + 24 * i, 15, NSFontWeightRegular, ink);
+    for (NSUInteger i = 0; i < right.count; i++) say_at(right[i], 640, 130 + 24 * i, 15, NSFontWeightRegular, ink);
+    say_at(@"Updated today at 9:41", 240, 700, 12, NSFontWeightRegular, ink);
+    NSGraphicsContext.currentContext = before;
+    CGImageRef made = CGBitmapContextCreateImage(to);
+    CGContextRelease(to);
+    return made;
+}
+
+static void columns(void) {
+    CGImageRef still = window_of(NO);
+    begin(still);
+    NSString *all = vlad_page_text(view.page.words);
+    NSRange side = [all rangeOfString:@"Invoices"], left = [all rangeOfString:@"Sales grew"], end = [all rangeOfString:@"about the figures."], right = [all rangeOfString:@"Costs stayed"];
+    expect(side.length && left.length && end.length && right.length && side.location < left.location && left.location < end.location && end.location < right.location,
+        "on a screen that was read, the side bar and each column are read whole");
+    expect([all containsString:@"Updated today at 9:41"], "and so is a small line on its own at the foot");
+    drag(over_word(@"Sales"), over_word(@"figures"));
+    expect([taken() hasPrefix:@"Sales grew"] && [taken() hasSuffix:@"about the figures."] && ![taken() containsString:@"Costs"] && ![taken() containsString:@"Sent"],
+        "and a drag down a column takes nothing of the others");
+    vlad_circle_end();
+    CGImageRelease(still);
+}
+
 static void pictures(NSString *folder) {
     [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
-    CGImageRef night = page(YES, @"https://vlad.example/qr", 2);
+    CGImageRef night = page(YES, @"https://vlad.example/qr", 2), mail = window_of(NO);
     for (int spanish = 0; spanish < 2; spanish++) {
         NSString *in = spanish ? @"es" : @"en";
         vlad_tongue(spanish);
         for (int dark = 0; dark < 2; dark++) {
             NSString *(^called)(NSString *) = ^(NSString *what) { return [NSString stringWithFormat:@"%@-%@-%@", what, dark ? @"dark" : @"light", in]; };
             CGImageRef still = dark ? night : light;
+            // The light half way down, with what it has passed.
+            vlad_circle_pretend(0, 0, 0);
             begin(still);
-            picture(folder, called(@"start"));
-            Line l = around(PARAGRAPH);
-            mouse(NSEventTypeLeftMouseDown, l.p[0]);
-            for (size_t i = 1; i < l.n * 0.8; i++) mouse(NSEventTypeLeftMouseDragged, l.p[i]);
-            picture(folder, called(@"drawing"));
+            CALayer *lit = [view valueForKey:@"_light"], *line_ = lit.sublayers.firstObject;
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            [line_ removeAllAnimations];
+            line_.opacity = 1;
+            line_.frame = CGRectMake(0, 250 - 130, PAGE_W, 130);
+            [CATransaction commit];
+            picture(folder, called(@"sweep"));
+            vlad_circle_pretend(1, 0, 0);
             begin(still);
-            draw(around(PARAGRAPH));
-            [view show:0 text:@"" link:nil];
-            picture(folder, called(@"reading"));
-            read_it();
-            picture(folder, called(@"text"));
-            begin(still);
-            click(300, 300);
-            read_it();
+            picture(folder, called(@"read"));
+            clicks(over_word(@"smallest"), 3, 0);
+            picture(folder, called(@"paragraph"));
+            NSPoint link = over_word(@"https://vlad.example/bats");
+            click(link.x, link.y);
             picture(folder, called(@"link"));
-            begin(still);
-            draw(arc(CODE, 1, 0.01));
-            read_it();
+            click(940, 220);
             picture(folder, called(@"code"));
-            begin(still);
-            draw(arc(PICTURE, 0.9, 0.01));
-            read_it();
-            picture(folder, called(@"image"));
-            begin(still);
-            click(900, 600);
-            wait_for(10, ^BOOL { return view.subviews.count == 1; });
-            picture(folder, called(@"nothing"));
+            drag(NSMakePoint(80, 320), NSMakePoint(600, 620));
+            picture(folder, called(@"area"));
         }
+        begin(mail);
+        drag(over_word(@"thanks"), over_word(@"figures"));
+        picture(folder, [@"columns-" stringByAppendingString:in]);
+        type(@"a", 0, NSEventModifierFlagCommand);
+        picture(folder, [@"all-" stringByAppendingString:in]);
         vlad_circle_pretend(1, 1, 1);
         begin(light);
-        draw(around(PARAGRAPH));
-        read_it();
+        clicks(over_word(@"smallest"), 3, 0);
         type(@"\t", 48, 0);
         picture(folder, [@"contrast-light-" stringByAppendingString:in]);
         vlad_circle_pretend(1, 0, 0);
@@ -837,6 +1118,7 @@ static void pictures(NSString *folder) {
     vlad_circle_end();
     vlad_tongue(0);
     CGImageRelease(night);
+    CGImageRelease(mail);
 }
 
 int main(void) {
@@ -854,24 +1136,28 @@ int main(void) {
         take();
         vlad_tongue(0);
         vlad_circle_pretend(1, 0, 0);
-        loops();
+        ordering();
         places();
         addresses();
         languages();
         colours();
         light = page(NO, @"https://vlad.example/qr", 2);
         reading();
-        circling();
+        reading_screen();
+        columns();
+        selecting();
         linking();
-        across();
-        images();
+        areas();
         hurrying();
+        across();
+        sweeping();
         leaving();
         voices();
         legible();
         leaks();
+        hanging();
         NSString *folder = NSProcessInfo.processInfo.environment[@"VLAD_SHOTS"];
-        if (folder.length) pictures(folder);
+        if (folder.length) pictures(folder), hung_pictures(folder);
         CGImageRelease(light);
         printf("%d failed\n", failures);
     }

@@ -656,7 +656,11 @@ NSString *vlad_ocr(NSString *path) {
 
 static NSString *const READ_NAME = @"vlad-read-";
 
-NSArray<VladWordBox *> *vlad_words_soon(CGImageRef image) {
+NSArray<VladWordBox *> *vlad_words_soon(CGImageRef image) { return vlad_seen_soon(image, NULL); }
+
+// The same, with what its codes say: the reader reads both at once.
+NSArray<VladWordBox *> *vlad_seen_soon(CGImageRef image, NSArray<VladCodeBox *> *__autoreleasing *codes) {
+    if (codes) *codes = nil;
     if (!image) return nil;
     NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"%@%d-%@", READ_NAME, getpid(), NSUUID.UUID.UUIDString]];
     NSData *tiff = [[[NSBitmapImageRep alloc] initWithCGImage:image] TIFFRepresentation];
@@ -664,6 +668,7 @@ NSArray<VladWordBox *> *vlad_words_soon(CGImageRef image) {
     if (![NSFileManager.defaultManager createFileAtPath:file contents:tiff attributes:@{NSFilePosixPermissions: @0600}]) return nil;
     VladSeen *seen = read_now(file);
     unlink(file.fileSystemRepresentation);
+    if (codes) *codes = seen.codes;
     return seen.words;
 }
 

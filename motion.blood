@@ -293,7 +293,7 @@ pub enum Order {
     Past(PastOrder)
     /// A picture of an area of the screen.
     Shoot
-    /// Circle to search, and where to send the text that came of it.
+    /// Read the screen, and where to send the text that came of it.
     Circle
     Send { how: u64, bytes: u64 }
     /// The tour, and a shortcut pressed while it is on show.

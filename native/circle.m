@@ -1,28 +1,36 @@
-// Circle to search: a line is drawn by hand around anything on the screen, what
-// is inside is read on this Mac, and a card beside it says what can be done with
-// it. The picture is taken before there is anything of Vlad's on the screen, and
-// it stays under the line: what is circled is what is read. Nothing leaves the
-// Mac but the text, and only on Search or Translate: see circle.blood.
+// Read the Screen: the screen is frozen, all of it is read on this Mac while a
+// line of light goes over it, and then its text is selected as on a page, with a
+// card beside what is selected that says what can be done with it. The picture
+// is taken before there is anything of Vlad's on the screen: what is seen is what
+// is read. Nothing leaves the Mac but the text, and only on Search or Translate:
+// see circle.blood. Its words are put in order in page.m.
 #import "vlad.h"
 #import <NaturalLanguage/NaturalLanguage.h>
+#import <QuartzCore/QuartzCore.h>
 
 // Between what was taken and the card, and between the card and the edges.
 enum { GAP = 14, EDGE = 10 };
 // The card: its width, its air, a button, what is between two, and its text.
 enum { CARD_W = 432, PAD = 14, ROW = 34, BETWEEN = 8, LINES = 5, WORDS = 13 };
-// How slight the darkness is, and how thick the line and what sets it apart.
-static const CGFloat DIM = 0.3, LINE = 4.5, HALO = 8.5;
-// Read sooner than this, the card comes with its text already in it.
-static const double PATIENCE = 0.15;
+// How slight the darkness is, and how tall the light that trails the line.
+static const CGFloat DIM = 0.18, TRAIL = 130;
+// The line goes down the screen in this long; while there is still something to
+// read it goes on, calmer.
+static const double SWEEP = 0.8, CALMER = 1.9;
 // Slower, it is the first reading, which readies the model: see carry.blood.
 static const double SLOW = 2;
+// The screen is read in bands about this tall, at once, so that the first words
+// are there long before the last; each with this much of the next ones, or a
+// line on the seam would be cut.
+static const CGFloat BAND = 320, OVER = 48;
 
 static int circle_calm = -1, circle_solid = -1, circle_strong = -1;
 // For the checks: nothing is put on screen, opened or flown.
-static BOOL circle_unseen;
+static BOOL circle_unseen, circle_quiet;
 static NSURL *circle_opened;
 
 void vlad_circle_pretend(int calm, int solid, int strong) {
+    circle_quiet = YES;
     circle_calm = calm;
     circle_solid = solid;
     circle_strong = strong;
@@ -56,12 +64,12 @@ static VladSpot *circle_spot(NSString *text, CGRect part, NSInteger line, CGImag
     return one;
 }
 
-// Someone waits for this one. Up to this size read.m reads a picture in one go,
-// and a larger one in pieces, three times slower: it is made to fit, but never
-// under a pixel per point, where letters begin to be lost.
+// Someone waits for this one, and read.m reads a large picture in pieces: it is
+// made smaller, but never under a pixel and a half per point of a sharp screen,
+// where a small line on its own begins to be missed, nor under one of another.
 enum { WIDE = 1400, TALL = 1200 };
 static CGImageRef circle_smaller(CGImageRef image, CGFloat scale) CF_RETURNS_RETAINED {
-    CGFloat w = CGImageGetWidth(image), h = CGImageGetHeight(image), k = MAX(MIN(WIDE / w, TALL / h), 1 / MAX(scale, 1));
+    CGFloat w = CGImageGetWidth(image), h = CGImageGetHeight(image), k = MAX(MIN(WIDE / w, TALL / h), MIN(1, 1.5 / MAX(scale, 1)));
     if (k >= 1) return CGImageRetain(image);
     CGContextRef to = CGBitmapContextCreate(NULL, (size_t)(w * k), (size_t)(h * k), 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
     if (!to) return CGImageRetain(image);
@@ -83,11 +91,9 @@ NSArray<VladSpot *> *vlad_circle_words(CGImageRef image, CGFloat scale) {
     return words;
 }
 
-NSArray<VladSpot *> *vlad_circle_codes(CGImageRef image, CGFloat scale) {
-    (void)scale;
-    if (!image) return nil;
+static NSArray<VladSpot *> *circle_codes_of(NSArray<VladCodeBox *> *read, CGImageRef image) {
     NSMutableArray<VladSpot *> *codes = [NSMutableArray array];
-    for (VladCodeBox *seen in vlad_codes_in(image)) {
+    for (VladCodeBox *seen in read) {
         // Each is a line of its own, apart from those of the text.
         VladSpot *one = circle_spot(seen.text, seen.box, -1 - (NSInteger)codes.count, image);
         one.code = YES;
@@ -96,126 +102,24 @@ NSArray<VladSpot *> *vlad_circle_codes(CGImageRef image, CGFloat scale) {
     return codes;
 }
 
-// ---- what was drawn, and what it takes ----
-
-static NSRect circle_bounds(const NSPoint *p, size_t n) {
-    if (!n) return NSZeroRect;
-    CGFloat l = p[0].x, r = l, t = p[0].y, b = t;
-    for (size_t i = 1; i < n; i++) {
-        l = MIN(l, p[i].x), r = MAX(r, p[i].x);
-        t = MIN(t, p[i].y), b = MAX(b, p[i].y);
-    }
-    return NSMakeRect(l, t, r - l, b - t);
+NSArray<VladSpot *> *vlad_circle_codes(CGImageRef image, CGFloat scale) {
+    (void)scale;
+    return image ? circle_codes_of(vlad_codes_in(image), image) : nil;
 }
 
-// How thick a drawing is across the way it goes: next to nothing along a line of
-// text, however it goes, and there and back as well.
-static CGFloat circle_thickness(const NSPoint *p, size_t n) {
-    double x = 0, y = 0, xx = 0, xy = 0, yy = 0;
-    for (size_t i = 0; i < n; i++) x += p[i].x / n, y += p[i].y / n;
-    for (size_t i = 0; i < n; i++) xx += (p[i].x - x) * (p[i].x - x), xy += (p[i].x - x) * (p[i].y - y), yy += (p[i].y - y) * (p[i].y - y);
-    double way = atan2(2 * xy, xx - yy) / 2, least = INFINITY, most = -INFINITY;
-    for (size_t i = 0; i < n; i++) {
-        double across = (p[i].y - y) * cos(way) - (p[i].x - x) * sin(way);
-        least = MIN(least, across), most = MAX(most, across);
-    }
-    return most - least;
-}
-
-VladTrace vlad_trace_of(const NSPoint *p, size_t n) {
-    NSRect all = circle_bounds(p, n);
-    if (hypot(all.size.width, all.size.height) < 6) return VLAD_CLICKED;
-    double path = 0;
-    for (size_t i = 1; i < n; i++) path += hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
-    // Flatter than a quarter of a circle, or thinner than a line of text.
-    if (hypot(p[n - 1].x - p[0].x, p[n - 1].y - p[0].y) > 0.9 * path || circle_thickness(p, n) < 8) return VLAD_ALONG;
-    return VLAD_AROUND;
-}
-
-// Letting go closes it. Where it crosses itself, both sides are inside, and so
-// is what it goes around twice.
-BOOL vlad_inside(const NSPoint *p, size_t n, NSPoint at) {
-    int turns = 0;
-    for (size_t i = 0; i < n; i++) {
-        NSPoint a = p[i], b = p[(i + 1) % n];
-        double side = (b.x - a.x) * (at.y - a.y) - (at.x - a.x) * (b.y - a.y);
-        if (a.y <= at.y && b.y > at.y && side > 0) turns++;
-        else if (a.y > at.y && b.y <= at.y && side < 0) turns--;
-    }
-    return turns != 0;
-}
-
-static NSRect circle_whole(NSArray<VladSpot *> *words) {
-    NSRect all = NSZeroRect;
-    for (VladSpot *one in words) all = NSUnionRect(all, one.at);
-    return all;
-}
-
-static NSArray<VladSpot *> *circle_line(NSArray<VladSpot *> *words, NSInteger line) {
-    return [words filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(VladSpot *one, NSDictionary *none) { return one.line == line; }]];
-}
-
-static BOOL circle_crosses(const NSPoint *p, size_t n, NSRect r) {
-    for (size_t i = 0; i < n; i++) {
-        if (NSPointInRect(p[i], r)) return YES;
-        if (!i) continue;
-        // A quick hand leaves its points far apart.
-        double x = p[i].x - p[i - 1].x, y = p[i].y - p[i - 1].y, from = 0, to = 1;
-        double way[] = {-x, x, -y, y}, room[] = {p[i - 1].x - NSMinX(r), NSMaxX(r) - p[i - 1].x, p[i - 1].y - NSMinY(r), NSMaxY(r) - p[i - 1].y};
-        for (int k = 0; k < 4; k++) {
-            if (way[k] == 0) { if (room[k] < 0) to = -1; }
-            else if (way[k] < 0) from = MAX(from, room[k] / way[k]);
-            else to = MIN(to, room[k] / way[k]);
-        }
-        if (from <= to) return YES;
-    }
-    return NO;
-}
-
-// A click takes the line under it, a drag those it crosses and a loop the words
-// with their middle inside. A code counts as a line and as a word.
-NSArray<VladSpot *> *vlad_taken(NSArray<VladSpot *> *words, const NSPoint *p, size_t n) {
-    if (!n || !words.count) return @[];
-    VladTrace what = vlad_trace_of(p, n);
-    NSMutableArray<VladSpot *> *taken = [NSMutableArray array];
-    if (what == VLAD_AROUND) {
-        for (VladSpot *one in words) if (vlad_inside(p, n, NSMakePoint(NSMidX(one.at), NSMidY(one.at)))) [taken addObject:one];
-        return taken;
-    }
-    NSMutableOrderedSet<NSNumber *> *lines = [NSMutableOrderedSet orderedSet];
-    for (VladSpot *one in words) [lines addObject:@(one.line)];
-    NSArray<VladSpot *> *nearest;
-    CGFloat least = INFINITY;
-    for (NSNumber *line in lines) {
-        NSArray<VladSpot *> *each = circle_line(words, line.integerValue);
-        NSRect r = circle_whole(each);
-        if (what == VLAD_ALONG) {
-            // Its edges do not count: the hand goes by the lines beside it.
-            if (circle_crosses(p, n, NSInsetRect(r, 0, r.size.height * 0.2))) [taken addObjectsFromArray:each];
-            continue;
-        }
-        // Between two lines, the one closer to the pointer.
-        CGFloat off = fabs(p[0].y - NSMidY(r));
-        if (NSPointInRect(p[0], NSInsetRect(r, -5, -5)) && off < least) nearest = each, least = off;
-    }
-    return what == VLAD_CLICKED ? nearest ?: @[] : taken;
-}
-
-// The words of a line together and each line on its own. Codes say what they
-// hold only when there is no text with them.
-NSString *vlad_said_by(NSArray<VladSpot *> *words) {
-    NSMutableString *text = [NSMutableString string], *codes = [NSMutableString string];
-    NSInteger line = 0;
-    for (VladSpot *one in words) {
-        if (one.code) {
-            [codes appendFormat:@"%@%@", codes.length ? @"\n" : @"", one.text];
-            continue;
-        }
-        if (text.length) [text appendString:one.line == line ? @" " : @"\n"];
-        [text appendString:one.text];
-        line = one.line;
-    }
-    return text.length ? text : codes;
+NSArray<VladSpot *> *vlad_circle_seen(CGImageRef image, CGFloat scale, NSArray<VladSpot *> *__autoreleasing *codes) {
+    if (codes) *codes = nil;
+    if (!image) return nil;
+    CGImageRef small = circle_smaller(image, scale);
+    NSArray<VladCodeBox *> *found;
+    NSArray<VladWordBox *> *read = vlad_seen_soon(small, &found);
+    CGImageRelease(small);
+    if (!read) return nil;
+    NSMutableArray<VladSpot *> *words = [NSMutableArray array];
+    for (VladWordBox *one in read) [words addObject:circle_spot(one.text, one.box, one.line, image)];
+    // Where they are is in parts of the picture, the same in both.
+    if (codes) *codes = circle_codes_of(found, image);
+    return words;
 }
 
 // ---- addresses ----
@@ -306,38 +210,6 @@ NSRect vlad_circle_place(NSRect around, NSSize card, CGFloat most, NSRect room) 
         if (over.size.width * over.size.height < least) best = r, least = over.size.width * over.size.height;
     }
     return NSMakeRect(round(best.origin.x), round(best.origin.y), w, h);
-}
-
-// ---- the line ----
-
-static NSPoint circle_middle(NSPoint a, NSPoint b) { return NSMakePoint((a.x + b.x) / 2, (a.y + b.y) / 2); }
-
-// Through the middle of every two points, each of which only pulls at it: the
-// trembling of the hand goes. This is the part of it from one of them on, up to
-// the last one if that is where the pointer is.
-static CGPathRef circle_piece(const NSPoint *p, size_t from, size_t n, BOOL pointer) CF_RETURNS_RETAINED {
-    CGMutablePathRef path = CGPathCreateMutable();
-    NSPoint at = from ? circle_middle(p[from - 1], p[from]) : p[0];
-    CGPathMoveToPoint(path, NULL, at.x, at.y);
-    for (size_t i = from + 1; i < n; i++) {
-        at = circle_middle(p[i - 1], p[i]);
-        CGPathAddQuadCurveToPoint(path, NULL, p[i - 1].x, p[i - 1].y, at.x, at.y);
-    }
-    if (pointer) CGPathAddLineToPoint(path, NULL, p[n - 1].x, p[n - 1].y);
-    return path;
-}
-
-// All of it, closed.
-static CGPathRef circle_loop(const NSPoint *p, size_t n) CF_RETURNS_RETAINED {
-    CGMutablePathRef path = CGPathCreateMutable();
-    NSPoint at = circle_middle(p[n - 1], p[0]);
-    CGPathMoveToPoint(path, NULL, at.x, at.y);
-    for (size_t i = 0; i < n; i++) {
-        at = circle_middle(p[i], p[(i + 1) % n]);
-        CGPathAddQuadCurveToPoint(path, NULL, p[i].x, p[i].y, at.x, at.y);
-    }
-    CGPathCloseSubpath(path);
-    return path;
 }
 
 // ---- the card ----
@@ -451,6 +323,8 @@ enum { DO_COPY = 1, DO_SEARCH, DO_TRANSLATE, DO_IMAGE, DO_OPEN };
 
 @interface VladCircleCard : VladAside
 @property (nonatomic, readonly) VladCardState state;
+/// What it is about is a rectangle of the screen, and can be copied as a picture.
+@property BOOL area;
 @property (weak) VladCircle *from;
 /// What is selected of its text, or all of it.
 @property (readonly) NSString *chosen;
@@ -463,20 +337,23 @@ enum { DO_COPY = 1, DO_SEARCH, DO_TRANSLATE, DO_IMAGE, DO_OPEN };
 @interface VladCircle : NSView
 @property (nonatomic, readonly) CGImageRef still;
 @property CGFloat top;
-/// It was gone around, and not only touched.
-@property (readonly) BOOL loop;
+/// What has been read of it, and what of that is selected.
+@property (nonatomic, readonly) VladPage *page;
+@property (nonatomic, readonly) NSArray<VladSpot *> *chosen;
 - (instancetype)initWithFrame:(NSRect)frame scale:(CGFloat)scale;
 - (void)showStill:(CGImageRef)still;
 - (void)hint:(NSString *)said;
 - (void)unhint;
-- (void)point;
+- (void)point:(NSPoint)at;
+- (void)put_away;
+- (void)all;
 - (void)does:(NSInteger)what;
 @end
 
 static NSMutableArray<VladAside *> *circle_panels;
 static VladCircleCard *circle_card;
 // What comes late for one that is over finds another number.
-static NSInteger circle_turn;
+static _Atomic NSInteger circle_turn;
 static NSString *circle_sent;
 static NSWindow *circle_before;
 static NSArray *circle_watch;
@@ -512,7 +389,7 @@ static int circle_missing;
     self.keys = YES;
     self.level = NSScreenSaverWindowLevel + 1;
     self.autorecalculatesKeyViewLoop = NO;
-    self.title = vlad_say(@"Circle to Search", @"Rodear para buscar");
+    self.title = vlad_say(@"Read the Screen", @"Leer la pantalla");
     _root = [[VladCircleRoot alloc] initWithFrame:NSMakeRect(0, 0, CARD_W, 100)];
     _root.wantsLayer = YES;
     _root.layer.cornerRadius = 22;
@@ -609,10 +486,12 @@ static int circle_missing;
     BOOL lone = state == CARD_NOTHING || state == CARD_UNREADABLE;
     CGFloat half = (wide - BETWEEN) / 2;
     int put = 0;
+    // What is left over after the pairs goes across.
+    int grid = 0, pairs = !lone * (3 + self.area);
     for (VladCircleDo *one in _all) {
         BOOL opens = one.tag == DO_OPEN, image = one.tag == DO_IMAGE;
-        one.hidden = opens ? !link : lone && !image;
-        one.enabled = !one.hidden && (state != CARD_READING || (image && self.from.loop));
+        one.hidden = opens ? !link : image ? !self.area : lone;
+        one.enabled = !one.hidden && (state != CARD_READING || image);
         one.leads = opens || (lone ? image : one.tag == DO_COPY && !link);
         if (opens) one.after = link ? vlad_host_of(link) : nil;
         if (image) one.cap = lone ? @"⏎" : @"I";
@@ -622,8 +501,9 @@ static int circle_missing;
             one.frame = NSMakeRect(PAD, y, wide, ROW);
             y += ROW + BETWEEN;
         } else {
-            one.frame = NSMakeRect(PAD + (put % 2) * (half + BETWEEN), y, half, ROW);
-            if (++put % 2 == 0) y += ROW + BETWEEN;
+            BOOL last = ++grid == pairs && put % 2 == 0;
+            one.frame = NSMakeRect(PAD + (put % 2) * (half + BETWEEN), y, last ? wide : half, ROW);
+            if (++put % 2 == 0 || last) y += ROW + BETWEEN;
         }
     }
     [self setContentSize:NSMakeSize(CARD_W, y - BETWEEN + PAD)];
@@ -662,7 +542,8 @@ static int circle_missing;
     BOOL lone = _state == CARD_NOTHING || _state == CARD_UNREADABLE;
     if (held == NSEventModifierFlagCommand) {
         if ([key isEqualToString:@"c"]) [self press:lone ? DO_IMAGE : DO_COPY];
-        else if ([key isEqualToString:@"a"]) [_words selectAll:nil];
+        // All of the screen, as on a page.
+        else if ([key isEqualToString:@"a"]) [self.from all];
         else if ([key isEqualToString:@"w"] || [key isEqualToString:@"q"] || [key isEqualToString:@"."]) vlad_circle_end();
         else return NO;
         return YES;
@@ -693,18 +574,51 @@ static int circle_missing;
 
 // ---- the screen ----
 
+// What is selected: nothing, from a word to another, all of the screen, what is
+// in a rectangle or a code.
+typedef enum { SEL_NONE, SEL_RANGE, SEL_ALL, SEL_AREA, SEL_CODE } VladSel;
+
+// Words that follow each other in a line make one place.
+static NSArray<NSValue *> *circle_runs(NSArray<VladSpot *> *words) {
+    NSMutableArray<NSValue *> *runs = [NSMutableArray array];
+    NSRect run = NSZeroRect;
+    VladSpot *last;
+    for (VladSpot *one in words) {
+        BOOL same = last && !one.code && !last.code && one.row == last.row && NSMinX(one.at) - NSMaxX(run) < NSHeight(one.at) * 1.5 && NSMaxX(one.at) > NSMaxX(run);
+        if (last && !same) [runs addObject:[NSValue valueWithRect:run]];
+        run = same ? NSUnionRect(run, one.at) : one.at;
+        last = one;
+    }
+    if (last) [runs addObject:[NSValue valueWithRect:run]];
+    return runs;
+}
+
+static CGPathRef circle_boxes(NSArray<NSValue *> *places, CGFloat wider, CGFloat taller, CGFloat round) CF_RETURNS_RETAINED {
+    CGMutablePathRef path = CGPathCreateMutable();
+    for (NSValue *place in places) {
+        NSRect r = NSInsetRect(place.rectValue, -wider, -taller);
+        CGFloat corner = MIN(round, MIN(r.size.width, r.size.height) / 2);
+        CGPathAddRoundedRect(path, NULL, r, corner, corner);
+    }
+    return path;
+}
+
 @implementation VladCircle {
     CGFloat _scale;
-    CALayer *_picture, *_dim, *_lit, *_halos, *_lines;
-    CAShapeLayer *_mask, *_halo, *_line, *_marks;
-    NSMutableData *_points;
-    size_t _from;
-    BOOL _drawing, _again, _over;
+    CALayer *_picture, *_dim, *_marks, *_light;
+    CAShapeLayer *_dyed, *_frame;
     NSView *_hint;
-    NSArray<VladSpot *> *_words, *_codes, *_taken;
-    int _left;
+    VladSel _sel;
+    // The ends of a range; "_word" is where the press began, if it was on one.
+    VladSpot *_from, *_to, *_word;
+    NSRect _area, _around;
+    NSPoint _press;
+    NSInteger _clicks;
+    BOOL _down, _moved, _extends, _failed, _read;
     NSString *_told;
-    NSRect _around;
+    // How many parts of the picture are still being read, and when the line set off.
+    int _left;
+    CFTimeInterval _began;
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -713,38 +627,45 @@ static int circle_missing;
 - (instancetype)initWithFrame:(NSRect)frame scale:(CGFloat)scale {
     if (!(self = [super initWithFrame:frame])) return nil;
     _scale = scale;
-    _points = [NSMutableData data];
+    _page = [VladPage new];
+    _chosen = @[];
     self.wantsLayer = YES;
     _picture = [CALayer layer];
     _dim = [CALayer layer];
-    _dim.backgroundColor = [NSColor colorWithSRGBRed:0 green:0 blue:0 alpha:circle_sharp() ? 0.5 : DIM].CGColor;
-    // What was taken is seen as it is, over the darkness.
-    _lit = [CALayer layer];
-    _mask = [CAShapeLayer layer];
-    _lit.mask = _mask;
-    _marks = [CAShapeLayer layer];
-    _halos = [CALayer layer];
-    _lines = [CALayer layer];
-    for (CALayer *l in @[_picture, _dim, _lit, _marks, _halos, _lines]) {
+    _dim.backgroundColor = [NSColor colorWithSRGBRed:0 green:0 blue:0 alpha:circle_sharp() ? 0.4 : DIM].CGColor;
+    _marks = [CALayer layer];
+    _dyed = [CAShapeLayer layer];
+    _frame = [CAShapeLayer layer];
+    _light = [CALayer layer];
+    for (CALayer *l in @[_picture, _dim, _marks, _dyed, _frame, _light]) {
         l.frame = self.bounds;
         l.contentsScale = scale;
         l.contentsGravity = kCAGravityResize;
         [self.layer addSublayer:l];
     }
-    _mask.frame = self.bounds;
-    _dim.opacity = _lit.opacity = 0;
+    _dyed.fillColor = circle_ink(circle_sharp() ? 0.55 : 0.4).CGColor;
+    _dyed.strokeColor = circle_ink(0.95).CGColor;
+    _dyed.lineWidth = circle_sharp() ? 2 : 1;
+    _frame.fillColor = circle_ink(0.12).CGColor;
+    _frame.strokeColor = circle_white(0.95).CGColor;
+    _frame.lineWidth = circle_sharp() ? 2.5 : 1.5;
+    _frame.shadowColor = NSColor.blackColor.CGColor;
+    _frame.shadowOpacity = 0.55;
+    _frame.shadowRadius = 2;
+    _frame.shadowOffset = CGSizeZero;
+    _dim.opacity = 0;
     [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
         options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingCursorUpdate | NSTrackingActiveAlways | NSTrackingInVisibleRect owner:self userInfo:nil]];
     self.accessibilityElement = YES;
     self.accessibilityRole = NSAccessibilityGroupRole;
-    self.accessibilityLabel = self.said;
+    self.accessibilityLabel = vlad_say(@"Read the Screen. Command A selects all its text, Escape closes", @"Leer la pantalla. Comando A selecciona todo su texto, Escape cierra");
     return self;
 }
 - (void)dealloc { CGImageRelease(_still); }
 
 - (NSString *)said {
-    return vlad_say(@"Draw around what you want to search, copy or translate  ·  Click: a line  ·  Esc: cancel",
-        @"Rodea lo que quieras buscar, copiar o traducir  ·  Clic: una línea  ·  Esc: cancelar");
+    return vlad_say(@"Drag over the text to select it  ·  Elsewhere, for an area  ·  Esc: close",
+        @"Arrastra sobre el texto para seleccionarlo  ·  Fuera de él, un área  ·  Esc: cerrar");
 }
 - (void)hint:(NSString *)said {
     [self unhint];
@@ -765,167 +686,92 @@ static int circle_missing;
     [CATransaction commit];
 }
 
-// The picture is here: from now on it is what is on the screen, darker.
+// The picture is here: from now on it is what is on the screen, a little darker,
+// and it is read.
 - (void)showStill:(CGImageRef)still {
     CGImageRelease(_still);
     _still = CGImageRetain(still);
-    [self in:0 do:^{ self->_picture.contents = self->_lit.contents = (__bridge id)still; }];
+    [self in:0 do:^{ self->_picture.contents = (__bridge id)still; }];
     [self in:0.16 do:^{ self->_dim.opacity = 1; }];
-    if (!_points.length) [self hint:self.said];
-    // Started before it was there, the line comes whole; and let go too, it is
-    // read now.
-    [self trail];
-    if (_over) [self read];
+    [self hint:self.said];
+    [self sweep];
+    [self read];
 }
 
-- (const NSPoint *)p { return _points.bytes; }
-- (size_t)n { return _points.length / sizeof(NSPoint); }
-- (BOOL)loop { return vlad_trace_of(self.p, self.n) == VLAD_AROUND; }
+// ---- the line of light ----
 
-- (CAShapeLayer *)stroke:(NSColor *)colour wide:(CGFloat)wide into:(CALayer *)into {
-    CAShapeLayer *one = [CAShapeLayer layer];
-    one.frame = self.bounds;
-    one.contentsScale = _scale;
-    one.fillColor = nil;
-    one.strokeColor = colour.CGColor;
-    one.lineWidth = wide;
-    one.lineCap = kCALineCapRound;
-    one.lineJoin = kCALineJoinRound;
-    [into addSublayer:one];
-    return one;
+// The colour of Appearance, as light: the same hue, pale and whole.
+static NSColor *circle_bright(void) {
+    VladSkin skin = vlad_skin_now();
+    return [NSColor colorWithSRGBRed:skin.red + (1 - skin.red) * 0.55 green:skin.green + (1 - skin.green) * 0.55 blue:skin.blue + (1 - skin.blue) * 0.55 alpha:1];
 }
 
-// Draws the line up to the pointer. Only its end is drawn again each time: a long
-// one, whole, would fall behind the hand.
-- (void)trail {
-    if (!_still || !self.n || !_drawing) return;
-    BOOL again = self.n - _from > 64;
+- (CABasicAnimation *)down:(double)seconds {
+    CABasicAnimation *go = [CABasicAnimation animationWithKeyPath:@"position.y"];
+    go.fromValue = @(-TRAIL / 2);
+    go.toValue = @(NSHeight(self.bounds) + TRAIL / 2);
+    go.duration = seconds;
+    return go;
+}
+
+// With less motion there is none, and the words fade in where they are.
+- (void)sweep {
+    if (circle_still()) return;
+    CALayer *line = [CALayer layer];
+    CAGradientLayer *trail = [CAGradientLayer layer];
+    CALayer *edge = [CALayer layer];
     [self in:0 do:^{
-        if (!self->_line) {
-            BOOL sharp = circle_sharp();
-            self->_halo = [self stroke:circle_white(0.92) wide:HALO + sharp * 2 into:self->_halos];
-            self->_line = [self stroke:circle_ink(1) wide:LINE + sharp into:self->_lines];
-        }
-        // The last point still moves: a piece that is done ends before it.
-        BOOL done = self.n - self->_from > 64;
-        CGPathRef path = circle_piece(self.p, self->_from, done ? self.n - 1 : self.n, !done);
-        self->_halo.path = self->_line.path = path;
-        CGPathRelease(path);
-        if (!done) return;
-        self->_from = self.n - 2;
-        self->_line = nil;
+        CGFloat w = NSWidth(self.bounds);
+        // Out of sight, over the top, whenever it is not on its way.
+        line.frame = NSMakeRect(0, -TRAIL, w, TRAIL);
+        trail.frame = line.bounds;
+        trail.colors = @[(id)circle_ink(0).CGColor, (id)circle_ink(0.1).CGColor, (id)circle_ink(0.42).CGColor];
+        trail.locations = @[@0, @0.55, @1];
+        trail.startPoint = CGPointMake(0.5, 0);
+        trail.endPoint = CGPointMake(0.5, 1);
+        edge.frame = NSMakeRect(0, TRAIL - 2, w, 2);
+        edge.backgroundColor = circle_bright().CGColor;
+        edge.shadowColor = circle_ink(1).CGColor;
+        edge.shadowOpacity = 1;
+        edge.shadowRadius = 10;
+        edge.shadowOffset = CGSizeZero;
+        [line addSublayer:trail];
+        [line addSublayer:edge];
+        [self->_light addSublayer:line];
     }];
-    if (again) [self trail];
+    _began = CACurrentMediaTime();
+    [line addAnimation:[self down:SWEEP] forKey:@"sweep"];
+    __weak VladCircle *me = self;
+    NSInteger turn = circle_turn;
+    circle_after(SWEEP, ^{ if (turn == circle_turn) [me wait_calmly]; });
 }
 
-- (void)wipe {
-    [_points setLength:0];
-    _from = 0;
-    _drawing = _over = NO;
-    _told = nil;
-    _words = _codes = _taken = nil;
-    [self in:0 do:^{
-        self->_line = self->_halo = nil;
-        for (CALayer *l in @[self->_halos, self->_lines]) for (CALayer *one in l.sublayers.copy) [one removeFromSuperlayer];
-        self->_marks.path = NULL;
-        self->_lit.opacity = 0;
-    }];
+// There is still something to read: it goes on, slower and paler.
+- (void)wait_calmly {
+    CALayer *line = _light.sublayers.firstObject;
+    if (_read || !line) return;
+    [self in:0 do:^{ line.opacity = 0.6; }];
+    CABasicAnimation *again = [self down:CALMER];
+    again.repeatCount = HUGE_VALF;
+    again.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [line addAnimation:again forKey:@"sweep"];
 }
 
-// What was drawn stays, closed and in one piece, and what is in it lights up.
-- (void)settle:(CGPathRef)path drawn:(BOOL)drawn {
-    double had = 0;
-    if (drawn) {
-        // How much of it was drawn by hand: the rest closes by itself.
-        const NSPoint *p = self.p;
-        for (size_t i = 1; i < self.n; i++) had += hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
-        had /= had + hypot(p[self.n - 1].x - p[0].x, p[self.n - 1].y - p[0].y);
-    }
-    [self in:0 do:^{
-        for (CALayer *l in @[self->_halos, self->_lines]) for (CALayer *one in l.sublayers.copy) [one removeFromSuperlayer];
-        BOOL sharp = circle_sharp();
-        self->_halo = [self stroke:circle_white(0.92) wide:(drawn ? HALO : 4.5) + sharp * 2 into:self->_halos];
-        self->_line = [self stroke:circle_ink(1) wide:(drawn ? LINE : 2) + sharp into:self->_lines];
-        self->_halo.path = self->_line.path = self->_mask.path = path;
-    }];
-    if (drawn && !circle_still()) {
-        CABasicAnimation *close = [CABasicAnimation animationWithKeyPath:@"strokeEnd"];
-        close.fromValue = @(had);
-        close.toValue = @1;
-        close.duration = 0.16;
-        close.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-        [_line addAnimation:close forKey:@"close"];
-        [_halo addAnimation:close forKey:@"close"];
-    }
-    [self in:0.16 do:^{ self->_lit.opacity = 1; }];
-}
-
-// ---- the hand ----
-
-- (void)point { [NSCursor.crosshairCursor set]; }
-- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:NSCursor.crosshairCursor]; }
-- (void)cursorUpdate:(NSEvent *)e { [self point]; }
-- (void)mouseMoved:(NSEvent *)e { [self point]; }
-- (void)mouseEntered:(NSEvent *)e {
-    // Esc goes to where the pointer is, unless the card is there for it.
-    if (circle_panels && !circle_card && !circle_unseen) [self.window makeKeyWindow];
-    [self point];
-}
-- (void)rightMouseDown:(NSEvent *)e { vlad_circle_end(); }
-- (void)keyDown:(NSEvent *)e {
-    BOOL held = (e.modifierFlags & NSEventModifierFlagCommand) != 0;
-    NSString *key = e.charactersIgnoringModifiers.lowercaseString;
-    if (e.keyCode == 53 || (held && ([key isEqualToString:@"w"] || [key isEqualToString:@"q"] || [key isEqualToString:@"."]))) vlad_circle_end();
-}
-- (BOOL)performKeyEquivalent:(NSEvent *)e {
-    // Neither ⌘W nor ⌘Q are for what is behind.
-    if (!(e.modifierFlags & NSEventModifierFlagCommand)) return NO;
-    [self keyDown:e];
-    return YES;
-}
-
-- (void)add:(NSEvent *)e {
-    NSPoint at = [self convertPoint:e.locationInWindow fromView:nil];
-    at.x = circle_within(at.x, 0, NSWidth(self.bounds));
-    at.y = circle_within(at.y, 0, NSHeight(self.bounds));
-    size_t n = self.n;
-    // The last one follows the pointer until the next is far enough.
-    if (n > 1 && hypot(at.x - self.p[n - 2].x, at.y - self.p[n - 2].y) < 2.5) ((NSPoint *)_points.mutableBytes)[n - 1] = at;
-    else [_points appendBytes:&at length:sizeof at];
-}
-- (void)mouseDown:(NSEvent *)e {
-    // Twice in the same place is once.
-    if (!circle_panels || e.clickCount > 1) return;
-    for (VladAside *p in circle_panels) {
-        [(VladCircle *)p.contentView unhint];
-        [(VladCircle *)p.contentView wipe];
-    }
-    // With the card up, a click puts all away and a line starts again.
-    _again = circle_card != nil;
-    [circle_card orderOut:nil];
-    circle_card = nil;
-    circle_turn++;
-    if (!circle_unseen) [self.window makeKeyWindow];
-    // Every point there is, and not one for each frame.
-    NSEvent.mouseCoalescingEnabled = NO;
-    _drawing = YES;
-    [self add:e];
-}
-- (void)mouseDragged:(NSEvent *)e {
-    if (!_drawing) return;
-    [self add:e];
-    [self trail];
-}
-- (void)mouseUp:(NSEvent *)e {
-    if (!_drawing) return;
-    NSEvent.mouseCoalescingEnabled = YES;
-    if (_again && vlad_trace_of(self.p, self.n) == VLAD_CLICKED) {
-        vlad_circle_end();
-        return;
-    }
-    if (_still) [self read];
-    // Let go before the picture was there: it waits for it.
-    else _over = YES;
+- (void)end_sweep {
+    CALayer *line = _light.sublayers.firstObject;
+    if (!line) return;
+    // The first time down it is left to get to the foot; a later one fades.
+    double left = _began + SWEEP - CACurrentMediaTime();
+    __weak VladCircle *me = self;
+    circle_after(MAX(0, left), ^{
+        VladCircle *it = me;
+        if (!it) return;
+        [it in:0.3 do:^{ line.opacity = 0; }];
+        circle_after(0.35, ^{
+            [line removeAllAnimations];
+            [line removeFromSuperlayer];
+        });
+    });
 }
 
 // ---- reading it ----
@@ -951,7 +797,8 @@ static int circle_missing;
     CGFloat k = part ? CGImageGetWidth(part) / in.size.width : 1;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         @autoreleasepool {
-            NSArray<VladSpot *> *found = how(part, k);
+            // Closed before its turn came, nothing is spent on it.
+            NSArray<VladSpot *> *found = turn == circle_turn ? how(part, k) : nil;
             CGImageRelease(part);
             for (VladSpot *one in found) one.at = NSMakeRect(in.origin.x + one.at.origin.x / k, in.origin.y + one.at.origin.y / k, one.at.size.width / k, one.at.size.height / k);
             dispatch_async(dispatch_get_main_queue(), ^{ if (turn == circle_turn) then(found); });
@@ -959,150 +806,300 @@ static int circle_missing;
     });
 }
 
-// Around a place by so much, and never much wider than it is tall: in a strip,
-// lines are missed that are read in a page.
-- (NSRect)reach:(NSRect)r by:(NSSize)more {
-    CGFloat w = MIN(NSWidth(r) + 2 * more.width, NSWidth(self.bounds)), h = MIN(MAX(NSHeight(r) + 2 * more.height, w / 4.5), NSHeight(self.bounds));
-    return NSMakeRect(circle_within(NSMidX(r) - w / 2, 0, NSWidth(self.bounds) - w), circle_within(NSMidY(r) - h / 2, 0, NSHeight(self.bounds) - h), w, h);
-}
-
-// What was read of a place leaves something out: there is nothing in it, or the
-// line that was touched goes on over its edge.
-- (BOOL)misses:(NSArray<VladSpot *> *)found in:(NSRect)r {
-    NSArray<VladSpot *> *taken = vlad_taken(found, self.p, self.n);
-    if (!taken.count) return YES;
-    NSRect all = circle_whole(taken);
-    return !self.loop && ((NSMinX(r) > 1 && NSMinX(all) < NSMinX(r) + 12) || (NSMaxX(r) < NSWidth(self.bounds) - 1 && NSMaxX(all) > NSMaxX(r) - 12));
-}
-
-// Then it is read once more, wider. "before" is what came of the first time.
-- (void)words:(NSRect)r before:(NSArray<VladSpot *> *)before {
-    __weak VladCircle *me = self;
-    [self look:r with:vlad_circle_words then:^(NSArray<VladSpot *> *found) {
-        VladCircle *it = me;
-        if (!it) return;
-        if (!before && found && [it misses:found in:r]) {
-            [it words:[it reach:r by:NSMakeSize(it.loop ? 150 : 600, 100)] before:found];
-            return;
-        }
-        it->_words = before.count && !vlad_taken(found, it.p, it.n).count ? before : found ?: before;
-        [it found];
-    }];
-}
-
 - (void)read {
-    _drawing = _over = NO;
-    VladTrace what = vlad_trace_of(self.p, self.n);
-    _around = circle_bounds(self.p, self.n);
-    // Until the line is known, about as tall as one.
-    if (what == VLAD_CLICKED) _around = NSInsetRect(_around, -10, -14);
-    if (what == VLAD_AROUND) {
-        CGPathRef loop = circle_loop(self.p, self.n);
-        [self settle:loop drawn:YES];
-        CGPathRelease(loop);
-    }
-    // Wider than what was drawn: a word cut in half is read wrong. And of a line
-    // that was only touched, all that it is likely to be.
-    NSRect text = [self reach:_around by:what == VLAD_AROUND ? NSMakeSize(100, 60) : NSMakeSize(MAX(300, 500 - NSWidth(_around) / 2), 110)];
-    NSRect codes = what == VLAD_AROUND ? NSInsetRect(_around, -40, -40) : NSInsetRect(_around, -400, -400);
+    CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds);
+    int count = MAX(1, MIN(6, (int)lround(h / BAND)));
+    CGFloat each = h / count;
+    _left = count + 1;
+    _failed = YES;
+    _read = NO;
     __weak VladCircle *me = self;
-    NSInteger turn = circle_turn;
-    _left = 2;
-    [self words:text before:nil];
-    [self look:codes with:vlad_circle_codes then:^(NSArray *found) {
-        VladCircle *it = me;
-        if (!it) return;
-        it->_codes = found;
-        [it found];
+    for (int i = 0; i < count; i++) {
+        // Of what two of them see, each keeps what has its middle in its own.
+        CGFloat from = i ? i * each : -OVER, to = i == count - 1 ? h + OVER : (i + 1) * each;
+        [self look:NSMakeRect(0, i * each - OVER, w, each + 2 * OVER) with:vlad_circle_words then:^(NSArray<VladSpot *> *found) {
+            VladCircle *it = me;
+            if (!it) return;
+            if (found) it->_failed = NO;
+            [it took:[found filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(VladSpot *one, NSDictionary *none) {
+                return NSMidY(one.at) >= from - 3 && NSMidY(one.at) < to + 3;
+            }]]];
+        }];
+    }
+    [self look:self.bounds with:vlad_circle_codes then:^(NSArray<VladSpot *> *found) { [me took:found]; }];
+}
+
+- (void)took:(NSArray<VladSpot *> *)found {
+    [self mark:[_page add:found ?: @[]]];
+    _read = !--_left;
+    // What is selected takes in what has just been read.
+    if (_sel != SEL_NONE) {
+        [self choose];
+        if (!_down && circle_card) [self offer];
+    }
+    if (!_read) return;
+    [self end_sweep];
+    if (!_page.words.count && !_page.codes.count && _hint) {
+        [self hint:_failed ? vlad_say(@"Couldn't read the screen  ·  Esc: close", @"No se pudo leer la pantalla  ·  Esc: cerrar")
+            : vlad_say(@"No text on this screen  ·  Drag for an area  ·  Esc: close", @"No hay texto en esta pantalla  ·  Arrastra para un área  ·  Esc: cerrar")];
+    }
+    if (circle_unseen) return;
+    NSUInteger n = _page.words.count;
+    NSString *told = !n ? vlad_say(@"No text on this screen", @"No hay texto en esta pantalla")
+        : [NSString stringWithFormat:n == 1 ? vlad_say(@"%lu word read", @"%lu palabra leída") : vlad_say(@"%lu words read", @"%lu palabras leídas"), (unsigned long)n];
+    NSAccessibilityPostNotificationWithUserInfo(self.window, NSAccessibilityAnnouncementRequestedNotification,
+        @{NSAccessibilityAnnouncementKey: told, NSAccessibilityPriorityKey: @(NSAccessibilityPriorityMedium)});
+}
+
+// Shows what was just read: a soft veil on the words and a line under what is a
+// link or a frame around a code, as the light gets to them.
+- (void)mark:(NSArray<VladSpot *> *)fresh {
+    if (!fresh.count) return;
+    CGFloat h = NSHeight(self.bounds), tall = h / 18;
+    NSMutableDictionary<NSNumber *, NSMutableArray<VladSpot *> *> *slices = [NSMutableDictionary dictionary];
+    for (VladSpot *one in fresh) {
+        NSNumber *slice = @((int)(NSMidY(one.at) / tall));
+        if (!slices[slice]) slices[slice] = [NSMutableArray array];
+        [slices[slice] addObject:one];
+    }
+    double now = CACurrentMediaTime();
+    for (NSNumber *slice in slices) {
+        NSArray<VladSpot *> *here = slices[slice];
+        CALayer *group = [CALayer layer];
+        [self in:0 do:^{
+            group.frame = self.bounds;
+            NSArray<VladSpot *> *words = [here filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"code == NO"]];
+            CAShapeLayer *veil = [CAShapeLayer layer];
+            CGPathRef boxes = circle_boxes(circle_runs(words), 2, 1, 4);
+            veil.path = boxes;
+            CGPathRelease(boxes);
+            veil.fillColor = circle_ink(circle_sharp() ? 0.28 : 0.13).CGColor;
+            [group addSublayer:veil];
+            CGMutablePathRef under = CGPathCreateMutable();
+            for (VladSpot *one in here) {
+                if (one.code) {
+                    CGPathAddRoundedRect(under, NULL, NSInsetRect(one.at, -4, -4), 8, 8);
+                } else if (one.link) {
+                    CGPathMoveToPoint(under, NULL, NSMinX(one.at), NSMaxY(one.at) + 1);
+                    CGPathAddLineToPoint(under, NULL, NSMaxX(one.at), NSMaxY(one.at) + 1);
+                }
+            }
+            // With a white edge, so that it is seen over anything.
+            for (int i = 0; i < 2 && !CGPathIsEmpty(under); i++) {
+                CAShapeLayer *line = [CAShapeLayer layer];
+                line.path = under;
+                line.fillColor = nil;
+                line.lineCap = kCALineCapRound;
+                line.strokeColor = (i ? circle_ink(1) : circle_white(0.92)).CGColor;
+                line.lineWidth = (i ? 2 : 4) + circle_sharp();
+                [group addSublayer:line];
+            }
+            CGPathRelease(under);
+            [self->_marks addSublayer:group];
+        }];
+        CABasicAnimation *comes = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        comes.fromValue = @0;
+        comes.toValue = @1;
+        comes.duration = 0.18;
+        double passes = _began + SWEEP * ((slice.intValue + 1) * tall + TRAIL / 2) / (h + TRAIL);
+        comes.beginTime = circle_still() || !_began ? now : MAX(now, passes);
+        comes.fillMode = kCAFillModeBackwards;
+        [group addAnimation:comes forKey:@"comes"];
+    }
+}
+
+// ---- selecting ----
+
+// All of the screen has been read.
+- (BOOL)done { return _read; }
+
+- (NSArray<VladSpot *> *)range {
+    return [_page from:_from to:_to];
+}
+
+// What is selected, and the dye on it.
+- (void)choose {
+    switch (_sel) {
+        case SEL_NONE: _chosen = @[]; break;
+        case SEL_RANGE: _chosen = self.range; break;
+        case SEL_ALL: _chosen = _page.words.count ? _page.words : _page.codes; break;
+        case SEL_AREA: _chosen = [[_page within:_area] arrayByAddingObjectsFromArray:[_page codesWithin:_area]]; break;
+        case SEL_CODE: _chosen = @[_from]; break;
+    }
+    _around = _sel == SEL_AREA ? _area : NSZeroRect;
+    if (_sel != SEL_AREA) for (VladSpot *one in _chosen) _around = NSUnionRect(_around, one.at);
+    CGPathRef boxes = circle_boxes(circle_runs(_chosen), 3, 2, 4);
+    CGPathRef frame = _sel == SEL_AREA ? CGPathCreateWithRoundedRect(_area, MIN(4, _area.size.width / 2), MIN(4, _area.size.height / 2), NULL) : NULL;
+    [self in:0 do:^{
+        self->_dyed.path = boxes;
+        self->_frame.path = frame;
     }];
-    circle_after(PATIENCE, ^{ if (turn == circle_turn && !circle_card) [me show:CARD_READING text:@"" link:nil]; });
+    CGPathRelease(boxes);
+    CGPathRelease(frame);
+}
+
+// The card for what is selected, or none.
+- (void)offer {
+    if (_sel == SEL_NONE || (_sel != SEL_AREA && !_chosen.count)) {
+        [circle_card orderOut:nil];
+        circle_card = nil;
+        _told = nil;
+        return;
+    }
+    NSString *said = vlad_page_text(_chosen);
+    NSURL *link;
+    for (VladSpot *one in _chosen) if (!link) link = one.link;
+    if (!link) link = vlad_link_in(said);
+    VladCardState state = said.length ? CARD_TEXT : !_read ? CARD_READING : _failed ? CARD_UNREADABLE : CARD_NOTHING;
+    NSString *told = [NSString stringWithFormat:@"%d %@ %@", state, said, link.absoluteString];
+    if (circle_card && [told isEqualToString:_told]) return;
+    _told = told;
+    [self show:state text:said link:link];
+    if (state != CARD_READING) return;
+    NSInteger turn = circle_turn;
     circle_after(SLOW, ^{ if (turn == circle_turn) [circle_card slow]; });
 }
 
-- (void)found {
-    _left--;
-    _taken = vlad_taken([_words ?: @[] arrayByAddingObjectsFromArray:_codes ?: @[]], self.p, self.n);
-    // Nothing yet, and there is more to come: a code has no text around it.
-    if (!_taken.count && _left) return;
-    BOOL loop = self.loop;
-    if (!_taken.count && !loop && _words) {
-        // There is nothing there to say anything about: it goes on.
-        [circle_card orderOut:nil];
-        circle_card = nil;
-        circle_turn++;
-        [self wipe];
-        [self hint:vlad_say(@"No text there: draw around what you want  ·  Esc: cancel", @"Ahí no hay texto: rodea lo que quieras  ·  Esc: cancelar")];
-        if (!circle_unseen) [self.window makeKeyWindow];
-        return;
-    }
-    if (!loop && _taken.count) [self surround];
-    [self mark];
-    NSString *said = vlad_said_by(_taken);
-    NSURL *link;
-    for (VladSpot *one in _taken) if (one.code && !link) link = vlad_address([one.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]);
-    if (!link) link = vlad_link_in(said);
-    // The codes came after the text, and there was none.
-    NSString *told = [NSString stringWithFormat:@"%@\n%@", said, link.absoluteString];
-    if ([told isEqualToString:_told]) return;
-    _told = told;
-    [self show:said.length ? CARD_TEXT : _words ? CARD_NOTHING : CARD_UNREADABLE text:said link:link];
+- (void)put_away {
+    _sel = SEL_NONE;
+    _from = _to = _word = nil;
+    _down = NO;
+    [self choose];
 }
 
-// A line that was clicked, or some that were crossed: the frame goes on them.
-- (void)surround {
-    CGMutablePathRef path = CGPathCreateMutable();
-    NSRect all = NSZeroRect;
-    NSMutableOrderedSet<NSNumber *> *lines = [NSMutableOrderedSet orderedSet];
-    for (VladSpot *one in _taken) [lines addObject:@(one.line)];
-    for (NSNumber *line in lines) {
-        NSRect r = NSInsetRect(circle_whole(circle_line(_taken, line.integerValue)), -6, -4);
-        all = NSUnionRect(all, r);
-        // Lines that follow each other make one block, without edges in between.
-        CGPathRef one = CGPathCreateWithRoundedRect(r, MIN(7, r.size.height / 2), MIN(7, r.size.height / 2), NULL);
-        CGPathRef both = CGPathIsEmpty(path) ? NULL : CGPathCreateCopyByUnioningPath(path, one, false);
-        if (both) {
-            CGPathRelease(path);
-            path = CGPathCreateMutableCopy(both);
-            CGPathRelease(both);
-        } else {
-            CGPathAddPath(path, NULL, one);
-        }
-        CGPathRelease(one);
-    }
-    _around = all;
-    [self settle:path drawn:NO];
-    CGPathRelease(path);
+- (void)all {
+    if (!_page.words.count && !_page.codes.count) return;
+    [self unhint];
+    _sel = SEL_ALL;
+    _down = NO;
+    [self choose];
+    [self offer];
 }
 
-// A veil on the words that were taken: of a loop, those with their middle in it.
-- (void)mark {
-    CGMutablePathRef path = CGPathCreateMutable();
-    if (self.loop) {
-        NSRect run = NSZeroRect;
-        NSInteger line = 0;
-        for (VladSpot *one in _taken) {
-            if (one.code) continue;
-            if (!NSIsEmptyRect(run) && one.line == line) {
-                run = NSUnionRect(run, one.at);
-                continue;
-            }
-            if (!NSIsEmptyRect(run)) CGPathAddRoundedRect(path, NULL, NSInsetRect(run, -3, -1), 4, MIN(4, run.size.height / 2));
-            run = one.at;
-            line = one.line;
-        }
-        if (!NSIsEmptyRect(run)) CGPathAddRoundedRect(path, NULL, NSInsetRect(run, -3, -1), 4, MIN(4, run.size.height / 2));
+// ---- the hand ----
+
+// Over words the pointer is that of text, over a link or a code that of a link,
+// and elsewhere the cross that draws an area.
+- (NSCursor *)cursorAt:(NSPoint)p {
+    VladSpot *one = [_page at:p];
+    return one.link || one.code ? NSCursor.pointingHandCursor : one ? NSCursor.IBeamCursor : NSCursor.crosshairCursor;
+}
+- (void)point:(NSPoint)at { [[self cursorAt:at] set]; }
+- (NSPoint)at:(NSEvent *)e {
+    NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+    return NSMakePoint(circle_within(p.x, 0, NSWidth(self.bounds)), circle_within(p.y, 0, NSHeight(self.bounds)));
+}
+- (void)cursorUpdate:(NSEvent *)e { [self point:[self at:e]]; }
+- (void)mouseMoved:(NSEvent *)e { [self point:[self at:e]]; }
+- (void)mouseEntered:(NSEvent *)e {
+    // Esc goes to where the pointer is, unless the card is there for it.
+    if (circle_panels && !circle_card && !circle_unseen) [self.window makeKeyWindow];
+    [self point:[self at:e]];
+}
+- (void)rightMouseDown:(NSEvent *)e { vlad_circle_end(); }
+- (void)keyDown:(NSEvent *)e {
+    BOOL held = (e.modifierFlags & NSEventModifierFlagCommand) != 0;
+    NSString *key = e.charactersIgnoringModifiers.lowercaseString;
+    if (e.keyCode == 53 || (held && ([key isEqualToString:@"w"] || [key isEqualToString:@"q"] || [key isEqualToString:@"."]))) vlad_circle_end();
+    else if (held && [key isEqualToString:@"a"]) [self all];
+}
+- (BOOL)performKeyEquivalent:(NSEvent *)e {
+    // Neither ⌘W nor ⌘Q are for what is behind.
+    if (!(e.modifierFlags & NSEventModifierFlagCommand)) return NO;
+    [self keyDown:e];
+    return YES;
+}
+
+// A press on no word that has not moved yet: what it does is decided here, and
+// what holding it still will do goes here too (lifting a person or a thing out
+// of the picture: see lift.m). Today nothing: moved, it draws an area, and let
+// go, the selection is away already.
+- (void)press_on_nothing:(NSPoint)at {
+}
+
+- (void)mouseDown:(NSEvent *)e {
+    if (!circle_panels) return;
+    for (VladAside *p in circle_panels) if (p != self.window) [(VladCircle *)p.contentView put_away];
+    [self unhint];
+    // Out of the way while the hand is at work; it comes back when it lets go.
+    [circle_card orderOut:nil];
+    circle_card = nil;
+    _told = nil;
+    if (!circle_unseen) [self.window makeKeyWindow];
+    NSPoint p = [self at:e];
+    VladSpot *hit = [_page at:p];
+    _press = p;
+    _down = YES;
+    _moved = NO;
+    _clicks = e.clickCount;
+    _word = hit;
+    // With Shift it goes on from where the selection began.
+    _extends = (e.modifierFlags & NSEventModifierFlagShift) && _sel == SEL_RANGE;
+    if (_extends) {
+        _to = hit && !hit.code ? hit : [_page near:p block:_from.block];
+        _word = _from;
+    } else if (hit && !hit.code && _clicks == 2) {
+        _sel = SEL_RANGE;
+        _from = _to = hit;
+    } else if (hit && !hit.code && _clicks > 2) {
+        NSArray<VladSpot *> *paragraph = [_page paragraph:hit];
+        _sel = SEL_RANGE;
+        _from = paragraph.firstObject;
+        _to = paragraph.lastObject;
+    } else {
+        _sel = SEL_NONE;
+        _from = _to = nil;
+        if (!hit) [self press_on_nothing:p];
     }
-    [self in:0.16 do:^{
-        self->_marks.fillColor = circle_ink(circle_sharp() ? 0.3 : 0.18).CGColor;
-        self->_marks.path = path;
-    }];
-    CGPathRelease(path);
+    [self choose];
+}
+
+- (void)mouseDragged:(NSEvent *)e {
+    if (!_down) return;
+    NSPoint p = [self at:e];
+    if (!_moved && hypot(p.x - _press.x, p.y - _press.y) < 3) return;
+    _moved = YES;
+    if (_word && !_word.code) {
+        // From a word, the text in the order it is read.
+        if (_sel != SEL_RANGE) _sel = SEL_RANGE, _from = _word;
+        VladSpot *to = [_page near:p block:_from.block];
+        // A whole paragraph was taken: it stays in, whichever way it goes on.
+        if (_clicks > 2 && !_extends) {
+            NSArray<VladSpot *> *words = _page.words, *paragraph = [_page paragraph:_word];
+            BOOL back = [words indexOfObjectIdenticalTo:to] < [words indexOfObjectIdenticalTo:paragraph.firstObject];
+            BOOL in = [paragraph indexOfObjectIdenticalTo:to] != NSNotFound;
+            _from = back ? paragraph.lastObject : paragraph.firstObject;
+            if (in) to = paragraph.lastObject;
+        }
+        _to = to;
+    } else {
+        _sel = SEL_AREA;
+        _area = NSMakeRect(MIN(p.x, _press.x), MIN(p.y, _press.y), fabs(p.x - _press.x), fabs(p.y - _press.y));
+    }
+    [self choose];
+}
+
+- (void)mouseUp:(NSEvent *)e {
+    if (!_down) return;
+    _down = NO;
+    // A click on a link or a code offers to open it. Nothing opens by itself.
+    if (!_moved && !_extends && _clicks == 1 && _word.link) {
+        _sel = _word.code ? SEL_CODE : SEL_RANGE;
+        _from = _to = _word;
+    } else if (!_moved && _word.code) {
+        _sel = SEL_CODE;
+        _from = _word;
+    }
+    if (_sel == SEL_AREA && (NSWidth(_area) < 6 || NSHeight(_area) < 6)) _sel = SEL_NONE;
+    [self choose];
+    [self offer];
 }
 
 - (void)show:(VladCardState)state text:(NSString *)text link:(NSURL *)link {
     VladCircleCard *card = circle_card;
     BOOL fresh = !card;
     if (fresh) circle_card = card = [[VladCircleCard alloc] initFrom:self];
+    card.area = _sel == SEL_AREA;
     [card show:state text:text link:link];
     // Copied as soon as it was read: it is over.
     if (circle_card != card) return;
@@ -1114,14 +1111,14 @@ static int circle_missing;
     }
     BOOL still = circle_still();
     if (fresh) {
-        // It comes out of what was circled, not from nowhere.
+        // It comes out of what was selected, not from nowhere.
         CGFloat dx = NSMidX(r) < NSMinX(_around) ? 8 : NSMidX(r) > NSMaxX(_around) ? -8 : 0, dy = NSMinY(r) >= NSMaxY(_around) ? 8 : NSMaxY(r) <= NSMinY(_around) ? -8 : 0;
         [card setFrame:still ? at : NSOffsetRect(at, dx, dy) display:YES];
         card.alphaValue = 0;
         [card orderFrontRegardless];
         [card makeKeyWindow];
     } else {
-        // Growing, it never goes over what was circled.
+        // Growing, it never goes over what was selected.
         [card setFrame:at display:YES];
     }
     [NSAnimationContext runAnimationGroup:^(NSAnimationContext *run) {
@@ -1139,37 +1136,12 @@ static int circle_missing;
 
 // ---- what is done with it ----
 
-// What is in the loop and nothing else: around it, it is clear.
+// The rectangle that was drawn, as a picture.
 - (NSData *)cut:(NSRect *)where {
-    NSRect r = _around;
+    NSRect r = _area;
     CGImageRef part = [self part:&r];
     if (!part) return nil;
-    size_t w = CGImageGetWidth(part), h = CGImageGetHeight(part);
-    CGColorSpaceRef space = CGImageGetColorSpace(part);
-    CGContextRef to = CGBitmapContextCreate(NULL, w, h, 8, 0, space && CGColorSpaceGetModel(space) == kCGColorSpaceModelRGB ? space : NSColorSpace.sRGBColorSpace.CGColorSpace,
-        (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
-    NSData *png;
-    if (to) {
-        if (self.loop) {
-            CGContextSaveGState(to);
-            CGContextTranslateCTM(to, 0, h);
-            CGContextScaleCTM(to, w / r.size.width, -(h / r.size.height));
-            CGContextTranslateCTM(to, -r.origin.x, -r.origin.y);
-            CGPathRef loop = circle_loop(self.p, self.n);
-            CGContextAddPath(to, loop);
-            CGPathRelease(loop);
-            CGContextClip(to);
-            CGContextConcatCTM(to, CGAffineTransformInvert(CGContextGetCTM(to)));
-            CGContextDrawImage(to, CGRectMake(0, 0, w, h), part);
-            CGContextRestoreGState(to);
-        } else {
-            CGContextDrawImage(to, CGRectMake(0, 0, w, h), part);
-        }
-        CGImageRef cut = CGBitmapContextCreateImage(to);
-        CGContextRelease(to);
-        png = [[[NSBitmapImageRep alloc] initWithCGImage:cut] representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-        CGImageRelease(cut);
-    }
+    NSData *png = [[[NSBitmapImageRep alloc] initWithCGImage:part] representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
     CGImageRelease(part);
     *where = [self.window convertRectToScreen:[self convertRect:r toView:nil]];
     return png;
@@ -1191,23 +1163,31 @@ static int circle_missing;
     if (what == DO_OPEN ? !link : !text.length) return;
     vlad_circle_end();
     if (what == DO_OPEN) {
-        // Looked at again: only what a browser or the mail app takes.
-        NSURL *safe = vlad_address(link.absoluteString);
-        if (circle_unseen) circle_opened = safe;
-        else if (safe) [NSWorkspace.sharedWorkspace openURL:safe];
+        vlad_circle_open(link);
     } else if (what == DO_COPY) {
         vlad_keep_text(text, vlad_changes());
         vlad_tell(VLAD_SHOT, VLAD_SHOT_DONE, 0);
     } else {
-        // Blood writes the address, as it does for the launcher.
-        circle_sent = text;
-        uint64_t how = what == DO_SEARCH ? VLAD_CIRCLE_SEARCH : vlad_reads_as(text, vlad_in_spanish()) ? VLAD_CIRCLE_BACK : VLAD_CIRCLE_TRANSLATE;
-        vlad_tell(VLAD_CIRCLE, how, [text lengthOfBytesUsingEncoding:NSUTF8StringEncoding]);
+        vlad_circle_send(text, what == DO_TRANSLATE);
     }
 }
 @end
 
 // ---- from outside ----
+
+// Blood writes the address, as it does for the launcher.
+void vlad_circle_send(NSString *text, BOOL translate) {
+    circle_sent = text;
+    uint64_t how = !translate ? VLAD_CIRCLE_SEARCH : vlad_reads_as(text, vlad_in_spanish()) ? VLAD_CIRCLE_BACK : VLAD_CIRCLE_TRANSLATE;
+    vlad_tell(VLAD_CIRCLE, how, [text lengthOfBytesUsingEncoding:NSUTF8StringEncoding]);
+}
+
+// Looked at again: only what a browser or the mail app takes.
+void vlad_circle_open(NSURL *link) {
+    NSURL *safe = vlad_address(link.absoluteString ?: @"");
+    if (circle_unseen || circle_quiet) circle_opened = safe;
+    else if (safe) [NSWorkspace.sharedWorkspace openURL:safe];
+}
 
 // What is to be searched or translated. It is given once.
 uint64_t vlad_circle_text(uint8_t *out, size_t cap) {
@@ -1276,7 +1256,7 @@ static VladCircle *circle_on(NSRect frame, CGFloat scale, CGFloat top) {
     // Said outright, it takes the presses though there is nothing yet to be seen,
     // and nothing to spoil the picture that is being taken.
     p.ignoresMouseEvents = NO;
-    p.title = vlad_say(@"Circle to Search", @"Rodear para buscar");
+    p.title = vlad_say(@"Read the Screen", @"Leer la pantalla");
     VladCircle *view = [[VladCircle alloc] initWithFrame:(NSRect){NSZeroPoint, frame.size} scale:scale];
     view.top = top;
     p.contentView = view;
@@ -1353,7 +1333,7 @@ uint64_t vlad_circle(void) {
         if (!first || NSPointInRect(NSEvent.mouseLocation, s.frame)) first = view;
     }
     [first.window makeKeyWindow];
-    [first point];
+    [first point:NSMakePoint(-1, -1)];
     NSArray *mine = circle_panels;
     // The island gives the keyboard back as it closes, and Esc is needed here.
     for (NSNumber *t in @[@0.25, @0.6]) {
@@ -1372,7 +1352,7 @@ uint64_t vlad_circle(void) {
     circle_alone(mine, CACurrentMediaTime(), ^{
         for (VladAside *p in mine) circle_take((VladCircle *)p.contentView, p.frame);
     });
-    // The model is readied while the line is drawn: it is read in no time then.
+    // The model is readied while the picture is taken.
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         @autoreleasepool {
             CGContextRef blank = CGBitmapContextCreate(NULL, 64, 64, 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);

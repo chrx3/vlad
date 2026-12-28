@@ -1,6 +1,7 @@
 // What happens to a picture of the screen once taken: it flies from where it was
 // to the notch, whose black comes out for it, and hangs there for a while to be
-// dragged anywhere. Then it goes in. catch_light.h paints it.
+// dragged anywhere. Then it goes in. catch_light.h paints it. Once it hangs it
+// is read, and what can be done with what it holds goes under it: shot_more.m.
 #import "vlad.h"
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
@@ -16,12 +17,16 @@ typedef struct { double x, v, to, pull, drag; } Spring;
 
 // The picture as it hangs, at most, and what it has around.
 enum { WIDE = 216, TALL = 132, LEAST = 44, EDGE = 9, ROUND = 12, MARGIN = 64 };
+// What goes under it: at least this wide, at most this tall with its air above.
+enum { MORE_WIDE = 234, MORE_TALL = 78, MORE_AIR = 6 };
 static const double STAYS = 6;
 // The pill, as in liquid.blood.
 enum { PILL_W = 70, PILL_H = 30, PILL_GAP = 6 };
 
 static NSData *catch_png;
 static uint64_t catch_stamp, catch_last;
+// The picture whose words are still wanted: read late, nothing is spent on them.
+static _Atomic uint64_t catch_wanted;
 
 // Made once, ahead of time: it takes a moment that would be seen.
 static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
@@ -35,6 +40,8 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
 }
 
 @interface VladCatch : NSView <NSDraggingSource>
+/// Taken by hand, so it stays long enough to be read.
+@property BOOL held;
 @end
 
 @implementation VladCatch {
@@ -58,6 +65,10 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     BOOL _calm, _over, _pressed, _dragging, _leaving, _flying, _met, _editing;
     NSPoint _press;
     double _stays;
+    CGFloat _points;
+    BOOL _asked, _shown;
+    VladMore *_more;
+    uint64_t _one;
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
@@ -67,12 +78,13 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
 
 // Only a real notch is in the way of the picture.
 - (CGFloat)down { return _at == VLAD_NOTCH ? _notchH + 7 : _at == VLAD_PILL ? _top + EDGE : 10; }
-- (CGFloat)blackW { return MAX(_rest.width / 2 + EDGE, _at == VLAD_BARE ? 0 : _notchW + 10); }
-- (CGFloat)blackH { return self.down + _rest.height + EDGE; }
-// In points of the screen, from its top left.
+- (CGFloat)blackW { return MAX(MAX(_rest.width / 2 + EDGE, _more ? NSWidth(_more.frame) / 2 + EDGE : 0), _at == VLAD_BARE ? 0 : _notchW + 10); }
+- (CGFloat)blackH { return self.down + _rest.height + EDGE + (_more ? MORE_AIR + NSHeight(_more.frame) : 0); }
+// In points of the screen, from its top left. A held one has room from the start
+// for what may go under it, so that its window never changes size.
 - (NSRect)shelfPlace {
-    CGFloat w = ceil(self.blackW) + MARGIN;
-    return NSMakeRect(floor(_cx - w), 0, 2 * w, ceil(self.blackH) + MARGIN);
+    CGFloat w = ceil(MAX(self.blackW, _held ? MAX(MORE_WIDE, _rest.width) / 2 + EDGE : 0)) + MARGIN;
+    return NSMakeRect(floor(_cx - w), 0, 2 * w, ceil(MAX(self.blackH, _held ? self.down + _rest.height + EDGE + MORE_TALL : 0)) + MARGIN);
 }
 - (NSRect)global:(NSRect)r on:(NSRect)screen { return NSMakeRect(NSMinX(screen) + r.origin.x, NSMaxY(screen) - NSMaxY(r), r.size.width, r.size.height); }
 
@@ -133,6 +145,7 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     _strip = pill ? notch.height : 0;
     _top = pill ? _strip + PILL_GAP : 0;
     _scale = scale;
+    _points = from.size.width;
     id<MTLDevice> card = [CAMetalLayer layer].preferredDevice;
     _painter = catch_painter(card);
     _queue = [card newCommandQueue];
@@ -202,7 +215,8 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     [self move:Y to:self.down + _rest.height / 2 pull:190 drag:17];
     [self move:W to:_rest.width / 2 pull:190 drag:21];
     [self move:H to:_rest.height / 2 pull:190 drag:21];
-    _landed = _clock;
+    // Never zero: held calm from the start, it has landed all the same.
+    _landed = _clock ?: 1e-3;
 }
 
 // Into the notch. Dragged away, there is no picture left to take in.
@@ -210,7 +224,8 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     if (_leaving) return;
     _leaving = YES;
     _left = _clock;
-    _close.hidden = _pencil.hidden = YES;
+    _close.hidden = _pencil.hidden = _more.hidden = YES;
+    catch_wanted = 0;
     _shelf.ignoresMouseEvents = YES;
     if (_calm) {
         [self move:ALL to:0 pull:220 drag:30];
@@ -401,6 +416,11 @@ static VladCatch *catch_now;
         BOOL there = _calm || (_landed && [self within:0.4 speed:10]);
         if (_air) [self draw:_airLayer at:_from];
         if (there || !_air) [self draw:_shelfLayer at:self.shelfPlace.origin];
+        // Its buttons come once the black has got to where they are.
+        if (_more && !_shown && !_leaving && !_dragging && _p[BLACK_H].x > self.blackH - EDGE) {
+            _shown = YES;
+            [_more appear:_calm];
+        }
         [CATransaction commit];
         if (there && !_shelf.visible) {
             [_shelf orderFrontRegardless];
@@ -422,6 +442,75 @@ static VladCatch *catch_now;
         _last = 0;
         if (!_watch) [self watch];
     } else if (_landed && !_both) [self aim];
+    [self read];
+}
+
+// ---- what it holds ----
+
+// Once it hangs and has its file, away from here: the flight is never touched.
+- (void)read {
+    if (_asked || !_held || !_landed || _leaving || !catch_png || catch_now != self) return;
+    _asked = YES;
+    NSData *png = catch_png;
+    CGFloat points = _points;
+    uint64_t one = _one = catch_last;
+    catch_wanted = one;
+    __weak VladCatch *me = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        @autoreleasepool {
+            if (catch_wanted != one) return;
+            NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithData:png];
+            NSArray<VladSpot *> *codes, *words = vlad_circle_seen(rep.CGImage, points > 0 ? rep.pixelsWide / points : 2, &codes);
+            dispatch_async(dispatch_get_main_queue(), ^{ if (catch_wanted == one) [me found:words codes:codes]; });
+        }
+    });
+}
+
+// The black grows to hold the buttons: the picture does not move.
+- (void)found:(NSArray<VladSpot *> *)words codes:(NSArray<VladSpot *> *)codes {
+    if (_more || _leaving) return;
+    VladMore *more = [VladMore moreFor:words codes:codes width:MAX(MORE_WIDE, _rest.width) target:self];
+    if (!more) return;
+    _more = more;
+    NSRect shelf = self.shelfPlace;
+    more.frame = (NSRect){{round(_cx - NSMinX(shelf) - NSWidth(more.frame) / 2), self.down + _rest.height + MORE_AIR}, more.frame.size};
+    more.hidden = YES;
+    [self addSubview:more];
+    // Long enough to be used, as at first.
+    _stays = MAX(_stays, STAYS);
+    if (!_dragging) {
+        [self move:BLACK_W to:self.blackW pull:190 drag:19];
+        [self move:BLACK_H to:self.blackH pull:190 drag:19];
+        if (_calm) [self put:BLACK_W at:self.blackW], [self put:BLACK_H at:self.blackH];
+    }
+    [self wake];
+    if (self.window.visible) {
+        NSString *told = [[more.buttons valueForKey:@"accessibilityLabel"] componentsJoinedByString:@", "];
+        NSAccessibilityPostNotificationWithUserInfo(self.window, NSAccessibilityAnnouncementRequestedNotification,
+            @{NSAccessibilityAnnouncementKey: told, NSAccessibilityPriorityKey: @(NSAccessibilityPriorityMedium)});
+    }
+}
+
+// The text goes to the clipboard in place of the picture, which stays in the history.
+- (void)copyText {
+    if (!catch_png || _leaving || !_more) return;
+    vlad_keep_text(_more.text, vlad_changes());
+    [_more copied];
+    _stays = MAX(_stays, 2.5);
+    if (self.window.visible) NSAccessibilityPostNotificationWithUserInfo(self.window, NSAccessibilityAnnouncementRequestedNotification,
+        @{NSAccessibilityAnnouncementKey: vlad_say(@"Text copied. The picture is still in the history", @"Texto copiado. La imagen sigue en el historial"), NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh)});
+}
+- (void)search { [self send:NO]; }
+- (void)translate { [self send:YES]; }
+- (void)send:(BOOL)translate {
+    if (!catch_png || _leaving || !_more) return;
+    vlad_circle_send(_more.text, translate);
+    [self leave];
+}
+- (void)openLink {
+    if (!catch_png || _leaving || !_more.link) return;
+    vlad_circle_open(_more.link);
+    [self leave];
 }
 
 // At rest nothing is painted: it is only looked at from time to time.
@@ -471,6 +560,9 @@ static VladCatch *catch_now;
     _link = nil;
     [_watch invalidate];
     _watch = nil;
+    if (catch_wanted == _one) catch_wanted = 0;
+    [_more removeFromSuperview];
+    _more = nil;
     [_air orderOut:nil];
     [_shelf orderOut:nil];
     _air = nil;
@@ -504,13 +596,18 @@ static VladCatch *catch_now;
     return open;
 }
 // Its file is there: it can be taken from now on.
-- (void)filed { _close.hidden = _pencil.hidden = !_over || _leaving; }
+- (void)filed {
+    _close.hidden = _pencil.hidden = !_over || _leaving;
+    [self read];
+}
 - (void)edited {
     _editing = NO;
     _stays = STAYS;
 }
 - (NSArray<NSAccessibilityCustomAction *> *)accessibilityCustomActions {
-    return catch_png ? @[[[NSAccessibilityCustomAction alloc] initWithName:vlad_say(@"Edit", @"Editar") target:self selector:@selector(edit)]] : @[];
+    if (!catch_png) return @[];
+    NSArray *edit = @[[[NSAccessibilityCustomAction alloc] initWithName:vlad_say(@"Edit", @"Editar") target:self selector:@selector(edit)]];
+    return [edit arrayByAddingObjectsFromArray:_more.custom ?: @[]];
 }
 
 // ---- taking it ----
@@ -528,17 +625,19 @@ static VladCatch *catch_now;
 - (void)mouseUp:(NSEvent *)e {
     if (!_pressed) return;
     _pressed = NO;
-    // A click opens Vlad, as it always does up there.
-    if (NSPointInRect([self convertPoint:e.locationInWindow fromView:nil], self.body)) [self accessibilityPerformPress];
+    // A click opens Vlad, as it always does up there; not one between the buttons.
+    NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+    if (NSPointInRect(p, self.body) && p.y <= self.down + _rest.height + EDGE) [self accessibilityPerformPress];
 }
 - (void)mouseDragged:(NSEvent *)e {
     if (!_pressed || _dragging || _leaving || !catch_png) return;
     if (hypot(e.locationInWindow.x - _press.x, e.locationInWindow.y - _press.y) < 5) return;
+    if ([self convertPoint:_press fromView:nil].y > self.down + _rest.height + EDGE) return;
     NSPasteboardItem *item = vlad_shot_item(catch_png, catch_stamp);
     if (!item) return;
     _pressed = NO;
     _dragging = YES;
-    _close.hidden = _pencil.hidden = YES;
+    _close.hidden = _pencil.hidden = _more.hidden = YES;
     NSRect r = self.hanging;
     CGImageRef image = _image;
     NSImage *seen = [NSImage imageWithSize:_rest flipped:NO drawingHandler:^BOOL(NSRect all) {
@@ -579,6 +678,8 @@ static VladCatch *catch_now;
     }
     // Nobody took it: it hangs again, for as long as at first.
     _stays = STAYS;
+    // Read while it was in the hand, they come now; if not, they are back.
+    _more.hidden = !_shown;
     [self hold];
     if (_calm) for (int i = 0; i < MOVING; i++) [self put:i at:_p[i].to];
     [self wake];
@@ -600,8 +701,11 @@ uint64_t vlad_catch(CGImageRef image, NSRect from, BOOL held) {
     if (!one) return 0;
     catch_now = one;
     catch_png = nil;
+    catch_wanted = 0;
+    one.held = held;
+    ++catch_last;
     [one showOn:screen calm:NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion stays:held ? STAYS : 1.5];
-    return ++catch_last;
+    return catch_last;
 }
 
 void vlad_catch_file(uint64_t one, NSData *png, uint64_t stamp) {
@@ -621,6 +725,16 @@ id vlad_catch_unseen(CGImageRef image, NSRect from, NSSize screen, NSSize notch,
     VladCatch *one = [[VladCatch alloc] initWithImage:image from:from screen:screen notch:notch rest:rest scale:1];
     [one lift];
     return one;
+}
+// Takes one built unseen for the one that hangs, so that its file can be given to
+// it and it is read as a real one.
+uint64_t vlad_catch_hang(id it) {
+    [catch_now gone];
+    catch_now = it;
+    catch_png = nil;
+    catch_wanted = 0;
+    catch_now.held = YES;
+    return ++catch_last;
 }
 // Moves it so many seconds; "leave" sends it in first. What is seen, all of the
 // screen, as BGRA; nothing if there is no card to paint it with.

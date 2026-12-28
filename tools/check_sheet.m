@@ -483,7 +483,7 @@ static void trying(void) {
     [w.contentView keyDown:typed(w, 1, @"s", NSEventModifierFlagControl | NSEventModifierFlagOption)];
     other = vlad_tour_tried(w);
     [w.contentView keyDown:typed(w, 3, @"f", NSEventModifierFlagControl | NSEventModifierFlagOption)];
-    expect(!other && vlad_tour_tried(w), "and circle to search, with its own");
+    expect(!other && vlad_tour_tried(w), "and reading the screen, with its own");
     vlad_tour_do(w, 1);
     vlad_tour_pass(w, 1.5);
     NSPoint file = NSMakePoint(735, 330);

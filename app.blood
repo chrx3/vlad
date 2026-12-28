@@ -21,7 +21,7 @@ pub enum Msg {
     Shoot
     /// The same from its button: the panel leaves first.
     Snap
-    /// Circle to search: see circle.blood.
+    /// Read the screen: see circle.blood.
     Circle
     /// Something was copied somewhere.
     Arrived
@@ -989,7 +989,7 @@ pub fn shortcuts(t: Tongue, hotkey: u64 = 0u64) -> Vec<(str, str)> {
     [
         ("⌃⌥V", say(t, "Control + Option + V: open and close", "Control + Opción + V: abre y cierra"))
         ("⌃⌥S", say(t, "Control + Option + S: take a screenshot", "Control + Opción + S: captura la pantalla"))
-        ("⌃⌥F", say(t, "Control + Option + F: circle to search", "Control + Opción + F: rodea para buscar"))
+        ("⌃⌥F", say(t, "Control + Option + F: read the screen", "Control + Opción + F: lee la pantalla"))
         (launcher, say(t, "Launcher: apps, files, sums and more", "Lanzador: apps, archivos, cálculos y más"))
         (say(t, "Type", "Escribir"), say(t, "Search right away", "Busca al instante"))
         (say(t, "Arrows, Return", "Flechas y Enter"), say(t, "Choose a card and copy it", "Eligen una tarjeta y la copian"))

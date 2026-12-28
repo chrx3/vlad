@@ -1,6 +1,6 @@
 namespace vlad
 
-// Circle to search: how it starts, and the addresses the text goes to.
+// Read the screen: how it starts, and the addresses the text goes to.
 
 /// What comes after "text=" or "q=".
 fn sent(address: str, mark: str) -> str {
@@ -25,7 +25,7 @@ test "the shortcut closes the panel and starts it" {
 }
 
 test "it is a command of the launcher and a shortcut of the settings, in both languages" {
-    for (t, name, colour) in [(Tongue.English, "Circle to Search", "Pick a Color"), (Tongue.Spanish, "Rodear para buscar", "Tomar un color")] {
+    for (t, name, colour) in [(Tongue.English, "Read the Screen", "Pick a Color"), (Tongue.Spanish, "Leer la pantalla", "Tomar un color")] {
         let found = 0u64
         for d in deeds(t) {
             if d.code == RUN_CIRCLE { assert say(t, d.english, d.spanish) == name; found += 1u64 }

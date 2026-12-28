@@ -383,8 +383,8 @@ test "it does not close by itself while it is being used, and it has no grips" {
 
 test "every control of the launcher has a name, in both languages" {
     for (t, words) in [
-        (Tongue.English, ["Search apps, files and copies, text field", "App Safari, in Applications, button, selected, selected", "Command Circle to Search, Draw around anything to search, copy or translate it, button", "Open the chosen one, button", "Copy the chosen one, button", "Show in Finder, button"])
-        (Tongue.Spanish, ["Busca apps, archivos y copias, text field", "App Safari, en Aplicaciones, button, elegida, selected", "Comando Rodear para buscar, Rodea algo para buscarlo, copiarlo o traducirlo, button", "Abrir lo elegido, button", "Copiar lo elegido, button", "Mostrar en el Finder, button"])
+        (Tongue.English, ["Search apps, files and copies, text field", "App Safari, in Applications, button, selected, selected", "Command Read the Screen, Select any text on screen, to copy, search or translate it, button", "Open the chosen one, button", "Copy the chosen one, button", "Show in Finder, button"])
+        (Tongue.Spanish, ["Busca apps, archivos y copias, text field", "App Safari, en Aplicaciones, button, elegida, selected", "Comando Leer la pantalla, Selecciona cualquier texto de la pantalla para copiarlo, buscarlo o traducirlo, button", "Abrir lo elegido, button", "Copiar lo elegido, button", "Mostrar en el Finder, button"])
     ] {
         let d = launched(0u64)
         d.s.tongue = t

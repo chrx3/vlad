@@ -33,12 +33,13 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
 - **Lanza lo que sea** con Opción + Espacio: apps, archivos, copias, cálculos, comandos y
   la web, en un solo campo.
 - **Captura la pantalla** con Control + Opción + S, o solo el texto que se ve: vuela al
-  notch, queda ahí un momento para arrastrarla y se guarda en el historial.
+  notch, queda ahí un momento para arrastrarla y se guarda en el historial. Si trae texto o
+  un código, debajo salen botones para copiar el texto, buscarlo, traducirlo o abrir su enlace.
 - **Marca cualquier imagen:** flechas, recuadros, texto, pasos numerados, recorte y un
   tapado que esconde los datos para siempre.
-- **Rodea para buscar** con Control + Opción + F: dibuja alrededor de lo que sea en la
-  pantalla para copiar, buscar o traducir su texto, copiar ese trozo de imagen o abrir su
-  enlace o código QR.
+- **Leer la pantalla** con Control + Opción + F: la congela y cualquier texto se
+  selecciona como en una página, para copiarlo, buscarlo o traducirlo, abrir sus enlaces y
+  códigos QR o copiar un trozo como imagen.
 - **Toma un color** de cualquier punto de la pantalla y cópialo como HEX, RGB, HSL o SwiftUI.
 - **Notch o píldora:** donde no hay notch dibuja uno, y como píldora se esconde hasta que
   subes el puntero.
@@ -58,8 +59,8 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
 | Flotante | Vista previa |
 |---|---|
 | ![Vlad como panel flotante](site/media/float-es.webp) | ![Una imagen copiada, en grande, con parte de su texto seleccionado](site/media/peek-es.webp) |
-| **Dibujar en una imagen** | **Rodear para buscar** |
-| ![Un pedido con una flecha, un cuadro y el número de su tarjeta tapado, en el editor](site/media/edit-es.webp) | ![Un nombre rodeado en una página, y lo que se puede hacer con él](site/media/circle-es.webp) |
+| **Dibujar en una imagen** | **Leer la pantalla** |
+| ![Un pedido con una flecha, un cuadro y el número de su tarjeta tapado, en el editor](site/media/edit-es.webp) | ![Texto seleccionado en la pantalla, y lo que se puede hacer con él](site/media/circle-es.webp) |
 | **Buscar en tu Mac** | **Convertir** |
 | ![Archivos del Mac que calzan con una palabra](site/media/find-es.webp) | ![Los formatos a los que puede pasar una imagen](site/media/convert-es.webp) |
 
@@ -105,9 +106,9 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Oír una gota suave al copiar, abrir o cerrar | Ajustes → General → Sonidos (apagados hasta que los enciendas) |
 | Ver de nuevo la bienvenida | Ajustes → General → Bienvenida; tiene sonido, y M lo silencia |
 | Actualizar | Te avisa el notch: abre el panel y haz clic en **Actualizar**. O en Ajustes → General → Actualizaciones |
-| Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); arrastra, o Espacio para una ventana. Queda unos segundos colgando del notch: arrástrala adonde quieras |
+| Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); arrastra, o Espacio para una ventana. Queda unos segundos colgando del notch: arrástrala adonde quieras, o usa los botones de debajo para su texto y sus enlaces |
 | Dibujar en una imagen | El lápiz de la captura que cuelga del notch, o clic derecho en una tarjeta → Editar |
-| Rodear para buscar | Control + Opción + F (⌃⌥F), y dibuja alrededor de lo que quieras; un clic toma una línea de texto. Después Enter copia, S busca, T traduce, I copia la imagen y O abre el enlace |
+| Leer la pantalla | Control + Opción + F (⌃⌥F) y selecciona texto como en una página (doble clic una palabra, triple el párrafo, ⌘A todo), o arrastra desde un hueco para tomar una zona. Después Enter o ⌘C copia, S busca, T traduce, I copia la imagen de la zona y O abre el enlace |
 | Copiar un color como RGB, HSL o SwiftUI | Clic derecho en su tarjeta → Copiar como |
 | Volver al inicio | Los cuatro cuadrados de arriba, o Esc |
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
@@ -163,7 +164,7 @@ comandos. Escribe y aprieta Enter:
 | ⌘K sobre un emoji de personas o manos › Tono de piel… | Elige un tono para todos, y se recuerda |
 | Un color: `#FF5733`, `#f53`, `rgb(255, 87, 51)`, `hsl(11, 100%, 60%)` | Lo muestra y lo copia como HEX, RGB, HSL o SwiftUI |
 | Capturar un área, Capturar toda la pantalla, Copiar texto de la pantalla, Tomar un color | Lo deja en el portapapeles y en el historial |
-| Rodear para buscar | Te deja dibujar alrededor de lo que sea en la pantalla |
+| Leer la pantalla | Congela la pantalla para seleccionar cualquier texto que haya en ella |
 | Cambiar de ventana | Muestra las ventanas abiertas; escribe para filtrar y Enter va a una. Pide Accesibilidad |
 | Buscar en los menús | Muestra los menús de la app de delante; Enter ejecuta uno. Pide Accesibilidad |
 | El nombre de uno de tus atajos de Apple | Lo ejecuta en segundo plano; ⌘K también lo abre en Atajos |

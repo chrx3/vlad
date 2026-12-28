@@ -33,11 +33,13 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 - **Launch things** with Option + Space: apps, files, copies, sums, commands and the web,
   in a single field.
 - **Take screenshots** with Control + Option + S, or just the text in them: they fly to the
-  notch, hang there for you to drag, and stay in the history.
+  notch, hang there for you to drag, and stay in the history. If one holds text or a code,
+  buttons under it copy the text, search it, translate it or open its link.
 - **Mark up any image:** arrows, boxes, text, numbered steps, a crop, and a cover that hides
   data for good.
-- **Circle to search** with Control + Option + F: draw around anything on the screen to
-  copy, search or translate its text, copy that piece of image or open its link or QR code.
+- **Read the screen** with Control + Option + F: it freezes, and any text on it can be
+  selected as on a page, to copy, search or translate it, open its links and QR codes, or
+  copy a piece of it as an image.
 - **Pick a colour** from any point of the screen, and copy it as HEX, RGB, HSL or SwiftUI.
 - **Notch or pill:** without a notch it draws one, and as a pill it hides until the pointer
   goes up to it.
@@ -56,8 +58,8 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 | Floating | Preview |
 |---|---|
 | ![Vlad as a floating panel](site/media/float-en.webp) | ![A copied image, enlarged, with some of its text selected](site/media/peek-en.webp) |
-| **Mark up an image** | **Circle to search** |
-| ![An order with an arrow, a box and its card number covered, in the editor](site/media/edit-en.webp) | ![A name circled on a page, and what can be done with it](site/media/circle-en.webp) |
+| **Mark up an image** | **Read the screen** |
+| ![An order with an arrow, a box and its card number covered, in the editor](site/media/edit-en.webp) | ![Text selected on the screen, and what can be done with it](site/media/circle-en.webp) |
 | **Find on your Mac** | **Convert** |
 | ![Files of the Mac that match a word](site/media/find-en.webp) | ![The formats an image can become](site/media/convert-en.webp) |
 
@@ -101,9 +103,9 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Hear a soft drop when you copy, open or close | Settings → General → Sounds (off until you turn it on) |
 | See the welcome tour again | Settings → General → Welcome Tour; it has sound, and M mutes it |
 | Update | The notch tells you: open the panel and click **Update**. Or Settings → General → Updates |
-| Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); drag, or Space for a window. It hangs from the notch for a few seconds: drag it anywhere |
+| Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); drag, or Space for a window. It hangs from the notch for a few seconds: drag it anywhere, or use the buttons under it for its text and links |
 | Draw on an image | The pencil on a screenshot that hangs from the notch, or right click a card and Edit |
-| Circle to search | Control + Option + F (⌃⌥F), and draw around what you want; a click takes a line of text. Then Enter copies, S searches, T translates, I copies the image and O opens the link |
+| Read the screen | Control + Option + F (⌃⌥F), then select text as on a page (double click a word, triple a paragraph, ⌘A all), or drag from an empty spot around an area. Then Enter or ⌘C copies, S searches, T translates, I copies the image of the area and O opens the link |
 | Copy a colour as RGB, HSL or SwiftUI | Right click its card → Copy As |
 | Go back to the start | The four squares at the top, or Esc |
 | Open or close the launcher | Option + Space (⌥Space) |
@@ -159,7 +161,7 @@ Type and press Enter:
 | ⌘K on an emoji of people or hands › Skin Tone… | Chooses one tone for all of them, kept for next time |
 | A color: `#FF5733`, `#f53`, `rgb(255, 87, 51)`, `hsl(11, 100%, 60%)` | Shows it and copies it as HEX, RGB, HSL or SwiftUI |
 | Take a Screenshot, Take a Full Screenshot, Copy Text from Screen, Pick a Color | Leaves it on the clipboard and in the history |
-| Circle to Search | Lets you draw around anything on the screen |
+| Read the Screen | Freezes the screen so that any text on it can be selected |
 | Switch Windows | Lists your open windows; type to filter, Enter goes to one. Asks for Accessibility |
 | Search Menu Items | Lists the menus of the app in front; Enter runs one. Asks for Accessibility |
 | The name of one of your Apple Shortcuts | Runs it in the background; ⌘K also opens it in Shortcuts |
