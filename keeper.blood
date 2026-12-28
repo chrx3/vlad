@@ -382,6 +382,7 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                 let _ = note(mut s, home, "*\t${id}\t${mark}\n")
             }
             .Habits => if !save_habits(home, s.habits) { complain("could not save what the launcher learned") }
+            .Favourites => if !save_favourites(home, s.favourites) { complain("could not save the favorites") }
             .Past(what) => past_obey(mut s, home, what)
             .Ignore => {
                 let _ = Native.ignore(std.bytes.of_str(ignore_lines(s)))

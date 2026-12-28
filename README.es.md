@@ -111,6 +111,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Copiar un color como RGB, HSL o SwiftUI | Clic derecho en su tarjeta → Copiar como |
 | Volver al inicio | Los cuatro cuadrados de arriba, o Esc |
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
+| Ver todo lo que se puede hacer con una fila del lanzador | ⌘K |
 | Copiar de nuevo | Clic en una tarjeta |
 | Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |
 | Fijar o soltar | El alfiler, al pasar el puntero, o clic derecho |
@@ -165,6 +166,11 @@ rápida, ⌘⌥C copia la ruta y Esc borra el texto y después cierra. ⌘C copi
 y deja el panel abierto: el archivo o la app, el resultado de un cálculo, una copia, o la
 dirección de un sitio o de una búsqueda (con texto seleccionado en el campo, ese texto).
 ⌃⌥V pasa del lanzador al historial.
+
+⌘K muestra todo lo que puedes hacer con la fila elegida; escribe para filtrar y Esc vuelve.
+⌘⇧F deja una app, una carpeta, un archivo, un ajuste o un comando en **Favoritos**, arriba
+del lanzador vacío; ⌥⌘↑ y ⌥⌘↓ los ordenan. Desde ⌘K también le pones un alias, un nombre
+corto que, escrito entero, la deja siempre primera.
 
 Aprende de ti: lo que eliges después de escribir algo sale primero la próxima vez. En
 **Ajustes → General** lo olvidas todo con un botón, y ahí también eliges otro atajo:

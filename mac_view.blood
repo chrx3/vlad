@@ -50,8 +50,27 @@ fn fit_middle(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> str {
     "…"
 }
 
-/// The name, with what the search found in it lit.
-fn mac_name(mut v: ui.View<Msg>, name: str, words: Vec<Vec<u32>>, room: f32) {
+/// What the label of an alias takes from the room of a name, in the launcher.
+pub fn alias_room(s: State, key: u64) -> f32 {
+    let alias = if s.launch { alias_of(s, key) } else { "" }
+    if alias.is_empty() { 0.0 } else { alias.len().to_f32() * 8.0 + 20.0 }
+}
+
+/// The alias of a row, small, after its name.
+fn alias_label(mut v: ui.View<Msg>, alias: str, x: f32) {
+    let w = whole(v.measure_text(alias, ui.Font.sized(10.5, ui.FACE_MEDIUM))) + 10.0
+    let plate = v.style(ui.Style { bg: .Some(veil(0.16)), radius: 5.0 })
+    let ink = v.style(ui.Style { color: .Some(white(0.86)), font: ui.Font.aligned(10.5, ui.FACE_MEDIUM, .Center), skip_text_measure: true })
+    v.col("alias-at", place_at(x, 6.0)) { mut v =>
+        v.col("alias", ui.Box { style: plate, w: .Fixed(w), h: .Fixed(15.0), justify: .Center }) { mut v =>
+            v.decorative()
+            v.text_box("t", alias, .Fill, .Hug, ink)
+        }
+    }
+}
+
+/// The name, with what the search found in it lit. Says how wide it is.
+fn mac_name(mut v: ui.View<Msg>, name: str, words: Vec<Vec<u32>>, room: f32) -> f32 {
     let (end, cut) = fit_end(mut v, name, mac_name_font(true), room)
     let shown = name[0u64..end].clone()
     let plain = v.style(ui.Style { color: .Some(white(0.86)), font: mac_name_font(false) })
@@ -71,6 +90,8 @@ fn mac_name(mut v: ui.View<Msg>, name: str, words: Vec<Vec<u32>>, room: f32) {
             if !rest.is_empty() { v.text("rest", rest, plain) }
         }
     }
+    let wide = v.measure_text(shown, mac_name_font(true))
+    if wide < room { whole(wide) } else { room }
 }
 
 fn mac_icon_of(s: State, key: u64) -> Option<ui.ImageId> {
@@ -103,11 +124,14 @@ fn mac_end(t: Tongue, mut v: ui.View<Msg>, kind: MacKind, w: f32, number: u64) {
 fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f32, y: f32, live: bool, number: u64) {
     let key = h.key
     let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.11)), radius: 12.0 }
-    let room = mac_name_w(s, w + 2.0 * MAC_SIDE)
+    let room = mac_name_w(s, w + 2.0 * MAC_SIDE) - alias_room(s, key)
+    let alias = if s.launch { alias_of(s, key) } else { "" }
     v.col("${key}-at", place_at(MAC_SIDE, y)) { mut v =>
         v.stack("${key}", ui.Box { w: .Fixed(w), h: .Fixed(MAC_ROW) }) { mut v =>
             if live {
-                named(mut v, "row", mac_spoken(s.tongue, h, s.mac.home, s.now), w, MAC_ROW - 2.0, face, Msg.MacOpen { key })
+                let spoken = mac_spoken(s.tongue, h, s.mac.home, s.now)
+                if !alias.is_empty() { spoken.push(", alias ${alias}") }
+                named(mut v, "row", spoken, w, MAC_ROW - 2.0, face, Msg.MacOpen { key })
                 v.on_drag { e => mac_drag_msg(key, e) }
                 if s.typing && s.mac.picked == key { v.describe(ui.SELECTED, say(s.tongue, "selected", "elegida")) }
             }
@@ -118,13 +142,20 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
                 }
             }
             // With emoji the name is a picture, like a card's: see letters.blood.
+            let wide = room
             if has_emoji(h.name) && mac_picture_of(s, key) is .Some(image) {
+                let measured = whole(v.measure_text(h.name, mac_name_font(false)))
+                if measured < room { wide = measured }
                 v.col("name-at", place_at(WORDS_X - BLEED, 5.0 - BLEED)) { mut v =>
                     v.image_styled("name", ui.Size { w: room + 2.0 * BLEED, h: LINE + 2.0 * BLEED }, image, ui.StyleId.none())
                     v.decorative()
                 }
             } else {
-                mac_name(mut v, h.name, words, room)
+                wide = mac_name(mut v, h.name, words, room)
+            }
+            if !alias.is_empty() {
+                alias_label(mut v, alias, WORDS_X + wide + 6.0)
+                v.decorative()
             }
             let font = ui.Font.sized(11.5, ui.FACE_REGULAR)
             let when = mac_date(s.tongue, if h.used > 0u64 { h.used } else { h.changed }, s.now)
@@ -186,7 +217,8 @@ fn mac_rows(s: State, mut v: ui.View<Msg>, width: f32, from: f32, room: f32, liv
         if y + MAC_ROW < from || y > from + room { continue }
         let number = 0u64
         for i in 0u64..numbers.len() { if numbers[i] == s.mac.hits[r.hit].key { number = i + 1u64 } }
-        mac_row(s, mut v, s.mac.hits[r.hit], words, w, y, live, number)
+        if s.actions.on { action_row(s, mut v, s.mac.hits[r.hit], w, y, live) }
+        else { mac_row(s, mut v, s.mac.hits[r.hit], words, w, y, live, number) }
     }
     if s.mac.more > 0u64 {
         let y = top + s.mac.more_y

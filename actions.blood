@@ -1,0 +1,342 @@
+namespace vlad
+
+// What can be done with a row of the launcher, opened with ⌘K: a list that
+// takes the place of the results, in the same island, with the field to filter
+// it. The field is also where an alias is written.
+
+// The codes of "mac_chosen" (20 to 23) and these.
+pub const ACT_MAC_LOOK: u64 = 40u64
+pub const ACT_MAC_STAR: u64 = 41u64
+pub const ACT_MAC_UP: u64 = 42u64
+pub const ACT_MAC_DOWN: u64 = 43u64
+pub const ACT_MAC_ALIAS: u64 = 44u64
+pub const ACT_MAC_UNALIAS: u64 = 45u64
+/// The row that keeps what was written as alias.
+const ACT_MAC_NAME: u64 = 46u64
+
+pub struct Action {
+    code: u64
+    label: str
+    /// Its shortcut, empty when it has none.
+    keys: str
+    /// The symbol of its icon.
+    icon: str
+}
+
+pub struct Actions {
+    on: bool = false
+    /// The row it was opened on, kept here: the list takes its place.
+    over: Option<MacHit> = .None
+    /// Writing its alias.
+    naming: bool = false
+    /// What was typed: the filter, or the alias.
+    text: str = ""
+    /// How the list of results was, to go back to it.
+    scroll: f32 = 0.0
+    finding: bool = false
+}
+
+fn action(code: u64, move label: str, keys: str, icon: str) -> Action { Action { code, label, keys: keys.clone(), icon: "symbol:${icon}" } }
+
+/// Everything that can be done with a row, in the order it shows: by the kind of
+/// the row. A new action goes here, with what it does in "action_run".
+pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
+    let t = s.tongue
+    let out: Vec<Action> = []
+    let opens = if h.kind == MacKind.Command { "play" } else if h.kind == MacKind.Web { "magnifyingglass" } else if h.kind == MacKind.Sum || h.kind == MacKind.Clip { "doc.on.doc" } else { "arrow.up.forward.app" }
+    out.push(action(ACT_MAC_OPEN, open_word(t, h.kind), "⏎", opens))
+    if is_file(h.kind) {
+        out.push(action(ACT_MAC_REVEAL, say(t, "Show in Finder", "Mostrar en el Finder"), "⌘⏎", "folder"))
+        out.push(action(ACT_MAC_LOOK, say(t, "Quick Look", "Vista rápida"), "⌘Y", "eye"))
+        out.push(action(ACT_MAC_COPY, say(t, "Copy", "Copiar"), "⌘C", "doc.on.doc"))
+        out.push(action(ACT_MAC_PATH, say(t, "Copy Path", "Copiar ruta"), "⌥⌘C", "text.quote"))
+    } else if h.kind == MacKind.Site || h.kind == MacKind.Web {
+        out.push(action(ACT_MAC_COPY, say(t, "Copy Address", "Copiar dirección"), "⌘C", "link"))
+    } else if h.kind == MacKind.Sum || h.kind == MacKind.Clip {
+        out.push(action(ACT_MAC_COPY, say(t, "Copy Without Closing", "Copiar sin cerrar"), "⌘C", "doc.on.doc"))
+    }
+    if can_keep(h.kind) {
+        let alias = alias_of(s, h.key)
+        if is_starred(s, h.key) {
+            out.push(action(ACT_MAC_STAR, say(t, "Remove from Favorites", "Quitar de favoritos"), "⌘⇧F", "star.slash"))
+            if can_shift(s, h.key, true) { out.push(action(ACT_MAC_UP, say(t, "Move Favorite Up", "Subir en favoritos"), "⌥⌘↑", "arrow.up")) }
+            if can_shift(s, h.key, false) { out.push(action(ACT_MAC_DOWN, say(t, "Move Favorite Down", "Bajar en favoritos"), "⌥⌘↓", "arrow.down")) }
+        } else if room_to_keep(s, h.key) {
+            out.push(action(ACT_MAC_STAR, say(t, "Add to Favorites", "Añadir a favoritos"), "⌘⇧F", "star"))
+        }
+        if !alias.is_empty() {
+            out.push(action(ACT_MAC_ALIAS, say(t, "Change Alias…", "Cambiar alias…"), "", "tag"))
+            out.push(action(ACT_MAC_UNALIAS, say(t, "Remove Alias", "Quitar alias"), "", "tag.slash"))
+        } else if room_to_keep(s, h.key) {
+            out.push(action(ACT_MAC_ALIAS, say(t, "Set Alias…", "Poner alias…"), "", "tag"))
+        }
+    }
+    out
+}
+
+/// What the field shows: the search, or what is typed for the list of actions.
+pub fn field_text(s: State) -> str { if s.actions.on { s.actions.text.clone() } else { s.query.clone() } }
+
+/// What the empty field asks for.
+pub fn actions_hint(s: State) -> str {
+    if s.actions.naming { say(s.tongue, "Type a short name", "Escribe un nombre corto") } else { say(s.tongue, "Filter actions", "Filtra las acciones") }
+}
+
+/// Every word typed is in the label.
+fn answers(label: str, typed: str) -> bool {
+    for word in fold(typed.trim()).split(" ") {
+        if !folded_contains(label, word) { return false }
+    }
+    true
+}
+
+/// The name of the row the list is about. Blood draws no emoji.
+fn about_whom(t: Tongue, h: MacHit) -> str { if has_emoji(h.name) { mac_kind_word(t, h.kind) } else { h.name.clone() } }
+
+/// Who has the alias being written, if it is another row.
+fn taken_words(s: State, key: u64) -> str {
+    let .Some(i) = alias_owner(s, s.actions.text, key) else { return "" }
+    let alias = s.actions.text
+    let name = s.favourites[i].name
+    say(s.tongue, "“${alias}” is already the alias of ${name}", "“${alias}” ya es el alias de ${name}")
+}
+
+/// The row that saves what is written as alias, when there is something to do.
+fn naming_actions(s: State, h: MacHit) -> Vec<Action> {
+    let t = s.tongue
+    let alias = s.actions.text
+    let out: Vec<Action> = []
+    if alias.is_empty() {
+        if !alias_of(s, h.key).is_empty() { out.push(action(ACT_MAC_NAME, say(t, "Remove Alias", "Quitar alias"), "⏎", "tag.slash")) }
+    } else if alias_owner(s, alias, h.key) is .None {
+        out.push(action(ACT_MAC_NAME, say(t, "Save Alias “${alias}”", "Guardar alias “${alias}”"), "⏎", "checkmark"))
+    }
+    out
+}
+
+/// Lays out the list in place of the results: see "launch_compose". Its rows are
+/// Vlad's own, with the code of the action as path and its keys as second line.
+pub fn actions_compose(mut s: State) -> f32 {
+    let .Some(over) = s.actions.over else { return 0.0 }
+    let h = over.clone()
+    let t = s.tongue
+    // The row itself stays findable: what is chosen runs on it.
+    if mac_hit(s, h.key) is .None { let _ = add_own(mut s, h.clone()) }
+    let y: f32 = 4.0
+    put_head(mut s, about_whom(t, h), mut y)
+    let list = if s.actions.naming { naming_actions(s, h) } else { actions_of(s, h) }
+    let shown = 0u64
+    for a in list {
+        if !s.actions.naming && !answers(a.label, s.actions.text) { continue }
+        // With its icon, as it changes with what the row is.
+        let at = add_own(mut s, MacHit {
+            key: mac_key("vlad:act:${a.code}:${a.icon}"), kind: MacKind.Command, name: a.label.clone(), path: "${a.code}", icon: a.icon.clone(), about: a.keys.clone()
+        })
+        put_row(mut s, at, mut y)
+        shown += 1u64
+    }
+    let note = if s.actions.naming {
+        let taken = taken_words(s, h.key)
+        if !taken.is_empty() { taken }
+        else if shown == 0u64 { say(t, "Small letters and numbers, up to 16", "Minúsculas y números, hasta 16") }
+        else { "" }
+    } else if shown == 0u64 {
+        say(t, "No such action", "No hay esa acción")
+    } else { "" }
+    if !note.is_empty() {
+        s.mac.note = move note
+        s.mac.note_y = y
+        y += MAC_LINE
+    }
+    y
+}
+
+/// Opens the list on the chosen row.
+pub fn actions_open(mut s: State) {
+    let .Some(i) = mac_hit(s, mac_taken(s)) else { return }
+    s.actions = Actions { on: true, over: .Some(s.mac.hits[i].clone()), scroll: s.scroll_goal, finding: s.keys.finding }
+    s.copied = 0u64
+    s.scroll = Spring {}
+    s.scroll_goal = 0.0
+    list_again(mut s)
+}
+
+/// After the list of actions changed: its first one is chosen.
+fn list_again(mut s: State) {
+    s.keys.finding = true
+    s.mac.picked = 0u64
+    mac_show(mut s)
+}
+
+/// Back to the results, as they were, with "key" chosen.
+fn back_to_list(mut s: State, key: u64, finding: bool) {
+    let scroll = s.actions.scroll
+    s.actions = Actions {}
+    s.keys.finding = finding
+    s.mac.picked = key
+    mac_show(mut s)
+    s.scroll_goal = 0.0
+    scroll_by(mut s, scroll, true)
+    if mac_row_of(s, key) is .Some(i) { follow_span(mut s, mac_top(s) + s.mac.rows[i].y, MAC_ROW) }
+}
+
+/// Escape goes back one step: the alias, what was typed and then the list.
+fn actions_back(mut s: State) {
+    let .Some(over) = s.actions.over else { return }
+    let key = over.key
+    if s.actions.naming {
+        s.actions.naming = false
+        s.actions.text = ""
+        list_again(mut s)
+    } else if !s.actions.text.is_empty() {
+        s.actions.text = ""
+        list_again(mut s)
+    } else {
+        back_to_list(mut s, key, s.actions.finding)
+    }
+}
+
+/// Does one action with a row. What is not one of this file's is of the menu of
+/// a row: see "mac_chosen".
+fn action_run(mut s: State, h: MacHit, code: u64, mut cmds: ui.Cmds<Msg>) {
+    if code == ACT_MAC_STAR || code == ACT_MAC_UP || code == ACT_MAC_DOWN || code == ACT_MAC_UNALIAS {
+        if code == ACT_MAC_STAR { star(mut s, h) }
+        else if code == ACT_MAC_UNALIAS { let _ = name_row(mut s, h, "") }
+        else { shift_favourite(mut s, h.key, code == ACT_MAC_UP) }
+        // The row may have moved: it stays chosen.
+        s.keys.finding = false
+        s.mac.picked = h.key
+        mac_show(mut s)
+        if mac_row_of(s, h.key) is .Some(i) { follow_span(mut s, mac_top(s) + s.mac.rows[i].y, MAC_ROW) }
+    } else if code == ACT_MAC_LOOK {
+        mac_look(mut s, h.key)
+    } else {
+        mac_chosen(mut s, h.key, code, mut cmds)
+    }
+}
+
+/// Does the action of that code with the row it is about, if that row has it.
+fn act_on_row(mut s: State, code: u64, mut cmds: ui.Cmds<Msg>) {
+    let row: Option<MacHit> = .None
+    if s.actions.over is .Some(over) { row = .Some(over.clone()) }
+    else if mac_hit(s, mac_taken(s)) is .Some(i) { row = .Some(s.mac.hits[i].clone()) }
+    let .Some(h) = row else { return }
+    let has = false
+    for a in actions_of(s, h) { if a.code == code { has = true } }
+    if !has { return }
+    if code == ACT_MAC_ALIAS {
+        if !s.actions.on { actions_open(mut s) }
+        s.actions.naming = true
+        s.actions.text = alias_of(s, h.key)
+        list_again(mut s)
+        return
+    }
+    if s.actions.on {
+        back_to_list(mut s, h.key, false)
+        // It may have left the results meanwhile.
+        if mac_hit(s, h.key) is .None { let _ = add_own(mut s, h.clone()) }
+    }
+    action_run(mut s, h, code, mut cmds)
+}
+
+/// Keeps what was written as alias and goes back to the results.
+fn name_it(mut s: State) {
+    let .Some(over) = s.actions.over else { return }
+    let h = over.clone()
+    let alias = s.actions.text.clone()
+    if !name_row(mut s, h, alias) { return }
+    back_to_list(mut s, h.key, false)
+}
+
+/// Does what the chosen row of the list says.
+fn take_action(mut s: State, key: u64, mut cmds: ui.Cmds<Msg>) {
+    let .Some(i) = mac_hit(s, key) else { return }
+    if mac_row_of(s, key) is .None { return }
+    let code = number(s.mac.hits[i].path)
+    if code == ACT_MAC_NAME { name_it(mut s) } else { act_on_row(mut s, code, mut cmds) }
+}
+
+/// The messages of the launcher that the list of actions takes: true when
+/// "update" has nothing else to do with one.
+pub fn actions_take(mut s: State, msg: Msg, mut cmds: ui.Cmds<Msg>) -> bool {
+    if !s.launch { return false }
+    if !s.actions.on {
+        match msg {
+            .Actions => actions_open(mut s)
+            .Act { code } => act_on_row(mut s, code, mut cmds)
+            _ => return false
+        }
+    } else {
+        match msg {
+            .Actions => back_to_list(mut s, if s.actions.over is .Some(over) { over.key } else { 0u64 }, false)
+            .Act { code } => act_on_row(mut s, code, mut cmds)
+            .Escape => actions_back(mut s)
+            .Query(text) => {
+                s.actions.text = if s.actions.naming { alias_clean(text) } else { text.clone() }
+                s.scroll_goal = 0.0
+                list_again(mut s)
+            }
+            .Take => take_action(mut s, mac_taken(s), mut cmds)
+            .MacOpen { key } => take_action(mut s, key, mut cmds)
+            .MacRelease { key, inside } => {
+                let click = s.mac.held == key && !s.mac.pulled && inside
+                s.mac.held = 0u64
+                if click { take_action(mut s, key, mut cmds) }
+            }
+            .MacReveal => act_on_row(mut s, ACT_MAC_REVEAL, mut cmds)
+            .MacPath => act_on_row(mut s, ACT_MAC_PATH, mut cmds)
+            .Look => act_on_row(mut s, ACT_MAC_LOOK, mut cmds)
+            .CopyChosen => act_on_row(mut s, ACT_MAC_COPY, mut cmds)
+            // The rows of the list are not numbered.
+            .Nth { .. } => {}
+            _ => return false
+        }
+    }
+    by_hand(mut s)
+    refocus(s, mut cmds)
+    true
+}
+
+/// A row of the list: its icon, what it does and its key.
+pub fn action_row(s: State, mut v: ui.View<Msg>, h: MacHit, w: f32, y: f32, live: bool) {
+    let key = h.key
+    let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.11)), radius: 12.0 }
+    v.col("${key}-at", place_at(MAC_SIDE, y)) { mut v =>
+        v.stack("${key}", ui.Box { w: .Fixed(w), h: .Fixed(MAC_ROW) }) { mut v =>
+            if live {
+                let spoken = if h.about.is_empty() { h.name.clone() } else { "${h.name}, ${h.about}" }
+                named(mut v, "row", spoken, w, MAC_ROW - 2.0, face, Msg.MacOpen { key })
+                v.on_drag { e => mac_drag_msg(key, e) }
+                if s.typing && s.mac.picked == key { v.describe(ui.SELECTED, say(s.tongue, "selected", "elegida")) }
+            }
+            if mac_icon_of(s, key) is .Some(image) {
+                v.col("icon-at", place_at(8.0, 5.0)) { mut v =>
+                    v.image_styled("icon", ui.Size { w: ICON, h: ICON }, image, v.style(ui.Style { fade_enter: true }))
+                    v.decorative()
+                }
+            }
+            line_at(mut v, "label", WORDS_X, 13.0, h.name, 13.0, ui.FACE_REGULAR, 0.92)
+            v.decorative()
+            if !h.about.is_empty() {
+                let font = ui.Font.sized(12.0, ui.FACE_MEDIUM)
+                let cap = most(whole(v.measure_text(h.about, font)) + 12.0, 24.0)
+                let plate = v.style(ui.Style { bg: .Some(veil(0.16)), radius: 6.0 })
+                let ink = v.style(ui.Style { color: .Some(white(0.92)), font: ui.Font.aligned(12.0, ui.FACE_MEDIUM, .Center), skip_text_measure: true })
+                v.col("keys-at", place_at(w - cap - 10.0, 12.0)) { mut v =>
+                    v.col("keys", ui.Box { style: plate, w: .Fixed(cap), h: .Fixed(20.0), justify: .Center }) { mut v =>
+                        v.decorative()
+                        v.text_box("t", h.about, .Fill, .Hug, ink)
+                    }
+                }
+            }
+        }
+        if live {
+            v.on_input { move e =>
+                match e.kind {
+                    .Wheel { dy, precise, .. } => .Send(Msg.Scroll { dy, precise })
+                    _ => .Pass
+                }
+            }
+        }
+    }
+}

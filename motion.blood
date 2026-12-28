@@ -218,6 +218,10 @@ pub struct State {
     /// What it has learned, its shortcut, the one registered and how it stands:
     /// see habits.blood and hotkey.blood.
     habits: Vec<Habit> = []
+    /// Favorites and aliases, and the list of actions of a row: see
+    /// favourites.blood and actions.blood.
+    favourites: Vec<Favourite> = []
+    actions: Actions = Actions {}
     hotkey: u64 = 0u64
     hotkey_bound: u64 = HOTKEYS
     hotkey_state: u64 = 0u64
@@ -251,6 +255,8 @@ pub enum Order {
     Ignore
     /// What the launcher has learned changed.
     Habits
+    /// Favorites or aliases changed.
+    Favourites
     Convert(ConvertOrder)
     Past(PastOrder)
     /// A picture of an area of the screen.

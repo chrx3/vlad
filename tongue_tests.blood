@@ -40,7 +40,8 @@ fn accented(line: str) -> bool {
 /// Whether a line has something of the other language. The two languages are
 /// named each in its own, in either one.
 fn stray(t: Tongue, line: str) -> bool {
-    let said = line.replace("Español", " ").replace("English", " ")
+    // The key of ⌘Y is not the Spanish "y". The test voice writes ⌘ as "???".
+    let said = line.replace("Español", " ").replace("English", " ").replace("⌘Y", " ").replace("???Y", " ")
     if t == Tongue.English && accented(said) { return true }
     let other = if t == Tongue.English { SPANISH } else { ENGLISH }
     for word in words_of_line(said) {
@@ -211,6 +212,38 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
     }
 }
 
+/// The favorites, the list of actions of a row and its alias.
+fn action_screens(mut out: Vec<str>, t: Tongue) {
+    let s = open_at(t, plain_clips())
+    launch_on(mut s)
+    s.turn = Spring { x: 1.0 }
+    s.size.w = Spring { x: LAUNCH_W }
+    s.size.h = Spring { x: LAUNCH_H }
+    for (name, alias, starred) in [("uno.pdf", "ab", true), ("dos.pdf", "cd", true), ("tres.pdf", "", true)] {
+        let path = "/tmp/x/${name}"
+        s.favourites.push(Favourite { key: mac_key(path), starred, alias: alias.clone(), kind: MacKind.Document, path, name: name.clone(), other: name.clone() })
+    }
+    launch_answer(mut s, MAC_DONE, "0\t9\t0\t0\tUno\tUno\t/Applications/Uno.app\n")
+    written(mut out, s)
+    // On the second favorite, which can go up and down.
+    s.mac.picked = mac_key("/tmp/x/dos.pdf")
+    s.keys.finding = false
+    let cmds = ui.Cmds<Msg>.new()
+    let _ = actions_take(mut s, Msg.Actions, mut cmds)
+    assert s.actions.on
+    written(mut out, s)
+    for typed in ["zzz", ""] {
+        let _ = actions_take(mut s, Msg.Query(typed.clone()), mut cmds)
+        written(mut out, s)
+    }
+    // Writing its alias: as it is, without one, a new one and one that is taken.
+    let _ = actions_take(mut s, Msg.Act { code: ACT_MAC_ALIAS }, mut cmds)
+    for typed in ["cd", "", "ef", "ab"] {
+        let _ = actions_take(mut s, Msg.Query(typed.clone()), mut cmds)
+        written(mut out, s)
+    }
+}
+
 /// The converter, at every stage.
 fn converter_screens(mut out: Vec<str>, t: Tongue) {
     for offer in ["1\tuno.png\njpg\tJPG\t\npdf\tPDF\t\n", "2\tuno.zip\n"] {
@@ -332,6 +365,7 @@ fn everything(t: Tongue) -> Vec<str> needs { Native } {
     image_screens(mut out, t)
     mac_screens(mut out, t)
     launch_screens(mut out, t)
+    action_screens(mut out, t)
     converter_screens(mut out, t)
     settings_and_words(mut out, t)
     update_screens(mut out, t)
@@ -357,7 +391,7 @@ test "in English no screen says anything in Spanish" {
         assert wrong.is_empty()
         // The walk saw what it came for.
         for words in ["Settings", "Nothing Yet", "Nothing Here", "Got It", "Deleted", "Pinned", "On Your Mac", "Spotlight Is Off",
-            "Choose a format", "Converting to PDF", "Couldn't Convert", "Drop to Convert", "Appearance", "Language", "Only the beginning", "Copy Selected Text", "2 words", "Open Link: ", "Copy Code", "Vlad 5.0.0 is out", "Updating… 40%", "Try Again"] {
+            "Choose a format", "Converting to PDF", "Couldn't Convert", "Drop to Convert", "Appearance", "Language", "Only the beginning", "Copy Selected Text", "2 words", "Open Link: ", "Copy Code", "Vlad 5.0.0 is out", "Updating… 40%", "Try Again", "Favorites", "Move Favorite Up", "Save Alias", "is already the alias of"] {
             assert some_line_has(lines, words)
         }
     }
@@ -370,7 +404,7 @@ test "in Spanish no screen says anything in English" {
         for line in wrong { dbg(line.clone()) }
         assert wrong.is_empty()
         for words in ["Ajustes", "Nada", "Entendido", "Borrad", "Fijadas", "En tu Mac", "Elige un formato", "Convirtiendo a PDF",
-            "No se pudo convertir", "Suelta para convertir", "Apariencia", "Idioma", "Se muestra solo el comienzo", "Copiar el texto elegido", "2 palabras", "Abrir enlace: ", "Copiar el código"] {
+            "No se pudo convertir", "Suelta para convertir", "Apariencia", "Idioma", "Se muestra solo el comienzo", "Copiar el texto elegido", "2 palabras", "Abrir enlace: ", "Copiar el código", "Favoritos", "Subir en favoritos", "Guardar alias", "ya es el alias de"] {
             assert some_line_has(lines, words)
         }
     }

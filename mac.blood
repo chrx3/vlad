@@ -557,6 +557,8 @@ pub fn mac_order(s: State) -> Vec<u64> {
     let n = if s.mac.hits.len() > 9999u64 { 9999u64 } else { s.mac.hits.len() }
     for i in 0u64..n {
         let score = mac_rank(s.mac.hits[i], words, s.now, s.mac.home)
+        // In the launcher a row also answers to its alias: see favourites.blood.
+        if s.launch { score = alias_score(s, fold(s.query.trim()), s.mac.hits[i].key, score) }
         // The place breaks ties: what arrived first stays first.
         if score > 0i64 {
             score += habit_points(s.habits, typed, s.mac.hits[i].key)
@@ -868,7 +870,8 @@ pub fn mac_pull(mut s: State) {
 
 /// The row under a point of the window, from its top left. Zero if none.
 pub fn mac_at(s: State, x: f32, y: f32) -> u64 {
-    if !s.want_open || s.welcome || covered(s) || s.peek.on || s.mac.rows.is_empty() { return 0u64 }
+    // The rows of the list of actions have no menu of their own.
+    if !s.want_open || s.welcome || covered(s) || s.peek.on || s.actions.on || s.mac.rows.is_empty() { return 0u64 }
     let l = layout(s)
     let b = if on_edge(s) { l.edge } else { l.drop }
     let head = head_of(s)

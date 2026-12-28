@@ -1,0 +1,223 @@
+namespace vlad
+
+// Favorites and aliases: how they are kept, where their rows go and the keys
+// that change them.
+
+fn star_key(mut d: Desk) { event(mut d, .Key { key: ui.KeyIn.Char { ch: 102u32 }, mods: ui.Mods { cmd: true, shift: true } }) }
+fn move_key(mut d: Desk, key: ui.KeyIn) { event(mut d, .Key { key, mods: ui.Mods { cmd: true, opt: true } }) }
+
+/// The names of the favorites, in their order.
+fn starred_names(s: State) -> str {
+    let out: Vec<str> = []
+    for f in s.favourites { if f.starred { out.push(f.name.clone()) } }
+    std.text.join(out, "|")
+}
+
+/// A favorite or an alias of a file that no search brings back.
+fn kept_file(name: str, starred: bool, alias: str) -> Favourite {
+    let path = "${HOME_A}/Documents/${name}"
+    Favourite { key: mac_key(path), starred, alias: alias.clone(), kind: MacKind.Document, path, name: name.clone(), other: name.clone() }
+}
+
+/// The launcher closed and opened again, on the apps.
+fn again(mut d: Desk) {
+    launch_key(mut d)
+    still(mut d)
+    launch_key(mut d)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    still(mut d)
+}
+
+test "Command, Shift and F make a favorite, which goes on top and is not repeated" {
+    let d = launched(0u64)
+    press(mut d, ui.KeyIn.Down)
+    star_key(mut d)
+    assert d.s.want_open && starred_names(d.s) == "Mail" && d.s.orders.len() == 1u64
+    let Order.Favourites = d.s.orders[0u64] else { assert false; return }
+    assert d.s.mac.heads[0u64].text == "Favorites" && row_name(d.s, 0u64) == "Mail" && chosen_name(d.s) == "Mail"
+    assert d.s.mac.heads[1u64].text == "Recent Apps" && row_name(d.s, 1u64) == "Safari" && row_name(d.s, 2u64) == "Notes"
+    assert d.s.mac.rows.len() == 13u64
+    // And again takes it out.
+    star_key(mut d)
+    assert d.s.favourites.is_empty() && d.s.mac.heads.len() == 2u64 && row_name(d.s, 1u64) == "Mail"
+}
+
+test "a favorite command leaves its place among the commands" {
+    let d = launched(0u64)
+    types(mut d, "lock")
+    star_key(mut d)
+    press(mut d, ui.KeyIn.Escape)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    assert row_name(d.s, 0u64) == "Lock Screen" && d.s.mac.rows.len() == 13u64
+    let times = 0u64
+    for i in 0u64..d.s.mac.rows.len() { if row_name(d.s, i) == "Lock Screen" { times += 1u64 } }
+    assert times == 1u64
+    // In the other language it is named in it, and runs the same.
+    d.s.tongue = Tongue.Spanish
+    rearrange(mut d.s)
+    assert row_name(d.s, 0u64) == "Bloquear pantalla" && d.s.mac.heads[0u64].text == "Favoritos"
+}
+
+test "a favorite that no search brings, or that is gone, is still there" {
+    let d = launched(0u64)
+    d.s.favourites = [kept_file("gone.pdf", true, "")]
+    again(mut d)
+    assert row_name(d.s, 0u64) == "gone.pdf" && chosen_name(d.s) == "gone.pdf"
+    command(mut d, ui.KeyIn.Char { ch: 49u32 })
+    assert !d.s.want_open && d.s.mac.orders.len() == 1u64
+    let MacOrder.Open { key } = d.s.mac.orders[0u64] else { assert false; return }
+    assert key == mac_key("${HOME_A}/Documents/gone.pdf") && mac_hit(d.s, key) is .Some(_)
+    // A command that a newer Vlad no longer has shows nothing.
+    d.s.favourites = [Favourite { key: mac_key("vlad:nothing"), starred: true, alias: "", kind: MacKind.Command, path: "nothing", name: "Nothing", other: "" }]
+    again(mut d)
+    assert d.s.mac.heads[0u64].text == "Recent Apps"
+}
+
+test "Option, Command and the arrows put the favorites in order" {
+    let d = launched(0u64)
+    d.s.favourites = [kept_file("a.pdf", true, ""), kept_file("x.pdf", false, "x"), kept_file("b.pdf", true, "")]
+    again(mut d)
+    assert row_name(d.s, 0u64) == "a.pdf" && row_name(d.s, 1u64) == "b.pdf"
+    move_key(mut d, ui.KeyIn.Down)
+    assert starred_names(d.s) == "b.pdf|a.pdf" && row_name(d.s, 0u64) == "b.pdf" && chosen_name(d.s) == "a.pdf"
+    move_key(mut d, ui.KeyIn.Down)
+    assert starred_names(d.s) == "b.pdf|a.pdf"
+    move_key(mut d, ui.KeyIn.Up)
+    assert starred_names(d.s) == "a.pdf|b.pdf" && chosen_name(d.s) == "a.pdf" && alias_of(d.s, d.s.favourites[1u64].key) == "x"
+    // Of one that is not a favorite they do nothing.
+    press(mut d, ui.KeyIn.Down)
+    press(mut d, ui.KeyIn.Down)
+    d.s.orders.clear()
+    move_key(mut d, ui.KeyIn.Up)
+    assert starred_names(d.s) == "a.pdf|b.pdf" && d.s.orders.is_empty()
+}
+
+test "an alias is written in the same field, and its row shows it" {
+    let d = launched(0u64)
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    types(mut d, "alias")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.actions.on && d.s.actions.naming && d.s.actions.text.is_empty() && d.s.mac.rows.is_empty()
+    assert d.s.mac.note == "Small letters and numbers, up to 16"
+    // Only small letters and numbers get in.
+    types(mut d, "Wéb 1\t!")
+    assert d.s.actions.text == "web1" && row_name(d.s, 0u64) == "Save Alias “web1”"
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.actions.on && d.s.want_open && alias_of(d.s, mac_key("/Applications/Safari.app")) == "web1"
+    assert !is_starred(d.s, mac_key("/Applications/Safari.app")) && chosen_name(d.s) == "Safari"
+    let h = listen(d.s)
+    assert spoke(h, "App Safari, in Applications, alias web1, button, selected, selected")
+    // Changing it starts from the one it has, and an empty one takes it away.
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    types(mut d, "change")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.actions.naming && d.s.actions.text == "web1"
+    press(mut d, ui.KeyIn.End)
+    for _i in 0u64..4u64 { press(mut d, ui.KeyIn.Backspace) }
+    assert d.s.actions.text.is_empty() && row_name(d.s, 0u64) == "Remove Alias"
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.favourites.is_empty() && !d.s.actions.on
+}
+
+test "no two rows have the same alias" {
+    let d = launched(0u64)
+    d.s.favourites = [kept_file("a.pdf", false, "doc")]
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    types(mut d, "alias")
+    press(mut d, ui.KeyIn.Enter)
+    types(mut d, "doc")
+    assert d.s.mac.rows.is_empty() && d.s.mac.note == "“doc” is already the alias of a.pdf"
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.actions.naming && d.s.favourites.len() == 1u64 && d.s.orders.is_empty()
+    // Escape goes back to the actions, then to the results.
+    press(mut d, ui.KeyIn.Escape)
+    assert d.s.actions.on && !d.s.actions.naming
+    press(mut d, ui.KeyIn.Escape)
+    assert !d.s.actions.on && d.s.want_open
+}
+
+test "an alias typed whole is always first, its start goes up, and loose letters do not count" {
+    let d = launched(0u64)
+    d.s.favourites = [kept_file("quarterly.pdf", false, "note")]
+    // Spotlight brings neither: the alias does. "Notes" starts the same way.
+    types(mut d, "note")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    assert row_name(d.s, 0u64) == "quarterly.pdf" && chosen_name(d.s) == "quarterly.pdf"
+    assert row_name(d.s, 1u64) == "Notes"
+    // Even before a sum or an address, and over what was chosen before.
+    let e = launched(0u64)
+    e.s.favourites = [kept_file("zeta.pdf", false, "sa")]
+    e.s.habits = [Habit { typed: "sa", key: mac_key("/Applications/Safari.app"), times: HABIT_MOST, at: e.s.now }]
+    types(mut e, "sa")
+    launch_answer(mut e.s, MAC_DONE, some_apps())
+    assert row_name(e.s, 0u64) == "zeta.pdf" && row_name(e.s, 1u64) == "Safari"
+    // Its start: over what only matches by name.
+    let f = launched(0u64)
+    f.s.favourites = [kept_file("zeta.pdf", false, "safe1")]
+    types(mut f, "saf")
+    launch_answer(mut f.s, MAC_DONE, some_apps())
+    assert row_name(f.s, 0u64) == "zeta.pdf" && row_name(f.s, 1u64) == "Safari"
+    // One letter is enough, and loose ones are not.
+    let g = launched(0u64)
+    g.s.favourites = [kept_file("zeta.pdf", false, "kx9")]
+    types(mut g, "k")
+    launch_answer(mut g.s, MAC_DONE, some_apps())
+    assert row_name(g.s, 0u64) == "zeta.pdf"
+    types(mut g, "9")
+    launch_answer(mut g.s, MAC_DONE, some_apps())
+    for i in 0u64..g.s.mac.rows.len() { assert row_name(g.s, i) != "zeta.pdf" }
+}
+
+test "an alias typed whole is taken by Enter while the Mac is still searching" {
+    let d = launched(0u64)
+    d.s.favourites = [kept_file("zzyzx.pdf", false, "qq")]
+    types(mut d, "qq")
+    launch_answer(mut d.s, MAC_SEARCHING, "")
+    assert chosen_name(d.s) == "zzyzx.pdf" && d.s.mac.note.is_empty()
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && d.s.mac.orders.len() == 1u64
+}
+
+test "favorites and aliases are written down and read back, leaving out what is broken" {
+    let list: Vec<Favourite> = [kept_file("a.pdf", true, "a1"), kept_file("b c.pdf", false, "bc")]
+    list.push(Favourite { key: mac_key("vlad:lock"), starred: true, alias: "", kind: MacKind.Command, path: "lock", name: "Lock Screen", other: "Bloquear pantalla" })
+    let text = favourites_text(list)
+    let back = parse_favourites(text)
+    assert back.len() == 3u64 && favourites_text(back) == text && back[2u64].kind == MacKind.Command
+    let key = mac_key("/x")
+    let damaged = "junk\n1\tA B\t3\t${key}\t/x\tx\tx\n1\t\t9\t${key}\t/x\tx\tx\n1\t\t3\t12\t/x\tx\tx\n2\t\t3\t${key}\t/x\tx\tx\n1\t\t3\t${key}\t\tx\tx\n0\t\t3\t${key}\t/x\tx\tx\n1\t\t3\t${key}\t/x\n"
+    assert parse_favourites(damaged).is_empty()
+    assert parse_favourites("${damaged}${text}").len() == 3u64
+    // A row once, and an alias once.
+    let twice = parse_favourites("${text}${text}0\ta1\t3\t${key}\t/x\tx\tx\n1\tbc\t3\t${key}\t/x\tx\tx\n")
+    assert twice.len() == 4u64 && twice[3u64].alias.is_empty() && twice[3u64].starred
+    // No more than the most.
+    let many = ""
+    for i in 0u64..FAVOURITES_KEPT + 20u64 { many.push("1\t\t3\t${mac_key("/f${i}")}\t/f${i}\tf\tf\n") }
+    assert parse_favourites(many).len() == FAVOURITES_KEPT
+}
+
+test "with the list full, no more are offered" {
+    let d = launched(0u64)
+    for i in 0u64..FAVOURITES_KEPT { d.s.favourites.push(kept_file("${i}.pdf", false, "f${i}")) }
+    d.s.favourites[0u64].starred = false
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    for i in 0u64..d.s.mac.rows.len() { assert row_name(d.s, i) != "Add to Favorites" && row_name(d.s, i) != "Set Alias…" }
+    press(mut d, ui.KeyIn.Escape)
+    star_key(mut d)
+    assert d.s.favourites.len() == FAVOURITES_KEPT && d.s.orders.is_empty()
+}
+
+test "the file is in the folder of the history, and with nothing to keep there is none" {
+    provide { std.sys.MemFs } {
+        try {
+            std.sys.Fs.make_dir_all("/v")?
+            assert save_favourites("/v", [kept_file("a.pdf", true, "a")])
+            assert std.sys.Fs.exists("/v/favoritos")? && !std.sys.Fs.exists("/v/favoritos.nuevo")?
+            let back = load_favourites("/v")
+            assert back.len() == 1u64 && back[0u64].alias == "a"
+            assert save_favourites("/v", [])
+            assert !std.sys.Fs.exists("/v/favoritos")? && load_favourites("/v").is_empty()
+        } catch { _ => assert false }
+    }
+}

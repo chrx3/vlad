@@ -98,6 +98,9 @@ pub enum Msg {
     /// ⌘Enter and ⌘⌥C.
     MacReveal
     MacPath
+    /// ⌘K, and an action on the chosen row: see "actions.blood".
+    Actions
+    Act { code: u64 }
     /// The view of the converter: see "convert.blood".
     Convert(ConvertMsg)
     /// Everything Vlad does, and what was converted: see "past.blood".
@@ -219,6 +222,7 @@ pub fn show_settings(mut s: State) {
 
 pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     if tour_takes(mut s, msg) { return }
+    if actions_take(mut s, msg, mut cmds) { return }
     match move msg {
         .Tick => s.ticked = true
         // The pointer moved over or left an idle window: look again.
@@ -528,6 +532,8 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             refocus(s, mut cmds)
         }
         .Past(what) => past_msg(mut s, what, mut cmds)
+        // Only of the launcher: see "actions_take".
+        .Actions | .Act { .. } => {}
         .Words(what) => {
             if words_msg(mut s, what) {
                 take_keys(mut s)
@@ -1060,29 +1066,30 @@ fn search(s: State, mut v: ui.View<Msg>, b: Pane) {
     let fade = v.style(ui.Style { opacity: most(at.show, 0.004) })
     v.stack("search-at", ui.Box { style: fade, pad: ui.Insets { left: b.x + at.search_x, top: b.y + at.search_y, right: 0.0, bottom: 0.0 } }) { mut v =>
         // The field of the launcher is the same, larger.
-        let empty = if s.launch { say(s.tongue, "Search apps, files and copies", "Busca apps, archivos y copias") } else { say(s.tongue, "Search", "Buscar") }
+        let empty = if s.actions.on { actions_hint(s) } else if s.launch { say(s.tongue, "Search apps, files and copies", "Busca apps, archivos y copias") } else { say(s.tongue, "Search", "Buscar") }
         let k = turn_down(s)
         // In half points: each size of a letter is drawn apart.
         let size = whole(mix(25.0, 34.0, k)) / 2.0
         let left = whole(mix(27.0, 40.0, k))
         let above = whole(mix(6.0, 9.0, k))
+        let value = field_text(s)
         if s.typing {
             let ink = v.style(ui.Style {
                 pad: ui.Insets { left, top: above, right: 10.0, bottom: above }
                 bg: .Some(veil(0.08)), hover_bg: .Some(veil(0.08)), pressed_bg: .Some(veil(0.08)), corners: .Capsule
                 color: .Some(white(1.0)), font: ui.Font.sized(size, ui.FACE_REGULAR)
             })
-            v.field("search", empty, s.query, ui.FieldSpec { w: .Fixed(at.search_w), h: .Fixed(at.search_h), style: ink }, |move text| Msg.Query(move text))
+            v.field("search", empty, value, ui.FieldSpec { w: .Fixed(at.search_w), h: .Fixed(at.search_h), style: ink }, |move text| Msg.Query(move text))
             // The field edits with these keys unless they are bound to it.
             if s.want_open && !covered(s) { if s.launch { launch_arrows(mut v, true) } else { edit_keys(s, mut v, true) } }
         } else {
             let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.12)), corners: .Capsule }
             let shown = v.style(ui.Style { opacity: at.show })
             v.stack("ask", ui.Box { style: shown, w: .Fixed(at.search_w), h: .Fixed(at.search_h) }) { mut v =>
-                named(mut v, "press", if s.query.is_empty() { empty.clone() } else { "${empty}: ${s.query}" }, at.search_w, at.search_h, face, Msg.Search)
+                named(mut v, "press", if value.is_empty() { empty.clone() } else { "${empty}: ${value}" }, at.search_w, at.search_h, face, Msg.Search)
                 v.row("words", ui.Box { w: .Fixed(at.search_w), h: .Fixed(at.search_h), align: .Center, pad: ui.Insets { left, top: 0.0, right: 10.0, bottom: 0.0 } }) { mut v =>
                     v.decorative()
-                    label(mut v, "t", if s.query.is_empty() { empty } else { s.query }, size, ui.FACE_REGULAR, 0.85)
+                    label(mut v, "t", if value.is_empty() { empty } else { value }, size, ui.FACE_REGULAR, 0.85)
                 }
             }
         }
