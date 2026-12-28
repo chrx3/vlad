@@ -151,7 +151,8 @@ Type and press Enter:
 | An app, a folder, a file or a system setting | Opens it; ⌘Enter shows it in the Finder |
 | A sum: `200+19%`, `(3+4)*2`, `sqrt(16)`, or one of the questions below | Copies the answer |
 | Something you copied | Copies it again |
-| An answer, a copy, an emoji or a color, with ⌘Enter | Copies it, closes and pastes it in the app you were in (needs Accessibility) |
+| The name of a snippet of yours, or its start | Copies its text, with what it has between braces filled in |
+| An answer, a copy, an emoji, a color or a snippet, with ⌘Enter | Copies it, closes and pastes it in the app you were in (needs Accessibility) |
 | A web address: `github.com` | Opens it in your browser |
 | `:fire` or `:fuego` | Copies the emoji or the sign (`→`, `⌘`, `€`); a plain word shows a few under the rest |
 | A color: `#FF5733`, `#f53`, `rgb(255, 87, 51)`, `hsl(11, 100%, 60%)` | Shows it and copies it as HEX, RGB, HSL or SwiftUI |
@@ -165,6 +166,13 @@ Type and press Enter:
 | `awake` or `coffee` | Keeps your Mac and its screen awake for 1 hour, 4 hours or until you stop it |
 | `restart`, `shut down`, `log out` | Asks you to press Enter again; any other key cancels |
 | Anything else | Searches it on Google, always the last row |
+
+**Snippets** are texts of your own found by a name. On a text copy, ⌘K has **Save as
+Snippet…**: type a name and press Enter. Typing `snippet` lists them; ⌘K deletes one. In a
+snippet, `{date}`, `{time}` and `{clipboard}` (the text last copied) are filled in when it
+is used; anything else between braces stays. Up to 200, of up to 10,000 characters, kept
+on your Mac only. Nothing expands while you type in other apps: Vlad never listens to the
+keyboard.
 
 ↑ and ↓ (or Tab) choose, ⌘1 to ⌘9 open one of those in view, ⌘Y is Quick Look, ⌘⌥C copies
 the path and Esc clears the text and then closes. ⌘C copies the chosen row and leaves the

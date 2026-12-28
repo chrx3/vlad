@@ -1,0 +1,225 @@
+namespace vlad
+
+// Snippets, through the real path of events: made from a text copy, found by
+// name, filled in and kept. Nothing here touches the clipboard or presses a key.
+
+/// The launcher with "text" typed, over a history of "n" copies.
+fn typed_over(n: u64, text: str) -> Desk {
+    let d = launched(n)
+    types(mut d, text)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    d
+}
+
+/// The launcher with these snippets and "text" typed.
+fn with_snippets(move list: Vec<Snippet>, text: str) -> Desk {
+    let d = launched(2u64)
+    d.s.snippets.list = move list
+    types(mut d, text)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    d
+}
+
+fn greetings() -> Vec<Snippet> {
+    [Snippet { name: "Saludo", text: "Hola,\n\tqué tal 👋" }, Snippet { name: "Safe word", text: "x" }]
+}
+
+fn rows_named(s: State) -> str {
+    let out = ""
+    for i in 0u64..s.mac.rows.len() {
+        if !out.is_empty() { out.push("|") }
+        out.push(row_name(s, i))
+    }
+    out
+}
+
+fn name_field(d: Desk) -> bool { d.s.actions.on && d.s.actions.keeping }
+
+test "a text copy is saved as a snippet from the list of actions, with only its name asked" {
+    provide { std.sys.Host } { provide { Native } {
+        let t = std.r#test.TempDir.with_prefix("vlad-snippet")?
+        let home = t.path().clone()
+        let d = typed_over(6u64, "a b c d e f g 6")
+        assert row_kind(d.s, 0u64) == MacKind.Clip
+        command(mut d, ui.KeyIn.Char { ch: 107u32 })
+        let list = listed(d.s)
+        assert list[3u64] == "Save as Snippet… "
+        types(mut d, "snippet")
+        press(mut d, ui.KeyIn.Enter)
+        assert name_field(d) && d.s.actions.text.is_empty() && actions_hint(d.s) == "Name the snippet"
+        assert d.s.mac.rows.is_empty() && d.s.mac.note == "A name to find it by, up to 40 characters"
+        types(mut d, "My letters")
+        assert chosen_name(d.s) == "Save Snippet “My letters”"
+        press(mut d, ui.KeyIn.Enter)
+        assert !d.s.actions.on && d.s.want_open && d.s.query == "a b c d e f g 6"
+        obey(mut d.s, home)
+        assert d.s.snippets.list.len() == 1u64 && d.s.snippets.list[0u64].name == "My letters" && d.s.snippets.list[0u64].text == "a b c d e f g 6"
+        assert said_words(d.s.tongue, d.s.said) == "Snippet saved"
+        assert load_snippets(home)[0u64].text == "a b c d e f g 6"
+        std.r#test.TempDir.close(move t)?
+    } }
+}
+
+test "Escape leaves the name, and a name already there is replaced" {
+    let d = launched(2u64)
+    d.s.snippets.list = [Snippet { name: "Uno", text: "old" }]
+    types(mut d, "a b c d e f g 2")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    chose(mut d, ACT_SNIPPET_SAVE)
+    types(mut d, "UNO")
+    assert chosen_name(d.s) == "Replace Snippet “UNO”"
+    press(mut d, ui.KeyIn.Escape)
+    assert d.s.actions.on && !d.s.actions.keeping && d.s.orders.is_empty()
+}
+
+fn chose(mut d: Desk, code: u64) {
+    send(mut d.s, Msg.Act { code })
+    show_it(mut d)
+}
+
+test "a copy that is not text is not offered, nor what is not a copy" {
+    let d = typed_over(0u64, "12*1.5")
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    for line in listed(d.s) { assert !line.starts_with("Save as Snippet") }
+}
+
+test "a snippet is found by its name, first when typed whole" {
+    let d = with_snippets(greetings(), "saludo")
+    assert row_kind(d.s, 0u64) == MacKind.Snippet && row_name(d.s, 0u64) == "Saludo" && chosen_name(d.s) == "Saludo"
+    let h = d.s.mac.hits[d.s.mac.rows[0u64].hit]
+    assert h.about == "Hola, qué tal" && quick_kind(d.s.tongue, h) == "Snippet" && quick_kind(Tongue.Spanish, h) == "Fragmento"
+    assert quick_word(d.s.tongue, h) == "Copy"
+    // By its start, after the apps.
+    let e = with_snippets(greetings(), "sa")
+    assert row_name(e.s, 0u64) == "Safari" && row_name(e.s, 1u64) == "Saludo" && row_name(e.s, 2u64) == "Safe word"
+    for i in 1u64..e.s.mac.rows.len() { assert e.s.mac.rows[i].y > e.s.mac.rows[i - 1u64].y }
+    // A row asked for by name stays before them.
+    let f = with_snippets([Snippet { name: "12*2 boxes", text: "x" }], "12*2")
+    assert row_kind(f.s, 0u64) == MacKind.Sum && row_kind(f.s, 1u64) == MacKind.Snippet
+}
+
+test "Enter copies a snippet and Command and Enter pastes it" {
+    let d = with_snippets(greetings(), "saludo")
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Put && d.s.mac.orders.is_empty()
+    assert d.s.putting.snippet == "Saludo" && !d.s.putting.paste && d.s.habits.is_empty()
+    let e = with_snippets(greetings(), "saludo")
+    command(mut e, ui.KeyIn.Enter)
+    assert pasted(e.s) && e.s.putting.snippet == "Saludo"
+    // ⌘C copies it and stays.
+    let f = with_snippets(greetings(), "saludo")
+    copy_key(mut f)
+    assert f.s.want_open && f.s.putting.snippet == "Saludo" && !f.s.putting.paste && f.s.copied == f.s.mac.picked
+}
+
+test "a snippet is deleted from its list, and has no favorite nor alias" {
+    let d = with_snippets(greetings(), "saludo")
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    let list = listed(d.s)
+    assert join(list) == "Copy ⏎|Copy Without Closing ⌘C|Paste ⌘⏎|Delete Snippet "
+    types(mut d, "delete")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.snippets.list.len() == 1u64 && d.s.snippets.list[0u64].name == "Safe word"
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Snippets
+    for i in 0u64..d.s.mac.rows.len() { assert row_kind(d.s, i) != MacKind.Snippet }
+}
+
+fn join(list: Vec<str>) -> str {
+    let out = ""
+    for one in list {
+        if !out.is_empty() { out.push("|") }
+        out.push(one)
+    }
+    out
+}
+
+test "the word snippet lists them, and says how to make one" {
+    for word in ["snippet", "fragmento"] {
+        let d = with_snippets(greetings(), word)
+        assert rows_named(d.s).starts_with("Create a Snippet|Saludo|Safe word")
+    }
+    // Its row names the last copy.
+    let d = with_snippets([], "snippet")
+    assert chosen_name(d.s) == "Create a Snippet"
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && name_field(d) && d.s.mac.orders.is_empty()
+    types(mut d, "last")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Keep && d.s.snippets.clip == 2u64 && d.s.snippets.name == "last"
+    assert d.s.habits.is_empty()
+    // With no copy of text there is nothing to name.
+    let e = launched(0u64)
+    types(mut e, "snippet")
+    launch_answer(mut e.s, MAC_DONE, some_apps())
+    show_it(mut e)
+    press(mut e, ui.KeyIn.Enter)
+    assert e.s.want_open && !e.s.actions.on && e.s.mac.orders.is_empty()
+}
+
+test "what is between braces is filled in once, and the rest stays" {
+    // 22 December 2026 at 13:53.
+    let now = 20809u64 * DAY + 50000000u64
+    let text = "{date} {fecha} {time} {hora} {clipboard}|{portapapeles} {other} {Date} {} {{date}} {date"
+    let en = fill_in(text, Tongue.English, now, "{time}")
+    assert en == "December 22, 2026 December 22, 2026 13:53 13:53 {time}|{time} {other} {Date} {} {December 22, 2026} {date"
+    let es = fill_in("{date}, {time}, {clipboard}.", Tongue.Spanish, now, "")
+    assert es == "22 de diciembre de 2026, 13:53, ."
+    assert fill_in("añó {", Tongue.Spanish, now, "x") == "añó {" && fill_in("{ñññññññ}{fecha}", Tongue.Spanish, now, "x") == "{ñññññññ}22 de diciembre de 2026"
+}
+
+test "the clipboard of a snippet is the text last copied, whole" {
+    provide { std.sys.Host } { provide { Native } {
+        let t = std.r#test.TempDir.with_prefix("vlad-snippet")?
+        let home = t.path().clone()
+        prepare(home)
+        let s = State {}
+        assert last_copied(s, home).is_empty()
+        let long = "é".repeat(HELD)
+        assert take(mut s, home, 1u64, "uno") && take(mut s, home, 2u64, long)
+        assert s.history.clips[1u64].text.len() <= HELD && last_copied(s, home) == long
+        s.snippets.list = [Snippet { name: "c", text: "<{clipboard}>" }]
+        assert snippet_text(s, "C", last_copied(s, home)) is .Some(_)
+        // Too long a copy is not kept, and it says so.
+        let big = "x".repeat(10001u64)
+        assert take(mut s, home, 3u64, big)
+        s.snippets.clip = 3u64
+        s.snippets.name = "big"
+        keep_obey(mut s, home)
+        assert s.snippets.list.len() == 1u64 && said_words(Tongue.English, s.said) == "Too long for a snippet"
+        std.r#test.TempDir.close(move t)?
+    } }
+}
+
+test "any text survives the file, and a broken line is left out alone" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("vlad-snippet")?
+        let home = t.path().clone()
+        let hostile = "a\tb\nc\r\nd \\ \\n \\t \"'<> 👩‍👩‍👧 ñ\u{2028}\u{0}{date}\\"
+        let list: Vec<Snippet> = [
+            Snippet { name: "one \\t 👍", text: hostile.clone() }
+            Snippet { name: "long", text: "é".repeat(10000u64) }
+            Snippet { name: "lines", text: "\n\n\t\n" }
+        ]
+        assert save_snippets(home, list)
+        let back = load_snippets(home)
+        assert back.len() == 3u64
+        for i in 0u64..3u64 { assert back[i].name == list[i].name && back[i].text == list[i].text }
+        let longer = "x".repeat(10001u64)
+        let named = "n".repeat(41u64)
+        let broken = "half\n\ttext\nname\t\na\tb\tc\nok\tfine\nbig\t${longer}\n${named}\tz\nbad\\nname\tz\n\n"
+        let read = parse_snippets(broken)
+        assert read.len() == 1u64 && read[0u64].name == "ok" && read[0u64].text == "fine"
+        // Up to 200, and one per name whatever its case.
+        let many = ""
+        for i in 0u64..220u64 { many.push("s${i}\tv\n") }
+        many.push("S0\tagain\n")
+        let kept = parse_snippets(many)
+        assert kept.len() == 200u64 && kept[0u64].text == "again"
+        // With none there is no file.
+        assert save_snippets(home, []) && !there("${home}/fragmentos")
+        std.r#test.TempDir.close(move t)?
+    }
+}

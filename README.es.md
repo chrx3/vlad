@@ -155,7 +155,8 @@ comandos. Escribe y aprieta Enter:
 | Una app, una carpeta, un archivo o un ajuste del sistema | Lo abre; ⌘Enter lo muestra en el Finder |
 | Un cálculo: `12*1,19`, `200+19%`, `raíz de 16`, o una de las preguntas de abajo | Copia el resultado |
 | Algo que copiaste | Lo copia de nuevo |
-| Un resultado, una copia, un emoji o un color, con ⌘Enter | Lo copia, cierra y lo pega en la app en la que estabas (necesita Accesibilidad) |
+| El nombre de un fragmento tuyo, o su principio | Copia su texto, con lo que lleva entre llaves ya puesto |
+| Un resultado, una copia, un emoji, un color o un fragmento, con ⌘Enter | Lo copia, cierra y lo pega en la app en la que estabas (necesita Accesibilidad) |
 | Una dirección web: `github.com` | La abre en tu navegador |
 | `:fuego` o `:fire` | Copia el emoji o el símbolo (`→`, `⌘`, `€`); una palabra suelta muestra unos pocos bajo lo demás |
 | Un color: `#FF5733`, `#f53`, `rgb(255, 87, 51)`, `hsl(11, 100%, 60%)` | Lo muestra y lo copia como HEX, RGB, HSL o SwiftUI |
@@ -169,6 +170,13 @@ comandos. Escribe y aprieta Enter:
 | `despierto` o `café` | Mantiene despiertos el Mac y su pantalla 1 hora, 4 horas o hasta que lo detengas |
 | `reiniciar`, `apagar`, `cerrar sesión` | Te pide Enter otra vez; cualquier otra tecla lo cancela |
 | Cualquier otra cosa | La busca en Google, siempre en la última fila |
+
+Los **fragmentos** son textos tuyos que encuentras por un nombre. En una copia de texto, ⌘K
+tiene **Guardar como fragmento…**: escribe un nombre y aprieta Enter. Al escribir
+`fragmento` salen todos; ⌘K borra uno. En un fragmento, `{fecha}`, `{hora}` y
+`{portapapeles}` (el último texto copiado) se ponen al usarlo; lo demás entre llaves queda
+igual. Hasta 200, de hasta 10.000 caracteres, guardados solo en tu Mac. Nada se expande
+mientras escribes en otras apps: Vlad nunca escucha el teclado.
 
 ↑ y ↓ (o Tab) eligen, ⌘1 a ⌘9 abren una de las que están a la vista, ⌘Y es la vista
 rápida, ⌘⌥C copia la ruta y Esc borra el texto y después cierra. ⌘C copia la fila elegida
