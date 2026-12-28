@@ -32,7 +32,7 @@ enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DE
     VLAD_DEED_MIC_MUTED = 5, VLAD_DEED_MIC_ON = 6, VLAD_DEED_NO_MIC = 7, VLAD_DEED_SHOWN = 8, VLAD_DEED_HIDDEN = 9,
     VLAD_DEED_FINDER_LATER = 10, VLAD_DEED_EJECTED = 11, VLAD_DEED_NO_DISKS = 12, VLAD_DEED_DISK_BUSY = 13,
     VLAD_DEED_AWAKE = 14, VLAD_DEED_SLEEPS = 15, VLAD_DEED_NOT_AWAKE = 16, VLAD_DEED_NOT_ALLOWED = 17,
-    VLAD_DEED_NO_APPEARANCE = 18, VLAD_DEED_FAILED = 19 };
+    VLAD_DEED_NO_APPEARANCE = 18, VLAD_DEED_FAILED = 19, VLAD_DEED_NO_REACH = 20 };
 // Out, with its version as one number; none newer; nobody answered; how much of it
 // is here, of 100; it could not be; only by hand, and its page is open; and that
 // this one is the new one.
@@ -253,6 +253,9 @@ void vlad_edit_leave(void (^then)(void));
 
 // allow.m: the permissions that are given in System Settings.
 BOOL vlad_is_allow(NSWindow *window);
+// Accessibility: whether Vlad has it, and asking for it.
+BOOL vlad_reaches(void);
+void vlad_ask_reach(void);
 BOOL vlad_sees_screen(void);
 void vlad_ask_screen(void);
 void vlad_ask_all(void);

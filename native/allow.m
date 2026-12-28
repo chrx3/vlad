@@ -228,26 +228,42 @@ BOOL vlad_sees_screen(void) {
 // An entry of an earlier build is still in the list, but it is for that build:
 // turning it on changes nothing. It is let go of, only Vlad's and once, so that
 // what is dragged is written down anew.
-static void allow_afresh(void (^then)(void)) {
-    static BOOL done;
+static void allow_afresh(NSString *what, void (^then)(void)) {
+    static NSMutableSet *done;
     NSString *me = NSBundle.mainBundle.bundleIdentifier;
-    if (done || !me.length) {
+    if ([done containsObject:what] || !me.length) {
         then();
         return;
     }
-    done = YES;
+    if (!done) done = [NSMutableSet set];
+    [done addObject:what];
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/tccutil"];
-    task.arguments = @[@"reset", @"ScreenCapture", me];
+    task.arguments = @[@"reset", what, me];
     task.standardOutput = NSFileHandle.fileHandleWithNullDevice;
     task.terminationHandler = ^(NSTask *over) { dispatch_async(dispatch_get_main_queue(), then); };
     if (![task launchAndReturnError:nil]) then();
 }
 
-static void allow_ask(void);
+static void allow_ask(NSString *pane, NSString *why, BOOL (^given)(void));
 
 // Opens the place where the screen is allowed, with the card beside it.
-void vlad_ask_screen(void) { allow_afresh(^{ allow_ask(); }); }
+void vlad_ask_screen(void) {
+    allow_afresh(@"ScreenCapture", ^{
+        allow_ask(@"Privacy_ScreenCapture", vlad_say(@"So it can take screenshots.", @"Así podrá capturar la pantalla."), ^{ return vlad_sees_screen(); });
+    });
+}
+
+// Moving windows, reading menus and typing in other apps go through Accessibility.
+BOOL vlad_reaches(void) { return AXIsProcessTrusted(); }
+
+// Only when something that needs it is chosen, never at the start.
+void vlad_ask_reach(void) {
+    if (vlad_reaches()) return;
+    allow_afresh(@"Accessibility", ^{
+        allow_ask(@"Privacy_Accessibility", vlad_say(@"So it can work with other apps.", @"Así podrá trabajar con otras apps."), ^{ return vlad_reaches(); });
+    });
+}
 
 // All that macOS asks for, one after the other, so that none of it comes up in the
 // middle of something else. A folder is asked for by looking into it, which waits
@@ -265,12 +281,12 @@ void vlad_ask_all(void) {
     });
 }
 
-static void allow_ask(void) {
-    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"]];
+static void allow_ask(NSString *pane, NSString *why, BOOL (^given)(void)) {
+    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:[@"x-apple.systempreferences:com.apple.preference.security?" stringByAppendingString:pane]]];
     allow_close();
     // Run without its package there is nothing to drag.
     if (![NSBundle.mainBundle.bundlePath.pathExtension isEqualToString:@"app"]) return;
-    vlad_allow_card = (VladAllow *)vlad_allow_new(vlad_say(@"So it can take screenshots.", @"Así podrá capturar la pantalla."));
+    vlad_allow_card = (VladAllow *)vlad_allow_new(why);
     vlad_allow_dragged = NO;
     __block CFTimeInterval seen = CACurrentMediaTime();
     vlad_allow_watch = [NSTimer timerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) {
@@ -280,7 +296,7 @@ static void allow_ask(void) {
         CFTimeInterval now = CACurrentMediaTime();
         if (!NSIsEmptyRect(window)) seen = now;
         // Closed, or it never came.
-        if (now - seen > 10 || vlad_sees_screen()) {
+        if (now - seen > 10 || given()) {
             allow_close();
             return;
         }
