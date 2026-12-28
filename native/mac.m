@@ -736,6 +736,7 @@ uint64_t vlad_mac_run(const uint8_t *text, size_t n) {
         if ([what isEqualToString:@"circle"]) return vlad_circle();
         if ([what isEqualToString:@"colour"]) return vlad_dropper();
         if (vlad_system(what)) return 1;
+        if (vlad_place_run(what)) return 1;
         if (vlad_shoot(what)) return 1;
         if (![what isEqualToString:@"lock"]) return 0;
         int (*lock)(void) = mac_locker();

@@ -414,7 +414,7 @@ static void reach_raise(NSRunningApplication *app, id window) {
             AXError how = kAXErrorSuccess;
             reach_value(w, kAXRoleAttribute, &how);
             if (how != kAXErrorSuccess) {
-                reach_told(VLAD_DEED_NO_WINDOW);
+                reach_told(VLAD_DEED_WINDOW_GONE);
                 return;
             }
             id el = CFBridgingRelease(AXUIElementCreateApplication(app.processIdentifier));
@@ -463,7 +463,7 @@ uint64_t vlad_reach_go(uint64_t number, uint64_t at) {
         }
         NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:[entry[@"pid"] intValue]];
         if (!app || app.terminated) {
-            reach_told(entry[@"window"] ? VLAD_DEED_NO_WINDOW : VLAD_DEED_NO_ITEM);
+            reach_told(entry[@"window"] ? VLAD_DEED_WINDOW_GONE : VLAD_DEED_NO_ITEM);
             return 1;
         }
         if (entry[@"window"]) reach_raise(app, entry[@"window"]);

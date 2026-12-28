@@ -342,6 +342,7 @@ pub fn launch_compose(mut s: State) -> f32 {
         // These only show when one of them is a favorite.
         add_system(mut s)
         add_reach(mut s)
+        add_windows(mut s)
         deed_ask(mut s)
         add_favourites(mut s, mut y)
         let recent: Vec<MacHit> = [h.clone() for h in s.mac.recent if !is_starred(s, h.key)]
@@ -358,6 +359,7 @@ pub fn launch_compose(mut s: State) -> f32 {
     add_deeds(mut s)
     add_system(mut s)
     add_reach(mut s)
+    add_windows(mut s)
     let whole_alias = add_aliased(mut s, fold(typed))
     let order: Vec<u64> = []
     for i in mac_order(s) {
@@ -505,6 +507,8 @@ pub fn launch_run(mut s: State, i: u64) -> bool {
     let kind = s.mac.hits[i].kind
     if kind == MacKind.Command {
         let code = s.mac.hits[i].path.clone()
+        // What could not be done with a window is said on its row.
+        if code.starts_with("window.") { s.deeds.ran = s.mac.hits[i].key }
         if code != RUN_COPIES && code != RUN_SETTINGS { return false }
         launch_off(mut s)
         if code == RUN_SETTINGS && !s.settings { show_settings(mut s) }

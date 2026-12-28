@@ -1,0 +1,91 @@
+namespace vlad
+
+// The commands that move the window in front: how they are found, that choosing
+// one only sends it, and what is said when it could not be. Nothing here moves a
+// window: the frames are checked in tools/check_place.m.
+
+fn window_codes(s: State) -> Vec<str> {
+    [c.clone() for c in commands_in(s) if c.starts_with("window.")]
+}
+
+test "every one is found by words of both languages, and none on an empty field" {
+    for (typed, code) in [
+        ("left half", "window.left"), ("mitad izquierda", "window.left"), ("window left", "window.left"), ("ventana izquierda", "window.left")
+        ("right half", "window.right"), ("mitad derecha", "window.right"), ("top half", "window.top"), ("mitad superior", "window.top")
+        ("bottom half", "window.bottom"), ("mitad abajo", "window.bottom"), ("top left", "window.topleft"), ("cuarto superior derecho", "window.topright")
+        ("bottom left", "window.bottomleft"), ("cuarto inferior der", "window.bottomright"), ("left third", "window.third.left")
+        ("tercio central", "window.third.centre"), ("centre third", "window.third.centre"), ("tercio derecho", "window.third.right")
+        ("two thirds", "window.two.left"), ("dos tercios derech", "window.two.right"), ("maximize", "window.max"), ("maximise", "window.max")
+        ("maximizar", "window.max"), ("almost", "window.almost"), ("casi max", "window.almost"), ("centrar", "window.centre")
+        ("center without", "window.centre"), ("next display", "window.next"), ("pantalla siguiente", "window.next")
+        ("restore", "window.restore"), ("restaurar", "window.restore")
+    ] {
+        let d = asked(typed)
+        let found = window_codes(d.s)
+        if !found.contains(code) { dbg("${typed}: ${found.len()}") }
+        assert found.contains(code)
+    }
+    for typed in ["window", "ventana"] {
+        let d = asked(typed)
+        assert window_codes(d.s).len() == window_deeds().len()
+    }
+    let d = launched(0u64)
+    assert window_codes(d.s).is_empty()
+    // Names of common apps do not bring them in.
+    for typed in ["safari", "chrome", "calc", "xcode", "photos", "informe", "mail", "notes"] {
+        let e = asked(typed)
+        if !window_codes(e.s).is_empty() { dbg("${typed}: ${window_codes(e.s)[0u64]}") }
+        assert window_codes(e.s).is_empty()
+    }
+    // Nor single letters, which any long text holds.
+    let f = asked("a b c d e f g")
+    assert window_codes(f.s).is_empty()
+}
+
+test "choosing one closes the panel and sends it once, without asking twice" {
+    let d = asked("left half")
+    assert run_of(d.s) == "window.left"
+    let key = d.s.mac.picked
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && waiting_orders(d.s) == 1u64 && d.s.deeds.armed == 0u64 && d.s.deeds.ran == key
+    let MacOrder.Open { key: went } = d.s.mac.orders[0u64] else { assert false; return }
+    assert went == key
+}
+
+test "a favorite one shows with nothing typed and runs from there" {
+    let d = asked("maximize")
+    assert run_of(d.s) == "window.max"
+    star_key(mut d)
+    press(mut d, ui.KeyIn.Escape)
+    assert row_name(d.s, 0u64) == "Maximize" && window_codes(d.s).len() == 1u64
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && waiting_orders(d.s) == 1u64
+}
+
+test "one has its alias, as any command" {
+    let d = asked("left half")
+    let .Some(i) = mac_hit(d.s, d.s.mac.picked) else { assert false; return }
+    let h = d.s.mac.hits[i].clone()
+    assert name_row(mut d.s, h, "wl")
+    let e = launched(0u64)
+    e.s.favourites = [Favourite { key: h.key, starred: false, alias: "wl", kind: h.kind, path: h.path.clone(), name: h.name.clone(), other: h.other.clone() }]
+    types(mut e, "wl")
+    launch_answer(mut e.s, MAC_DONE, some_apps())
+    show_it(mut e)
+    assert run_of(e.s) == "window.left"
+}
+
+test "why a window was not moved is told on the notch, in both languages" {
+    for (number, english, spanish) in [
+        (21u64, "No window to move", "No hay ventana que mover"), (22u64, "That window can't be moved", "Esa ventana no se puede mover")
+        (23u64, "There is only one display", "Solo hay una pantalla"), (24u64, "Nothing to restore", "No hay nada que restaurar")
+        (20u64, "Allow Vlad in Settings › Accessibility", "Permite Vlad en Ajustes › Accesibilidad")
+    ] {
+        let d = asked("restore")
+        press(mut d, ui.KeyIn.Enter)
+        news(mut d, number, 0u64)
+        assert d.s.telling > 0.0 && word_of(d.s) == english
+        d.s.tongue = Tongue.Spanish
+        assert word_of(d.s) == spanish
+    }
+}

@@ -616,6 +616,17 @@ checks the ones marked **[test]**; the rest are checked by looking.
   rows say how long is left and offer to let it sleep. **[test]**
 - Ejecting never takes an internal or a network disk. **[test]**
   (`tools/check_search.m`) Nor does it force one in use.
+- The window in front moves and resizes by commands: halves, quarters, thirds,
+  maximize, almost, center, next display and restore, shown once something is
+  typed. **[test]** Single letters alone do not bring them by their other words.
+  **[test]**
+- They stay inside the screen that had most of the window, less the menu bar and
+  the Dock; an app with a least size is moved back in. Restore gives the frame it
+  had before Vlad first moved it, kept in memory only, for up to 64 windows.
+  **[test]** (`tools/check_place.m`)
+- One that works says nothing: it is seen. No window, one in full screen or
+  fixed, a single display and nothing to restore are told on the notch.
+  **[test]** Accessibility is asked for only when one is chosen.
 - Sums read and write numbers as the language of the interface does. What is not
   a whole sum shows nothing. **[test]**
 - ⌘K lists everything that can be done with the chosen row, each with its key, in

@@ -1,0 +1,55 @@
+namespace vlad
+
+// Moving and resizing the window in front, from the launcher: a closed list, as
+// in native/place.m, which does them. They show when something is typed, and a
+// favorite one with nothing typed too. One that works says nothing: it is seen.
+// Pure.
+
+struct WindowDeed {
+    code: str
+    icon: str
+    english: str
+    spanish: str
+    /// Other words to find it by, in both languages.
+    also: str
+}
+
+fn window_deeds() -> Vec<WindowDeed> {
+    [
+        WindowDeed { code: "window.left", icon: "symbol:rectangle.lefthalf.filled", english: "Left Half", spanish: "Mitad izquierda", also: "left izquierda half mitad" }
+        WindowDeed { code: "window.right", icon: "symbol:rectangle.righthalf.filled", english: "Right Half", spanish: "Mitad derecha", also: "right derecha half mitad" }
+        WindowDeed { code: "window.top", icon: "symbol:rectangle.tophalf.filled", english: "Top Half", spanish: "Mitad superior", also: "top arriba half mitad" }
+        WindowDeed { code: "window.bottom", icon: "symbol:rectangle.bottomhalf.filled", english: "Bottom Half", spanish: "Mitad inferior", also: "bottom abajo half mitad" }
+        WindowDeed { code: "window.topleft", icon: "symbol:rectangle.inset.topleft.filled", english: "Top Left Quarter", spanish: "Cuarto superior izquierdo", also: "top left arriba izquierda quarter cuarto" }
+        WindowDeed { code: "window.topright", icon: "symbol:rectangle.inset.topright.filled", english: "Top Right Quarter", spanish: "Cuarto superior derecho", also: "top right arriba derecha quarter cuarto" }
+        WindowDeed { code: "window.bottomleft", icon: "symbol:rectangle.inset.bottomleft.filled", english: "Bottom Left Quarter", spanish: "Cuarto inferior izquierdo", also: "bottom left abajo izquierda quarter cuarto" }
+        WindowDeed { code: "window.bottomright", icon: "symbol:rectangle.inset.bottomright.filled", english: "Bottom Right Quarter", spanish: "Cuarto inferior derecho", also: "bottom right abajo derecha quarter cuarto" }
+        WindowDeed { code: "window.third.left", icon: "symbol:rectangle.leftthird.inset.filled", english: "Left Third", spanish: "Tercio izquierdo", also: "left izquierda third tercio" }
+        WindowDeed { code: "window.third.centre", icon: "symbol:rectangle.center.inset.filled", english: "Center Third", spanish: "Tercio central", also: "centre middle centro third tercio" }
+        WindowDeed { code: "window.third.right", icon: "symbol:rectangle.rightthird.inset.filled", english: "Right Third", spanish: "Tercio derecho", also: "right derecha third tercio" }
+        WindowDeed { code: "window.two.left", icon: "symbol:rectangle.leftthird.inset.filled", english: "Left Two Thirds", spanish: "Dos tercios izquierdos", also: "left izquierda two thirds dos tercios" }
+        WindowDeed { code: "window.two.right", icon: "symbol:rectangle.rightthird.inset.filled", english: "Right Two Thirds", spanish: "Dos tercios derechos", also: "right derecha two thirds dos tercios" }
+        WindowDeed { code: "window.max", icon: "symbol:rectangle.inset.filled", english: "Maximize", spanish: "Maximizar", also: "maximise full llenar grande" }
+        WindowDeed { code: "window.almost", icon: "symbol:rectangle.center.inset.filled", english: "Almost Maximize", spanish: "Casi maximizar", also: "maximise maximize maximizar almost casi" }
+        WindowDeed { code: "window.centre", icon: "symbol:rectangle.center.inset.filled", english: "Center Without Resizing", spanish: "Centrar sin cambiar el tamaño", also: "centre center centrar middle centro" }
+        WindowDeed { code: "window.next", icon: "symbol:rectangle.on.rectangle", english: "Move to Next Display", spanish: "Pasar a la pantalla siguiente", also: "next display monitor screen otra siguiente pantalla" }
+        WindowDeed { code: "window.restore", icon: "symbol:arrow.uturn.backward", english: "Restore Window", spanish: "Restaurar la ventana", also: "restore undo restaurar deshacer before antes" }
+    ]
+}
+
+/// Their rows, among what the launcher looks through.
+pub fn add_windows(mut s: State) {
+    let t = s.tongue
+    let about = say(t, "The window in front", "La ventana de delante")
+    // Loose single letters are in any long text: the other words only answer to
+    // a word of two letters or more.
+    let spelled = false
+    for word in s.query.trim().split(" ") { if word.len() > 1u64 { spelled = true } }
+    for d in window_deeds() {
+        let other = if spelled { "${say(t, d.spanish, d.english)} window ventana ${d.also}" } else { "" }
+        let _ = add_own(mut s, MacHit {
+            key: mac_key("vlad:${d.code}"), kind: MacKind.Command, name: say(t, d.english, d.spanish), other
+            path: d.code.clone(), icon: d.icon.clone(), about: about.clone()
+        })
+    }
+}

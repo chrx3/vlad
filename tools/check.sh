@@ -36,6 +36,9 @@ clang -fobjc-arc -Inative tools/check_search.m native/*.m -o "$work/search" $fra
 # The windows and the menus of other apps: made up, nothing of them is read.
 clang -fobjc-arc -Inative tools/check_reach.m native/*.m -o "$work/reach" $frameworks
 "$work/reach"
+# Moving windows: the arithmetic, and only windows of its own.
+clang -fobjc-arc -Inative tools/check_place.m native/*.m -o "$work/place" $frameworks
+"$work/place"
 # What improves an image, by itself and from the menu of a card.
 clang -fobjc-arc -Inative tools/check_polish.m native/*.m -o "$work/polish" $frameworks
 mkdir "$work/polished"

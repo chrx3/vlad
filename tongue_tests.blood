@@ -215,6 +215,7 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
         ("volume", "volumen", ""), ("mute", "silenciar", ""), ("dark mode", "modo oscuro", ""), ("hidden", "ocultos", ""), ("eject", "expulsar", "")
         ("trash", "papelera", ""), ("screen saver", "protector", ""), ("hide", "ocultar", ""), ("awake", "despierto", "")
         ("restart", "reiniciar", "restart"), ("shut down", "apagar", "shutdown"), ("log out", "cerrar", "logout")
+        ("window", "ventana", "")
     ] {
         let s = open_at(t, plain_clips())
         launch_on(mut s)

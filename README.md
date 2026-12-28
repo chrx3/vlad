@@ -165,6 +165,7 @@ Type and press Enter:
 | Anything else | **Use “…” with**, at the end of the list: Google, YouTube, Google Maps, Wikipedia or the Dictionary of your Mac |
 
 | `mute`, `volume 50`, `mic`, `dark mode`, `hidden`, `eject`, `trash`, `screen saver`, `hide` | Sound, microphone, light or dark, the Finder's hidden files, external disks, the Trash, the screen saver and the other apps |
+| `window`, `left half`, `top right`, `third`, `maximize`, `center`, `next display`, `restore` | Moves and resizes the window in front: halves, quarters, thirds and two thirds, maximize, almost maximize, center, the next display or back to how it was |
 | `awake` or `coffee` | Keeps your Mac and its screen awake for 1 hour, 4 hours or until you stop it |
 | `restart`, `shut down`, `log out` | Asks you to press Enter again; any other key cancels |
 | Anything else | Searches it on Google, always the last row |
@@ -207,7 +208,8 @@ type is sent until you run a web row.
 These extra commands only show once you type. None of them deletes anything, and ejecting
 never touches internal or network disks. Switching light and dark asks for the Automation
 permission the first time. There is no play, pause or skip: macOS offers no reliable way
-to do it without more permissions.
+to do it without more permissions. Moving windows needs Vlad allowed in Accessibility; it asks
+when you first choose one of those commands.
 
 It learns from you: what you choose after typing something comes first the next time.
 **Settings → General** forgets it all with one button, and there you also choose another
