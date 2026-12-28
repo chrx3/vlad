@@ -173,6 +173,13 @@ static NSEvent *vlad_press;
 }
 @end
 
+id<NSDraggingSource> vlad_drag_source(void) {
+    static VladDrag *source;
+    if (!source) source = [VladDrag new];
+    source.gone = NO;
+    return source;
+}
+
 // Starts listening for presses on the panel, and forgets the copies with names
 // that drags of more than a week ago left behind: a path dropped on a terminal
 // has to go on working for a while.
@@ -219,8 +226,6 @@ uint64_t vlad_drag(uint64_t kind, const uint8_t *what, size_t n, const uint8_t *
         NSArray<NSPasteboardItem *> *items = vlad_items(kind, content, vlad_string(named, m));
         if (!items.count) return 0;
         NSImage *image = vlad_drag_image(kind, content, vlad_string(preview, k));
-        static VladDrag *source;
-        if (!source) source = [VladDrag new];
         vlad_later(^{
             // Already let go: a session would be left hanging on the pointer.
             if (!([NSEvent pressedMouseButtons] & 1)) {
@@ -237,8 +242,7 @@ uint64_t vlad_drag(uint64_t kind, const uint8_t *what, size_t n, const uint8_t *
                 [one setDraggingFrame:frame contents:carried.count ? nil : image];
                 [carried addObject:one];
             }
-            source.gone = NO;
-            [root beginDraggingSessionWithItems:carried event:press source:source];
+            [root beginDraggingSessionWithItems:carried event:press source:vlad_drag_source()];
             // The copy of an image is in a folder of Vlad's, not in one of the person's.
             vlad_landing_show(items, kind == VLAD_IMAGE, nil);
         });

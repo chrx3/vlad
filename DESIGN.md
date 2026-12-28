@@ -182,6 +182,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   chosen by a click alone, and choosing neither drags the card nor tears the
   island off. While the button is down the panel does not close by time.
   **[test]**
+- Held still on a subject of the image, it lifts (§20).
 
 ### What is written in the images
 
@@ -1091,6 +1092,42 @@ checks the ones marked **[test]**; the rest are checked by looking.
   nearest. **[test]**
 - Copy As, in the menu of a colour, shows what each way will copy. It goes to the
   clipboard only: the colour is in the history already. **[test]**
+
+## 20. Lifting a subject
+
+Holding on a person or a thing in a picture cuts it out, as in Photos. It is one
+piece (`native/lift.m`) for any view that shows an image; today, the preview.
+
+- Held still for 350 ms, what is under the press comes away, and only that one of
+  several. It is looked for from the moment of the press, away from the main
+  thread; the first time, if it takes longer, a ring says so where it is held.
+  **[test]** (`tools/check_lift.m`)
+- It is never in the way of what the press did before: moving more than 4 pt,
+  letting go sooner, a key, or holding where there is nothing leave the press to
+  the picture, and nothing shows. A press with a modifier or a second click is
+  not looked at. **[test]**
+- A light of the colour of Appearance goes once round its real edge and leaves it
+  lit, the rest of the picture dims, and it lifts: 3 % larger, with a shadow.
+  With Reduce Motion the edge and the dimming fade in and nothing grows. It all
+  moves without Vlad drawing a frame, and then it rests. **[test]**
+- Let go, a small card comes beside it, never over it where there is room: Copy
+  Sticker (C, the one with the colour), Search Image (S) and Save… (D). Escape
+  or a press elsewhere puts it back, and that press does nothing else. The panel
+  does not close by time meanwhile. **[test]**
+- Dragged once it is up, it leaves as a see-through PNG, also as a file, and out
+  of the island the panel gets out of the way as for a card. **[test]**
+- What is copied, saved or dragged is cut from the picture at its own size,
+  trimmed to the subject, with its profile and pixels to the point, and soft
+  clean edges, as "Remove Background". Only the part around it is worked on. A
+  copy goes to the clipboard and the history. **[test]**
+- **A picture never leaves the Mac by itself.** Search Image copies the cut and
+  opens `https://images.google.com/`, with nothing in the address, and says
+  "Paste it there with ⌘V": nothing is sent until the person pastes it. No
+  upload and no address of a service that takes it, however handy. **[test]**
+- Who cannot hold has "Lift Subject": a named action on the image for VoiceOver
+  and an entry in the menu of an image. It takes the largest subject, and says so
+  if there is none. **[test]**
+- Nothing of it stays in memory once it is put back. **[test]**
 
 ## Where it comes from
 

@@ -1,0 +1,41 @@
+namespace vlad
+
+// Holding on a subject of the image in the preview lifts it, as in Photos.
+// native/lift.m does all of it, and only has to be told where the image is.
+
+/// What the native side tells, and the entry of the menu of an image.
+pub const HEARD_LIFT: u64 = 41u64
+pub const ACT_LIFT: u64 = 28u64
+
+/// What it says, as in native/vlad.h.
+const LIFT_UP: u64 = 1u64
+const LIFT_SAVING: u64 = 3u64
+
+/// Where the image of the preview is while it rests, from the top left of the
+/// window: x, y, width and height.
+pub fn lift_place(s: State) -> Option<[f32; 4]> {
+    if !s.want_open || !s.peek.on || s.peek.grow.x < 0.999 || !size_settled(s) || s.settings || s.menu || s.carrying { return .None }
+    let .Some(i) = find(s.history, s.peek.id) else { return .None }
+    if s.history.clips[i].kind != Kind.Image { return .None }
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let p = peek_box(s, b)
+    let (x, y, w, h) = shown_picture(s)
+    if w < 1.0 || h < 1.0 { return .None }
+    .Some([b.x + p.x + x, b.y + head_of(s) + p.y + y, w, h])
+}
+
+/// Something came away, or went back.
+pub fn lift_heard(mut s: State, how: u64) {
+    s.lifted = how == LIFT_UP
+    s.away = 0.0
+    if how == LIFT_UP {
+        // The gesture is no longer the picture's: no words are chosen, and the
+        // release will not get here.
+        let_words_go(mut s)
+        s.let_go = true
+    } else if how == LIFT_SAVING {
+        // The panel would cover the one that asks where.
+        set_open(mut s, false)
+    }
+}

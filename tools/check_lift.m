@@ -1,0 +1,501 @@
+// Checks holding on a subject to lift it (native/lift.m), on pictures drawn here
+// with two subjects, and against a private pasteboard: nothing is put on screen,
+// dragged or opened. With VLAD_SHOTS, a folder, it leaves there what it looks
+// like. See tools/check.sh.
+#import <AppKit/AppKit.h>
+#import <ImageIO/ImageIO.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/CARenderer.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#include <mach/mach.h>
+
+#import "convert.h"
+#import "vlad.h"
+
+int32_t vlad_watch(void);
+uint64_t vlad_heard(uint64_t *out, size_t cap);
+uint64_t vlad_tongue(uint64_t spanish);
+uint64_t vlad_home(uint8_t *out, size_t cap);
+
+static int failures;
+
+static void expect(BOOL ok, NSString *what) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
+    failures += !ok;
+}
+
+static void wait_for(double seconds) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; }
+
+static BOOL until(double seconds, BOOL (^done)(void)) {
+    CFTimeInterval end = CACurrentMediaTime() + seconds;
+    while (!done() && CACurrentMediaTime() < end) wait_for(0.01);
+    return done();
+}
+
+static double footprint(BOOL peak) {
+    task_vm_info_data_t info;
+    mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
+    task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &n);
+    return (peak ? info.ledger_phys_footprint_peak : info.phys_footprint) / 1e6;
+}
+
+// ---- the pictures ----
+
+// A fox and a bear on a field, apart: two things that stand out.
+static CGImageRef two(size_t w, size_t h) CF_RETURNS_RETAINED {
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
+    CGColorSpaceRelease(space);
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:c flipped:NO];
+    NSGradient *sky = [[NSGradient alloc] initWithStartingColor:[NSColor colorWithSRGBRed:0.3 green:0.5 blue:0.35 alpha:1]
+        endingColor:[NSColor colorWithSRGBRed:0.65 green:0.8 blue:0.95 alpha:1]];
+    [sky drawInRect:NSMakeRect(0, 0, w, h) angle:90];
+    [@"🦊" drawAtPoint:NSMakePoint(w * 0.06, h * 0.1) withAttributes:@{NSFontAttributeName: [NSFont systemFontOfSize:h * 0.55]}];
+    [@"🧸" drawAtPoint:NSMakePoint(w * 0.56, h * 0.15) withAttributes:@{NSFontAttributeName: [NSFont systemFontOfSize:h * 0.5]}];
+    NSGraphicsContext.currentContext = nil;
+    CGImageRef image = CGBitmapContextCreateImage(c);
+    CGContextRelease(c);
+    return image;
+}
+
+// Where each one is, from the top left, in parts of the picture.
+static const CGPoint FOX = {0.21, 0.62}, BEAR = {0.74, 0.62}, FIELD = {0.5, 0.1};
+
+static NSString *write_jpeg(CGImageRef image, NSString *path) {
+    NSData *data = vlad_encoded(@[(__bridge id)image], UTTypeJPEG.identifier,
+        @{(id)kCGImagePropertyDPIWidth: @144, (id)kCGImagePropertyDPIHeight: @144, (id)kCGImageDestinationLossyCompressionQuality: @0.9});
+    return [data writeToFile:path atomically:YES] ? path : nil;
+}
+
+// ---- a press, made up ----
+
+static NSRect shown;
+static NSWindow *window;
+static NSMutableArray<NSNumber *> *heard;
+
+static NSPoint on(CGPoint part) { return NSMakePoint(NSMinX(shown) + part.x * shown.size.width, NSMaxY(shown) - part.y * shown.size.height); }
+
+static NSEvent *mouse(NSEventType type, NSPoint at) {
+    return [NSEvent mouseEventWithType:type location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
+}
+static NSEvent *typed(NSString *letter, unsigned short code, NSEventModifierFlags held) {
+    return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:held timestamp:0 windowNumber:0 context:nil
+        characters:letter charactersIgnoringModifiers:letter isARepeat:NO keyCode:code];
+}
+/// Whether lift kept the event to itself.
+static BOOL send_event(NSEvent *e) { return vlad_lift_take(e) == nil; }
+
+static void press(CGImageRef image, NSString *file, CGPoint at) {
+    [heard removeAllObjects];
+    vlad_lift_press(image, file, shown, 8, on(at), window, ^(VladLiftSaid said) { [heard addObject:@(said)]; });
+}
+static BOOL said(VladLiftSaid what) { return [heard containsObject:@(what)]; }
+static BOOL resolved(void) { return until(20, ^{ return (BOOL)(said(VLAD_LIFT_UP) || said(VLAD_LIFT_OFF)); }); }
+// The key goes to the card, as it would if it had the keyboard.
+static void key(NSString *letter, unsigned short code) { send_event(typed(letter, code, 0)); }
+
+// ---- reading what comes out ----
+
+static CGImageRef opened(NSData *data) CF_RETURNS_RETAINED {
+    CGImageSourceRef from = data ? CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL) : NULL;
+    CGImageRef image = from ? CGImageSourceCreateImageAtIndex(from, 0, NULL) : NULL;
+    if (from) CFRelease(from);
+    return image;
+}
+static double dpi_of(NSData *data) {
+    CGImageSourceRef from = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+    NSDictionary *about = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(from, 0, NULL));
+    CFRelease(from);
+    return [about[(id)kCGImagePropertyDPIWidth] doubleValue];
+}
+static int alpha_at(CGImageRef image, double u, double v) {
+    uint8_t d[4] = {0};
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(d, 1, 1, 8, 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    CGContextSetBlendMode(c, kCGBlendModeCopy);
+    CGFloat w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    CGContextDrawImage(c, CGRectMake(-floor(u * (w - 1)), -floor((1 - v) * (h - 1)), w, h), image);
+    CGContextRelease(c);
+    return d[3];
+}
+
+// ---- pictures, to be looked at ----
+
+static CGContextRef canvas(CGFloat w, CGFloat h) {
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(NULL, w * 2, h * 2, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    CGContextScaleCTM(c, 2, 2);
+    return c;
+}
+
+// The layers of a view as the screen would compose them, "seconds" from now.
+static CGImageRef composed(NSView *view, double seconds) CF_RETURNS_RETAINED {
+    id<MTLDevice> card = MTLCreateSystemDefaultDevice();
+    if (!card) return NULL;
+    size_t w = view.bounds.size.width * 2, h = view.bounds.size.height * 2;
+    MTLTextureDescriptor *as = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:w height:h mipmapped:NO];
+    as.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    as.storageMode = MTLStorageModeShared;
+    id<MTLTexture> into = [card newTextureWithDescriptor:as];
+    id<MTLCommandQueue> queue = [card newCommandQueue];
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CARenderer *by = [CARenderer rendererWithMTLTexture:into options:@{kCARendererColorSpace: (__bridge id)space, kCARendererMetalCommandQueue: queue}];
+    CALayer *layer = view.layer, *was = layer.superlayer, *root = [CALayer layer];
+    root.frame = CGRectMake(0, 0, w, h);
+    layer.anchorPoint = CGPointZero;
+    layer.position = CGPointZero;
+    layer.transform = CATransform3DMakeScale(2, 2, 1);
+    [root addSublayer:layer];
+    by.layer = root;
+    by.bounds = root.bounds;
+    [CATransaction flush];
+    [by beginFrameAtTime:CACurrentMediaTime() + seconds timeStamp:NULL];
+    [by addUpdateRect:by.bounds];
+    [by render];
+    [by endFrame];
+    id<MTLCommandBuffer> last = [queue commandBuffer];
+    [last commit];
+    [last waitUntilCompleted];
+    layer.transform = CATransform3DIdentity;
+    [was addSublayer:layer];
+    NSMutableData *out = [NSMutableData dataWithLength:w * h * 4];
+    for (size_t y = 0; y < h; y++) [into getBytes:(uint8_t *)out.mutableBytes + (h - 1 - y) * w * 4 bytesPerRow:w * 4 fromRegion:MTLRegionMake2D(0, y, w, 1) mipmapLevel:0];
+    CGDataProviderRef from = CGDataProviderCreateWithCFData((__bridge CFDataRef)out);
+    CGImageRef image = CGImageCreate(w, h, 8, 32, w * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast, from, NULL, NO, kCGRenderingIntentDefault);
+    CGDataProviderRelease(from);
+    CGColorSpaceRelease(space);
+    return image;
+}
+
+// A window over what is behind it, with its glass blurred as the screen would.
+static void put_card(CGContextRef to, NSWindow *card, NSPoint origin, CGFloat radius) {
+    NSView *root = card.contentView;
+    NSRect at = NSOffsetRect(card.frame, -origin.x, -origin.y);
+    [root layoutSubtreeIfNeeded];
+    wait_for(0.05);
+    [root displayIfNeeded];
+    CGImageRef so_far = CGBitmapContextCreateImage(to);
+    CIImage *under = [[CIImage imageWithCGImage:so_far] imageByClampingToExtent];
+    CGRect cut = CGRectMake(at.origin.x * 2, at.origin.y * 2, at.size.width * 2, at.size.height * 2);
+    CGImageRef soft = [[CIContext contextWithOptions:nil] createCGImage:[under imageByApplyingGaussianBlurWithSigma:30] fromRect:cut];
+    CGContextSaveGState(to);
+    CGPathRef shape = CGPathCreateWithRoundedRect(at, radius, radius, NULL);
+    CGContextAddPath(to, shape);
+    CGContextClip(to);
+    CGContextDrawImage(to, at, soft);
+    CGContextTranslateCTM(to, at.origin.x, NSMaxY(at));
+    CGContextScaleCTM(to, 1, -1);
+    for (NSView *each in root.subviews) if ([each isKindOfClass:NSClassFromString(@"NSGlassEffectView")]) each.hidden = YES;
+    [root.layer renderInContext:to];
+    CGContextRestoreGState(to);
+    CGContextAddPath(to, shape);
+    CGContextSetStrokeColorWithColor(to, root.layer.borderColor);
+    CGContextSetLineWidth(to, 1);
+    CGContextStrokePath(to);
+    CGPathRelease(shape);
+    CGImageRelease(soft);
+    CGImageRelease(so_far);
+}
+
+// A dark desktop, the picture on it, what lift draws over it and its card.
+static void picture(NSString *folder, NSString *name, CGImageRef image, double seconds) {
+    if (!folder) return;
+    NSRect around = NSInsetRect(shown, -90, -90);
+    // The notice only once all else is gone: unseen, an old one does not leave.
+    NSWindow *card = vlad_lift_card() ?: vlad_lift_stage() ? nil : vlad_lift_notice();
+    if (vlad_lift_card()) around = NSUnionRect(around, NSInsetRect(vlad_lift_card().frame, -20, -20));
+    CGContextRef to = canvas(around.size.width, around.size.height);
+    CGContextSetRGBFillColor(to, 0.09, 0.08, 0.1, 1);
+    CGContextFillRect(to, CGRectMake(0, 0, around.size.width, around.size.height));
+    CGRect at = NSOffsetRect(shown, -around.origin.x, -around.origin.y);
+    CGContextSaveGState(to);
+    CGPathRef round = CGPathCreateWithRoundedRect(at, 8, 8, NULL);
+    CGContextAddPath(to, round);
+    CGContextClip(to);
+    CGContextDrawImage(to, at, image);
+    CGContextRestoreGState(to);
+    CGPathRelease(round);
+    NSWindow *stage = vlad_lift_stage();
+    if (stage) {
+        CGImageRef over = composed(stage.contentView, seconds);
+        CGContextDrawImage(to, NSOffsetRect(stage.frame, -around.origin.x, -around.origin.y), over);
+        CGImageRelease(over);
+    }
+    if (card) put_card(to, card, around.origin, card == vlad_lift_card() ? 16 : 17);
+    CGImageRef made = CGBitmapContextCreateImage(to);
+    CGContextRelease(to);
+    [[[[NSBitmapImageRep alloc] initWithCGImage:made] representationUsingType:NSBitmapImageFileTypePNG properties:@{}]
+        writeToFile:[folder stringByAppendingPathComponent:[name stringByAppendingString:@".png"]] atomically:YES];
+    CGImageRelease(made);
+}
+
+// ---- the checks ----
+
+int main(void) {
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        NSString *work = NSProcessInfo.processInfo.environment[@"VLAD_WORK"] ?: NSTemporaryDirectory();
+        NSString *shots = NSProcessInfo.processInfo.environment[@"VLAD_SHOTS"];
+        NSString *board_name = NSProcessInfo.processInfo.environment[@"VLAD_BOARD"];
+        if (!board_name.length) {
+            printf("FAIL set VLAD_BOARD: the real clipboard is not touched\n");
+            return 1;
+        }
+        NSPasteboard *board = [NSPasteboard pasteboardWithName:board_name];
+        uint8_t home[1024];
+        vlad_home(home, sizeof home);
+        vlad_watch();
+        vlad_tongue(0);
+        vlad_lift_unseen(0, 0, 0);
+        heard = [NSMutableArray array];
+        NSRect screen = NSScreen.mainScreen.visibleFrame;
+        shown = NSMakeRect(round(NSMidX(screen) - 320), round(NSMidY(screen) - 240), 640, 480);
+        window = [[NSWindow alloc] initWithContentRect:NSInsetRect(shown, -40, -40) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+        window.releasedWhenClosed = NO;
+
+        CGImageRef big = two(4032, 3024);
+        NSString *file = write_jpeg(big, [work stringByAppendingPathComponent:@"two.jpg"]);
+        CGImageRef small = vlad_resize_to(big, 1280, NO);
+
+        // The first look readies the model: it is timed apart.
+        CFTimeInterval from = CACurrentMediaTime();
+        press(NULL, file, FOX);
+        BOOL up = resolved() && said(VLAD_LIFT_UP);
+        printf("     first lift of a 12 MP photo: %.0f ms (with the %.0f ms it is held)\n", (CACurrentMediaTime() - from) * 1000, 350.0);
+        expect(up, @"held on a subject, it comes away");
+        NSRect fox = vlad_lift_subject();
+        expect(NSMidX(fox) < NSMidX(shown) && NSMaxX(fox) < NSMinX(shown) + 0.6 * shown.size.width, @"the one under the press, and not the other");
+        expect(vlad_lift_stage() && !vlad_lift_card(), @"no card while the button is down");
+        expect(vlad_lift_stage().ignoresMouseEvents, @"what is drawn over the picture takes no press");
+        picture(shots, @"lift-1-light", big, 0.55);
+        picture(shots, @"lift-2-up", big, 3);
+        expect(send_event(mouse(NSEventTypeLeftMouseUp, on(FOX))) && vlad_lift_card(), @"let go, a card comes beside it");
+        NSWindow *card = vlad_lift_card();
+        expect(!NSIntersectsRect(card.frame, NSInsetRect(vlad_lift_subject(), 4, 4)), @"the card is not over the subject");
+        expect(NSContainsRect(screen, card.frame), @"and is all on the screen");
+        NSMutableArray *names = [NSMutableArray array];
+        for (NSView *one in card.contentView.subviews) if (one.isAccessibilityElement) [names addObject:one.accessibilityLabel];
+        expect([names isEqualToArray:@[@"Copy Sticker", @"Search Image", @"Save…"]], @"VoiceOver reads each button of it");
+        expect(vlad_lifting(), @"the card has the keyboard");
+        picture(shots, @"lift-3-card", big, 3);
+
+        NSInteger before = board.changeCount;
+        key(@"c", 8);
+        expect(until(30, ^{ return (BOOL)(vlad_lift_current() == nil); }), @"C copies the sticker and puts it all back");
+        NSData *png = [board dataForType:NSPasteboardTypePNG];
+        CGImageRef out = opened(png);
+        expect(board.changeCount != before && out, @"it is on the clipboard as a PNG");
+        if (out) {
+            size_t w = CGImageGetWidth(out), h = CGImageGetHeight(out);
+            expect(w > 4032 * 0.25 && w < 4032 * 0.5 && h > 3024 * 0.3 && h < 3024 * 0.75, [NSString stringWithFormat:@"at the size of the photo, trimmed to the subject (%zu × %zu)", w, h]);
+            expect(alpha_at(out, 0, 0) == 0 && alpha_at(out, 1, 1) == 0 && alpha_at(out, 0.5, 0.6) == 255, @"see-through around it, and solid inside");
+            expect(dpi_of(png) == 144, @"with the pixels to the point it had");
+            if (shots) [png writeToFile:[shots stringByAppendingPathComponent:@"lift-sticker.png"] atomically:YES];
+            CGImageRelease(out);
+        }
+        expect([vlad_lift_toasted() isEqualToString:@"Sticker copied"], @"and it is said");
+        expect(said(VLAD_LIFT_DONE), @"the host is told it went back");
+        picture(shots, @"lift-4-copied", big, 0);
+
+        // The other subject: the one under the press.
+        press(NULL, file, BEAR);
+        expect(resolved() && said(VLAD_LIFT_UP) && NSMidX(vlad_lift_subject()) > NSMidX(shown), @"held on the other one, that one comes away");
+        picture(shots, @"lift-5-bear", big, 3);
+        send_event(mouse(NSEventTypeLeftMouseUp, on(BEAR)));
+        key(@"s", 1);
+        expect(until(30, ^{ return (BOOL)(vlad_lift_current() == nil); }), @"S searches it");
+        CGImageRef found = opened([board dataForType:NSPasteboardTypePNG]);
+        expect(found && alpha_at(found, 0, 0) == 0, @"the cut goes to the clipboard, see-through");
+        if (found) CGImageRelease(found);
+        expect([vlad_lift_opened() isEqualToString:@"https://images.google.com/"], @"the page of Google Images is asked for, with nothing on the address");
+        expect([vlad_lift_toasted() containsString:@"⌘V"], @"and it says to paste it there");
+
+        // From a picture in memory, with no file.
+        press(small, nil, FOX);
+        expect(resolved() && said(VLAD_LIFT_UP), @"a picture in memory is lifted as well");
+        send_event(mouse(NSEventTypeLeftMouseUp, on(FOX)));
+        send_event(typed(@"\e", 53, 0));
+        expect(!vlad_lift_current() && !vlad_lift_card() && !vlad_lift_stage() && said(VLAD_LIFT_DONE) && !vlad_lifting(), @"Escape puts it back");
+
+        press(NULL, file, FOX);
+        expect(resolved(), @"lifted once more");
+        send_event(mouse(NSEventTypeLeftMouseUp, on(FOX)));
+        expect(send_event(mouse(NSEventTypeLeftMouseDown, NSMakePoint(NSMinX(screen) + 2, NSMinY(screen) + 2))) && !vlad_lift_current(), @"a press elsewhere puts it back, and does nothing else");
+
+        // What is not a held press stays what it was.
+        press(NULL, file, FIELD);
+        expect(resolved() && said(VLAD_LIFT_OFF) && !vlad_lift_current() && !vlad_lift_stage(), @"held where there is nothing, nothing happens");
+        expect(!send_event(mouse(NSEventTypeLeftMouseUp, on(FIELD))), @"and the release is still the picture's");
+
+        press(NULL, file, FOX);
+        NSPoint away = on(FOX);
+        away.x += 3;
+        expect(!send_event(mouse(NSEventTypeLeftMouseDragged, away)) && vlad_lift_current(), @"a tremble of the hand is not moving");
+        away.x += 4;
+        expect(!send_event(mouse(NSEventTypeLeftMouseDragged, away)) && !vlad_lift_current() && said(VLAD_LIFT_OFF), @"moving before it lifts leaves the drag to the picture");
+        wait_for(0.8);
+        expect(!vlad_lift_stage() && !said(VLAD_LIFT_UP), @"and nothing comes away later");
+
+        press(NULL, file, FOX);
+        wait_for(0.1);
+        expect(!send_event(mouse(NSEventTypeLeftMouseUp, on(FOX))) && said(VLAD_LIFT_OFF), @"a short click stays a click");
+        press(NULL, file, FOX);
+        send_event(typed(@" ", 49, 0));
+        expect(!vlad_lift_current(), @"a key pressed meanwhile gives it up");
+        press(NULL, file, CGPointMake(1.2, 0.5));
+        expect(!vlad_lift_current(), @"a press off the picture is not looked at");
+
+        // Dragged out once it is up.
+        press(NULL, file, FOX);
+        expect(resolved() && said(VLAD_LIFT_UP), @"lifted to be dragged");
+        NSPoint moved = on(FOX);
+        moved.x += 30;
+        expect(send_event(mouse(NSEventTypeLeftMouseDragged, moved)), @"the drag is lift's now");
+        NSPasteboardItem *item = vlad_lift_carried();
+        NSPasteboard *carried = [NSPasteboard pasteboardWithUniqueName];
+        [carried clearContents];
+        [carried writeObjects:@[item]];
+        NSData *dragged = [carried dataForType:NSPasteboardTypePNG];
+        CGImageRef got = opened(dragged);
+        expect(got && alpha_at(got, 0, 0) == 0 && CGImageGetWidth(got) > 1000, @"it leaves as a see-through PNG at full size");
+        NSURL *link = [NSURL URLWithString:[carried stringForType:NSPasteboardTypeFileURL] ?: @""];
+        expect(link.isFileURL && [[NSData dataWithContentsOfURL:link] isEqualToData:dragged], @"and as a file of it, for the Finder");
+        if (got) CGImageRelease(got);
+        [carried releaseGlobally];
+
+        // Without holding, as the menu and VoiceOver do.
+        [heard removeAllObjects];
+        vlad_lift_show(NULL, file, shown, 8, window, ^(VladLiftSaid what) { [heard addObject:@(what)]; });
+        expect(until(20, ^{ return (BOOL)(vlad_lift_card() != nil); }) && said(VLAD_LIFT_UP), @"asked for, the largest subject comes with its card");
+        key(@"d", 2);
+        expect(until(30, ^{ return said(VLAD_LIFT_SAVING); }) && said(VLAD_LIFT_DONE), @"D saves it: the host is told to step aside");
+        NSString *flat = nil;
+        {
+            CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            CGContextRef c = CGBitmapContextCreate(NULL, 600, 400, 8, 0, space, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
+            CGColorSpaceRelease(space);
+            CGContextSetRGBFillColor(c, 0.5, 0.6, 0.8, 1);
+            CGContextFillRect(c, CGRectMake(0, 0, 600, 400));
+            CGImageRef image = CGBitmapContextCreateImage(c);
+            flat = write_jpeg(image, [work stringByAppendingPathComponent:@"flat.jpg"]);
+            CGImageRelease(image);
+            CGContextRelease(c);
+        }
+        [heard removeAllObjects];
+        vlad_lift_show(NULL, flat, shown, 8, window, ^(VladLiftSaid what) { [heard addObject:@(what)]; });
+        expect(until(20, ^{ return (BOOL)(vlad_lift_current() == nil); }) && [vlad_lift_toasted() isEqualToString:@"No subject found"], @"asked for where there is none, it says so");
+
+        // In Spanish, with less motion and more contrast.
+        vlad_tongue(1);
+        vlad_lift_unseen(1, 1, 1);
+        vlad_lift_show(NULL, file, shown, 8, window, ^(VladLiftSaid what) {});
+        expect(until(20, ^{ return (BOOL)(vlad_lift_card() != nil); }), @"with less motion it lifts too");
+        names = [NSMutableArray array];
+        for (NSView *one in vlad_lift_card().contentView.subviews) if (one.isAccessibilityElement) [names addObject:one.accessibilityLabel];
+        expect([names isEqualToArray:@[@"Copiar sticker", @"Buscar imagen", @"Guardar…"]], @"in Spanish");
+        NSRect still = vlad_lift_subject();
+        picture(shots, @"lift-6-calm-es", big, 0.1);
+        vlad_lift_end();
+        vlad_lift_unseen(0, 0, 0);
+        vlad_lift_show(NULL, file, shown, 8, window, ^(VladLiftSaid what) {});
+        until(20, ^{ return (BOOL)(vlad_lift_card() != nil); });
+        expect(vlad_lift_subject().size.width > still.size.width * 1.02, @"it grows only where motion is welcome");
+        picture(shots, @"lift-7-card-es", big, 3);
+        vlad_lift_end();
+        vlad_tongue(0);
+
+        // How long it takes, warm: from the press to the subject, away from the
+        // 350 ms it is held.
+        double best = 1e9;
+        for (int i = 0; i < 4; i++) {
+            from = CACurrentMediaTime();
+            vlad_lift_show(NULL, file, shown, 8, window, ^(VladLiftSaid what) {});
+            until(20, ^{ return (BOOL)(vlad_lift_card() != nil); });
+            best = MIN(best, CACurrentMediaTime() - from);
+            vlad_lift_end();
+        }
+        printf("     finding the subject of a 12 MP photo, warm: %.0f ms\n", best * 1000);
+
+        // Nothing of it is kept.
+        __weak id held = nil;
+        @autoreleasepool {
+            press(NULL, file, FOX);
+            resolved();
+            held = vlad_lift_current();
+            send_event(mouse(NSEventTypeLeftMouseUp, on(FOX)));
+            vlad_lift_end();
+        }
+        wait_for(0.6);
+        expect(!held && !vlad_lift_current(), @"put back, nothing of it is kept");
+        double start = footprint(NO);
+        for (int i = 0; i < 12; i++) @autoreleasepool {
+            press(NULL, file, i % 2 ? FOX : BEAR);
+            resolved();
+            send_event(mouse(NSEventTypeLeftMouseUp, on(i % 2 ? FOX : BEAR)));
+            vlad_lift_end();
+            wait_for(0.05);
+        }
+        wait_for(1.5);
+        double grown = footprint(NO) - start;
+        printf("     memory after 12 lifts: %+.0f MB\n", grown);
+        expect(grown < 80, @"nor does it pile up");
+        CGImageRelease(big);
+        CGImageRelease(small);
+
+        // A 48 MP photo: the main thread goes on while it is cut.
+        NSString *huge = nil;
+        @autoreleasepool {
+            CGImageRef image = two(8064, 6048);
+            huge = write_jpeg(image, [work stringByAppendingPathComponent:@"huge.jpg"]);
+            CGImageRelease(image);
+        }
+        wait_for(1);
+        printf("     before the 48 MP photo: %.0f MB, at most %.0f MB so far\n", footprint(NO), footprint(YES));
+        __block CFTimeInterval last = CACurrentMediaTime();
+        __block double stall = 0;
+        NSTimer *beat = [NSTimer scheduledTimerWithTimeInterval:0.008 repeats:YES block:^(NSTimer *t) {
+            stall = MAX(stall, CACurrentMediaTime() - last);
+            last = CACurrentMediaTime();
+        }];
+        from = CACurrentMediaTime();
+        last = from;
+        press(NULL, huge, FOX);
+        expect(resolved() && said(VLAD_LIFT_UP), @"a 48 MP photo lifts");
+        printf("     48 MP: lifted in %.0f ms", (CACurrentMediaTime() - from) * 1000);
+        send_event(mouse(NSEventTypeLeftMouseUp, on(FOX)));
+        from = CACurrentMediaTime();
+        key(@"c", 8);
+        until(60, ^{ return (BOOL)(vlad_lift_current() == nil); });
+        printf(", copied in %.0f ms; longest the main thread stood: %.0f ms; most memory: %.0f MB\n",
+            (CACurrentMediaTime() - from) * 1000, stall * 1000, footprint(YES));
+        [beat invalidate];
+        CGImageRef full = opened([board dataForType:NSPasteboardTypePNG]);
+        expect(full && CGImageGetWidth(full) > 2000, @"and is copied at its real size");
+        if (full) CGImageRelease(full);
+
+        // The preview of the history, through what Blood calls.
+        NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSInsetRect(shown, -40, -40) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+        panel.releasedWhenClosed = NO;
+        uint64_t news[3];
+        while (vlad_heard(news, 3)) {}
+        float place[4] = {40, 40, 640, 480};
+        NSData *path = [file dataUsingEncoding:NSUTF8StringEncoding];
+        expect(vlad_lift_zone(path.bytes, path.length, place, 4, 1) == 1, @"the image of the preview is watched");
+        NSMutableArray *told = [NSMutableArray array];
+        BOOL lifted = until(20, ^{
+            uint64_t n[3];
+            while (vlad_heard(n, 3)) if (n[0] == VLAD_LIFT) [told addObject:@(n[1])];
+            return (BOOL)(vlad_lift_card() != nil);
+        });
+        expect(lifted && [told containsObject:@(VLAD_LIFT_UP)], @"Blood hears that its subject came away");
+        vlad_lift_zone(NULL, 0, NULL, 0, 0);
+        while (vlad_heard(news, 3)) if (news[0] == VLAD_LIFT) [told addObject:@(news[1])];
+        expect(!vlad_lift_current() && [told containsObject:@(VLAD_LIFT_DONE)], @"and that it went back when the preview closes");
+
+        [board releaseGlobally];
+        printf("%s\n", failures ? "lift: FAILED" : "lift: all ok");
+        return failures != 0;
+    }
+}

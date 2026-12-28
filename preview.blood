@@ -373,6 +373,8 @@ fn peek_image(s: State, c: Clip, mut v: ui.View<Msg>, w: f32, h: f32) {
         let round = v.style(ui.Style { radius: 8.0 })
         v.col("picture-at", at) { mut v => v.image_styled("picture", ui.Size { w: iw, h: ih }, image, round) }
         say_over(mut v, "picture-name", at, iw, ih, card_name(s.tongue, c, false))
+        // With no ink, for who cannot hold on it: VoiceOver finds it by name.
+        v.col("lift-at", at) { mut v => named(mut v, "lift", say(s.tongue, "Lift Subject", "Recortar sujeto"), 1.0, 1.0, ui.Style {}, Msg.Lift) }
     }
     if !words_ready(s) { return }
     // All of it, for who cannot see the image.

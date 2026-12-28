@@ -346,16 +346,16 @@ test "a code says where it goes, and only a plain address can be opened" {
 
 test "the menu of an image offers what its codes allow" {
     let c = picture_with(1u64, "")
-    assert codes(c) == "1 9 24 3 4 5 7 0 6"
+    assert codes(c) == "1 9 24 3 4 5 28 7 0 6"
     c.codes = ["https://ejemplo.cl/x"]
-    assert codes(c) == "1 9 24 3 4 5 10 7 0 6"
+    assert codes(c) == "1 9 24 3 4 5 28 10 7 0 6"
     assert menu_lines(Tongue.English, c).contains("10\tOpen Link: ejemplo.cl\n")
     assert menu_lines(Tongue.Spanish, c).contains("10\tAbrir enlace: ejemplo.cl\n")
     c.codes = ["javascript:alert(1)"]
-    assert codes(c) == "1 9 24 3 4 5 15 7 0 6" && menu_lines(Tongue.Spanish, c).contains("15\tCopiar el código\n")
+    assert codes(c) == "1 9 24 3 4 5 28 15 7 0 6" && menu_lines(Tongue.Spanish, c).contains("15\tCopiar el código\n")
     // With several they are told apart, and each has its own code.
     c.codes = ["uno\tdos", "https://ejemplo.cl", "tres", "4", "5", "6"]
-    assert codes(c) == "1 9 24 3 4 5 15 11 17 18 19 7 0 6"
+    assert codes(c) == "1 9 24 3 4 5 28 15 11 17 18 19 7 0 6"
     assert menu_lines(Tongue.English, c).contains("15\tCopy Code: uno dos\n")
 }
 
