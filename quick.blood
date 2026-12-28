@@ -1,0 +1,442 @@
+namespace vlad
+
+// Web shortcuts of the launcher: a word and what is looked for, as in "gh vlad".
+// Some come with Vlad and others are made by typing "word https://…{}". Also the
+// rows at the end that take what was typed somewhere. Nothing leaves the Mac
+// until one of these rows is run. Pure but for the file "atajos".
+
+/// A shortcut of the person's own: its word and its address. "{}" is where what
+/// is looked for goes; without it the address is opened as it is. The word is
+/// kept as it was written and told apart from others without case or accents.
+pub struct Quick {
+    key: str
+    url: str
+}
+
+const QUICKS_MOST: u64 = 100u64
+const QUICK_WORD_LONG: u64 = 24u64
+const QUICK_URL_LONG: u64 = 2000u64
+/// As much of what was typed as a name or a heading repeats.
+const QUICK_SHOWN: u64 = 28u64
+/// The entry of the menu of a row that takes its shortcut away.
+pub const ACT_QUICK_DELETE: u64 = 30u64
+
+// What "path" says of a row that is about shortcuts and not one of them.
+const TRANSLATOR: str = "symbol:character.bubble"
+const DO_SAVE: str = "atajo:save"
+const DO_SAVED: str = "atajo:saved"
+const DO_FULL: str = "atajo:full"
+const DO_HELP: str = "atajo:help"
+/// Before the word, in "other", on a row of a shortcut of one's own.
+const OWN: str = "atajo:"
+/// What asks how a shortcut is made.
+const HELP_WORDS: [str; 6] = ["atajo", "atajos", "atajo web", "shortcut", "shortcuts", "web shortcut"]
+
+/// Where a word leads.
+struct Spot {
+    /// The site, as the row names it.
+    name: str
+    url: str
+    icon: str
+    home: str
+}
+
+// ---- the ones that come with Vlad ----
+
+fn spot(name: str, icon: str, home: str, path: str) -> Spot {
+    Spot { name: name.clone(), icon: "symbol:${icon}", home: home.clone(), url: "${home}${path}" }
+}
+
+fn built_in(t: Tongue, key: str) -> Option<Spot> {
+    let lang = say(t, "en", "es")
+    let found = if key == "g" { spot("Google", "globe", "https://www.google.com", "/search?q={}") }
+        else if key == "yt" { spot("YouTube", "play.rectangle", "https://www.youtube.com", "/results?search_query={}") }
+        else if key == "gh" { spot("GitHub", "chevron.left.forwardslash.chevron.right", "https://github.com", "/search?q={}") }
+        else if key == "w" { spot("Wikipedia", "book.closed", "https://${lang}.wikipedia.org", "/w/index.php?search={}") }
+        else if key == "maps" { spot("Google Maps", "map", "https://www.google.com/maps", "/search/?api=1&query={}") }
+        else if key == "tr" { spot(say(t, "Google Translate", "el Traductor de Google"), "character.bubble", "https://translate.google.com", "/?sl=auto&tl=${lang}&op=translate&text={}") }
+        else if key == "ddg" { spot("DuckDuckGo", "magnifyingglass", "https://duckduckgo.com", "/?q={}") }
+        else if key == "so" { spot("Stack Overflow", "text.bubble", "https://stackoverflow.com", "/search?q={}") }
+        else { return .None }
+    .Some(found)
+}
+
+/// Where the shortcut of one's own with a word is.
+fn own_at(list: Vec<Quick>, word: str) -> Option<u64> {
+    let key = fold(word)
+    for i in 0u64..list.len() { if fold(list[i].key) == key { return .Some(i) } }
+    .None
+}
+
+/// One's own goes before the one that comes with Vlad.
+fn spot_of(s: State, word: str) -> Option<Spot> {
+    if own_at(s.quicks, word) is .Some(i) {
+        let url = s.quicks[i].url.clone()
+        return .Some(Spot { name: address_site(url), url: url.clone(), icon: "symbol:link", home: url })
+    }
+    built_in(s.tongue, fold(word))
+}
+
+// ---- words and addresses ----
+
+/// The first word and what follows it.
+fn quick_split(typed: str) -> (str, str) {
+    for i in 0u64..typed.len() {
+        if typed.byte(i) <= 32u8 { return (typed[0u64..i].clone(), typed[i..typed.len()].trim().clone()) }
+    }
+    (typed.clone(), "")
+}
+
+/// Whether a word can name a shortcut: nothing that makes it look like an address.
+fn quick_name(key: str) -> bool {
+    if key.is_empty() || key.len() > QUICK_WORD_LONG { return false }
+    for i in 0u64..key.len() {
+        let b = key.byte(i)
+        if b <= 32u8 || b == 127u8 || b == 47u8 || b == 58u8 || b == 123u8 || b == 125u8 { return false }
+    }
+    true
+}
+
+/// Where the name of the site starts and ends in an address of the web.
+fn site_span(url: str) -> Option<(u64, u64)> {
+    let from = 0u64
+    for scheme in ["https://", "http://"] {
+        if from > 0u64 || url.len() <= scheme.len() { continue }
+        let same = true
+        for i in 0u64..scheme.len() {
+            let b = url.byte(i)
+            if (if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }) != scheme.byte(i) { same = false }
+        }
+        if same { from = scheme.len() }
+    }
+    if from == 0u64 { return .None }
+    let end = url.len()
+    for i in from..url.len() {
+        let b = url.byte(i)
+        if b == 47u8 || b == 63u8 || b == 35u8 {
+            end = i
+            break
+        }
+    }
+    .Some((from, end))
+}
+
+/// An address a shortcut can hold: of the web, whole, and with "{}" only after
+/// the name of the site, so that what is typed never changes where it goes.
+pub fn quick_url(url: str) -> bool {
+    if url.len() > QUICK_URL_LONG { return false }
+    for i in 0u64..url.len() { if url.byte(i) <= 32u8 || url.byte(i) == 127u8 { return false } }
+    let .Some((from, end)) = site_span(url) else { return false }
+    if from == end || url.byte(from) == 58u8 { return false }
+    // Nothing that a browser could read as another site: "@", "\", "%" or "{".
+    for i in from..end {
+        let b = url.byte(i)
+        let plain = (b >= 48u8 && b <= 57u8) || (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+            || b == 45u8 || b == 46u8 || b == 58u8 || b == 91u8 || b == 93u8 || b == 95u8 || b >= 128u8
+        if !plain { return false }
+    }
+    true
+}
+
+/// The site of an address, without "www.".
+fn address_site(url: str) -> str {
+    let .Some((from, end)) = site_span(url) else { return url.clone() }
+    let host = url[from..end].clone()
+    if host.len() > 4u64 && host.starts_with("www.") { host[4u64..host.len()].clone() } else { host }
+}
+
+/// The address with what is looked for in it, escaped.
+pub fn quick_address(url: str, text: str) -> str { url.replace("{}", web_escaped(text)) }
+
+/// The shortcut that is being written: "word https://…".
+fn quick_made(typed: str) -> Option<Quick> {
+    let (key, url) = quick_split(typed)
+    if !quick_name(key) || !quick_url(url) { return .None }
+    .Some(Quick { key, url })
+}
+
+/// The start of a text, to be repeated on one line.
+fn quoted(text: str) -> str {
+    let out = ""
+    let n = 0u64
+    for ch in text.chars() {
+        if n == QUICK_SHOWN {
+            out.push("…")
+            break
+        }
+        let c: u32 = ch
+        std.text.push_scalar(mut out, if c < 32u32 { 32u32 } else { c })
+        n += 1u64
+    }
+    out
+}
+
+// ---- the rows ----
+
+fn named_key() -> u64 { mac_key("vlad:quick:named") }
+
+/// What a keyword asks for by name goes before anything else: its search, and
+/// the offer to keep a new shortcut. But for a file whose name starts with all that
+/// was typed, as "so informe.pdf": that one was meant, and it goes first.
+pub fn quick_first(mut s: State, typed: str, mut order: Vec<u64>, mut y: f32) {
+    let (word, rest) = quick_split(typed)
+    if rest.is_empty() { return }
+    let t = s.tongue
+    let made = quick_made(typed)
+    // With "{}" it can only be a new one being written.
+    let writing = made is .Some(_) && rest.contains("{}")
+    if !writing && spot_of(s, word) is .Some(spot) {
+        // A fixed address has nothing to look for.
+        if spot.url.contains("{}") {
+            let q = quoted(rest)
+            if named_whole(s, typed, order) is .Some(i) {
+                put_row(mut s, order[i], mut y)
+                let _ = try { let _gone = order.remove(i)?; true } catch { _ => false }
+            }
+            let name = if spot.icon == TRANSLATOR {
+                say(t, "Translate “${q}” with ${spot.name}", "Traducir “${q}” con ${spot.name}")
+            } else {
+                say(t, "Search “${q}” on ${spot.name}", "Buscar “${q}” en ${spot.name}")
+            }
+            let at = add_own(mut s, MacHit {
+                key: named_key(), kind: MacKind.Web, name, path: quick_address(spot.url, rest), icon: spot.icon.clone()
+                about: address_site(spot.home), other: own_mark(s, word)
+            })
+            put_row(mut s, at, mut y)
+        }
+    }
+    if made is .Some(q) {
+        let at = add_own(mut s, save_row(s, q))
+        put_row(mut s, at, mut y)
+    }
+}
+
+/// The first result named as all of what was typed, or that starts so.
+fn named_whole(s: State, typed: str, order: Vec<u64>) -> Option<u64> {
+    let text = fold(typed)
+    for i in 0u64..order.len() {
+        let h = s.mac.hits[order[i]]
+        if is_file(h.kind) && (fold(h.name).starts_with(text) || fold(h.other).starts_with(text)) { return .Some(i) }
+    }
+    .None
+}
+
+fn own_mark(s: State, word: str) -> str {
+    let .Some(i) = own_at(s.quicks, word) else { return "" }
+    "${OWN}${s.quicks[i].key}"
+}
+
+/// The offer to keep what is written, or the word that it is kept.
+fn save_row(s: State, q: Quick) -> MacHit {
+    let t = s.tongue
+    let held = false
+    let same = false
+    if own_at(s.quicks, q.key) is .Some(i) {
+        held = true
+        same = s.quicks[i].url == q.url
+    }
+    if same {
+        let about = if q.url.contains("{}") { say(t, "Type “${q.key}” and what to look for", "Escribe “${q.key}” y lo que buscas") }
+            else { say(t, "Type “${q.key}” to open it", "Escribe “${q.key}” para abrirlo") }
+        return MacHit {
+            key: mac_key("vlad:quick:saved:${q.key}"), kind: MacKind.Command, name: say(t, "Shortcut “${q.key}” saved", "Atajo “${q.key}” guardado")
+            path: DO_SAVED.clone(), icon: "symbol:checkmark", about, other: "${OWN}${q.key}"
+        }
+    }
+    if !held && s.quicks.len() >= QUICKS_MOST {
+        return MacHit {
+            key: mac_key("vlad:quick:full"), kind: MacKind.Command, name: say(t, "No room for another shortcut", "No caben más atajos")
+            path: DO_FULL.clone(), icon: "symbol:link", about: say(t, "Delete one first: 100 at most", "Borra uno antes: 100 como máximo")
+        }
+    }
+    MacHit {
+        key: mac_key("vlad:quick:save"), kind: MacKind.Command, name: say(t, "Save the shortcut “${q.key}”", "Guardar el atajo “${q.key}”")
+        path: DO_SAVE.clone(), icon: "symbol:plus", about: q.url.clone()
+    }
+}
+
+/// What the bare word does, and how one is made. It was not asked for by name,
+/// so it goes after the apps that answer.
+pub fn quick_aside(mut s: State, typed: str, mut y: f32) {
+    let t = s.tongue
+    let asked = false
+    for one in HELP_WORDS { if fold(typed) == one { asked = true } }
+    let row = if asked {
+        MacHit {
+            key: mac_key("vlad:quick:help"), kind: MacKind.Command, name: say(t, "Create a Web Shortcut", "Crear un atajo web")
+            path: DO_HELP.clone(), icon: "symbol:link", about: say(t, "Type: word https://site.com/?q={}", "Escribe: palabra https://sitio.com/?q={}")
+        }
+    } else {
+        let .Some(spot) = spot_of(s, typed) else { return }
+        let searches = spot.url.contains("{}")
+        let name = if !searches { say(t, "Open ${spot.name}", "Abrir ${spot.name}") }
+            else if spot.icon == TRANSLATOR { say(t, "Translate with ${spot.name}", "Traducir con ${spot.name}") }
+            else { say(t, "Search on ${spot.name}", "Buscar en ${spot.name}") }
+        let about = if searches { say(t, "Type “${typed}” and what to look for", "Escribe “${typed}” y lo que buscas") } else { spot.home.clone() }
+        MacHit {
+            key: mac_key("vlad:quick:home"), kind: MacKind.Web, name, path: spot.home.clone(), icon: spot.icon.clone()
+            about, other: own_mark(s, typed)
+        }
+    }
+    let at = 0u64
+    for i in 0u64..s.mac.rows.len() { if s.mac.hits[s.mac.rows[i].hit].kind == MacKind.App { at = i + 1u64 } }
+    let top = if at < s.mac.rows.len() { s.mac.rows[at].y } else { y }
+    let next: Vec<MacRow> = []
+    let hit = add_own(mut s, move row)
+    for i in 0u64..at { next.push(s.mac.rows[i]) }
+    next.push(MacRow { hit, y: top })
+    for i in at..s.mac.rows.len() { next.push(MacRow { hit: s.mac.rows[i].hit, y: s.mac.rows[i].y + MAC_ROW }) }
+    s.mac.rows = move next
+    y += MAC_ROW
+}
+
+/// The last section: what was typed, taken to one of these. Google is first.
+pub fn quick_web(mut s: State, typed: str, mut y: f32) {
+    let t = s.tongue
+    let q = quoted(typed)
+    put_head(mut s, say(t, "Use “${q}” with", "Usar “${q}” con"), mut y)
+    let google = MacHit { key: mac_key("vlad:web"), kind: MacKind.Web, name: "Google", path: web_address(typed), icon: "symbol:globe", about: "google.com" }
+    let at = add_own(mut s, move google)
+    put_row(mut s, at, mut y)
+    for key in ["yt", "maps", "w"] {
+        let .Some(spot) = built_in(t, key) else { continue }
+        let at = add_own(mut s, MacHit {
+            key: mac_key("vlad:web:${key}"), kind: MacKind.Web, name: spot.name.clone(), path: quick_address(spot.url, typed)
+            icon: spot.icon.clone(), about: address_site(spot.home)
+        })
+        put_row(mut s, at, mut y)
+    }
+    let at = add_own(mut s, MacHit {
+        key: mac_key("vlad:web:dict"), kind: MacKind.Web, name: say(t, "Dictionary", "Diccionario"), path: "dict://${web_escaped(typed)}"
+        icon: "symbol:character.book.closed", about: say(t, "On your Mac, no connection", "En tu Mac, sin conexión")
+    })
+    put_row(mut s, at, mut y)
+}
+
+// ---- what a row says ----
+
+fn about_quicks(h: MacHit) -> bool { h.kind == MacKind.Command && h.path.starts_with(OWN) }
+
+/// What kind of thing a row says it is.
+pub fn quick_kind(t: Tongue, h: MacHit) -> str {
+    if about_quicks(h) { return say(t, "Shortcut", "Atajo") }
+    if h.kind == MacKind.Web && h.path.starts_with("dict://") { return say(t, "Offline", "Sin red") }
+    mac_kind_word(t, h.kind)
+}
+
+/// What Enter does with it.
+pub fn quick_word(t: Tongue, h: MacHit) -> str {
+    if h.kind == MacKind.Command && h.path == DO_SAVE { return say(t, "Save", "Guardar") }
+    if h.kind == MacKind.Command && h.path == DO_SAVED { return say(t, "Use", "Usar") }
+    if h.kind == MacKind.Command && h.path == DO_HELP { return say(t, "Try", "Probar") }
+    if h.key == mac_key("vlad:quick:home") { return say(t, "Open", "Abrir") }
+    open_word(t, h.kind)
+}
+
+/// The menu of a row: that of its kind, and for a shortcut of one's own, the way
+/// to take it away.
+pub fn quick_menu(t: Tongue, h: MacHit) -> str {
+    let own = h.other.starts_with(OWN)
+    if !own && !about_quicks(h) && h.key != mac_key("vlad:quick:home") { return mac_menu(t, h.kind) }
+    let out = "${ACT_MAC_OPEN}\t${quick_word(t, h)}\n"
+    if own {
+        let delete = say(t, "Delete Shortcut", "Borrar atajo")
+        out.push("0\t\n${ACT_QUICK_DELETE}\t${delete}\n")
+    }
+    out
+}
+
+// ---- what is done ----
+
+/// What is typed from now on, as if it had been.
+fn put_query(mut s: State, move text: str) {
+    s.query = move text
+    s.keys.finding = true
+    s.mac.picked = 0u64
+    s.scroll_goal = 0.0
+    mac_show(mut s)
+}
+
+/// Does what a row about shortcuts is for; the launcher stays open. False for any
+/// other row.
+pub fn quick_run(mut s: State, i: u64) -> bool {
+    if !about_quicks(s.mac.hits[i]) { return false }
+    let what = s.mac.hits[i].path.clone()
+    if what == DO_SAVE {
+        if quick_made(s.query.trim()) is .Some(q) && set_quick(mut s.quicks, q) {
+            s.orders.push(Order.Quicks)
+            mac_show(mut s)
+        }
+    } else if what == DO_SAVED {
+        let other = s.mac.hits[i].other.clone()
+        put_query(mut s, "${other[OWN.len()..other.len()]} ")
+    } else if what == DO_HELP {
+        put_query(mut s, say(s.tongue, "mdn https://developer.mozilla.org/search?q={}", "mdn https://developer.mozilla.org/es/search?q={}"))
+    }
+    true
+}
+
+/// Puts a shortcut in the place of the one with its word, or at the end. False
+/// when there is no room.
+fn set_quick(mut list: Vec<Quick>, q: Quick) -> bool {
+    if own_at(list, q.key) is .Some(i) {
+        list[i] = Quick { key: q.key.clone(), url: q.url.clone() }
+        return true
+    }
+    if list.len() >= QUICKS_MOST { return false }
+    list.push(Quick { key: q.key.clone(), url: q.url.clone() })
+    true
+}
+
+/// Takes away the shortcut of a row: the one of Vlad's under it comes back.
+pub fn drop_quick(mut s: State, row: u64) {
+    let .Some(i) = mac_hit(s, row) else { return }
+    let other = s.mac.hits[i].other.clone()
+    if !other.starts_with(OWN) { return }
+    let key = other[OWN.len()..other.len()].clone()
+    let left: Vec<Quick> = []
+    for q in s.quicks { if q.key != key { left.push(Quick { key: q.key.clone(), url: q.url.clone() }) } }
+    s.quicks = move left
+    s.orders.push(Order.Quicks)
+    mac_show(mut s)
+}
+
+// ---- files ----
+
+pub fn quicks_text(list: Vec<Quick>) -> str {
+    let out = ""
+    for q in list { out.push("${q.key}\t${q.url}\n") }
+    out
+}
+
+/// A line that is not understood is left out.
+pub fn parse_quicks(text: str) -> Vec<Quick> {
+    let out: Vec<Quick> = []
+    for line in text.split("\n") {
+        let f = line.split("\t")
+        if f.len() != 2u64 || !quick_name(f[0u64]) || !quick_url(f[1u64]) { continue }
+        let _ = set_quick(mut out, Quick { key: f[0u64].clone(), url: f[1u64].clone() })
+    }
+    out
+}
+
+pub fn load_quicks(home: str) -> Vec<Quick> needs { std.sys.Fs } {
+    if home.is_empty() { return [] }
+    let raw: Vec<u8> = try { std.sys.Fs.read("${home}/atajos")? } catch { _ => [] }
+    parse_quicks(std.text.from_utf8_lossy(raw.view_of()))
+}
+
+/// Whole and swapped, as "costumbres". With nothing to keep there is no file.
+pub fn save_quicks(home: str, list: Vec<Quick>) -> bool needs { std.sys.Fs } {
+    if home.is_empty() { return true }
+    try {
+        let path = "${home}/atajos"
+        if list.is_empty() {
+            if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+        } else {
+            std.sys.Fs.write("${path}.nuevo", std.bytes.of_str(quicks_text(list)))?
+            std.sys.Fs.rename("${path}.nuevo", path)?
+        }
+        true
+    } catch { _ => false }
+}

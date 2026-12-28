@@ -41,7 +41,8 @@ fn accented(line: str) -> bool {
 /// named each in its own, in either one.
 fn stray(t: Tongue, line: str) -> bool {
     // The key of ⌘Y is not the Spanish "y". The test voice writes ⌘ as "???".
-    let said = line.replace("Español", " ").replace("English", " ").replace("⌘Y", " ").replace("???Y", " ")
+    // Nor is the name of a site a word of either.
+    let said = line.replace("Español", " ").replace("English", " ").replace("en.wikipedia.org", " ").replace("⌘Y", " ").replace("???Y", " ")
     if t == Tongue.English && accented(said) { return true }
     let other = if t == Tongue.English { SPANISH } else { ENGLISH }
     for word in words_of_line(said) {
@@ -206,6 +207,7 @@ fn launch_screens(mut out: Vec<str>, t: Tongue) {
         written(mut out, s)
         for h in s.mac.hits { out.push(mac_spoken(t, h, s.mac.home, s.now)) }
     }
+    quick_screens(mut out, t)
     for kind in [MacKind.Sum, MacKind.Command, MacKind.Clip, MacKind.Site, MacKind.Web] {
         out.push(mac_menu(t, kind))
         out.push(mac_kind_word(t, kind))
@@ -241,6 +243,29 @@ fn action_screens(mut out: Vec<str>, t: Tongue) {
     for typed in ["cd", "", "ef", "ab"] {
         let _ = actions_take(mut s, Msg.Query(typed.clone()), mut cmds)
         written(mut out, s)
+    }
+}
+
+/// Web shortcuts: asked for, written, kept and run.
+fn quick_screens(mut out: Vec<str>, t: Tongue) {
+    let asked = say(t, "shortcut", "atajo")
+    for query in ["gh uno", "tr uno", "g", "maps", "mdn https://a.cl/?q={}", "gh https://a.cl/x", "uno https://a.cl/x", "uno https://a.cl/?q={}", "uno", "uno dos", "full https://a.cl/x", asked] {
+        let s = open_at(t, plain_clips())
+        launch_on(mut s)
+        s.turn = Spring { x: 1.0 }
+        s.quicks = [Quick { key: "uno", url: "https://a.cl/?q={}" }]
+        if query.starts_with("full") { for i in 0u64..100u64 { s.quicks.push(Quick { key: "k${i}", url: "https://a.cl" }) } }
+        s.query = query.clone()
+        launch_answer(mut s, MAC_DONE, "")
+        s.size.w = Spring { x: LAUNCH_W }
+        s.size.h = Spring { x: LAUNCH_H }
+        written(mut out, s)
+        for h in s.mac.hits {
+            out.push(mac_spoken(t, h, s.mac.home, s.now))
+            out.push(quick_menu(t, h))
+            out.push(quick_word(t, h))
+            out.push(quick_kind(t, h))
+        }
     }
 }
 

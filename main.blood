@@ -257,6 +257,8 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     s.linger = 2.0
     s.habits = load_habits(home)
     s.favourites = load_favourites(home)
+
+    s.quicks = load_quicks(home)
     s.past.list = load_past(home)
     // The native side writes in the same language: see "native/tongue.m".
     let spoken = tell_tongue(s.tongue)

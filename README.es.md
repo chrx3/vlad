@@ -159,7 +159,8 @@ comandos. Escribe y aprieta Enter:
 | Capturar un área, Capturar toda la pantalla, Copiar texto de la pantalla, Tomar un color | Lo deja en el portapapeles y en el historial |
 | Rodear para buscar | Te deja dibujar alrededor de lo que sea en la pantalla |
 | Bloquear pantalla, Apagar pantalla, Poner en reposo, Historial de copias, Ajustes de Vlad | Lo ejecuta |
-| Cualquier otra cosa | La busca en Google, siempre en la última fila |
+| Un atajo y palabras: `gh vlad`, `yt lofi` | Las busca en ese sitio |
+| Cualquier otra cosa | **Usar “…” con**, al final de la lista: Google, YouTube, Google Maps, Wikipedia o el Diccionario de tu Mac |
 
 ↑ y ↓ (o Tab) eligen, ⌘1 a ⌘9 abren una de las que están a la vista, ⌘Y es la vista
 rápida, ⌘⌥C copia la ruta y Esc borra el texto y después cierra. ⌘C copia la fila elegida
@@ -181,6 +182,13 @@ La calculadora también responde, en español o en inglés y sin enviar nada:
 | Raíces, redondeo, π y otras bases | `raíz de 16`, `redondear 3,7`, `2*pi`, `255 en hex`, `0xff en decimal` |
 | Fechas | `hoy + 45 días`, `días hasta 31 mar`, `días entre 1 ene y 15 mar`, `lunes en 3 semanas` |
 | La hora en otro lugar | `hora en Tokio`, `17:00 Londres en Santiago` |
+
+**Atajos web.** Vlad trae `g` Google, `yt` YouTube, `gh` GitHub, `w` Wikipedia, `maps`
+Google Maps, `tr` Traductor de Google, `ddg` DuckDuckGo y `so` Stack Overflow. Crea los tuyos
+escribiendo una palabra, un espacio y una dirección con `{}` donde van las palabras, como
+`mdn https://developer.mozilla.org/es/search?q={}`, y aprieta Enter; sin `{}` la palabra abre
+esa dirección. Para borrar uno, clic derecho en su fila. Se quedan en tu Mac, y nada de lo que
+escribes se envía hasta que ejecutas una fila web.
 
 Aprende de ti: lo que eliges después de escribir algo sale primero la próxima vez. En
 **Ajustes → General** lo olvidas todo con un botón, y ahí también eliges otro atajo:

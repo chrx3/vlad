@@ -330,6 +330,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   learned there is no file. **[test]**
 - In `favoritos`, beside them, the favorites and aliases of the launcher (see
   §14). With none there is no file. **[test]**
+- In `atajos`, beside them, the web shortcuts of one's own (see §14): the word
+  and the address on each line, 100 at most, written aside and swapped. A broken
+  line is left out, and with none there is no file. **[test]**
 - In `conversiones`, beside them, the last 100 conversions: a line for each with
   when, from, to, how many files, the name and where the results are. Cleared,
   there is no file. **[test]**
@@ -347,6 +350,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   interface: `historial.log`, `ajustes` and its keys and values, `costumbres`,
   `favoritos`,
   `conversiones`,
+  `atajos`, `conversiones`,
   `images/`, `texts/` and `arrastre/`.
 
 ## 10. Accessibility
@@ -542,12 +546,26 @@ checks the ones marked **[test]**; the rest are checked by looking.
   seen. It can turn back halfway. **[test]**
 - Empty: the five last used apps, few enough for commands to show under them
   without scrolling, and the commands. Typing: an address, a sum, the best 7, up
-  to 4 copies, the rest of the Mac and, always last, the web. **[test]**
+  to 4 copies, the rest of the Mac and, always last, **Use “…” with**: Google
+  first, then YouTube, Google Maps, Wikipedia and the Dictionary of macOS, which
+  needs no network and says so. **[test]**
+- A web shortcut is a word, a space and what is looked for: `gh vlad`. Vlad
+  brings `g`, `yt`, `gh`, `w`, `maps`, `tr`, `ddg` and `so`; Wikipedia and the
+  translator follow the language. With words it is the first row, asked for by
+  name, and the row says which site it goes to. The bare word says what it does
+  and opens the site, after the apps that answer. **[test]**
+- A shortcut of one's own has no form: `word https://site/?q={}` offers to save
+  it, and without `{}` it keeps a fixed address. Enter saves, the row says so and
+  the launcher stays. One's own takes the place of Vlad's with that word, and
+  "Delete Shortcut" in its menu brings Vlad's back. Typing "shortcut" says how.
+  **[test]**
+- Only `http` and `https`, with `{}` after the name of the site, and what is
+  typed always goes escaped: nothing typed changes where it leads. **[test]**
 - An address opens as it was typed, with `https://` if it says nothing. Only what
   ends like a site counts: `main.rs` is looked for. **[test]**
 - It learns: what was chosen after typing something comes first the next time,
-  and a change of mind wins after a few times. Copies, sums and the web are not
-  learned. Only what was typed (40 letters at most) and a number for the row are
+  and a change of mind wins after a few times. Copies, sums, the web and what
+  was written to make a shortcut are not learned. Only what was typed (40 letters at most) and a number for the row are
   kept, on this Mac, up to 400; General says how many and forgets them.
   **[test]**
 - Each row says at its end what kind of thing it is; with ⌘ held, its number.
@@ -562,9 +580,10 @@ checks the ones marked **[test]**; the rest are checked by looking.
   With text selected in the field, ⌘C copies that text, as anywhere. **[test]**
 - The shortcut is chosen in General: Space with ⌥, ⌥⇧, ⌃⌥ or ⌘, or none. If
   macOS or another app has it, it says so right there and what to do. **[test]**
-- What is typed leaves the Mac only through the web row or that of an address.
-  While there are results to come the web is never chosen by itself: Enter
-  cannot send a file name out by surprise. **[test]**
+- What is typed leaves the Mac only when a web row or that of an address is
+  run. While there are results to come the web is never chosen by itself: Enter
+  cannot send a file name out by surprise. The one exception is a shortcut's word
+  with words after it, which names its site. **[test]**
 - Commands are a closed list. None deletes anything. **[test]**
   (`tools/check_search.m`)
 - Sums read and write numbers as the language of the interface does. What is not

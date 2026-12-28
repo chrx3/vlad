@@ -155,7 +155,8 @@ Type and press Enter:
 | Take a Screenshot, Take a Full Screenshot, Copy Text from Screen, Pick a Color | Leaves it on the clipboard and in the history |
 | Circle to Search | Lets you draw around anything on the screen |
 | Lock Screen, Turn Off Display, Sleep, Clipboard History, Vlad Settings | Runs it |
-| Anything else | Searches it on Google, always the last row |
+| A shortcut and words: `gh vlad`, `yt lofi` | Searches them on that site |
+| Anything else | **Use “…” with**, at the end of the list: Google, YouTube, Google Maps, Wikipedia or the Dictionary of your Mac |
 
 ↑ and ↓ (or Tab) choose, ⌘1 to ⌘9 open one of those in view, ⌘Y is Quick Look, ⌘⌥C copies
 the path and Esc clears the text and then closes. ⌘C copies the chosen row and leaves the
@@ -177,6 +178,13 @@ The calculator also answers, in English or Spanish and with nothing sent anywher
 | Roots, rounding, π and other bases | `sqrt 16`, `round 3.7`, `2*pi`, `255 in hex`, `0xff in decimal` |
 | Days | `today + 45 days`, `days until 31 mar`, `days between 1 jan and 15 mar`, `monday in 3 weeks` |
 | The time elsewhere | `time in New York`, `5pm london in santiago` |
+
+**Web shortcuts.** Vlad brings `g` Google, `yt` YouTube, `gh` GitHub, `w` Wikipedia,
+`maps` Google Maps, `tr` Google Translate, `ddg` DuckDuckGo and `so` Stack Overflow. Make your
+own by typing a word, a space and an address with `{}` where the words go, such as
+`mdn https://developer.mozilla.org/search?q={}`, and press Enter; without `{}` the word
+opens that address. Right click its row to delete it. They stay on your Mac, and nothing you
+type is sent until you run a web row.
 
 It learns from you: what you choose after typing something comes first the next time.
 **Settings → General** forgets it all with one button, and there you also choose another

@@ -452,6 +452,19 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     shot(move web, "${dir}/59-lanzador-web.png")
     shot(launch_sample("github.com", t), "${dir}/60-lanzador-direccion.png")
     action_shots(dir, t)
+    // Web shortcuts: asked for by name, the bare word and a new one.
+    for (typed, name) in [("gh vlad", "83-atajo"), ("gh", "84-atajo-palabra"), ("mdn https://developer.mozilla.org/search?q={}", "85-atajo-guardar")] {
+        shot(launch_sample(typed, t), "${dir}/${name}.png")
+    }
+    // The end of the list, where the words can be taken to.
+    let end = launch_sample("ca", t)
+    end.screen = Screen { notch_w: 185.0, notch_h: 32.0, vw: 460.0, vh: 320.0, center_x: 230.0, top: 320.0 }
+    settle_all(mut end)
+    rearrange(mut end)
+    launch_move(mut end, Way.Up)
+    settle_all(mut end)
+    end.scroll.x = end.scroll_goal
+    shot(move end, "${dir}/86-usar-con-minimo.png")
     // On the way from the history: the field first goes down and then widens.
     for (at, name) in [(0.3f32, "61-lanzador-bajando"), (0.65f32, "62-lanzador-ensanchando")] {
         let way = launch_sample("", t)

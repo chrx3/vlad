@@ -19,6 +19,7 @@ uint64_t vlad_mac_run(const uint8_t *what, size_t n);
 int vlad_can_lock(void);
 uint64_t vlad_hotkey_used(uint64_t code, uint64_t held);
 NSURL *vlad_mac_target(NSString *path);
+NSURL *vlad_openable(NSString *text);
 NSString *vlad_mac_escape(NSString *word);
 uint64_t vlad_heard(uint64_t *out, size_t cap);
 
@@ -108,7 +109,9 @@ static int drawn(NSString *name) {
 // The launcher. Its commands are never run here: they would lock this Mac.
 static void launcher(void) {
     int blank = 0;
-    for (NSString *name in @[@"doc.on.clipboard", @"gearshape", @"lock", @"display", @"moon", @"doc.on.doc", @"link", @"paintpalette", @"equal", @"globe", @"safari"]) {
+    for (NSString *name in @[@"doc.on.clipboard", @"gearshape", @"lock", @"display", @"moon", @"doc.on.doc", @"link", @"paintpalette", @"equal", @"globe", @"safari",
+        @"play.rectangle", @"chevron.left.forwardslash.chevron.right", @"book.closed", @"map", @"character.bubble",
+        @"magnifyingglass", @"text.bubble", @"character.book.closed", @"checkmark", @"plus"]) {
         int solid = drawn([@"symbol:" stringByAppendingString:name]);
         // The veil behind is faint: what is solid is the symbol.
         if (solid < 40 || solid > 1600) { blank++; printf("     %s: %d\n", name.UTF8String, solid); }
@@ -117,6 +120,10 @@ static void launcher(void) {
     check(drawn(@"app:com.apple.finder") > 400, "an app is drawn by its bundle");
     check(drawn(@"app:com.example.nobody") == 0, "one that is not on this Mac has no icon");
     check(vlad_can_lock(), "this system can lock the screen");
+    check(vlad_openable(@"dict://hello%20world") && vlad_openable(@"dict://cami%C3%B3n") && vlad_openable(@"https://vlad.example"), "the Dictionary and the web can be opened");
+    BOOL other = NO;
+    for (NSString *no in @[@"dict://", @"dict://a b", @"dict://a/b", @"DICT://a", @"file:///etc/passwd", @"javascript:alert(1)", @"x-dictionary:d:a", @"vlad://x"]) other |= vlad_openable(no) != nil;
+    check(!other, "and nothing else");
     check(!vlad_mac_run((const uint8_t *)"rm", 2) && !vlad_mac_run(NULL, 0), "nothing but its commands is run");
     // Spotlight's depends on this Mac; nobody has this one.
     printf("     Command + Space is %s\n", vlad_hotkey_used(49, 8) ? "of macOS" : "free");
