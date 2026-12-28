@@ -326,7 +326,7 @@ pub fn launch_compose(mut s: State) -> f32 {
     }
     add_deeds(mut s)
     let order = mac_order(s)
-    if sum_of(t, typed) is .Some(sum) {
+    if sum_of(t, typed, when_of(s)) is .Some(sum) {
         let at = add_own(mut s, MacHit {
             key: mac_key("vlad:sum"), kind: MacKind.Sum, name: sum.answer.clone(), path: sum.answer.clone(), icon: "symbol:equal", about: sum.said.clone()
         })

@@ -23,7 +23,30 @@ pub fn feed_mac(mut s: State) -> bool needs { Native } {
         }
     }
     if !roomy(s) && !s.mac.hits.is_empty() { mac_reset(mut s) }
+    if feed_zones(mut s) { new = true }
     new
+}
+
+/// Asks the system how far from UTC are the places of the question in the field,
+/// once for each question and hour. Says whether there is something new to draw.
+fn feed_zones(mut s: State) -> bool needs { Native } {
+    if !s.launch || (s.zones.seen == s.query && s.zones.hour == s.now / 3600000u64) { return false }
+    s.zones.seen = s.query.clone()
+    s.zones.hour = s.now / 3600000u64
+    let .Some(ask) = clock_ask(s.tongue, s.query) else { return false }
+    // The hour it tells is the one of now.
+    s.now = Native.now()
+    s.zones.hour = s.now / 3600000u64
+    let reads = clock_reads(ask, s.now)
+    let from = Native.zone(std.bytes.of_str(ask.from), reads, 1u64)
+    let to = Native.zone(std.bytes.of_str(ask.to), clock_moment(reads, from.to_i64() - 1440i64), 0u64)
+    // A zone this Mac does not know has no row.
+    if from == 0u64 || to == 0u64 { return false }
+    s.zones.from = from.to_i64() - 1440i64
+    s.zones.to = to.to_i64() - 1440i64
+    s.zones.asked = clock_key(ask, s.now)
+    mac_show(mut s)
+    true
 }
 
 /// Takes in the latest results. Says whether there is something new to draw.

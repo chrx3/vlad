@@ -1,0 +1,502 @@
+namespace vlad
+
+// What the calculator answers about days and about the clock of other places.
+// Days are those since 1970 on the clock of the history, and what a place is
+// ahead of UTC comes from outside (see "native/clock.m"), so that all of it is
+// the same on any day and on any Mac. Pure.
+
+/// What these answers need from outside.
+pub struct When {
+    /// The clock on the wall, counted like UTC: "State.now". 0 is not known.
+    now: u64 = 0u64
+    zones: Zones = Zones {}
+}
+
+/// How far from UTC are the places of a question, as the system said.
+pub struct Zones {
+    /// What was in the field when they were asked for, and in which hour.
+    seen: str = ""
+    hour: u64 = 0u64
+    /// The question they are for: see "clock_key".
+    asked: str = ""
+    /// Minutes ahead of UTC where the time is given, and where it is wanted.
+    from: i64 = 0i64
+    to: i64 = 0i64
+}
+
+pub fn when_of(s: State) -> When {
+    When { now: s.now, zones: Zones { asked: s.zones.asked.clone(), from: s.zones.from, to: s.zones.to } }
+}
+
+// ---- the calendar ----
+
+/// The last day it goes to, the end of year 9999.
+const DAYS_MOST: u64 = 2932896u64
+
+/// The number of days since 1970 of a date from then on: "civil" the other way.
+fn days_of(y: u64, m: u64, d: u64) -> u64 {
+    let year = if m <= 2u64 { y - 1u64 } else { y }
+    let era = year / 400u64
+    let yoe = year - era * 400u64
+    let mp = if m > 2u64 { m - 3u64 } else { m + 9u64 }
+    let doy = (153u64 * mp + 2u64) / 5u64 + d - 1u64
+    era * 146097u64 + yoe * 365u64 + yoe / 4u64 - yoe / 100u64 + doy - 719468u64
+}
+
+fn month_days(y: u64, m: u64) -> u64 {
+    let next = if m == 12u64 { days_of(y + 1u64, 1u64, 1u64) } else { days_of(y, m + 1u64, 1u64) }
+    next - days_of(y, m, 1u64)
+}
+
+/// The same day some months later, or the last one of a shorter month.
+fn months_on(day: u64, months: i64) -> Option<u64> {
+    let (y, m, d) = civil(day)
+    let all = y.to_i64() * 12i64 + m.to_i64() - 1i64 + months
+    if all < 1970i64 * 12i64 || all > 9999i64 * 12i64 + 11i64 { return .None }
+    let year = (all / 12i64).to_u64()
+    let month = (all % 12i64).to_u64() + 1u64
+    .Some(days_of(year, month, std.num.min(d, month_days(year, month))))
+}
+
+/// "Thursday, February 11, 2027" or "Jueves, 11 de febrero de 2027".
+fn long_date(t: Tongue, day: u64) -> str {
+    let (y, m, d) = civil(day)
+    let week = (day + 4u64) % 7u64
+    if t == Tongue.English {
+        let names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        return "${names[week]}, ${months[m - 1u64]} ${d}, ${y}"
+    }
+    let names = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+    let months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+    "${names[week]}, ${d} de ${months[m - 1u64]} de ${y}"
+}
+
+/// The word is the "n"th of one of the lists, or 0.
+fn placed(word: str, lists: [str]) -> u64 {
+    for i in 0u64..lists.len {
+        for w in lists[i].split(" ") { if w == word { return i + 1u64 } }
+    }
+    0u64
+}
+
+fn month_named(word: str) -> u64 {
+    placed(word, [
+        "january jan enero ene", "february feb febrero", "march mar marzo", "april apr abril abr", "may mayo", "june jun junio"
+        "july jul julio", "august aug agosto ago", "september sep sept septiembre setiembre", "october oct octubre"
+        "november nov noviembre", "december dec diciembre dic"
+    ])
+}
+
+/// Monday is 1.
+fn weekday_named(word: str) -> u64 {
+    placed(word, ["monday lunes", "tuesday martes", "wednesday miercoles", "thursday jueves", "friday viernes", "saturday sabado", "sunday domingo"])
+}
+
+/// A whole number of a few digits, as a day or a year is written.
+fn short_whole(word: str) -> Option<u64> {
+    if word.len() > 6u64 || !all_digits(word) { return .None }
+    .Some(number(word))
+}
+
+/// A date as it was written. Without a year it is not yet a day.
+@derive(Copy)
+struct TypedDate {
+    /// Known already: today, tomorrow or yesterday.
+    day: Option<u64>
+    y: u64
+    m: u64
+    d: u64
+}
+
+/// "31 mar", "31 de marzo de 2027", "March 31, 2027", "2027-03-31" or "today".
+fn typed_date(w: Vec<str>, from: u64, to: u64, today: u64) -> Option<TypedDate> {
+    let p: Vec<str> = []
+    for i in from..to {
+        let word = w[i].clone()
+        // What a date is said with and means nothing to it.
+        if placed(word, ["el the de del of st nd rd th º"]) == 0u64 { p.push(word) }
+    }
+    if p.len() == 1u64 {
+        let near = placed(p[0u64], ["yesterday ayer", "today hoy", "tomorrow manana"])
+        if near == 0u64 { return .None }
+        return .Some(TypedDate { day: .Some(today + near - 2u64), y: 0u64, m: 0u64, d: 0u64 })
+    }
+    let y = 0u64
+    let m = 0u64
+    let d = 0u64
+    if p.len() == 5u64 && p[1u64] == "-" && p[3u64] == "-" && p[0u64].len() == 4u64 {
+        y = short_whole(p[0u64]) ?? 0u64
+        m = short_whole(p[2u64]) ?? 0u64
+        d = short_whole(p[4u64]) ?? 0u64
+    } else if p.len() == 2u64 || p.len() == 3u64 {
+        let first = month_named(p[0u64])
+        m = if first > 0u64 { first } else { month_named(p[1u64]) }
+        d = short_whole(p[if first > 0u64 { 1u64 } else { 0u64 }]) ?? 0u64
+        if p.len() == 3u64 {
+            y = short_whole(p[2u64]) ?? 0u64
+            if y == 0u64 { return .None }
+        }
+    }
+    if m == 0u64 || m > 12u64 || d == 0u64 || d > 31u64 || (y != 0u64 && (y < 1970u64 || y > 9999u64)) { return .None }
+    // Of a leap year, as long as which one is not known.
+    if d > month_days(if y == 0u64 { 2000u64 } else { y }, m) { return .None }
+    .Some(TypedDate { day: .None, y, m, d })
+}
+
+/// The day it means: without a year, the next one from "from" on, or the last
+/// one up to it. 29 February has to be looked for.
+fn day_of(date: TypedDate, from: u64, forward: bool) -> Option<u64> {
+    if date.day is .Some(day) { return .Some(day) }
+    if date.y != 0u64 { return .Some(days_of(date.y, date.m, date.d)) }
+    let (year, _m, _d) = civil(from)
+    for i in 0u64..9u64 {
+        let y = if forward { year + i } else { year - i }
+        if date.d > month_days(y, date.m) { continue }
+        let day = days_of(y, date.m, date.d)
+        if (forward && day >= from) || (!forward && day <= from) { return .Some(day) }
+    }
+    .None
+}
+
+fn days_words(t: Tongue, n: u64) -> str { say(t, counted(n, "day", "days"), counted(n, "día", "días")) }
+
+/// "days until 31 mar", "días desde 1 ene" and "días entre 1 ene y 15 mar".
+fn days_between(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
+    let from = 0u64
+    if w.len() > 2u64 && w[0u64] == "how" && w[1u64] == "many" { from = 2u64 }
+    if w.len() > 1u64 && (w[0u64] == "cuantos" || w[0u64] == "cuantas") { from = 1u64 }
+    if w.len() < from + 3u64 || placed(w[from], ["days dias"]) == 0u64 { return .None }
+    from += 1u64
+    if w[from] == "faltan" || w[from] == "left" { from += 1u64 }
+    if w.len() < from + 2u64 { return .None }
+    let word = w[from].clone()
+    from += 1u64
+    if placed(word, ["between entre from desde de"]) > 0u64 {
+        for mid in from + 1u64..w.len() {
+            if placed(w[mid], ["and y to hasta a al"]) == 0u64 { continue }
+            let .Some(a) = typed_date(w, from, mid, today) else { continue }
+            let .Some(b) = typed_date(w, mid + 1u64, w.len(), today) else { continue }
+            let .Some(first) = day_of(a, days_of(civil(today).0, 1u64, 1u64), true) else { return .None }
+            // "15 dic y 10 ene" goes over the end of the year.
+            let .Some(last) = day_of(b, if b.y == 0u64 { first } else { today }, true) else { return .None }
+            let n = if last >= first { last - first } else { first - last }
+            return .Some(Sum { said: "${long_date(t, first)} → ${long_date(t, last)}", answer: days_words(t, n) })
+        }
+    }
+    let since = placed(word, ["since desde"]) > 0u64
+    if !since && placed(word, ["until till to before hasta para"]) == 0u64 { return .None }
+    let .Some(date) = typed_date(w, from, w.len(), today) else { return .None }
+    let .Some(day) = day_of(date, today, !since) else { return .None }
+    if (since && day > today) || (!since && day < today) { return .None }
+    let said = if since { say(t, "since ${long_date(t, day)}", "desde el ${long_date(t, day)}") } else { say(t, "until ${long_date(t, day)}", "hasta el ${long_date(t, day)}") }
+    .Some(Sum { said, answer: days_words(t, if since { today - day } else { day - today }) })
+}
+
+/// Days, weeks, months or years, from 1 to 4.
+fn span_named(word: str) -> u64 {
+    placed(word, ["day days dia dias d", "week weeks wk wks semana semanas sem", "month months mes meses", "year years ano anos"])
+}
+
+fn span_words(t: Tongue, span: u64, n: u64) -> str {
+    let one = ["day", "week", "month", "year", "día", "semana", "mes", "año"]
+    let many = ["days", "weeks", "months", "years", "días", "semanas", "meses", "años"]
+    let i = span - 1u64 + if t == Tongue.Spanish { 4u64 } else { 0u64 }
+    counted(n, one[i], many[i])
+}
+
+/// "hoy + 45 días" or "31 mar - 2 weeks".
+fn days_on(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
+    // Where the first sign is that a number and a length of time follow.
+    let at = 0u64
+    for i in 1u64..w.len() {
+        if i + 2u64 < w.len() && (w[i] == "+" || w[i] == "-") && span_named(w[i + 2u64]) > 0u64 {
+            at = i
+            break
+        }
+    }
+    if at == 0u64 || (w.len() - at) % 3u64 != 0u64 { return .None }
+    let .Some(date) = typed_date(w, 0u64, at, today) else { return .None }
+    let .Some(start) = day_of(date, today, true) else { return .None }
+    let said = if date.day is .Some(day) && day == today { say(t, "today", "hoy") } else { long_date(t, start) }
+    let day = start
+    let i = at
+    while i < w.len() {
+        let back = w[i] == "-"
+        if !back && w[i] != "+" { return .None }
+        let .Some(n) = short_whole(w[i + 1u64]) else { return .None }
+        let span = span_named(w[i + 2u64])
+        if span == 0u64 { return .None }
+        if span <= 2u64 {
+            let by = if span == 1u64 { n } else { n * 7u64 }
+            if (back && by > day) || (!back && by > DAYS_MOST - day) { return .None }
+            day = if back { day - by } else { day + by }
+        } else {
+            let by = n.to_i64() * if span == 3u64 { 1i64 } else { 12i64 }
+            let .Some(moved) = months_on(day, if back { 0i64 - by } else { by }) else { return .None }
+            day = moved
+        }
+        said.push(if back { " − " } else { " + " })
+        said.push(span_words(t, span, n))
+        i += 3u64
+    }
+    .Some(Sum { said, answer: long_date(t, day) })
+}
+
+/// "lunes en 3 semanas": that day of the week that many weeks from now.
+fn weekday_on(t: Tongue, w: Vec<str>, today: u64) -> Option<Sum> {
+    let n = w.len()
+    let at = if n > 0u64 && placed(w[0u64], ["el the"]) > 0u64 { 1u64 } else { 0u64 }
+    if n < at + 4u64 || n > at + 5u64 { return .None }
+    let wanted = weekday_named(w[at])
+    let within = if n == at + 5u64 { w[at + 1u64] == "dentro" && w[at + 2u64] == "de" } else { n == at + 4u64 && placed(w[at + 1u64], ["in en"]) > 0u64 }
+    if wanted == 0u64 || !within || span_named(w[n - 1u64]) != 2u64 { return .None }
+    let .Some(weeks) = short_whole(w[n - 2u64]) else { return .None }
+    if weeks == 0u64 || weeks > 5200u64 { return .None }
+    let then = today + weeks * 7u64
+    let day = then - (then + 3u64) % 7u64 + wanted - 1u64
+    let name = long_date(t, day).split(",")[0u64].clone()
+    let said = say(t, "${name} in ${span_words(t, 2u64, weeks)}", "${name} en ${span_words(t, 2u64, weeks)}")
+    .Some(Sum { said, answer: long_date(t, day) })
+}
+
+// ---- the clock of other places ----
+
+/// A place, by its zone in the database of IANA.
+struct City {
+    zone: str
+    english: str
+    spanish: str
+    /// Other ways of calling it, one to each "|".
+    also: str = ""
+}
+
+fn city(zone: str, english: str, spanish: str, also: str = "") -> City {
+    City { zone: zone.clone(), english: english.clone(), spanish: spanish.clone(), also: also.clone() }
+}
+
+fn cities() -> Vec<City> {
+    [
+        city("America/Santiago", "Santiago", "Santiago", "santiago de chile|chile|valparaiso|concepcion|antofagasta")
+        city("America/Punta_Arenas", "Punta Arenas", "Punta Arenas")
+        city("Pacific/Easter", "Easter Island", "Isla de Pascua", "rapa nui")
+        city("America/Argentina/Buenos_Aires", "Buenos Aires", "Buenos Aires", "argentina")
+        city("America/Argentina/Cordoba", "Córdoba", "Córdoba")
+        city("America/Montevideo", "Montevideo", "Montevideo", "uruguay")
+        city("America/Asuncion", "Asunción", "Asunción", "paraguay")
+        city("America/La_Paz", "La Paz", "La Paz", "santa cruz|bolivia")
+        city("America/Lima", "Lima", "Lima", "peru")
+        city("America/Guayaquil", "Quito", "Quito", "guayaquil|ecuador")
+        city("America/Bogota", "Bogotá", "Bogotá", "medellin|cali|colombia")
+        city("America/Caracas", "Caracas", "Caracas", "venezuela")
+        city("America/Panama", "Panama City", "Ciudad de Panamá", "panama")
+        city("America/Costa_Rica", "San José", "San José", "costa rica")
+        city("America/Managua", "Managua", "Managua", "nicaragua")
+        city("America/Tegucigalpa", "Tegucigalpa", "Tegucigalpa", "honduras")
+        city("America/El_Salvador", "San Salvador", "San Salvador", "el salvador")
+        city("America/Guatemala", "Guatemala City", "Ciudad de Guatemala", "guatemala")
+        city("America/Mexico_City", "Mexico City", "Ciudad de México", "mexico|cdmx|guadalajara")
+        city("America/Monterrey", "Monterrey", "Monterrey")
+        city("America/Cancun", "Cancún", "Cancún")
+        city("America/Tijuana", "Tijuana", "Tijuana")
+        city("America/Havana", "Havana", "La Habana", "habana|cuba")
+        city("America/Santo_Domingo", "Santo Domingo", "Santo Domingo")
+        city("America/Puerto_Rico", "San Juan", "San Juan", "puerto rico")
+        city("America/Sao_Paulo", "São Paulo", "São Paulo", "rio|rio de janeiro|brasilia|brazil|brasil")
+        city("America/New_York", "New York", "Nueva York", "nyc|washington|boston|miami|atlanta")
+        city("America/Chicago", "Chicago", "Chicago", "houston|dallas|austin")
+        city("America/Denver", "Denver", "Denver")
+        city("America/Phoenix", "Phoenix", "Phoenix")
+        city("America/Los_Angeles", "Los Angeles", "Los Ángeles", "san francisco|seattle|las vegas")
+        city("America/Anchorage", "Anchorage", "Anchorage", "alaska")
+        city("Pacific/Honolulu", "Honolulu", "Honolulu", "hawaii|hawai")
+        city("America/Toronto", "Toronto", "Toronto", "montreal|ottawa")
+        city("America/Vancouver", "Vancouver", "Vancouver")
+        city("Europe/London", "London", "Londres", "uk")
+        city("Europe/Dublin", "Dublin", "Dublín")
+        city("Europe/Lisbon", "Lisbon", "Lisboa")
+        city("Europe/Madrid", "Madrid", "Madrid", "barcelona|spain|espana")
+        city("Europe/Paris", "Paris", "París")
+        city("Europe/Brussels", "Brussels", "Bruselas")
+        city("Europe/Amsterdam", "Amsterdam", "Ámsterdam")
+        city("Europe/Berlin", "Berlin", "Berlín", "munich|frankfurt|hamburg")
+        city("Europe/Zurich", "Zurich", "Zúrich", "geneva|ginebra")
+        city("Europe/Rome", "Rome", "Roma", "milan")
+        city("Europe/Vienna", "Vienna", "Viena")
+        city("Europe/Prague", "Prague", "Praga")
+        city("Europe/Warsaw", "Warsaw", "Varsovia")
+        city("Europe/Budapest", "Budapest", "Budapest")
+        city("Europe/Stockholm", "Stockholm", "Estocolmo")
+        city("Europe/Oslo", "Oslo", "Oslo")
+        city("Europe/Copenhagen", "Copenhagen", "Copenhague")
+        city("Europe/Helsinki", "Helsinki", "Helsinki")
+        city("Europe/Athens", "Athens", "Atenas")
+        city("Europe/Bucharest", "Bucharest", "Bucarest")
+        city("Europe/Istanbul", "Istanbul", "Estambul")
+        city("Europe/Kyiv", "Kyiv", "Kiev")
+        city("Europe/Moscow", "Moscow", "Moscú")
+        city("Africa/Casablanca", "Casablanca", "Casablanca")
+        city("Africa/Lagos", "Lagos", "Lagos")
+        city("Africa/Cairo", "Cairo", "El Cairo")
+        city("Africa/Nairobi", "Nairobi", "Nairobi")
+        city("Africa/Johannesburg", "Johannesburg", "Johannesburgo", "cape town|ciudad del cabo")
+        city("Asia/Jerusalem", "Jerusalem", "Jerusalén", "tel aviv")
+        city("Asia/Riyadh", "Riyadh", "Riad")
+        city("Asia/Qatar", "Doha", "Doha")
+        city("Asia/Dubai", "Dubai", "Dubái", "abu dhabi")
+        city("Asia/Tehran", "Tehran", "Teherán")
+        city("Asia/Karachi", "Karachi", "Karachi")
+        city("Asia/Kolkata", "Mumbai", "Bombay", "delhi|new delhi|nueva delhi|bangalore|kolkata|calcuta|india")
+        city("Asia/Dhaka", "Dhaka", "Daca")
+        city("Asia/Bangkok", "Bangkok", "Bangkok")
+        city("Asia/Jakarta", "Jakarta", "Yakarta")
+        city("Asia/Singapore", "Singapore", "Singapur")
+        city("Asia/Kuala_Lumpur", "Kuala Lumpur", "Kuala Lumpur")
+        city("Asia/Hong_Kong", "Hong Kong", "Hong Kong")
+        city("Asia/Shanghai", "Shanghai", "Shanghái", "beijing|pekin|china")
+        city("Asia/Taipei", "Taipei", "Taipéi")
+        city("Asia/Manila", "Manila", "Manila")
+        city("Asia/Seoul", "Seoul", "Seúl")
+        city("Asia/Tokyo", "Tokyo", "Tokio", "osaka|japan|japon")
+        city("Australia/Perth", "Perth", "Perth")
+        city("Australia/Brisbane", "Brisbane", "Brisbane")
+        city("Australia/Sydney", "Sydney", "Sídney", "melbourne|canberra")
+        city("Pacific/Auckland", "Auckland", "Auckland", "new zealand|nueva zelanda")
+        city("UTC", "UTC", "UTC", "gmt")
+    ]
+}
+
+/// A place of a question: its zone and its name in the language of the interface.
+struct ClockPlace {
+    zone: str
+    name: str
+}
+
+fn plain_name(name: str) -> str { words_between(calc_words(name), 0u64, calc_words(name).len()) }
+
+fn clock_place(t: Tongue, all: Vec<City>, w: Vec<str>, from: u64, to: u64) -> Option<ClockPlace> {
+    let typed = words_between(w, from, to)
+    if typed.is_empty() { return .None }
+    for c in all {
+        let found = plain_name(c.english) == typed || plain_name(c.spanish) == typed
+        if !found && !c.also.split("|").contains(typed) { continue }
+        // Told by another name, it keeps the one it was told by.
+        let name = say(t, c.english, c.spanish)
+        return .Some(ClockPlace { zone: c.zone.clone(), name })
+    }
+    .None
+}
+
+/// The minutes of the day of "17:00", "5pm", "5:30 p.m." or "17h", and how many
+/// words it took. A number alone is not a time.
+fn time_at(w: Vec<str>) -> Option<(u64, u64)> {
+    if w.len() < 2u64 { return .None }
+    let parts = w[0u64].split(":")
+    if parts.len() > 2u64 || parts[0u64].len() > 2u64 { return .None }
+    let .Some(h) = short_whole(parts[0u64]) else { return .None }
+    let m = 0u64
+    if parts.len() == 2u64 {
+        if parts[1u64].len() != 2u64 { return .None }
+        m = short_whole(parts[1u64]) ?? 60u64
+    }
+    if m >= 60u64 { return .None }
+    let half = placed(w[1u64], ["am a.m", "pm p.m"])
+    if half > 0u64 {
+        if h == 0u64 || h > 12u64 { return .None }
+        return .Some(((h % 12u64 + if half == 2u64 { 12u64 } else { 0u64 }) * 60u64 + m, 2u64))
+    }
+    if h > 23u64 { return .None }
+    if placed(w[1u64], ["h hrs"]) > 0u64 { return .Some((h * 60u64 + m, 2u64)) }
+    if parts.len() == 2u64 { return .Some((h * 60u64 + m, 1u64)) }
+    .None
+}
+
+/// A question about the clock of a place.
+pub struct ClockAsk {
+    /// Zones of IANA; "" is where the Mac is.
+    from: str
+    to: str
+    /// The names of both, as they are said.
+    from_name: str
+    to_name: str
+    /// The minute of the day that is asked about, or now.
+    at: Option<u64>
+}
+
+const TIME_IN: [str; 9] = [
+    "time in", "current time in", "what time is it in", "hora en", "hora de", "la hora en", "que hora es en", "hora actual en", "que hora hay en",
+]
+
+/// "hora en Tokio", "time in New York" or "5pm london in santiago".
+pub fn clock_ask(t: Tongue, text: str) -> Option<ClockAsk> {
+    let w = calc_words(bare_question(text))
+    if w.len() < 2u64 { return .None }
+    for lead in TIME_IN {
+        let n = lead.split(" ").len()
+        if w.len() <= n || words_between(w, 0u64, n) != lead { continue }
+        let .Some(there) = clock_place(t, cities(), w, n, w.len()) else { return .None }
+        return .Some(ClockAsk { from: "", to: there.zone.clone(), from_name: "", to_name: there.name.clone(), at: .None })
+    }
+    let .Some((minute, took)) = time_at(w) else { return .None }
+    let start = took
+    if start < w.len() && placed(w[start], ["in en de"]) > 0u64 { start += 1u64 }
+    if w.len() < start + 3u64 { return .None }
+    let all = cities()
+    for mid in start + 1u64..w.len() - 1u64 {
+        if placed(w[mid], ["in en a to"]) == 0u64 { continue }
+        let .Some(here) = clock_place(t, all, w, start, mid) else { continue }
+        let .Some(there) = clock_place(t, all, w, mid + 1u64, w.len()) else { continue }
+        return .Some(ClockAsk { from: here.zone.clone(), to: there.zone.clone(), from_name: here.name.clone(), to_name: there.name.clone(), at: .Some(minute) })
+    }
+    .None
+}
+
+/// What the offsets are for: the places, the time and the day.
+pub fn clock_key(ask: ClockAsk, now: u64) -> str {
+    let at = if ask.at is .Some(m) { "${m}" } else { "now" }
+    "${ask.from}\t${ask.to}\t${at}\t${now / DAY}"
+}
+
+/// The moment the offset of the first place is wanted for: what its clock reads,
+/// or now on the clock of the Mac.
+pub fn clock_reads(ask: ClockAsk, now: u64) -> u64 {
+    if ask.at is .Some(m) { now / DAY * DAY + m * 60000u64 } else { now }
+}
+
+/// The moment itself, once it is known what the first place is ahead of UTC.
+pub fn clock_moment(reads: u64, ahead: i64) -> u64 { (reads.to_i64() - ahead * 60000i64).to_u64() }
+
+fn clock_answer(t: Tongue, ask: ClockAsk, when: When) -> Option<Sum> {
+    let z = when.zones
+    if z.asked != clock_key(ask, when.now) { return .None }
+    let reads = clock_reads(ask, when.now)
+    let there = (clock_moment(reads, z.from).to_i64() + z.to * 60000i64).to_u64()
+    let day = there / DAY
+    let here = reads / DAY
+    let other = if day == here {
+        ""
+    } else if ask.at is .None {
+        if day > here { say(t, ", tomorrow", ", mañana") } else { say(t, ", yesterday", ", ayer") }
+    } else if day > here {
+        say(t, ", the next day", ", al día siguiente")
+    } else {
+        say(t, ", the day before", ", el día anterior")
+    }
+    let said = if ask.at is .Some(m) {
+        "${hour(m * 60000u64)} ${ask.from_name} → ${ask.to_name}${other}"
+    } else {
+        say(t, "Time in ${ask.to_name}${other}", "Hora en ${ask.to_name}${other}")
+    }
+    .Some(Sum { said, answer: hour(there) })
+}
+
+/// The answer to a question of days or of the clock.
+pub fn asked_of_time(t: Tongue, text: str, when: When) -> Option<Sum> {
+    if when.now == 0u64 { return .None }
+    if clock_ask(t, text) is .Some(ask) { return clock_answer(t, ask, when) }
+    let w = calc_words(text)
+    let today = when.now / DAY
+    if days_between(t, w, today) is .Some(sum) { return .Some(sum) }
+    if days_on(t, w, today) is .Some(sum) { return .Some(sum) }
+    weekday_on(t, w, today)
+}

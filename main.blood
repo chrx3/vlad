@@ -19,6 +19,7 @@ extern service Native {
     fn shade(at: [f32]) -> u64 = "vlad_shade";
     fn scale() -> u64 = "vlad_scale";
     fn now() -> u64 = "vlad_now";
+    fn zone(name: [u8], when: u64, wall: u64) -> u64 = "vlad_zone";
     fn home(mut out: [u8]) -> u64 = "vlad_home";
     fn watch() -> i32 = "vlad_watch";
     fn pause(on: u64) -> u64 = "vlad_pause";

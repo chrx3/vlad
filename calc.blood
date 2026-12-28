@@ -1,7 +1,9 @@
 namespace vlad
 
-// The sums the launcher answers: what was typed, read as arithmetic. Numbers are
-// read and written as in the language of the interface: 1,234.5 or 1.234,5. Pure.
+// The sums the launcher answers: what was typed, read as arithmetic, or else as
+// a question in words (units.blood) or about days and hours (dates.blood).
+// Numbers are read and written as in the language of the interface: 1,234.5 or
+// 1.234,5. Pure.
 
 pub struct Sum {
     /// What was understood: "1250 × 2".
@@ -90,9 +92,71 @@ fn read_number(mut r: Reader) -> f64 fails { std.Malformed } {
     std.num.parse_f64(text)?
 }
 
+fn is_letter(c: u32) -> bool {
+    let small = fold_char(c)
+    small >= 97u32 && small <= 122u32
+}
+
+/// Takes a word, however it is written, if it is next and ends there.
+fn took(mut r: Reader, word: str) -> bool {
+    let _ = ahead(mut r)
+    let i = r.at
+    for ch in word.chars() {
+        let c: u32 = ch
+        if i >= r.ch.len() || fold_char(r.ch[i]) != c { return false }
+        i += 1u64
+    }
+    if i < r.ch.len() && is_letter(r.ch[i]) { return false }
+    r.at = i
+    true
+}
+
+/// The square root of what follows: "√16", "sqrt(16)" or "raíz de 16".
+fn read_root(mut r: Reader) -> f64 fails { std.Malformed } {
+    r.said.push("√")
+    r.signs += 1u64
+    let v = plain_of(read_value(mut r)?)
+    if v < 0.0 { fail std.Malformed { at: r.at } }
+    std.f64.sqrt(v)
+}
+
+/// "round 3.7" or "redondear(10/3)". Without brackets, only what has decimals:
+/// "round 2" is more likely a name.
+fn read_round(mut r: Reader, word: str) -> f64 fails { std.Malformed } {
+    r.said.push(word)
+    let bare = ahead(mut r) != 40u32
+    if bare { r.said.push(" ") }
+    r.signs += 1u64
+    let v = plain_of(read_value(mut r)?)
+    let size = if v < 0.0 { 0.0 - v } else { v }
+    if bare && std.f64.floor(size) == size { fail std.Malformed { at: r.at } }
+    let out = std.f64.floor(size + 0.5)
+    if v < 0.0 { 0.0 - out } else { out }
+}
+
 fn read_value(mut r: Reader) -> Part fails { std.Malformed } {
     let v: f64 = 0.0
-    if ahead(mut r) == 40u32 {
+    let c = ahead(mut r)
+    if c == 8730u32 || took(mut r, "sqrt") {
+        if c == 8730u32 { r.at += 1u64 }
+        v = read_root(mut r)?
+    } else if took(mut r, "raiz") {
+        let _ = took(mut r, "cuadrada")
+        let _ = took(mut r, "de")
+        v = read_root(mut r)?
+    } else if took(mut r, "square") {
+        if !took(mut r, "root") { fail std.Malformed { at: r.at } }
+        let _ = took(mut r, "of")
+        v = read_root(mut r)?
+    } else if took(mut r, "round") {
+        v = read_round(mut r, "round")?
+    } else if took(mut r, "redondear") {
+        v = read_round(mut r, "redondear")?
+    } else if c == 960u32 || took(mut r, "pi") {
+        if c == 960u32 { r.at += 1u64 }
+        r.said.push("π")
+        v = std.f64.PI
+    } else if c == 40u32 {
         r.at += 1u64
         r.said.push("(")
         v = plain_of(read_sum(mut r)?)
@@ -247,8 +311,18 @@ fn dated(text: str) -> bool {
 }
 
 /// The answer to what was typed, if it is a sum and nothing else.
-pub fn sum_of(t: Tongue, text: str) -> Option<Sum> {
-    if text.len() > SUM_MOST || dated(text.trim()) { return .None }
+fn worked(t: Tongue, text: str) -> Option<Sum> {
+    let r = reader_of(t, text)
+    // "2+2=" asks for the same.
+    while !r.ch.is_empty() && r.ch[r.ch.len() - 1u64] == 32u32 { let _ = try { let _gone = r.ch.pop()?; true } catch { _ => false } }
+    if !r.ch.is_empty() && r.ch[r.ch.len() - 1u64] == 61u32 { let _ = try { let _gone = r.ch.pop()?; true } catch { _ => false } }
+    let got = try { read_sum(mut r)? } catch { _ => return .None }
+    if ahead(mut r) != 0u32 || r.signs == 0u64 { return .None }
+    let .Some(answer) = number_words(t, plain_of(got)) else { return .None }
+    .Some(Sum { said: r.said.clone(), answer })
+}
+
+fn reader_of(t: Tongue, text: str) -> Reader {
     let r = Reader {}
     if t == Tongue.Spanish {
         r.point = 44u32
@@ -258,11 +332,39 @@ pub fn sum_of(t: Tongue, text: str) -> Option<Sum> {
         let c: u32 = ch
         r.ch.push(c)
     }
-    // "2+2=" asks for the same.
-    while !r.ch.is_empty() && r.ch[r.ch.len() - 1u64] == 32u32 { let _ = try { let _gone = r.ch.pop()?; true } catch { _ => false } }
-    if !r.ch.is_empty() && r.ch[r.ch.len() - 1u64] == 61u32 { let _ = try { let _gone = r.ch.pop()?; true } catch { _ => false } }
-    let got = try { read_sum(mut r)? } catch { _ => return .None }
-    if ahead(mut r) != 0u32 || r.signs == 0u64 { return .None }
-    let .Some(answer) = number_words(t, plain_of(got)) else { return .None }
-    .Some(Sum { said: r.said.clone(), answer })
+    r
+}
+
+/// A number by itself, and how it is shown.
+pub struct Number {
+    v: f64
+    shown: str
+}
+
+/// A word that is a number and no more, as the language writes it.
+pub fn plain_number(t: Tongue, word: str) -> Option<Number> {
+    let r = reader_of(t, word)
+    let v = try { read_number(mut r)? } catch { _ => return .None }
+    if r.at != r.ch.len() { return .None }
+    .Some(Number { v, shown: r.said.clone() })
+}
+
+/// A question without its marks: "¿…?", or the "=" that closes it.
+pub fn bare_question(text: str) -> str {
+    let out = text.trim()
+    let from = if out.starts_with("¿") { 2u64 } else { 0u64 }
+    let to = out.len()
+    if to > from && (out.byte(to - 1u64) == 63u8 || out.byte(to - 1u64) == 61u8) { to -= 1u64 }
+    out[from..to].trim().clone()
+}
+
+/// The answer to what was typed, if it is something the calculator can tell, and
+/// all of it: a sum, a question of units, percentages or bases, or one of days
+/// and hours. These last need to know when it is.
+pub fn sum_of(t: Tongue, text: str, when: When = When {}) -> Option<Sum> {
+    if text.len() > SUM_MOST || dated(text.trim()) { return .None }
+    if worked(t, text) is .Some(sum) { return .Some(sum) }
+    let asked = bare_question(text)
+    if asked_in_words(t, asked) is .Some(sum) { return .Some(sum) }
+    asked_of_time(t, asked, when)
 }

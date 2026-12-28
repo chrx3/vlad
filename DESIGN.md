@@ -566,6 +566,12 @@ checks the ones marked **[test]**; the rest are checked by looking.
   (`tools/check_search.m`)
 - Sums read and write numbers as the language of the interface does. What is not
   a whole sum shows nothing. **[test]**
+- The calculator also answers in words, in both languages: units, the
+  percentages of every day, roots, rounding, π, other bases, days and the time of
+  other places. All of the field has to be the question: the name of an app or a
+  file is never one. **[test]** Under the answer, what was understood. **[test]**
+- A time that falls on another day says so. **[test]** The zones and their summer
+  time are those of macOS (`tools/check_search.m`); no money, weather or network.
 
 ## 15. Pictures of the screen
 

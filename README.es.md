@@ -152,7 +152,7 @@ comandos. Escribe y aprieta Enter:
 | Lo que escribes | Lo que hace Enter |
 |---|---|
 | Una app, una carpeta, un archivo o un ajuste del sistema | Lo abre; ⌘Enter lo muestra en el Finder |
-| Un cálculo: `12*1,19`, `200+19%`, `2^10` | Copia el resultado |
+| Un cálculo: `12*1,19`, `200+19%`, `raíz de 16`, o una de las preguntas de abajo | Copia el resultado |
 | Algo que copiaste | Lo copia de nuevo |
 | Una dirección web: `github.com` | La abre en tu navegador |
 | Capturar un área, Capturar toda la pantalla, Copiar texto de la pantalla, Tomar un color | Lo deja en el portapapeles y en el historial |
@@ -165,6 +165,16 @@ rápida, ⌘⌥C copia la ruta y Esc borra el texto y después cierra. ⌘C copi
 y deja el panel abierto: el archivo o la app, el resultado de un cálculo, una copia, o la
 dirección de un sitio o de una búsqueda (con texto seleccionado en el campo, ese texto).
 ⌃⌥V pasa del lanzador al historial.
+
+La calculadora también responde, en español o en inglés y sin enviar nada:
+
+| Lo que pides | Por ejemplo |
+|---|---|
+| Unidades (longitud, peso, temperatura, volumen, superficie, velocidad, tiempo, datos, px y rem) | `10 ft en m`, `72 f a c`, `1,5 GB en MB`, `24 px en rem` |
+| Porcentajes | `20% de descuento en 80`, `15% de propina en 80`, `52 es qué % de 900` |
+| Raíces, redondeo, π y otras bases | `raíz de 16`, `redondear 3,7`, `2*pi`, `255 en hex`, `0xff en decimal` |
+| Fechas | `hoy + 45 días`, `días hasta 31 mar`, `días entre 1 ene y 15 mar`, `lunes en 3 semanas` |
+| La hora en otro lugar | `hora en Tokio`, `17:00 Londres en Santiago` |
 
 Aprende de ti: lo que eliges después de escribir algo sale primero la próxima vez. En
 **Ajustes → General** lo olvidas todo con un botón, y ahí también eliges otro atajo:

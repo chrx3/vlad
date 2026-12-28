@@ -202,6 +202,8 @@ pub struct State {
 
     /// The search of the whole Mac: see mac.blood.
     mac: Mac = Mac {}
+    /// What the places of a question about their clocks are ahead: see dates.blood.
+    zones: Zones = Zones {}
     /// The open panel is the launcher and not the history: see launch.blood.
     launch: bool = false
     /// How far it has gone from one to the other.

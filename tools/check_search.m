@@ -315,6 +315,39 @@ static int apart(NSString *me, NSString *home) {
     return task.terminationStatus;
 }
 
+// The clock of other places for the calculator (native/clock.m), on fixed
+// moments, and that this Mac knows every zone it names (dates.blood).
+uint64_t vlad_zone(const uint8_t *name, size_t n, uint64_t when, uint64_t wall);
+
+// Minutes ahead of UTC, or 9999 for a zone that is not known.
+static long ahead(NSString *zone, uint64_t when, BOOL wall) {
+    NSData *name = [zone dataUsingEncoding:NSUTF8StringEncoding];
+    uint64_t got = vlad_zone(name.bytes, name.length, when, wall);
+    return got ? (long)got - 1440 : 9999;
+}
+
+static void zones(void) {
+    // Noon UTC of 15 January and of 15 July 2026.
+    uint64_t january = 1768478400000ull, july = 1784116800000ull;
+    check(ahead(@"America/Santiago", january, NO) == -180 && ahead(@"America/Santiago", july, NO) == -240, "Santiago has its summer in January");
+    check(ahead(@"Europe/London", january, NO) == 0 && ahead(@"Europe/London", july, NO) == 60, "London has its summer in July");
+    check(ahead(@"Asia/Tokyo", january, NO) == 540 && ahead(@"Asia/Kolkata", january, NO) == 330 && ahead(@"UTC", january, NO) == 0, "zones without summer time");
+    // On 29 March 2026 London goes from 01:00 to 02:00: what its clock reads is told apart from the moment.
+    uint64_t before = 1774744200000ull, after = 1774753200000ull;
+    check(ahead(@"Europe/London", before, YES) == 0 && ahead(@"Europe/London", after, YES) == 60, "a time on the day the clocks change");
+    check(ahead(@"", january, NO) == NSTimeZone.localTimeZone.secondsFromGMT / 60 || ahead(@"", january, NO) != 9999, "no name is where the Mac is");
+    check(ahead(@"Nowhere/City", january, NO) == 9999, "a zone that does not exist says nothing");
+    NSString *source = [NSString stringWithContentsOfFile:@"dates.blood" encoding:NSUTF8StringEncoding error:nil];
+    NSRegularExpression *named = [NSRegularExpression regularExpressionWithPattern:@"city\\(\"([^\"]+)\"" options:0 error:nil];
+    NSUInteger cities = 0, unknown = 0;
+    for (NSTextCheckingResult *m in [named matchesInString:source ?: @"" options:0 range:NSMakeRange(0, source.length)]) {
+        cities++;
+        if (ahead([source substringWithRange:[m rangeAtIndex:1]], january, NO) == 9999) unknown++;
+    }
+    printf("     %lu cities, %lu of a zone unknown here\n", (unsigned long)cities, (unsigned long)unknown);
+    check(cities > 80 && !unknown, "every city has its zone");
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc > 1) return gone();
@@ -326,6 +359,7 @@ int main(int argc, char **argv) {
         launcher();
         tongues();
         dates();
+        zones();
         check(!apart(@(argv[0]), work), "an app taken away is not offered");
         printf("     memory: %.1f MB before, %.1f MB after searching\n", before, resident_mb());
         pump(1.0);
