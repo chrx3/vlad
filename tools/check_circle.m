@@ -656,6 +656,20 @@ static void voices(void) {
 // White over a grey, as WCAG counts it.
 static double contrast(double grey) { return 1.05 / ((grey <= 0.04045 ? grey / 12.92 : pow((grey + 0.055) / 1.055, 2.4)) + 0.05); }
 
+// The words keep the light the rest has lost: a piece of the picture on each.
+static void lit(void) {
+    begin(light);
+    NSPoint word = over_word(@"smallest");
+    BOOL found = NO;
+    for (CALayer *group in [[view valueForKey:@"marks"] sublayers]) for (CALayer *one in group.sublayers) {
+        if (!one.contents || ![one.mask isKindOfClass:CAShapeLayer.class]) continue;
+        CGPoint in = CGPointMake(word.x - one.frame.origin.x, word.y - one.frame.origin.y);
+        if (CGPathContainsPoint(((CAShapeLayer *)one.mask).path, NULL, in, false)) found = fabs(one.contentsRect.origin.y * NSHeight(view.bounds) - one.frame.origin.y) < 0.01;
+    }
+    expect(found, "what can be selected is lit, with the picture that is there");
+    vlad_circle_end();
+}
+
 static void legible(void) {
     for (int k = 0; k < 3; k++) {
         vlad_circle_pretend(1, k == 1, k == 2);
@@ -1153,6 +1167,7 @@ int main(void) {
         sweeping();
         leaving();
         voices();
+        lit();
         legible();
         leaks();
         hanging();

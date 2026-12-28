@@ -12,8 +12,8 @@
 enum { GAP = 14, EDGE = 10 };
 // The card: its width, its air, a button, what is between two, and its text.
 enum { CARD_W = 432, PAD = 14, ROW = 34, BETWEEN = 8, LINES = 5, WORDS = 13 };
-// How slight the darkness is, and how tall the light that trails the line.
-static const CGFloat DIM = 0.18, TRAIL = 130;
+// How dark what cannot be selected gets, and how tall the light that trails the line.
+static const CGFloat DIM = 0.45, TRAIL = 130;
 // The line goes down the screen in this long; while there is still something to
 // read it goes on, calmer.
 static const double SWEEP = 0.8, CALMER = 1.9;
@@ -634,7 +634,7 @@ static CGPathRef circle_boxes(NSArray<NSValue *> *places, CGFloat wider, CGFloat
     self.wantsLayer = YES;
     _picture = [CALayer layer];
     _dim = [CALayer layer];
-    _dim.backgroundColor = [NSColor colorWithSRGBRed:0 green:0 blue:0 alpha:circle_sharp() ? 0.4 : DIM].CGColor;
+    _dim.backgroundColor = [NSColor colorWithSRGBRed:0 green:0 blue:0 alpha:circle_sharp() ? 0.6 : DIM].CGColor;
     _marks = [CALayer layer];
     _dyed = [CAShapeLayer layer];
     _frame = [CAShapeLayer layer];
@@ -853,8 +853,28 @@ static NSColor *circle_bright(void) {
         @{NSAccessibilityAnnouncementKey: told, NSAccessibilityPriorityKey: @(NSAccessibilityPriorityMedium)});
 }
 
-// Shows what was just read: a soft veil on the words and a line under what is a
-// link or a frame around a code, as the light gets to them.
+// The picture with its own light, only where "boxes" are: a hole in the darkness.
+- (CALayer *)lit:(CGPathRef)boxes {
+    CGRect in = CGRectIntersection(CGRectIntegral(CGPathGetBoundingBox(boxes)), self.bounds);
+    CALayer *lit = [CALayer layer];
+    if (CGRectIsEmpty(in)) return lit;
+    CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds);
+    lit.frame = in;
+    lit.contentsScale = _scale;
+    lit.contents = (__bridge id)_still;
+    lit.contentsRect = CGRectMake(in.origin.x / w, in.origin.y / h, in.size.width / w, in.size.height / h);
+    CAShapeLayer *only = [CAShapeLayer layer];
+    CGAffineTransform to = CGAffineTransformMakeTranslation(-in.origin.x, -in.origin.y);
+    CGPathRef moved = CGPathCreateCopyByTransformingPath(boxes, &to);
+    only.path = moved;
+    CGPathRelease(moved);
+    lit.mask = only;
+    return lit;
+}
+
+// Shows what was just read: the words are lit, with an edge that is seen where all
+// is dark already, and there is a line under what is a link or a frame around a
+// code, as the light gets to them.
 - (void)mark:(NSArray<VladSpot *> *)fresh {
     if (!fresh.count) return;
     CGFloat h = NSHeight(self.bounds), tall = h / 18;
@@ -872,10 +892,16 @@ static NSColor *circle_bright(void) {
             group.frame = self.bounds;
             NSArray<VladSpot *> *words = [here filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"code == NO"]];
             CAShapeLayer *veil = [CAShapeLayer layer];
-            CGPathRef boxes = circle_boxes(circle_runs(words), 2, 1, 4);
+            CGPathRef boxes = circle_boxes(circle_runs(words), 3, 2, 5);
+            CGMutablePathRef all = CGPathCreateMutableCopy(boxes);
+            for (VladSpot *one in here) if (one.code) CGPathAddRoundedRect(all, NULL, NSInsetRect(one.at, -4, -4), 8, 8);
+            [group addSublayer:[self lit:all]];
+            CGPathRelease(all);
             veil.path = boxes;
             CGPathRelease(boxes);
-            veil.fillColor = circle_ink(circle_sharp() ? 0.28 : 0.13).CGColor;
+            veil.fillColor = circle_white(0.14).CGColor;
+            veil.strokeColor = circle_ink(circle_sharp() ? 1 : 0.8).CGColor;
+            veil.lineWidth = circle_sharp() ? 2 : 1;
             [group addSublayer:veil];
             CGMutablePathRef under = CGPathCreateMutable();
             for (VladSpot *one in here) {

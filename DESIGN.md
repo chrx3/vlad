@@ -1069,11 +1069,12 @@ checks the ones marked **[test]**; the rest are checked by looking.
 ## 19. Read the screen, and colours
 
 - ⌃⌥F or its command. The picture is taken before there is anything of Vlad's on
-  the screen and stays frozen, barely darker: what is selected is what is there.
+  the screen and stays frozen and darker, so that what can be selected stands out.
   The island hides for it, and neither the darkness nor the light is in what
   comes out. **[test]**
 - A line of light in the colour of Appearance goes down it once, in 0.8 s, and
-  the words are marked as it passes, with a soft veil; those read later fade in.
+  the words are lit as it passes, with the light they had and a thin edge that is
+  seen on a dark page too; those read later fade in. **[test]**
   While something is still to be read it goes on, calmer, and never looks stuck.
   With Reduce Motion there is no light. **[test]**
 - All of it is read on the Mac, in bands that share their edges: what is read
