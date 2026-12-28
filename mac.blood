@@ -889,6 +889,7 @@ pub fn mac_chosen(mut s: State, key: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
     else if code == ACT_MAC_REVEAL { mac_reveal(mut s, key) }
     else if code == ACT_MAC_COPY { mac_copy(mut s, key, false, mut cmds) }
     else if code == ACT_MAC_PATH { mac_copy(mut s, key, true, mut cmds) }
+    else if code == ACT_QUICK_DELETE { drop_quick(mut s, key) }
 }
 
 // ---- what a row says ----
@@ -961,7 +962,7 @@ fn mac_kind_word(t: Tongue, kind: MacKind) -> str {
 
 /// The name of a row for a screen reader.
 pub fn mac_spoken(t: Tongue, h: MacHit, home: str, now: u64) -> str {
-    if !h.about.is_empty() { return "${mac_kind_word(t, h.kind)} ${h.name}, ${h.about}" }
+    if !h.about.is_empty() { return "${quick_kind(t, h)} ${h.name}, ${h.about}" }
     let out = say(t, "${mac_kind_word(t, h.kind)} ${h.name}, in ${mac_folder(t, h, home)}", "${mac_kind_word(t, h.kind)} ${h.name}, en ${mac_folder(t, h, home)}")
     let when = mac_date(t, if h.used > 0u64 { h.used } else { h.changed }, now)
     if !when.is_empty() && h.kind != MacKind.App { out.push(", ${when}") }

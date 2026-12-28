@@ -72,9 +72,20 @@ NSURL *vlad_address(NSString *text) {
     return [@[@"http", @"https", @"mailto"] containsObject:scheme ?: @""] ? url : nil;
 }
 
+// What "vlad_open" takes: that, and a word for the Dictionary of macOS, which
+// needs no network. The word comes escaped, and nothing else goes with it.
+NSURL *vlad_openable(NSString *text) {
+    NSURL *web = vlad_address(text);
+    if (web || ![text hasPrefix:@"dict://"] || text.length == 7) return web;
+    NSCharacterSet *plain = [NSCharacterSet characterSetWithCharactersInString:
+        @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~%"];
+    if ([[text substringFromIndex:7] rangeOfCharacterFromSet:plain.invertedSet].location != NSNotFound) return nil;
+    return [NSURL URLWithString:text];
+}
+
 uint64_t vlad_open(const uint8_t *text, size_t n) {
     @autoreleasepool {
-        NSURL *url = vlad_address(vlad_string(text, n));
+        NSURL *url = vlad_openable(vlad_string(text, n));
         return url && [NSWorkspace.sharedWorkspace openURL:url];
     }
 }

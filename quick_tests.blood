@@ -1,0 +1,281 @@
+namespace vlad
+
+// Web shortcuts and the rows that take what was typed somewhere: what shows,
+// what Enter does and where it goes. Through the real path of events; no page is
+// opened and nothing is written but to a folder of its own.
+
+/// The launcher with "text" typed and everything found: apps only.
+fn quick_at(text: str) -> Desk {
+    let d = launched(0u64)
+    types(mut d, text)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    d
+}
+
+fn first_hit(s: State) -> MacHit { s.mac.hits[s.mac.rows[0u64].hit].clone() }
+
+fn row_at(s: State, name: str) -> Option<u64> {
+    for i in 0u64..s.mac.rows.len() { if row_name(s, i) == name { return .Some(i) } }
+    .None
+}
+
+fn has_row(s: State, name: str) -> bool { row_at(s, name) is .Some(_) }
+
+/// The address Enter would open, if it opens one.
+fn went_to(s: State) -> str {
+    if s.mac.orders.len() != 1u64 { return "" }
+    let MacOrder.Open { key } = s.mac.orders[0u64] else { return "" }
+    let .Some(i) = mac_hit(s, key) else { return "" }
+    s.mac.hits[i].path.clone()
+}
+
+test "a keyword with words is the first row, and Enter takes them to its site" {
+    for (typed, name, address) in [
+        ("g vlad", "Search “vlad” on Google", "https://www.google.com/search?q=vlad")
+        ("yt lofi", "Search “lofi” on YouTube", "https://www.youtube.com/results?search_query=lofi")
+        ("gh vlad", "Search “vlad” on GitHub", "https://github.com/search?q=vlad")
+        ("GH vlad", "Search “vlad” on GitHub", "https://github.com/search?q=vlad")
+        ("w 2024", "Search “2024” on Wikipedia", "https://en.wikipedia.org/w/index.php?search=2024")
+        ("maps a b", "Search “a b” on Google Maps", "https://www.google.com/maps/search/?api=1&query=a%20b")
+        ("tr uno & dos", "Translate “uno & dos” with Google Translate", "https://translate.google.com/?sl=auto&tl=en&op=translate&text=uno%20%26%20dos")
+        ("ddg a#b?c", "Search “a#b?c” on DuckDuckGo", "https://duckduckgo.com/?q=a%23b%3Fc")
+        ("so informe.pdf", "Search “informe.pdf” on Stack Overflow", "https://stackoverflow.com/search?q=informe.pdf")
+    ] {
+        let d = quick_at(typed)
+        assert row_name(d.s, 0u64) == name && row_kind(d.s, 0u64) == MacKind.Web && chosen_name(d.s) == name
+        // The row says which site it goes to, under its name too.
+        assert address.contains(first_hit(d.s).about)
+        press(mut d, ui.KeyIn.Enter)
+        assert !d.s.want_open && went_to(d.s) == address
+    }
+}
+
+test "a keyword with words is chosen at once, even while the Mac is still searched" {
+    let d = launched(0u64)
+    types(mut d, "gh vlad")
+    launch_answer(mut d.s, MAC_SEARCHING, some_apps())
+    assert chosen_name(d.s) == "Search “vlad” on GitHub"
+    // Nothing has gone out yet: only running the row does.
+    assert d.s.mac.orders.is_empty()
+    press(mut d, ui.KeyIn.Enter)
+    assert went_to(d.s) == "https://github.com/search?q=vlad"
+}
+
+test "the interface's language chooses the Wikipedia and the translator" {
+    let d = launched(0u64)
+    d.s.tongue = Tongue.Spanish
+    types(mut d, "w gatos")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    assert first_hit(d.s).path == "https://es.wikipedia.org/w/index.php?search=gatos" && row_name(d.s, 0u64) == "Buscar “gatos” en Wikipedia"
+    let e = launched(0u64)
+    e.s.tongue = Tongue.Spanish
+    types(mut e, "tr cat")
+    assert first_hit(e.s).path.contains("tl=es&") && row_name(e.s, 0u64) == "Traducir “cat” con el Traductor de Google"
+}
+
+test "the bare keyword explains itself and opens the site, after the apps that answer" {
+    let d = quick_at("gh")
+    let .Some(at) = row_at(d.s, "Search on GitHub") else { assert false; return }
+    assert d.s.mac.hits[d.s.mac.rows[at].hit].about == "Type “gh” and what to look for"
+    assert quick_word(d.s.tongue, d.s.mac.hits[d.s.mac.rows[at].hit]) == "Open"
+    press(mut d, ui.KeyIn.Enter)
+    assert went_to(d.s) == "https://github.com"
+    // With an app that answers, the app goes first and Enter opens it.
+    let e = launched(0u64)
+    types(mut e, "so")
+    launch_answer(mut e.s, MAC_DONE, "0\t0\t0\t0\tSonos\tSonos\t/Applications/Sonos.app\n")
+    assert row_name(e.s, 0u64) == "Sonos" && row_name(e.s, 1u64) == "Search on Stack Overflow" && chosen_name(e.s) == "Sonos"
+    // The rows stay one under another.
+    let y = e.s.mac.rows[0u64].y
+    for i in 1u64..3u64 { assert e.s.mac.rows[i].y >= y + MAC_ROW * i.to_f32() - 0.5 }
+}
+
+test "the bare keyword is not taken while the Mac is still searched" {
+    let d = launched(0u64)
+    types(mut d, "gh")
+    launch_answer(mut d.s, MAC_SEARCHING, "")
+    assert row_name(d.s, 0u64) == "Search on GitHub" && d.s.mac.picked == 0u64
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.mac.orders.is_empty()
+}
+
+test "the last section takes what was typed to Google and others, Google first" {
+    let d = quick_at("zzyzx & más")
+    assert d.s.mac.heads.len() == 1u64 && d.s.mac.heads[0u64].text == "Use “zzyzx & más” with"
+    let names = ["Google", "YouTube", "Google Maps", "Wikipedia", "Dictionary"]
+    let n = d.s.mac.rows.len()
+    assert n == 5u64 && chosen_name(d.s) == "Google"
+    for i in 0u64..5u64 { assert row_name(d.s, i) == names[i] && row_kind(d.s, i) == MacKind.Web }
+    let escaped = "zzyzx%20%26%20m%C3%A1s"
+    let paths = [d.s.mac.hits[d.s.mac.rows[i].hit].path.clone() for i in 0u64..5u64]
+    assert paths[0u64] == "https://www.google.com/search?q=${escaped}"
+    assert paths[2u64] == "https://www.google.com/maps/search/?api=1&query=${escaped}"
+    assert paths[4u64] == "dict://${escaped}"
+    assert quick_kind(d.s.tongue, d.s.mac.hits[d.s.mac.rows[4u64].hit]) == "Offline"
+    // A long text is cut in the heading.
+    let e = quick_at("abcdefghij abcdefghij abcdefghij abcdefghij")
+    assert e.s.mac.heads[0u64].text == "Use “abcdefghij abcdefghij abcdef…” with"
+}
+
+test "writing a word and an address with braces offers to save it, and it stays open" {
+    let d = quick_at("mdn https://developer.mozilla.org/search?q={}")
+    assert row_name(d.s, 0u64) == "Save the shortcut “mdn”" && chosen_name(d.s) == "Save the shortcut “mdn”"
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.launch && d.s.mac.orders.is_empty()
+    assert d.s.quicks.len() == 1u64 && d.s.quicks[0u64].key == "mdn" && d.s.quicks[0u64].url == "https://developer.mozilla.org/search?q={}"
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Quicks
+    assert row_name(d.s, 0u64) == "Shortcut “mdn” saved" && chosen_name(d.s) == "Shortcut “mdn” saved"
+    // What was written to make it is not learned.
+    assert d.s.habits.is_empty()
+    // Enter again leaves the word ready for what is looked for.
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.query == "mdn " && d.s.quicks.len() == 1u64
+    types(mut d, "grid")
+    assert d.s.query == "mdn grid" && row_name(d.s, 0u64) == "Search “grid” on developer.mozilla.org"
+    press(mut d, ui.KeyIn.Enter)
+    assert went_to(d.s) == "https://developer.mozilla.org/search?q=grid" && d.s.habits.is_empty()
+}
+
+test "the word is shown as it was written, and answers in any letters" {
+    let d = quick_at("Año https://ejemplo.cl/?q={}")
+    assert row_name(d.s, 0u64) == "Save the shortcut “Año”"
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.quicks[0u64].key == "Año"
+    press(mut d, ui.KeyIn.Escape)
+    types(mut d, "año 2027")
+    assert first_hit(d.s).path == "https://ejemplo.cl/?q=2027"
+}
+
+test "an address without braces is kept as it is and opened by its word" {
+    let d = quick_at("tablero https://ejemplo.cl/panel?x=1")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.quicks.len() == 1u64 && row_name(d.s, 0u64) == "Shortcut “tablero” saved"
+    let e = launched(0u64)
+    e.s.quicks = [Quick { key: "tablero", url: "https://ejemplo.cl/panel?x=1" }]
+    types(mut e, "tablero")
+    launch_answer(mut e.s, MAC_DONE, "")
+    assert row_name(e.s, 0u64) == "Open ejemplo.cl"
+    press(mut e, ui.KeyIn.Enter)
+    assert went_to(e.s) == "https://ejemplo.cl/panel?x=1"
+    // It has nothing to look for.
+    let f = launched(0u64)
+    f.s.quicks = [Quick { key: "tablero", url: "https://ejemplo.cl/panel" }]
+    types(mut f, "tablero algo")
+    assert row_name(f.s, 0u64) == "Google"
+}
+
+test "one's own goes before the one of Vlad, and deleting it brings that one back" {
+    let d = launched(0u64)
+    d.s.quicks = [Quick { key: "gh", url: "https://git.ejemplo.cl/s?q={}" }]
+    types(mut d, "gh vlad")
+    launch_answer(mut d.s, MAC_DONE, "")
+    let own = first_hit(d.s)
+    assert own.path == "https://git.ejemplo.cl/s?q=vlad" && own.name == "Search “vlad” on git.ejemplo.cl"
+    assert quick_menu(d.s.tongue, own) == "${ACT_MAC_OPEN}\tSearch\n0\t\n${ACT_QUICK_DELETE}\tDelete Shortcut\n"
+    send(mut d.s, Msg.Heard { what: HEARD_MENU_DONE, a: own.key, b: ACT_QUICK_DELETE })
+    assert d.s.quicks.is_empty() && d.s.want_open && d.s.mac.orders.is_empty()
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Quicks
+    assert first_hit(d.s).path == "https://github.com/search?q=vlad"
+    // One of Vlad's cannot be deleted.
+    assert quick_menu(d.s.tongue, first_hit(d.s)) == "${ACT_MAC_OPEN}\tSearch\n"
+    send(mut d.s, Msg.Heard { what: HEARD_MENU_DONE, a: first_hit(d.s).key, b: ACT_QUICK_DELETE })
+    assert has_row(d.s, "Search “vlad” on GitHub")
+}
+
+test "an address for a word already known is searched first and saved only if asked" {
+    let d = quick_at("g https://ejemplo.cl/x")
+    assert row_name(d.s, 0u64) == "Search “https://ejemplo.cl/x” on Google" && row_name(d.s, 1u64) == "Save the shortcut “g”"
+    // With "{}" it can only be a new one.
+    let e = quick_at("g https://ejemplo.cl/?q={}")
+    assert row_name(e.s, 0u64) == "Save the shortcut “g”"
+}
+
+test "asking for shortcuts explains how one is made" {
+    for (tongue, typed, name) in [(Tongue.English, "shortcut", "Create a Web Shortcut"), (Tongue.Spanish, "atajo", "Crear un atajo web")] {
+        let d = launched(0u64)
+        d.s.tongue = tongue
+        types(mut d, typed)
+        launch_answer(mut d.s, MAC_DONE, "")
+        assert row_name(d.s, 0u64) == name && chosen_name(d.s) == name
+        press(mut d, ui.KeyIn.Enter)
+        // An example is written, ready to be saved.
+        assert d.s.want_open && d.s.mac.orders.is_empty() && d.s.quicks.is_empty() && d.s.habits.is_empty()
+        assert row_kind(d.s, 0u64) == MacKind.Command && first_hit(d.s).about.starts_with("https://developer.mozilla.org/")
+    }
+}
+
+test "only an address of the web that stays on its site is taken" {
+    for url in [
+        "https://a.cl", "HTTPS://A.cl/?q={}", "http://localhost:3000/s/{}", "https://[::1]/{}", "https://ñandú.cl/{}"
+        "https://a.cl/{}/{}#q={}", "https://a.cl?q={}", "https://a.cl#{}"
+    ] { assert quick_url(url) }
+    let huge = "https://a.cl/"
+    for _i in 0u64..400u64 { huge.push("abcdefghij") }
+    for url in [
+        "https://{}.cl/", "https://{}", "https://a.cl{}", "https://a.cl.{}/x", "http://a.cl:{}/", "https://a{}b.cl/?q=1", "https://{}@a.cl/"
+        "https://a.cl@evil.cl/?q={}", "https://a.cl\\@evil.cl/", "https://a.cl%2F{}/", "https://", "https:///x", "https://:80/{}", "https:/a.cl"
+        "ftp://a.cl/{}", "file:///etc/passwd", "javascript:alert(1)", "dict://x", "a.cl/?q={}", "https://a.cl/ {}", "https://a.cl/\t{}"
+        "https://a.cl/\n{}", "https://a.cl/\u{0}", huge, ""
+    ] { assert !quick_url(url) }
+    // And so nothing is offered for them.
+    for typed in ["x https://{}.cl/", "x ftp://a.cl/{}", "x/y https://a.cl", "x: https://a.cl", "palabrademasiadolargaparaunatajo https://a.cl"] {
+        let d = quick_at(typed)
+        for i in 0u64..d.s.mac.rows.len() { assert !row_name(d.s, i).starts_with("Save") }
+    }
+}
+
+test "what is typed never changes where a shortcut goes" {
+    for text in ["evil.cl/x", "../..", "?a=1&b=2#c", "@evil.cl", "{}", "a\nb\tc", "//evil.cl", "%2F", "\\evil"] {
+        let out = quick_address("https://a.cl/s?q={}", text)
+        assert out.starts_with("https://a.cl/s?q=")
+        let tail = out["https://a.cl/s?q=".len()..out.len()].clone()
+        for bad in ["/", "?", "&", "#", "@", " ", "\n", "\t", "\\", "{", "}"] { assert !tail.contains(bad) }
+    }
+}
+
+test "shortcuts are written and read back, leaving out what is broken" {
+    let list: Vec<Quick> = [Quick { key: "mdn", url: "https://a.cl/?q={}" }, Quick { key: "ñu", url: "http://b.cl" }]
+    let text = quicks_text(list)
+    assert text == "mdn\thttps://a.cl/?q={}\nñu\thttp://b.cl\n"
+    assert quicks_text(parse_quicks(text)) == text
+    let broken = "sin dirección\n\n\thttps://a.cl\nk\t\nk\tftp://a.cl\nk\thttps://{}.cl\nk k\thttps://a.cl\nk\thttps://a.cl\textra\n"
+    assert parse_quicks("${broken}bien\thttps://a.cl\n${broken}").len() == 1u64
+    // The later line of a word wins, and 100 is the most.
+    let twice = parse_quicks("a\thttps://1.cl\na\thttps://2.cl\n")
+    assert twice.len() == 1u64 && twice[0u64].url == "https://2.cl"
+    // The same word in other letters is the same word.
+    let alike = parse_quicks("Año\thttps://1.cl\nano\thttps://2.cl\n")
+    assert alike.len() == 1u64 && alike[0u64].key == "ano"
+    let many = ""
+    for i in 0u64..150u64 { many.push("k${i}\thttps://a.cl\n") }
+    assert parse_quicks(many).len() == 100u64
+}
+
+test "with 100 shortcuts another is not saved, and one of them can still be changed" {
+    let d = launched(0u64)
+    for i in 0u64..100u64 { d.s.quicks.push(Quick { key: "k${i}", url: "https://a.cl" }) }
+    types(mut d, "otro https://b.cl")
+    assert row_name(d.s, 0u64) == "No room for another shortcut"
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.quicks.len() == 100u64 && d.s.orders.is_empty() && d.s.want_open
+    press(mut d, ui.KeyIn.Escape)
+    types(mut d, "k7 https://b.cl")
+    let .Some(at) = row_at(d.s, "Save the shortcut “k7”") else { assert false; return }
+    mac_open(mut d.s, d.s.mac.hits[d.s.mac.rows[at].hit].key)
+    assert d.s.quicks.len() == 100u64 && d.s.quicks[7u64].url == "https://b.cl"
+}
+
+test "they are kept in their own file, swapped whole, and gone when there are none" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/v")?
+        assert load_quicks("/v").is_empty()
+        assert save_quicks("/v", [Quick { key: "mdn", url: "https://a.cl/?q={}" }])
+        assert std.sys.Fs.exists("/v/atajos")? && !std.sys.Fs.exists("/v/atajos.nuevo")?
+        let back = load_quicks("/v")
+        assert back.len() == 1u64 && back[0u64].key == "mdn"
+        assert save_quicks("/v", [])
+        assert !std.sys.Fs.exists("/v/atajos")?
+        assert save_quicks("", back) && load_quicks("").is_empty()
+    }
+}
