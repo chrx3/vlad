@@ -24,6 +24,8 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
     VLAD_CIRCLE = 20, VLAD_POLISHED = 22,
     // About a newer Vlad: one of those below, see update.m.
     VLAD_UPDATE = 24,
+    // What was asked of the windows or the menus is read: see reach.m.
+    VLAD_REACH = 26,
     // How a command of the launcher went: see system.m.
     VLAD_DEED = 30 };
 // What is told of one, as a thousand times this and a number; and with it, until
@@ -32,7 +34,9 @@ enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DE
     VLAD_DEED_MIC_MUTED = 5, VLAD_DEED_MIC_ON = 6, VLAD_DEED_NO_MIC = 7, VLAD_DEED_SHOWN = 8, VLAD_DEED_HIDDEN = 9,
     VLAD_DEED_FINDER_LATER = 10, VLAD_DEED_EJECTED = 11, VLAD_DEED_NO_DISKS = 12, VLAD_DEED_DISK_BUSY = 13,
     VLAD_DEED_AWAKE = 14, VLAD_DEED_SLEEPS = 15, VLAD_DEED_NOT_AWAKE = 16, VLAD_DEED_NOT_ALLOWED = 17,
-    VLAD_DEED_NO_APPEARANCE = 18, VLAD_DEED_FAILED = 19, VLAD_DEED_NO_REACH = 20 };
+    VLAD_DEED_NO_APPEARANCE = 18, VLAD_DEED_FAILED = 19, VLAD_DEED_NO_REACH = 20,
+    // Of the windows and the menus: see reach.m.
+    VLAD_DEED_NO_WINDOW = 30, VLAD_DEED_NO_ITEM = 31, VLAD_DEED_NO_READ = 32 };
 // Out, with its version as one number; none newer; nobody answered; how much of it
 // is here, of 100; it could not be; only by hand, and its page is open; and that
 // this one is the new one.

@@ -125,6 +125,8 @@ pub struct State {
     said: u64 = 0u64
     /// The commands of the launcher that ask twice or last: see deeds.blood.
     deeds: Deeds = Deeds {}
+    /// The windows or the menus of other apps, when the launcher lists them.
+    reached: Reach = Reach {}
     /// The images being worked on: see polish.blood.
     works: Vec<Work> = []
     rising: u64 = 0u64

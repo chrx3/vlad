@@ -80,7 +80,7 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
 }
 
 /// What the field shows: the search, or what is typed for the list of actions.
-pub fn field_text(s: State) -> str { if s.actions.on { s.actions.text.clone() } else { s.query.clone() } }
+pub fn field_text(s: State) -> str { if s.reached.on { s.reached.text.clone() } else if s.actions.on { s.actions.text.clone() } else { s.query.clone() } }
 
 /// What the empty field asks for.
 pub fn actions_hint(s: State) -> str {

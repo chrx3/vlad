@@ -19,6 +19,7 @@ pub fn glyph_asked(query: str) -> Option<str> {
 
 /// The search as the rows light it: without the ":".
 pub fn lit_query(s: State) -> str {
+    if s.reached.on { return s.reached.text.clone() }
     if s.launch { if glyph_asked(s.query) is .Some(words) { return words } }
     s.query.clone()
 }

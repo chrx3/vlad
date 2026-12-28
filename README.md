@@ -156,6 +156,8 @@ Type and press Enter:
 | A color: `#FF5733`, `#f53`, `rgb(255, 87, 51)`, `hsl(11, 100%, 60%)` | Shows it and copies it as HEX, RGB, HSL or SwiftUI |
 | Take a Screenshot, Take a Full Screenshot, Copy Text from Screen, Pick a Color | Leaves it on the clipboard and in the history |
 | Circle to Search | Lets you draw around anything on the screen |
+| Switch Windows | Lists your open windows; type to filter, Enter goes to one. Asks for Accessibility |
+| Search Menu Items | Lists the menus of the app in front; Enter runs one. Asks for Accessibility |
 | Lock Screen, Turn Off Display, Sleep, Clipboard History, Vlad Settings | Runs it |
 | A shortcut and words: `gh vlad`, `yt lofi` | Searches them on that site |
 | Anything else | **Use “…” with**, at the end of the list: Google, YouTube, Google Maps, Wikipedia or the Dictionary of your Mac |

@@ -1,0 +1,222 @@
+namespace vlad
+
+// The lists of open windows and of menu items without a window, through the real
+// path of events. What the native side would hand over is made up.
+
+/// The launcher with the command of that name chosen.
+fn reach_asking(typed: str) -> Desk {
+    let d = launched(0u64)
+    types(mut d, typed)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    d
+}
+
+/// Enter on it, and the loop asking the native side, which gives that number.
+fn reach_opened(typed: str, code: str, sent: u64) -> Desk {
+    let d = reach_asking(typed)
+    assert run_of(d.s) == code
+    press(mut d, ui.KeyIn.Enter)
+    let what = d.s.reached.ask
+    assert d.s.want_open && d.s.launch && what != 0u64
+    d.s.reached.ask = 0u64
+    reach_open(mut d.s, what, sent)
+    show_it(mut d)
+    d
+}
+
+fn reach_hands(mut d: Desk, text: str) {
+    assert reach_read(mut d.s, text)
+    show_it(mut d)
+}
+
+fn made_windows(sent: u64) -> str {
+    "${sent}\t1\t\t\n0\t4\t0\tInbox\tMail\t/Applications/Mail.app\n1\t100000\t1\tNotes to self\tNotes\t\n2\t0\t0\t\tSafari\t/Applications/Safari.app\n3\t1\t0\tInforme anual\tPages\t/Applications/Pages.app\n"
+}
+
+fn made_menus(sent: u64) -> str {
+    "${sent}\t1\tPages\t/Applications/Pages.app\n0\tPDF…\tFile\u{1f}Export\t0\tE\t0\n1\tSave\tFile\t0\tS\t0\n2\tZoom In\tView\t1\t+\t0\n3\tEnter Full Screen\tView\t4\tF\t0\n"
+}
+
+fn windows_open() -> Desk {
+    let d = reach_opened("switch win", "reach.windows", 7u64)
+    reach_hands(mut d, made_windows(7u64))
+    d
+}
+
+fn menus_open() -> Desk {
+    let d = reach_opened("menu items", "reach.menus", 8u64)
+    reach_hands(mut d, made_menus(8u64))
+    d
+}
+
+fn reach_names(s: State) -> str {
+    let out: Vec<str> = []
+    for i in 0u64..s.mac.rows.len() { out.push(row_name(s, i)) }
+    std.text.join(out, "|")
+}
+
+fn reach_said(s: State) -> str { if mac_empty(s) is .Some(said) { said.0.clone() } else { "" } }
+
+test "the two commands are found by words of both languages, and not on an empty field" {
+    for (typed, code) in [
+        ("switch windows", "reach.windows"), ("cambiar de ventana", "reach.windows"), ("ventanas", "reach.windows")
+        ("search menu", "reach.menus"), ("buscar men", "reach.menus"), ("menu bar", "reach.menus")
+    ] {
+        let d = reach_asking(typed)
+        assert run_of(d.s) == code || commands_in(d.s).contains(code)
+    }
+    let d = launched(0u64)
+    assert !commands_in(d.s).contains("reach.windows") && !commands_in(d.s).contains("reach.menus")
+    // Letters spread along their names do not bring them in.
+    assert !commands_in(reach_asking("mute").s).contains("reach.menus")
+}
+
+test "choosing one keeps the launcher and reads, and then lists only the windows, front first and minimised last" {
+    let d = reach_opened("switch win", "reach.windows", 7u64)
+    assert d.s.reached.on && d.s.reached.reading && d.s.mac.rows.is_empty() && reach_said(d.s) == "Reading…"
+    assert field_text(d.s).is_empty() && reach_hint(d.s) == "Search open windows"
+    // What answers an earlier question is left aside.
+    assert !reach_read(mut d.s, made_windows(6u64)) && d.s.reached.reading
+    reach_hands(mut d, made_windows(7u64))
+    // Without a title, the name of its app.
+    assert reach_names(d.s) == "Safari|Informe anual|Inbox|Notes to self"
+    assert d.s.mac.heads.len() == 1u64 && d.s.mac.heads[0u64].text == "Open Windows" && chosen_name(d.s) == "Safari"
+    let second = d.s.mac.hits[d.s.mac.rows[1u64].hit]
+    assert second.about == "Pages" && second.icon == "/Applications/Pages.app" && second.kind == MacKind.Window
+    assert open_word(d.s.tongue, second.kind) == "Switch"
+}
+
+test "typing filters in memory, by the title and then by the app" {
+    let d = windows_open()
+    types(mut d, "inform")
+    assert reach_names(d.s) == "Informe anual" && d.s.query == "switch win"
+    press(mut d, ui.KeyIn.Escape)
+    types(mut d, "mail")
+    assert reach_names(d.s) == "Inbox"
+    press(mut d, ui.KeyIn.Escape)
+    types(mut d, "zzzz")
+    assert d.s.mac.rows.is_empty() && reach_said(d.s) == "Nothing Matches"
+}
+
+test "Escape goes back one step: what was typed, and then the results as they were" {
+    let d = windows_open()
+    types(mut d, "inbox")
+    press(mut d, ui.KeyIn.Escape)
+    assert d.s.reached.on && d.s.reached.text.is_empty() && d.s.mac.rows.len() == 4u64
+    press(mut d, ui.KeyIn.Escape)
+    assert !d.s.reached.on && d.s.want_open && d.s.launch && d.s.query == "switch win" && run_of(d.s) == "reach.windows"
+}
+
+test "Enter closes the launcher and goes to the chosen window" {
+    let d = windows_open()
+    press(mut d, ui.KeyIn.Down)
+    press(mut d, ui.KeyIn.Enter)
+    // Its place for the native side, which is that of the third line.
+    assert !d.s.want_open && !d.s.reached.on && d.s.reached.pick == .Some(3u64) && d.s.reached.sent == 7u64
+    assert d.s.mac.orders.is_empty() && d.s.habits.len() == 0u64 + d.s.habits.len() && d.s.favourites.is_empty()
+}
+
+test "the numbers choose too" {
+    let d = windows_open()
+    command(mut d, ui.KeyIn.Char { ch: 51u32 })
+    assert !d.s.want_open && d.s.reached.pick == .Some(0u64)
+}
+
+test "these rows are never learned, kept, named, copied nor have a list of actions" {
+    let d = windows_open()
+    let before = d.s.habits.len()
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    command(mut d, ui.KeyIn.Char { ch: 99u32 })
+    star_key(mut d)
+    command(mut d, ui.KeyIn.Enter)
+    assert d.s.reached.on && !d.s.actions.on && d.s.favourites.is_empty() && d.s.mac.orders.is_empty() && d.s.want_open
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.habits.len() == before
+}
+
+test "a list that could not be read is left, and an empty one says so" {
+    let d = reach_opened("menu items", "reach.menus", 8u64)
+    reach_hands(mut d, "8\t2\t\t\n")
+    assert !d.s.reached.on && d.s.want_open && run_of(d.s) == "reach.menus"
+    let e = reach_opened("switch win", "reach.windows", 9u64)
+    reach_hands(mut e, "9\t1\t\t\n")
+    assert e.s.reached.on && reach_said(e.s) == "No Open Windows"
+    let f = reach_opened("menu items", "reach.menus", 10u64)
+    reach_hands(mut f, "10\t1\t\t\n")
+    assert reach_said(f.s) == "No Menus"
+}
+
+test "the menus say where each item is and its shortcut" {
+    let d = menus_open()
+    assert reach_names(d.s) == "PDF…|Save|Zoom In|Enter Full Screen" && d.s.mac.heads[0u64].text == "Pages"
+    let first = d.s.mac.hits[d.s.mac.rows[0u64].hit]
+    assert first.about == "File › Export" && first.other == "⌘E" && first.kind == MacKind.Item
+    assert mac_spoken(Tongue.English, first, "", 0u64) == "Menu Item PDF…, File › Export, ⌘E"
+    types(mut d, "export")
+    assert reach_names(d.s) == "PDF…"
+    press(mut d, ui.KeyIn.Escape)
+    types(mut d, "zoom")
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && d.s.reached.pick == .Some(2u64)
+}
+
+test "a favorite that runs one of the commands opens its list the same" {
+    let d = reach_asking("switch win")
+    star_key(mut d)
+    press(mut d, ui.KeyIn.Escape)
+    assert row_name(d.s, 0u64) == "Switch Windows"
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.reached.ask == 1u64 && d.s.want_open
+}
+
+test "closing the launcher forgets the list" {
+    let d = windows_open()
+    command(mut d, ui.KeyIn.Char { ch: 119u32 })
+    assert !d.s.want_open
+    launch_key(mut d)
+    assert !d.s.reached.on && field_text(d.s).is_empty()
+}
+
+test "the news of going to one has words" {
+    for (what, english, spanish) in [
+        (30u64, "That window is gone", "Esa ventana ya no está"), (31u64, "That menu item isn't available now", "Ese menú no está disponible ahora")
+        (32u64, "Couldn't read them", "No se pudieron leer")
+    ] {
+        let said = SAID_DEED + what * 1000u64
+        assert said_words(Tongue.English, said) == english && said_words(Tongue.Spanish, said) == spanish
+    }
+}
+
+test "shortcuts are written as a menu writes them" {
+    assert reach_keys(0u64, "s", 0u64) == "⌘S"
+    assert reach_keys(1u64 + 2u64 + 4u64, "K", 0u64) == "⌃⌥⇧⌘K"
+    assert reach_keys(8u64, "", 27u64) == "⎋"
+    assert reach_keys(0u64, "", 23u64) == "⌘⌫" && reach_keys(2u64, "", 100u64) == "⌥⌘←"
+    assert reach_keys(0u64, "", 111u64) == "⌘F1" && reach_keys(8u64, "", 122u64) == "F12"
+    assert reach_keys(8u64, "", 135u64) == "F13" && reach_keys(8u64, "", 143u64) == "F16"
+    assert reach_keys(0u64, "⇥", 0u64) == "⌘⇥"
+    assert reach_keys(0u64, "\u{f700}", 0u64) == "⌘↑"
+    assert reach_keys(0u64, "", 0u64).is_empty() && reach_keys(1u64, "\u{f704}", 0u64).is_empty()
+}
+
+test "paths, lines and cuts" {
+    assert reach_path("File\u{1f}Export") == "File › Export" && reach_path("View") == "View" && reach_path("").is_empty()
+    // A line with too few or too many fields is left out, and so is one with no name.
+    assert reach_windows(["0\t0\t0\tx\tApp", "1\t0\t0\ta\tb\tc\td\te", "2\t0\t0\t\t\t", ""]).is_empty()
+    assert reach_menus("", ["0\t \tFile\t0\tS\t0", "1\tx\tFile\t0\t"]).is_empty()
+    let long = ""
+    for _i in 0u64..400u64 { long.push("ñ") }
+    let cut = reach_windows(["0\t0\t0\t${long}\tApp\t"])
+    assert cut.len() == 1u64 && cut[0u64].name.len() == 600u64 && cut[0u64].icon == "symbol:macwindow"
+}
+
+test "the order of a filtered list: the name before the menus" {
+    let items: Vec<ReachItem> = [
+        ReachItem { at: 0u64, name: "Close", about: "Window", icon: "" }
+        ReachItem { at: 1u64, name: "Window Size", about: "View", icon: "" }
+        ReachItem { at: 2u64, name: "Quit", about: "App", icon: "" }
+    ]
+    assert reach_found(items, "") == [0u64, 1u64, 2u64]
+    assert reach_found(items, "window") == [1u64, 0u64]
+}

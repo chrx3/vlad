@@ -1,0 +1,438 @@
+namespace vlad
+
+// Two lists of the launcher made of what other apps have: the open windows, to go
+// to one, and the items of the menus of the app in front, to run one. Choosing one
+// of the two commands turns the list into only that, filtered with the same field,
+// as ⌘K does. All of it is pure but "feed_reach"; native/reach.m does the rest.
+// Titles are of others: they are never written to disk nor learned.
+
+/// As in native/vlad.h.
+pub const HEARD_REACH: u64 = 26u64
+/// What is asked of the native side, as in native/reach.m; 0 forgets the list.
+const REACH_WINDOWS: u64 = 1u64
+const REACH_MENUS: u64 = 2u64
+/// How the reading went, in the first line of what is handed over.
+const REACH_READ: u64 = 1u64
+const DO_WINDOWS: str = "reach.windows"
+const DO_MENUS: str = "reach.menus"
+/// The most bytes of a title, and of rows.
+const REACH_TITLE: u64 = 600u64
+const REACH_MOST: u64 = 2000u64
+
+/// A window, or an item of a menu.
+pub struct ReachItem {
+    /// Where the native side has it.
+    at: u64
+    name: str
+    /// The app of a window, or the menus an item is under.
+    about: str
+    icon: str
+    /// The shortcut of an item.
+    keys: str = ""
+}
+
+pub struct Reach {
+    on: bool = false
+    what: u64 = 0u64
+    /// The number of the question the native side has; 0 none.
+    sent: u64 = 0u64
+    reading: bool = false
+    /// What was typed to filter.
+    text: str = ""
+    /// The app the menus are of.
+    app: str = ""
+    items: Vec<ReachItem> = []
+    /// The row of the command, and how the list it was in looked, to go back.
+    over: u64 = 0u64
+    scroll: f32 = 0.0
+    finding: bool = false
+    /// Orders for the loop: a list to open, one of its rows to go to and news to
+    /// take.
+    ask: u64 = 0u64
+    pick: Option<u64> = .None
+    fresh: bool = false
+}
+
+// ---- the commands ----
+
+/// Their rows, among what the launcher looks through.
+pub fn add_reach(mut s: State) {
+    let t = s.tongue
+    let _ = add_own(mut s, MacHit {
+        key: mac_key("vlad:${DO_WINDOWS}"), kind: MacKind.Command, name: say(t, "Switch Windows", "Cambiar de ventana")
+        other: "${say(t, "Cambiar de ventana", "Switch Windows")} switcher open ventanas abiertas", path: DO_WINDOWS.clone()
+        icon: "symbol:macwindow.on.rectangle", about: say(t, "Go to any open window", "Ve a cualquier ventana abierta")
+    })
+    let _ = add_own(mut s, MacHit {
+        key: mac_key("vlad:${DO_MENUS}"), kind: MacKind.Command, name: say(t, "Search Menu Items", "Buscar en los menús")
+        // Without "en los": short words of the other language would bring it in for anything.
+        other: "${say(t, "Buscar menús", "Search Menu Items")} menu bar barra", path: DO_MENUS.clone()
+        icon: "symbol:filemenu.and.selection", about: say(t, "Run a menu item of the app in front", "Ejecuta un menú de la app de delante")
+    })
+}
+
+/// One of the two that only answers by letters spread along its name: they are
+/// long, and would come along with words such as "mute".
+pub fn reach_stray(s: State, i: u64) -> bool {
+    let h = s.mac.hits[i]
+    if h.kind != MacKind.Command || (h.path != DO_WINDOWS && h.path != DO_MENUS) { return false }
+    let words = mac_words(s.query)
+    mac_tier(h.name, words) <= TIER_LOOSE && mac_tier(h.other, words) <= TIER_LOOSE && !reach_aliased(s, h.key)
+}
+
+fn reach_aliased(s: State, key: u64) -> bool {
+    let alias = alias_of(s, key)
+    !alias.is_empty() && alias.starts_with(fold(s.query.trim()))
+}
+
+/// Before a row runs: true if it was one of these.
+pub fn reach_run(mut s: State, i: u64) -> bool {
+    let kind = s.mac.hits[i].kind
+    if kind == MacKind.Window || kind == MacKind.Item {
+        s.reached.pick = .Some(number(s.mac.hits[i].path))
+        s.reached.on = false
+        // What is told of it, if anything, is told in the notch.
+        s.deeds.ran = 0u64
+        drop_keys(mut s)
+        set_open(mut s, false)
+        return true
+    }
+    if kind != MacKind.Command { return false }
+    let code = s.mac.hits[i].path.clone()
+    if code != DO_WINDOWS && code != DO_MENUS { return false }
+    s.reached.ask = if code == DO_WINDOWS { REACH_WINDOWS } else { REACH_MENUS }
+    s.reached.over = s.mac.hits[i].key
+    // Where the news of it is told.
+    s.deeds.ran = s.mac.hits[i].key
+    true
+}
+
+// ---- the list ----
+
+/// The native side is reading: the list takes the place of the results.
+pub fn reach_open(mut s: State, what: u64, sent: u64) {
+    let over = s.reached.over
+    s.reached = Reach { on: true, what, sent, reading: true, over, scroll: s.scroll_goal, finding: s.keys.finding }
+    s.actions = Actions {}
+    s.copied = 0u64
+    s.scroll = Spring {}
+    s.scroll_goal = 0.0
+    reach_again(mut s)
+}
+
+/// After the list changed: its first row is chosen.
+fn reach_again(mut s: State) {
+    s.keys.finding = true
+    s.mac.picked = 0u64
+    mac_show(mut s)
+}
+
+/// Out of the list, with nothing else moved: the launcher opens or closes.
+pub fn reach_leave(mut s: State) {
+    s.reached.on = false
+    s.reached.ask = 0u64
+    s.reached.text = ""
+    s.reached.items = []
+}
+
+/// Back to the results, as they were, with the command chosen.
+fn reach_back(mut s: State) {
+    let key = s.reached.over
+    let scroll = s.reached.scroll
+    let finding = s.reached.finding
+    reach_leave(mut s)
+    s.keys.finding = finding
+    s.mac.picked = key
+    mac_show(mut s)
+    s.scroll_goal = 0.0
+    scroll_by(mut s, scroll, true)
+    if mac_row_of(s, key) is .Some(i) { follow_span(mut s, mac_top(s) + s.mac.rows[i].y, MAC_ROW) }
+}
+
+/// The messages the list takes: true when "update" has nothing else to do.
+pub fn reach_take(mut s: State, msg: Msg, mut cmds: ui.Cmds<Msg>) -> bool {
+    if !s.launch || !s.reached.on { return false }
+    match msg {
+        .Query(text) => {
+            s.reached.text = text.clone()
+            s.scroll_goal = 0.0
+            reach_again(mut s)
+        }
+        // One step: what was typed, and then the list.
+        .Escape => if s.reached.text.is_empty() { reach_back(mut s) } else {
+            s.reached.text = ""
+            reach_again(mut s)
+        }
+        .Take => if mac_taken(s) != 0u64 { mac_open(mut s, mac_taken(s)) }
+        // These rows are not kept, named nor copied.
+        .Actions | .Act { .. } | .MacReveal | .MacPath | .CopyChosen | .Look => {}
+        _ => return false
+    }
+    by_hand(mut s)
+    refocus(s, mut cmds)
+    true
+}
+
+/// The places of those that answer what was typed, best first: by their name,
+/// and after them by their menus or their app. With nothing typed, all.
+pub fn reach_found(items: Vec<ReachItem>, typed: str) -> Vec<u64> {
+    let words = mac_words(typed)
+    let keys: Vec<u64> = []
+    for i in 0u64..items.len() {
+        let score = if words.is_empty() { 1u64 } else {
+            let tier = mac_tier(items[i].name, words)
+            if tier != TIER_NONE { tier + 1u64 } else if reach_has("${items[i].about} ${items[i].name}", typed) { 1u64 } else { 0u64 }
+        }
+        // The place breaks ties: the order they came in.
+        if score > 0u64 { keys.push(score * 10000u64 + (9999u64 - i)) }
+    }
+    keys.sort()
+    let out: Vec<u64> = []
+    let i = keys.len()
+    while i > 0u64 {
+        i -= 1u64
+        out.push(9999u64 - keys[i] % 10000u64)
+    }
+    out
+}
+
+/// Every word typed is somewhere in it.
+fn reach_has(text: str, typed: str) -> bool {
+    for word in fold(typed.trim()).split(" ") {
+        if !folded_contains(text, word) { return false }
+    }
+    true
+}
+
+fn reach_title(s: State) -> str {
+    if s.reached.what == REACH_WINDOWS { say(s.tongue, "Open Windows", "Ventanas abiertas") }
+    else if s.reached.app.is_empty() { say(s.tongue, "Menu Items", "Menús") }
+    else { s.reached.app.clone() }
+}
+
+/// Lays out the list in place of the results: see "launch_compose".
+pub fn reach_compose(mut s: State) -> f32 {
+    if s.reached.reading { return 0.0 }
+    let found = reach_found(s.reached.items, s.reached.text)
+    if found.is_empty() { return 0.0 }
+    let y: f32 = 4.0
+    put_head(mut s, reach_title(s), mut y)
+    for i in found {
+        let it = s.reached.items[i]
+        let kind = if s.reached.what == REACH_WINDOWS { MacKind.Window } else { MacKind.Item }
+        let h = MacHit {
+            key: mac_key("vlad:reach:${s.reached.sent}:${it.at}"), kind, name: it.name.clone(), other: it.keys.clone()
+            path: "${it.at}", icon: it.icon.clone(), about: it.about.clone()
+        }
+        let at = add_own(mut s, move h)
+        put_row(mut s, at, mut y)
+    }
+    y
+}
+
+// ---- what is said ----
+
+/// What the empty field asks for.
+pub fn reach_hint(s: State) -> str {
+    if s.reached.what == REACH_WINDOWS { say(s.tongue, "Search open windows", "Busca entre las ventanas") } else { say(s.tongue, "Search menu items", "Busca en los menús") }
+}
+
+/// What the foot calls the list.
+pub fn reach_name(s: State) -> str {
+    if s.reached.what == REACH_WINDOWS { say(s.tongue, "Windows", "Ventanas") } else { say(s.tongue, "Menus", "Menús") }
+}
+
+/// What the middle of the panel says when the list has no rows.
+pub fn reach_empty(s: State) -> (str, str) {
+    let windows = s.reached.what == REACH_WINDOWS
+    if s.reached.reading { (say(s.tongue, "Reading…", "Leyendo…"), "") }
+    else if s.reached.items.is_empty() {
+        if windows { (say(s.tongue, "No Open Windows", "No hay ventanas abiertas"), "") }
+        else { (say(s.tongue, "No Menus", "No hay menús"), say(s.tongue, "Nothing to run in the app in front.", "No hay nada que ejecutar en la app de delante.")) }
+    } else {
+        (say(s.tongue, "Nothing Matches", "Nada coincide"), say(s.tongue, "Try another word.", "Prueba con otra palabra."))
+    }
+}
+
+// ---- what comes back ----
+
+fn reach_cut(text: str) -> str {
+    if text.len() <= REACH_TITLE { return text.clone() }
+    text[0u64..text.floor_char_boundary(REACH_TITLE)].clone()
+}
+
+/// The menus an item is under, "File › Export". They come with a unit separator
+/// between them, which no title can have.
+pub fn reach_path(path: str) -> str {
+    let out = ""
+    for part in path.split("\u{1f}") {
+        if part.trim().is_empty() { continue }
+        if !out.is_empty() { out.push(" › ") }
+        out.push(part.trim())
+    }
+    out
+}
+
+/// The key of a menu that is not a letter, by the number the system gives it.
+fn glyph_key_name(glyph: u64) -> str {
+    for (at, name) in [
+        (2u64, "⇥"), (3u64, "⇤"), (4u64, "⌅"), (9u64, "␣"), (10u64, "⌦"), (11u64, "↩"), (12u64, "↩"), (23u64, "⌫"), (27u64, "⎋")
+        (28u64, "⌧"), (98u64, "⇞"), (99u64, "⇪"), (100u64, "←"), (101u64, "→"), (102u64, "↖"), (104u64, "↑"), (105u64, "↘")
+        (106u64, "↓"), (107u64, "⇟"), (140u64, "⏏")
+    ] {
+        if glyph == at { return name.clone() }
+    }
+    // F1 to F12, F13 to F15 and F16 to F19.
+    if glyph >= 111u64 && glyph <= 122u64 { return "F${glyph - 110u64}" }
+    if glyph >= 135u64 && glyph <= 137u64 { return "F${glyph - 122u64}" }
+    if glyph >= 143u64 && glyph <= 146u64 { return "F${glyph - 127u64}" }
+    ""
+}
+
+/// The key of a character: letters in capitals, and those that are not seen by
+/// their sign.
+fn char_key_name(text: str) -> str {
+    for ch in text.chars() {
+        let c: u32 = ch
+        if c == 9u32 { return "⇥" }
+        if c == 3u32 { return "⌅" }
+        if c == 13u32 { return "↩" }
+        if c == 8u32 || c == 127u32 { return "⌫" }
+        if c == 27u32 { return "⎋" }
+        if c == 32u32 { return "␣" }
+        if c == 0xF700u32 { return "↑" }
+        if c == 0xF701u32 { return "↓" }
+        if c == 0xF702u32 { return "←" }
+        if c == 0xF703u32 { return "→" }
+        if c == 0xF728u32 { return "⌦" }
+        // What is left of the control and private characters says nothing.
+        if c < 32u32 || (c >= 0xE000u32 && c <= 0xF8FFu32) { return "" }
+        let out = ""
+        std.text.push_scalar(mut out, if c >= 97u32 && c <= 122u32 { c - 32u32 } else { c })
+        return out
+    }
+    ""
+}
+
+/// The shortcut of a menu item as a menu writes it, empty if it has none. "mods"
+/// are the bits of the system: 1 Shift, 2 Option, 4 Control and 8 no Command.
+pub fn reach_keys(mods: u64, ch: str, glyph: u64) -> str {
+    let key = glyph_key_name(glyph)
+    if key.is_empty() { key = char_key_name(ch) }
+    if key.is_empty() { return "" }
+    let out = ""
+    if (mods / 4u64) % 2u64 == 1u64 { out.push("⌃") }
+    if (mods / 2u64) % 2u64 == 1u64 { out.push("⌥") }
+    if mods % 2u64 == 1u64 { out.push("⇧") }
+    if (mods / 8u64) % 2u64 == 0u64 { out.push("⌘") }
+    out.push(key)
+    out
+}
+
+/// One line per window: its place, how far back it is, 1 if minimised, its title,
+/// its app and the path of the app. The front ones first, the minimised last.
+pub fn reach_windows(lines: Vec<str>) -> Vec<ReachItem> {
+    let out: Vec<ReachItem> = []
+    let keys: Vec<u64> = []
+    for line in lines {
+        let f = line.split("\t")
+        if f.len() != 6u64 || f[4u64].is_empty() || out.len() == REACH_MOST { continue }
+        let title = reach_cut(f[3u64].trim().clone())
+        let app = reach_cut(f[4u64].clone())
+        let rank = number(f[1u64])
+        let far = if rank < 1000000u64 { rank } else { 999999u64 }
+        keys.push((if f[2u64] == "1" { 10000000000u64 } else { 0u64 }) + far * 10000u64 + out.len())
+        out.push(ReachItem {
+            at: number(f[0u64]), name: if title.is_empty() { app.clone() } else { title }, about: app
+            icon: if f[5u64].is_empty() { "symbol:macwindow" } else { f[5u64].clone() }
+        })
+    }
+    keys.sort()
+    let sorted: Vec<ReachItem> = []
+    for k in keys {
+        let it = out[k % 10000u64]
+        sorted.push(ReachItem { at: it.at, name: it.name.clone(), about: it.about.clone(), icon: it.icon.clone() })
+    }
+    sorted
+}
+
+/// One line per item: its place, its title, the menus over it and its shortcut as
+/// the system says it: modifiers, character and number of the key.
+pub fn reach_menus(icon: str, lines: Vec<str>) -> Vec<ReachItem> {
+    let out: Vec<ReachItem> = []
+    for line in lines {
+        let f = line.split("\t")
+        if f.len() != 6u64 || f[1u64].trim().is_empty() || out.len() == REACH_MOST { continue }
+        out.push(ReachItem {
+            at: number(f[0u64]), name: reach_cut(f[1u64].trim().clone()), about: reach_cut(reach_path(f[2u64]))
+            icon: if icon.is_empty() { "symbol:filemenu.and.selection" } else { icon.clone() }
+            keys: reach_keys(number(f[3u64]), f[4u64], number(f[5u64]))
+        })
+    }
+    out
+}
+
+/// Takes in what was read: a first line with the number of the question, how it
+/// went, the app of the menus and its path, and then one line per row. One of an
+/// earlier question is left aside. What could not be read is told apart, and the
+/// list is left.
+pub fn reach_read(mut s: State, text: str) -> bool {
+    if !s.reached.on { return false }
+    let lines = text.split("\n")
+    if lines.is_empty() { return false }
+    let first = lines[0u64].split("\t")
+    if first.len() != 4u64 || number(first[0u64]) != s.reached.sent { return false }
+    if number(first[1u64]) != REACH_READ {
+        reach_back(mut s)
+        return true
+    }
+    let rest: Vec<str> = [lines[i].clone() for i in 1u64..lines.len()]
+    s.reached.reading = false
+    s.reached.app = reach_cut(first[2u64].clone())
+    s.reached.items = if s.reached.what == REACH_WINDOWS { reach_windows(rest) } else { reach_menus(first[3u64], rest) }
+    reach_again(mut s)
+    true
+}
+
+// ---- the native side ----
+
+fn take_reach(mut s: State) -> bool needs { Native } {
+    let none: Vec<u8> = []
+    let n = Native.reach_take(mut none.items.slice_mut(0u64, 0u64))
+    if n == 0u64 { return false }
+    let buf = std.Vec.with_capacity<u8>(n)
+    for _i in 0u64..n { buf.push(0u8) }
+    // It is only replaced by that of a later question, which tells again.
+    if Native.reach_take(mut buf.items.slice_mut(0u64, n)) != n { return false }
+    reach_read(mut s, std.text.from_utf8_lossy(buf.view_of()))
+}
+
+/// Does what was asked of the native side. Says whether there is something new to
+/// draw.
+pub fn feed_reach(mut s: State) -> bool needs { Native } {
+    let new = false
+    let ask = std.mem.replace(mut s.reached.ask, 0u64)
+    if ask != 0u64 && s.want_open && s.launch {
+        // 0 without Accessibility: it has asked and said so, and no list opens.
+        let sent = Native.reach_ask(ask)
+        if sent != 0u64 {
+            reach_open(mut s, ask, sent)
+            new = true
+        }
+    }
+    if s.reached.pick is .Some(at) {
+        s.reached.pick = .None
+        let _ = Native.reach_go(s.reached.sent, at)
+    }
+    if s.reached.fresh {
+        s.reached.fresh = false
+        if take_reach(mut s) { new = true }
+    }
+    // Out of sight, what was read is forgotten.
+    if s.reached.sent != 0u64 && !(s.reached.on && s.want_open) {
+        let _ = Native.reach_ask(0u64)
+        s.reached.sent = 0u64
+        reach_leave(mut s)
+    }
+    new
+}

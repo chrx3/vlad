@@ -120,7 +120,8 @@ fn mac_end(t: Tongue, mut v: ui.View<Msg>, h: MacHit, w: f32, number: u64) {
     v.col("end-at", place_at(w - LAUNCH_KIND, 0.0)) { mut v =>
         v.col("end", ui.Box { w: .Fixed(LAUNCH_KIND - 12.0), h: .Fixed(MAC_ROW), justify: .Center }) { mut v =>
             v.decorative()
-            v.text_box("t", if number > 0u64 { "⌘${number}" } else { quick_kind(t, h) }, .Fill, .Hug, ink)
+            // A menu item says its shortcut there, if it has one.
+            v.text_box("t", if number > 0u64 { "⌘${number}" } else if h.kind == MacKind.Item { h.other.clone() } else { quick_kind(t, h) }, .Fill, .Hug, ink)
         }
     }
 }
