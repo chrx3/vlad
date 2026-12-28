@@ -779,6 +779,32 @@ checks the ones marked **[test]**; the rest are checked by looking.
   saying it until it closes. **[test]** No system notification, no other app and
   no permission.
 
+### The calendar
+
+- With the calendar allowed, the empty launcher is topped by "Next Meeting": one
+  row with the title, the time and how long is left, or "now, until 11:00". It is
+  what starts within 15 minutes; if not, what is going on; if not, the first of
+  the next 12 hours. All day, canceled and declined events do not count. With
+  none, the launcher is as without it. **[test]**
+- Enter joins the call and the foot says "Join"; with no link it shows the event
+  in Calendar. ⌘⏎ and ⌘C copy the link, and ⌘K has both. Only `http` and `https`
+  of Meet, Zoom, Teams and Webex, by their exact host, which the row shows.
+  **[test]** (`tools/check_meeting.m`)
+- "My Schedule" lists what is left of today and tomorrow, by day, in the same
+  list, which the field filters; Esc goes back. It and its words are found from 3
+  letters, never by loose ones, and a query never brings an event. **[test]**
+- A title longer than 32 letters is cut, so that the time shows; VoiceOver hears
+  it whole. **[test]**
+- The site of a call stays in view: in a narrow panel the word at the end of the
+  row gives way to it, and then the time.
+- The permission is asked for only by running "My Schedule", never by opening the
+  launcher. Denied, the row on top says so and Enter opens System Settings.
+  **[test]**
+- It is read off the main thread as the launcher opens and when the calendar
+  changes, never for a key typed; the count goes on only while it is open, and on
+  closing all is let go. None of it is written, learned or logged. **[test]**
+  (`tools/check_meeting.m`)
+
 ### Answers
 
 - An answer (a sum, a unit, a day, an hour or a colour typed) is not one more

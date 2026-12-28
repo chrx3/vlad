@@ -34,7 +34,9 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
     // It is time to look at the timers: see timer.m.
     VLAD_TIMER = 34,
     // A subject came away from the image of the preview, or went back: see lift.m.
-    VLAD_LIFT = 41 };
+    VLAD_LIFT = 41,
+    // The calendar was read, or it changed or the permission did: see meeting.m.
+    VLAD_MEETING = 42, VLAD_MEETING_CHANGED = 43 };
 // What is told of one, as a thousand times this and a number; and with it, until
 // when the Mac is kept awake, 0 until it is let go. As in deeds.blood.
 enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DEED_NO_VOLUME = 4,
@@ -518,6 +520,16 @@ NSRect vlad_lift_subject(void);
 NSString *vlad_lift_opened(void);
 NSString *vlad_lift_toasted(void);
 NSPasteboardItem *vlad_lift_carried(void);
+
+// meeting.m: the calendar. "do" 1 asks for it, 2 opens where it is allowed and 3
+// shows an event. The rest is for tools/check_meeting.m.
+uint64_t vlad_meeting_ask(void);
+uint64_t vlad_meeting_take(uint8_t *out, size_t cap);
+uint64_t vlad_meeting_forget(void);
+uint64_t vlad_meeting_do(uint64_t what, const uint8_t *text, size_t n);
+NSString *vlad_meeting_link(NSString *url, NSString *location, NSString *notes);
+NSString *vlad_meeting_lines(NSArray *events);
+void vlad_meeting_pretend(NSInteger (^status)(void), NSArray *(^events)(void), void (^done)(NSString *what));
 
 // timer.m: milliseconds of UTC, and a single wake by the clock of the wall.
 uint64_t vlad_timer_now(void);

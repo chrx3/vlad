@@ -61,6 +61,8 @@ pub fn launch_on(mut s: State) {
     s.actions = Actions {}
     reach_leave(mut s)
     s.recipes.ask = true
+    s.meet.ask = true
+    s.meet.on = false
     s.front = Front { ask: true }
     s.keys.picked = 0u64
     s.scroll_goal = 0.0
@@ -80,6 +82,7 @@ pub fn launch_on(mut s: State) {
 pub fn launch_off(mut s: State) {
     if !s.launch { return }
     s.launch = false
+    s.meet.on = false
     s.actions = Actions {}
     reach_leave(mut s)
     s.query = ""
@@ -125,6 +128,8 @@ pub fn foot_of(s: State) -> f32 { whole(LAUNCH_FOOT * turn_down(s)) }
 
 pub fn launch_wanted(s: State) -> str {
     // After ":" only emoji are looked for, and those are Vlad's own.
+    // In "My Schedule" the field only filters what was read.
+    if s.meet.on { return ONLY_APPS }
     if glyph_asked(s.query) is .Some(_) { return ONLY_APPS }
     if letters_in(s.query.trim()) >= MAC_LETTERS { s.query.trim().clone() } else { ONLY_APPS }
 }
@@ -331,6 +336,7 @@ fn put_head(mut s: State, move text: str, mut y: f32) {
 pub fn launch_compose(mut s: State) -> f32 {
     // The windows and the menus of other apps take their place.
     if s.reached.on { return reach_compose(mut s) }
+    if s.meet.on { return meet_compose(mut s) }
     let t = s.tongue
     let typed = s.query.trim().clone()
     let y: f32 = 4.0
@@ -347,8 +353,10 @@ pub fn launch_compose(mut s: State) -> f32 {
         add_reach(mut s)
         add_windows(mut s)
         add_recipes(mut s)
+        add_agenda(mut s, typed)
         let _ = add_quitting(mut s, typed)
         deed_ask(mut s)
+        add_next(mut s, mut y)
         add_favourites(mut s, mut y)
         let recent: Vec<MacHit> = [h.clone() for h in s.mac.recent if !is_starred(s, h.key)]
         if !recent.is_empty() { put_head(mut s, say(t, "Recent Apps", "Apps recientes"), mut y) }
@@ -366,6 +374,7 @@ pub fn launch_compose(mut s: State) -> f32 {
     add_reach(mut s)
     add_windows(mut s)
     add_recipes(mut s)
+    add_agenda(mut s, typed)
     let quitting = add_quitting(mut s, typed)
     let later = logging_out(typed)
     let whole_alias = add_aliased(mut s, fold(typed))
@@ -509,7 +518,7 @@ pub fn launch_arrows(mut v: ui.View<Msg>, owned: bool) {
 pub fn launch_learn(mut s: State, i: u64) {
     let h = s.mac.hits[i]
     // What was written to make a shortcut is not learned: see quick.blood.
-    if s.launch && !about_quicks(h) && !about_snippets(h) && !about_notes(h) && !about_timers(h) && (is_file(h.kind) || h.kind == MacKind.Setting || h.kind == MacKind.Command || h.kind == MacKind.Glyph) { learn_habit(mut s, h.key) }
+    if s.launch && !about_quicks(h) && !about_snippets(h) && !about_notes(h) && !about_timers(h) && !about_meeting(h) && (is_file(h.kind) || h.kind == MacKind.Setting || h.kind == MacKind.Command || h.kind == MacKind.Glyph) { learn_habit(mut s, h.key) }
 }
 
 /// Does what a row is for. True when it was one of the launcher's own.
@@ -518,6 +527,7 @@ pub fn launch_run(mut s: State, i: u64) -> bool {
     if snippet_run(mut s, i) { return true }
     if note_run(mut s, i) { return true }
     if timer_run(mut s, i) { return true }
+    if meet_run(mut s, i) { return true }
     if deed_holds(mut s, i) { return true }
     if quit_run(mut s, i) { return true }
     if reach_run(mut s, i) { return true }

@@ -692,6 +692,7 @@ pub fn mac_top(s: State) -> f32 { s.mosaic.h - s.mac.h }
 /// What the middle of the panel says when there is nothing to show.
 pub fn mac_empty(s: State) -> Option<(str, str)> {
     if s.launch && s.reached.on { return .Some(reach_empty(s)) }
+    if s.launch && s.meet.on { return .Some(meet_empty(s)) }
     if s.launch && glyph_asked(s.query) is .Some(_) { return .Some((say(s.tongue, "No Emoji or Symbol", "Ningún emoji ni símbolo"), say(s.tongue, "Try another word.", "Prueba con otra palabra."))) }
     // There is always something to do in the launcher, once it has looked.
     if s.launch { return .Some((searching_words(s.tongue), "")) }
@@ -905,6 +906,8 @@ pub fn mac_clip(kind: MacKind) -> Kind { if is_file(kind) { Kind.Files } else { 
 pub fn mac_copy(mut s: State, key: u64, path: bool, mut cmds: ui.Cmds<Msg>) {
     let .Some(i) = mac_hit(s, key) else { return }
     let kind = s.mac.hits[i].kind
+    // Of a meeting, the link of its call.
+    if !path && meet_copy(mut s, key, mut cmds) { return }
     if kind == MacKind.Command || kind == MacKind.Setting || kind == MacKind.Running || (path && !is_file(kind)) { return }
     // A snippet is filled in as it goes: see snippets.blood.
     if kind == MacKind.Snippet {
@@ -969,6 +972,7 @@ pub fn mac_chosen(mut s: State, key: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
     else if code == ACT_MAC_PATH { mac_copy(mut s, key, true, mut cmds) }
     else if code == ACT_QUICK_DELETE { drop_quick(mut s, key) }
     else if code == ACT_TIMER_ADD || (code >= ACT_REMIND_TEN && code <= ACT_REMIND_DAY) { timer_row_act(mut s, key, code) }
+    else if code == ACT_MEETING_COPY || code == ACT_MEETING_CALENDAR { meet_act(mut s, key, code, mut cmds) }
 }
 
 // ---- what a row says ----
@@ -1048,6 +1052,8 @@ fn mac_kind_word(t: Tongue, kind: MacKind) -> str {
 
 /// The name of a row for a screen reader.
 pub fn mac_spoken(t: Tongue, h: MacHit, home: str, now: u64) -> str {
+    // The title of a meeting is heard whole.
+    if about_meeting(h) { return "${quick_kind(t, h)} ${h.other}, ${h.about}" }
     // The shortcut of a menu item is heard as it is seen.
     if h.kind == MacKind.Item && !h.other.is_empty() { return "${quick_kind(t, h)} ${h.name}, ${h.about}, ${h.other}" }
     if !h.about.is_empty() { return "${quick_kind(t, h)} ${h.name}, ${h.about}" }

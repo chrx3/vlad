@@ -317,6 +317,13 @@ fn mac_row(s: State, mut v: ui.View<Msg>, h: MacHit, words: Vec<Vec<u32>>, w: f3
                 let space = end - after - 8.0
                 if !narrow && !cut && space >= DETAIL_LEAST {
                     let detail = fit_detail(mut v, s, h, font, space)
+                    // The site of a call stays in view: the kind gives way to it, then the time.
+                    if h.path == MEET_JOIN && v.measure_text(h.about, font) > space {
+                        let all = if number > 0u64 || s.copied == key { space } else { w - LINE_END - after - 8.0 }
+                        let parts = h.about.split(" · ")
+                        detail = if v.measure_text(h.about, font) <= all { h.about.clone() } else { parts[parts.len() - 1u64].clone() }
+                        if number == 0u64 { word = "" }
+                    }
                     if !detail.is_empty() {
                         line_at(mut v, "where", after + 8.0, top - DETAIL_UP, detail, 11.5, ui.FACE_REGULAR, 0.58)
                         v.decorative()

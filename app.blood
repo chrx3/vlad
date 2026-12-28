@@ -169,6 +169,8 @@ fn step_back(mut s: State) {
         s.keys.finding = s.launch
         show_from_the_top(mut s)
         follow_pick(mut s)
+    } else if s.meet.on {
+        meet_back(mut s)
     } else if s.settings {
         s.settings = false
         s.sweeping = false
@@ -502,7 +504,9 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             by_hand(mut s)
             let row = mac_taken(s)
             // On a row that copies, ⌘⏎ pastes: see paste.blood.
-            if row != 0u64 && !paste_row(mut s, row) { mac_reveal(mut s, row) }
+            // Of a meeting, ⌘⏎ copies its link.
+            if row != 0u64 && !paste_row(mut s, row) && !meet_copy(mut s, row, mut cmds) { mac_reveal(mut s, row) }
+            refocus(s, mut cmds)
         }
         .MacPath => {
             by_hand(mut s)
@@ -1093,7 +1097,7 @@ fn search(s: State, mut v: ui.View<Msg>, b: Pane) {
     let fade = v.style(ui.Style { opacity: most(at.show, 0.004) })
     v.stack("search-at", ui.Box { style: fade, pad: ui.Insets { left: b.x + at.search_x, top: b.y + at.search_y, right: 0.0, bottom: 0.0 } }) { mut v =>
         // The field of the launcher is the same, larger.
-        let empty = if s.reached.on { reach_hint(s) } else if s.launch { say(s.tongue, "Search apps, files and copies", "Busca apps, archivos y copias") } else { say(s.tongue, "Search", "Buscar") }
+        let empty = if s.reached.on { reach_hint(s) } else if s.meet.on { say(s.tongue, "Search today and tomorrow", "Busca en hoy y mañana") } else if s.launch { say(s.tongue, "Search apps, files and copies", "Busca apps, archivos y copias") } else { say(s.tongue, "Search", "Buscar") }
         let k = turn_down(s)
         // In half points: each size of a letter is drawn apart.
         let size = whole(mix(25.0, 34.0, k)) / 2.0

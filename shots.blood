@@ -468,6 +468,7 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, 
     timer_shots(dir, t)
     date_shots(dir, t)
     reminder_shots(dir, t)
+    meeting_shots(dir, t)
     beside_shots(dir, t)
     // Web shortcuts: asked for by name, the bare word and a new one.
     for (typed, name) in [("gh vlad", "83-atajo"), ("gh", "84-atajo-palabra"), ("mdn https://developer.mozilla.org/search?q={}", "85-atajo-guardar")] {
@@ -609,6 +610,66 @@ fn reach_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio
         for h in s.mac.hits { await_icon(icon_of(h), 64u64) }
         settle_all(mut s)
         shot(move s, "${dir}/${name}.png")
+    }
+}
+
+/// The launcher with made-up events read, at 10:00.
+fn meeting_sample(query: str, t: Tongue, access: u64 = MEET_ALLOWED, listed: bool = false, going: bool = false) -> State needs { Native } {
+    let s = launch_sample("", t)
+    let at = s.now / DAY * DAY + 36000000u64
+    let lines = "1\n"
+    let rows: [(str, i64, i64, str, str); 5] = [
+        ("a", if going { -20i64 } else { 12i64 }, 40i64, "https://us02web.zoom.us/j/5550100", say(t, "Design review 🎨", "Revisión de diseño 🎨"))
+        ("b", 180i64, 60i64, "", say(t, "Lunch with the team", "Almuerzo con el equipo"))
+        ("c", 330i64, 30i64, "https://meet.google.com/abc-defg-hij", say(t, "Weekly sync", "Sincronización semanal"))
+        ("d", 1470i64, 45i64, "https://teams.microsoft.com/l/meetup-join/x", say(t, "Quarterly planning of the whole product and design teams", "Planificación trimestral de todo el equipo de producto y diseño"))
+        ("e", 1620i64, 30i64, "", say(t, "Dentist", "Dentista"))
+    ]
+    for (id, after, long, link, title) in rows {
+        let start = if after < 0i64 { at - (0i64 - after).to_u64() * 60000u64 } else { at + after.to_u64() * 60000u64 }
+        let end = start + long.to_u64() * 60000u64
+        lines.push("${id}\t${start}\t${end}\t${start}\t${end}\t0\t${link}\t\t${title}\n")
+    }
+    s.meet.access = access
+    if access == MEET_ALLOWED { let _ = meet_read(mut s, lines) }
+    s.meet.now = at
+    s.meet.local = at
+    s.meet.on = listed
+    s.query = query.clone()
+    s.mac.picked = 0u64
+    s.keys.finding = true
+    rearrange(mut s)
+    for hit in s.mac.hits { await_icon(icon_of(hit), 64u64) }
+    settle_all(mut s)
+    s
+}
+
+/// The next meeting, one going on, the closed calendar, "My Schedule", its
+/// actions, on the smallest island and with nothing left.
+fn meeting_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    shot(meeting_sample("", t), "${dir}/88a-reunion.png")
+    shot(meeting_sample("", t, MEET_ALLOWED, false, true), "${dir}/88b-reunion-en-curso.png")
+    shot(meeting_sample("", t, MEET_DENIED), "${dir}/88c-reunion-sin-permiso.png")
+    shot(meeting_sample(say(t, "meeting", "reunión"), t, MEET_NOT_ASKED), "${dir}/88d-reunion-comando.png")
+    shot(meeting_sample("", t, MEET_ALLOWED, true), "${dir}/88e-agenda.png")
+    shot(meeting_sample("zzz", t, MEET_ALLOWED, true), "${dir}/88f-agenda-sin-resultados.png")
+    let menu = meeting_sample("", t)
+    let cmds = ui.Cmds<Msg>.new()
+    let _ = actions_take(mut menu, Msg.Actions, mut cmds)
+    for hit in menu.mac.hits { await_icon(icon_of(hit), 64u64) }
+    settle_all(mut menu)
+    shot(move menu, "${dir}/88g-reunion-acciones.png")
+    for (listed, name) in [(false, "88h-reunion-minimo"), (true, "88i-agenda-minimo")] {
+        let small = meeting_sample("", t, MEET_ALLOWED, listed)
+        small.screen.vw = MIN_W + 40.0
+        small.screen.vh = MIN_H + 90.0
+        small.screen.top = small.screen.vh
+        small.screen.center_x = small.screen.vw / 2.0
+        small.screen.notch_w = 180.0
+        small.screen.notch_h = 32.0
+        rearrange(mut small)
+        settle_all(mut small)
+        shot(move small, "${dir}/${name}.png")
     }
 }
 
