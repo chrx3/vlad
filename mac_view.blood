@@ -383,6 +383,7 @@ fn mac_rows(s: State, mut v: ui.View<Msg>, width: f32, from: f32, room: f32, liv
         for i in 0u64..numbers.len() { if numbers[i] == s.mac.hits[r.hit].key { number = i + 1u64 } }
         let (_x, w) = row_span(s, r, width)
         if s.actions.on { action_row(s, mut v, s.mac.hits[r.hit], w, y, live) }
+        else if r.look == MacLook.Card { cards_row(s, mut v, s.mac.hits[r.hit], w, y, live, number) }
         else { mac_row(s, mut v, s.mac.hits[r.hit], words, w, y, live, number) }
     }
     if s.mac.more > 0u64 {

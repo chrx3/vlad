@@ -158,35 +158,37 @@ pub fn load_mac_icons(mut s: State, scale: u64, mut w: ui.Window) -> bool needs 
     drop_toned(mut s.mac.icons, s.tone, mut w)
     for i in 0u64..s.mac.icons.len() { s.mac.icons[i].seen = false }
     for i in 0u64..s.mac.names.len() { s.mac.names[i].seen = false }
-    // Each with its width: a name with emoji is drawn to it.
-    let want: Vec<(u64, f32)> = []
+    // Each with its side, and its width: a name with emoji is drawn to it.
+    let want: Vec<(u64, u64, f32)> = []
     if open {
         let top = mac_top(s)
         let from = s.scroll.x - 200.0
         let to = s.scroll.x + view_h(s) + 200.0
         for r in s.mac.rows {
             let y = top + r.y
-            if y + r.h >= from && y <= to { want.push((r.hit, row_span(s, r, panel_w(s)).1)) }
+            // The card of a colour has a larger sample: see cards.blood.
+            let px = cards_icon_side(s, r, side)
+            if y + r.h >= from && y <= to && px > 0u64 { want.push((r.hit, px, row_span(s, r, panel_w(s)).1)) }
         }
     }
     let done = 0u64
     let new = false
-    for (at, row) in want {
+    for (at, px, row) in want {
         let key = s.mac.hits[at].key
         let have = false
         for i in 0u64..s.mac.icons.len() {
-            if s.mac.icons[i].key == key && s.mac.icons[i].side == side {
+            if s.mac.icons[i].key == key && s.mac.icons[i].side == px {
                 s.mac.icons[i].seen = true
                 have = true
             }
         }
         if !have && done < ICONS_AT_ONCE {
-            let rgba = std.Vec.with_capacity<u8>(side * side * 4u64)
-            for _i in 0u64..side * side * 4u64 { rgba.push(0u8) }
+            let rgba = std.Vec.with_capacity<u8>(px * px * 4u64)
+            for _i in 0u64..px * px * 4u64 { rgba.push(0u8) }
             // Not ready yet: it says when it is.
-            if Native.mac_icon(std.bytes.of_str(icon_of(s.mac.hits[at])), side, mut rgba.items.slice_mut(0u64, side * side * 4u64)) == 1u64 {
+            if Native.mac_icon(std.bytes.of_str(icon_of(s.mac.hits[at])), px, mut rgba.items.slice_mut(0u64, px * px * 4u64)) == 1u64 {
                 let toned = if s.mac.hits[at].kind == MacKind.Glyph { s.tone + 1u64 } else { 0u64 }
-                s.mac.icons.push(MacIcon { key, image: w.upload_image(rgba, side, side), side, seen: true, toned })
+                s.mac.icons.push(MacIcon { key, image: w.upload_image(rgba, px, px), side: px, seen: true, toned })
                 done += 1u64
                 new = true
             }

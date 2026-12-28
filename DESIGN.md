@@ -685,7 +685,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The calculator also answers in words, in both languages: units, the
   percentages of every day, roots, rounding, π, other bases, days and the time of
   other places. All of the field has to be the question: the name of an app or a
-  file is never one. **[test]** Under the answer, what was understood. **[test]**
+  file is never one. **[test]** Beside the answer, what was understood. **[test]**
 - A time that falls on another day says so. **[test]** The zones and their summer
   time are those of macOS (`tools/check_search.m`); no money, weather or network.
 
@@ -703,6 +703,23 @@ checks the ones marked **[test]**; the rest are checked by looking.
   drop beats and a pill says it. By the clock of the wall: one that ended during
   sleep is told once on waking, saying how long ago. No system notification.
   **[test]** (`tools/check_timer.m`)
+
+### Answers
+
+- An answer (a sum, a unit, a day, an hour or a colour typed) is not one more
+  line but a card of 96 pt as wide as the list, on a soft veil, with the round
+  corners of the frame of the chosen one. **[test]**
+- What was asked is on the left and the answer on the right, large and bold, with
+  an arrow between them and under each what it is: the name of a unit, a city,
+  the whole date and how far off it is. With nothing useful to say there is no
+  label. **[test]**
+- The number gets smaller before it is cut, a long question is cut in the middle,
+  and a date too long for its half lets its weekday go.
+- It is a row like any other: Enter, ⌘⏎, ⌘C, ⌘1, the frame, "Copied" and
+  VoiceOver, which hears the question, the answer and what is under them. What is
+  copied is the whole answer, however short it shows. **[test]**
+- While there is an answer it is the same card: another letter changes its words
+  and nothing comes in anew. **[test]**
 
 ### Emoji and signs
 
@@ -731,7 +748,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 ### A colour typed
 
 - `#RGB`, `#RRGGBB`, `rgb()`, `hsl()` or six hexadecimal digits with a letter:
-  the first row has a sample of it for an icon, and there is one row for each
+  the first row is a card with a large sample of it, its hexadecimal and, under
+  it, RGB and HSL, and it copies the hexadecimal. There is one row for each other
   way of writing it (§19). Six digits with no letter are a number. **[test]**
 - The sample has a light ring, so that black is told from the glass. **[test]**
   (`tools/check_search.m`) What is see-through shows squares under it.

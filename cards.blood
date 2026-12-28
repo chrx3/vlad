@@ -1,0 +1,201 @@
+namespace vlad
+
+// The answers of the launcher, large: a sum, a unit, a day or an hour with what
+// was asked beside it, and a colour typed with a sample of it. Each is a row like
+// any other (see MacLook.Card): only what it looks like is here.
+
+/// How tall a card is, and the air under it.
+pub const CARDS_H: f32 = 96.0
+const CARDS_GAP: f32 = 6.0
+/// The box of the sample of a colour: the system draws it with its own margin.
+pub const CARDS_SWATCH: u64 = 80u64
+/// Room for the arrow between the two sides, and the air at the ends.
+const CARDS_MID: f32 = 44.0
+const CARDS_PAD: f32 = 14.0
+
+/// A large row.
+pub fn cards_put(mut s: State, hit: u64, mut y: f32) {
+    s.mac.rows.push(MacRow { hit, y, h: CARDS_H, look: MacLook.Card })
+    y += CARDS_H + CARDS_GAP
+}
+
+/// The row of the answer to what was typed, if it has one.
+pub fn cards_add_sum(mut s: State, typed: str, mut y: f32) {
+    let .Some(sum) = sum_of(s.tongue, typed, when_of(s)) else { return }
+    let at = add_own(mut s, MacHit {
+        key: mac_key("vlad:sum"), kind: MacKind.Sum, name: sum.answer.clone(), path: sum.answer.clone(), icon: "symbol:equal", about: sum.said.clone()
+    })
+    s.mac.card = move sum
+    cards_put(mut s, at, mut y)
+}
+
+/// The pixels on a side of the icon of a row, 0 for none: that of the card of a
+/// colour is its large sample, and the card of a sum has no icon.
+pub fn cards_icon_side(s: State, r: MacRow, side: u64) -> u64 {
+    if r.look != MacLook.Card { return side }
+    if s.mac.hits[r.hit].kind == MacKind.Tint { side * CARDS_SWATCH / 32u64 } else { 0u64 }
+}
+
+/// What a unit is called under its value, by what is written after its number.
+pub fn cards_unit(t: Tongue, symbol: str) -> str {
+    let names: [str; 64] = [
+        "mm|Millimeters|Milímetros", "cm|Centimeters|Centímetros", "m|Meters|Metros", "km|Kilometers|Kilómetros", "in|Inches|Pulgadas"
+        "ft|Feet|Pies", "yd|Yards|Yardas", "mi|Miles|Millas", "nmi|Nautical Miles|Millas náuticas"
+        "mg|Milligrams|Miligramos", "g|Grams|Gramos", "kg|Kilograms|Kilogramos", "t|Tonnes|Toneladas", "lb|Pounds|Libras", "oz|Ounces|Onzas", "st|Stones|Stones"
+        "°C|Celsius|Celsius", "°F|Fahrenheit|Fahrenheit", "K|Kelvin|Kelvin"
+        "ml|Milliliters|Mililitros", "cl|Centiliters|Centilitros", "dl|Deciliters|Decilitros", "L|Liters|Litros", "m³|Cubic Meters|Metros cúbicos"
+        "gal|US Gallons|Galones (EE. UU.)", "qt|US Quarts|Cuartos de galón", "pt|US Pints|Pintas", "cup|US Cups|Tazas", "fl oz|Fluid Ounces|Onzas líquidas"
+        "tbsp|Tablespoons|Cucharadas", "tsp|Teaspoons|Cucharaditas"
+        "mm²|Square Millimeters|Milímetros cuadrados", "cm²|Square Centimeters|Centímetros cuadrados", "m²|Square Meters|Metros cuadrados"
+        "km²|Square Kilometers|Kilómetros cuadrados", "ha|Hectares|Hectáreas", "ac|Acres|Acres", "in²|Square Inches|Pulgadas cuadradas"
+        "ft²|Square Feet|Pies cuadrados", "mi²|Square Miles|Millas cuadradas"
+        "m/s|Meters per Second|Metros por segundo", "km/h|Kilometers per Hour|Kilómetros por hora", "mph|Miles per Hour|Millas por hora"
+        "ft/s|Feet per Second|Pies por segundo", "kn|Knots|Nudos"
+        "ms|Milliseconds|Milisegundos", "s|Seconds|Segundos", "min|Minutes|Minutos", "h|Hours|Horas", "day|Days|Días", "week|Weeks|Semanas"
+        "B|Bytes|Bytes", "KB|Kilobytes|Kilobytes", "MB|Megabytes|Megabytes", "GB|Gigabytes|Gigabytes", "TB|Terabytes|Terabytes", "PB|Petabytes|Petabytes"
+        "KiB|Kibibytes|Kibibytes", "MiB|Mebibytes|Mebibytes", "GiB|Gibibytes|Gibibytes", "TiB|Tebibytes|Tebibytes"
+        "px|Pixels|Píxeles", "rem|Root Ems|Rem", "em|Ems|Em"
+    ]
+    for i in 0u64..64u64 {
+        let p = names[i].split("|")
+        if p[0u64] == symbol { return say(t, p[1u64], p[2u64]) }
+    }
+    ""
+}
+
+/// The largest size from "big" down to "small" at which the words fit, and what
+/// shows of them: cut in the middle only at the smallest.
+fn cards_fit(mut v: ui.View<Msg>, text: str, face: u8, big: f32, small: f32, room: f32) -> (str, f32) {
+    let size = big
+    while size > small && v.measure_text(text, ui.Font.sized(size, face)) > room { size -= 1.0 }
+    (fit_middle(mut v, text, ui.Font.sized(size, face), room), size)
+}
+
+/// A line centred in "room", or from its left.
+fn cards_line(mut v: ui.View<Msg>, key: str, x: f32, y: f32, room: f32, tall: f32, text: str, face: u8, big: f32, small: f32, alpha: f32, middle: bool) {
+    let (shown, size) = cards_fit(mut v, text, face, big, small, room)
+    let align: ui.TextAlign = if middle { .Center } else { .Left }
+    let ink = v.style(ui.Style { color: .Some(white(alpha)), font: ui.Font.aligned(size, face, align), skip_text_measure: true })
+    v.col(key, place_at(x, y)) { mut v => v.text_box("t", shown, .Fixed(room), .Fixed(tall), ink) }
+}
+
+/// "Wednesday, December 23, 2026" without its first word.
+fn cards_no_weekday(date: str) -> str {
+    let parts = date.split(", ")
+    let out = ""
+    for i in 1u64..parts.len() {
+        if !out.is_empty() { out.push(", ") }
+        out.push(parts[i])
+    }
+    out
+}
+
+/// What was asked, an arrow and the answer, each over what it is.
+fn cards_sum_face(s: State, mut v: ui.View<Msg>, h: MacHit, w: f32) {
+    let c = s.mac.card
+    let asked = if c.asked.is_empty() { h.about.clone() } else { c.asked.clone() }
+    let answer = if c.big.is_empty() { h.name.clone() } else { c.big.clone() }
+    let side = w / 2.0 - CARDS_MID / 2.0 - CARDS_PAD
+    let right = w / 2.0 + CARDS_MID / 2.0
+    // With nothing to say under either, the two go to the middle.
+    let y: f32 = if c.asked_is.is_empty() && c.answer_is.is_empty() { 33.0 } else { 23.0 }
+    cards_line(mut v, "asked", CARDS_PAD, y, side, 30.0, asked, ui.FACE_MEDIUM, 19.0, 14.0, 0.86, true)
+    cards_line(mut v, "answer", right, y, side, 30.0, answer, ui.FACE_BOLD, 24.0, 15.0, 1.0, true)
+    // Under the arrow there is room too: a label is as wide as its half, and
+    // centred as what is over it.
+    let room = w / 2.0 - 16.0
+    let off = (side - room) / 2.0
+    if !c.asked_is.is_empty() {
+        let long = c.dated && v.measure_text(c.asked_is, ui.Font.sized(10.5, ui.FACE_REGULAR)) > room
+        let under = if long { cards_no_weekday(c.asked_is) } else { c.asked_is.clone() }
+        cards_line(mut v, "asked-is", CARDS_PAD + off, 58.0, room, 16.0, under, ui.FACE_REGULAR, 11.5, 10.5, 0.68, true)
+    }
+    if !c.answer_is.is_empty() { cards_line(mut v, "answer-is", right + off, 58.0, room, 16.0, c.answer_is, ui.FACE_REGULAR, 11.5, 10.5, 0.68, true) }
+    let dot = v.style(ui.Style { bg: .Some(veil(0.12)), corners: .Circle })
+    let arrow = v.style(ui.Style { color: .Some(white(0.8)), font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center), skip_text_measure: true })
+    v.col("arrow-at", place_at(w / 2.0 - 12.0, y + 3.0)) { mut v =>
+        v.col("arrow", ui.Box { style: dot, w: .Fixed(24.0), h: .Fixed(24.0), justify: .Center }) { mut v =>
+            v.decorative()
+            v.text_box("t", "→", .Fill, .Hug, arrow)
+        }
+    }
+}
+
+/// The sample, the hexadecimal and, under it, the two other ways of every day.
+fn cards_tint_face(s: State, mut v: ui.View<Msg>, h: MacHit, w: f32) {
+    let box = CARDS_SWATCH.to_f32()
+    if mac_icon_of(s, h.key) is .Some(image) {
+        v.col("sample-at", place_at(8.0, 8.0)) { mut v =>
+            v.image_styled("sample", ui.Size { w: box, h: box }, image, v.style(ui.Style { fade_enter: true }))
+            v.decorative()
+        }
+    }
+    let x = box + 20.0
+    let room = w - x - CARDS_PAD
+    cards_line(mut v, "hex", x, 15.0, room, 30.0, h.name, ui.FACE_BOLD, 24.0, 16.0, 1.0, false)
+    let ways = h.about.split(" · ")
+    for i in 0u64..ways.len() {
+        cards_line(mut v, "way${i}", x, 47.0 + i.to_f32() * 17.0, room, 16.0, ways[i], ui.FACE_REGULAR, 12.0, 11.0, 0.72, false)
+    }
+}
+
+/// What a card is heard as: the row, and what is written under each side.
+pub fn cards_spoken(s: State, h: MacHit) -> str {
+    let out = mac_spoken(s.tongue, h, s.mac.home, s.now)
+    if h.kind != MacKind.Sum { return out }
+    for said in [s.mac.card.asked_is.clone(), s.mac.card.answer_is.clone()] {
+        if !said.is_empty() { out.push(", ${said}") }
+    }
+    out
+}
+
+/// "Copied", as on a row, in the corner.
+fn cards_copied(s: State, mut v: ui.View<Msg>, right: f32) {
+    let over = v.style(ui.Style { bg: .Some(shade(0.9)), corners: .Capsule, fade_enter: true, fade_exit: true })
+    let done = v.style(ui.Style { color: .Some(white(1.0)), font: ui.Font.aligned(12.0, ui.FACE_SEMIBOLD, .Center) })
+    let said = said_words(s.tongue, s.said)
+    let wide = most(whole(v.measure_text(said, ui.Font.sized(12.0, ui.FACE_SEMIBOLD))) + 20.0, 92.0)
+    v.col("done-at", place_at(right - wide, 8.0)) { mut v =>
+        v.col("done", ui.Box { style: over, w: .Fixed(wide), h: .Fixed(22.0), justify: .Center }) { mut v =>
+            v.decorative()
+            v.text_box("t", said, .Fill, .Hug, done)
+        }
+    }
+}
+
+/// A card, chosen, run, pulled and followed as a row is.
+pub fn cards_row(s: State, mut v: ui.View<Msg>, h: MacHit, w: f32, y: f32, live: bool, number: u64) {
+    let key = h.key
+    let plate = v.style(ui.Style { bg: .Some(veil(0.08)), radius: 14.0 })
+    let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.06)), radius: 14.0 }
+    v.col("${key}-at", place_at(MAC_SIDE, y)) { mut v =>
+        v.stack("${key}", ui.Box { w: .Fixed(w), h: .Fixed(CARDS_H) }) { mut v =>
+            v.col("plate", ui.Box { style: plate, w: .Fixed(w), h: .Fixed(CARDS_H) }) { mut v => v.decorative() }
+            if live {
+                named(mut v, "row", cards_spoken(s, h), w, CARDS_H, face, Msg.MacOpen { key })
+                v.on_drag { e => mac_drag_msg(key, e) }
+                if s.typing && s.mac.picked == key { v.describe(ui.SELECTED, say(s.tongue, "selected", "elegida")) }
+            }
+            // All of it is heard with the row.
+            v.col("face", ui.Box { w: .Fixed(w), h: .Fixed(CARDS_H) }) { mut v =>
+                v.decorative()
+                v.stack("in", ui.Box { w: .Fixed(w), h: .Fixed(CARDS_H) }) { mut v =>
+                    if h.kind == MacKind.Tint { cards_tint_face(s, mut v, h, w) } else { cards_sum_face(s, mut v, h, w) }
+                    if number > 0u64 && s.copied != key {
+                        cards_line(mut v, "number", w - 40.0, 9.0, 30.0, 16.0, "⌘${number}", ui.FACE_SEMIBOLD, 12.0, 12.0, 1.0, true)
+                    }
+                    if s.copied == key { cards_copied(s, mut v, w - 9.0) }
+                }
+            }
+        }
+        // The wheel over it goes on, as over a row.
+        if live {
+            v.on_input { move e =>
+                match e.kind {
+                    .Wheel { dy, precise, .. } => .Send(Msg.Scroll { dy, precise })
+                    _ => .Pass
+                }
+            }
+        }
+    }
+}

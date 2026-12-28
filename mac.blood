@@ -114,6 +114,8 @@ pub struct Mac {
     looking: bool = false
     /// The native side has newer results than these.
     fresh: bool = false
+    /// What the card of a sum shows: see cards.blood.
+    card: Sum = Sum {}
     orders: Vec<MacOrder> = []
     icons: Vec<MacIcon> = []
     names: Vec<MacIcon> = []

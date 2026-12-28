@@ -57,7 +57,7 @@ test "what is not a timer, or is something else's question, is not one" {
     for typed in [
         "", "10", "pasta", "min", "timer", "temporizador", "0 min", "25 h", "24 h 1 s", "1:99", "12345678 min", "5 km", "2+2"
         "10 min in s", "10 min en s", "10 min to h", "10 min a horas", "10 min to xyz", "7 min.pdf", "10 min.pdf", "10 min pasta.pdf"
-        "pasta 10 min.pdf", "iphone 5s", "80s music", "a 10 min walk in the park with the dog and more"
+        "pasta 10 min.pdf", "17:00 london in santiago", "17:00 Londres en Santiago", "iphone 5s", "80s music", "a 10 min walk in the park with the dog and more"
     ] {
         for t in [Tongue.English, Tongue.Spanish] {
             if timer_asked(t, typed) is .Some(a) { dbg("${typed}: ${a.seconds} ${a.name}") }

@@ -97,6 +97,7 @@ pub fn add_tint(mut s: State, typed: str, mut y: f32) {
         let (said, about, icon) = (rows[i].0.clone(), rows[i].1.clone(), rows[i].2.clone())
         // The key holds the colour: its icon is another with another colour.
         let at = add_own(mut s, MacHit { key: mac_key("vlad:tint:${i}:${hex}"), kind: MacKind.Tint, name: said.clone(), path: said, icon, about })
-        put_row(mut s, at, mut y)
+        // The first one is the answer, large: see cards.blood.
+        if i == 0u64 { cards_put(mut s, at, mut y) } else { put_row(mut s, at, mut y) }
     }
 }

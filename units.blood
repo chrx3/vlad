@@ -255,8 +255,12 @@ fn converted(t: Tongue, w: Vec<str>) -> Option<Sum> {
         let out = round_off((value + all[a].add) * all[a].factor / all[b].factor - all[b].add)
         let .Some(answer) = number_words(t, out) else { return .None }
         let minus = if at == 1u64 { "−" } else { "" }
-        let said = "${minus}${n.shown} ${symbol_of(t, all[a], n.v == 1.0)} → ${symbol_of(t, all[b], false)}"
-        return .Some(Sum { said, answer: "${answer} ${symbol_of(t, all[b], out == 1.0)}" })
+        let asked = "${minus}${n.shown} ${symbol_of(t, all[a], n.v == 1.0)}"
+        let said = "${asked} → ${symbol_of(t, all[b], false)}"
+        return .Some(Sum {
+            said, answer: "${answer} ${symbol_of(t, all[b], out == 1.0)}"
+            asked, asked_is: cards_unit(t, all[a].one), answer_is: cards_unit(t, all[b].one)
+        })
     }
     .None
 }
@@ -287,7 +291,10 @@ fn percentage(t: Tongue, w: Vec<str>) -> Option<Sum> {
         } else {
             say(t, "${of.shown} + ${rate}, the tip is ${worth}", "${of.shown} + ${rate}, la propina es ${worth}")
         }
-        return .Some(Sum { said, answer })
+        let asked = "${of.shown} ${if off { "−" } else { "+" }} ${rate}"
+        let asked_is = if off { say(t, "Discount", "Descuento") } else { say(t, "With Tip", "Con propina") }
+        let answer_is = if off { say(t, "You save ${worth}", "Ahorras ${worth}") } else { say(t, "Tip: ${worth}", "Propina: ${worth}") }
+        return .Some(Sum { said, answer, asked, asked_is, answer_is })
     }
     // What share one is of another: "52 … % … 900".
     let .Some(part) = plain_number(t, w[0u64]) else { return .None }
@@ -297,7 +304,7 @@ fn percentage(t: Tongue, w: Vec<str>) -> Option<Sum> {
     if !asked || whole.v == 0.0 { return .None }
     let .Some(answer) = number_words(t, round_off(part.v / whole.v * 100.0)) else { return .None }
     let said = say(t, "${part.shown} of ${whole.shown}", "${part.shown} de ${whole.shown}")
-    .Some(Sum { said, answer: percent_words(t, answer) })
+    .Some(Sum { said, answer: percent_words(t, answer), asked_is: say(t, "Part of a Total", "Parte de un total"), answer_is: say(t, "Percentage", "Porcentaje") })
 }
 
 // ---- bases ----
@@ -347,6 +354,10 @@ fn base_named(word: str) -> u64 {
     else { 0u64 }
 }
 
+fn cards_base(t: Tongue, base: u64) -> str {
+    if base == 16u64 { "Hexadecimal" } else if base == 2u64 { say(t, "Binary", "Binario") } else if base == 8u64 { "Octal" } else { "Decimal" }
+}
+
 /// "255 en hex" or "0xff to decimal".
 fn rebased(t: Tongue, w: Vec<str>) -> Option<Sum> {
     if w.len() != 3u64 || !one_of(w[1u64], "en a to in into as") { return .None }
@@ -366,7 +377,7 @@ fn rebased(t: Tongue, w: Vec<str>) -> Option<Sum> {
     if from == base { return .None }
     let shown = if from == 10u64 { "${value}" } else { written_in(value, from) }
     let to = if base == 16u64 { "hex" } else if base == 2u64 { say(t, "binary", "binario") } else if base == 8u64 { "octal" } else { "decimal" }
-    .Some(Sum { said: "${shown} → ${to}", answer: written_in(value, base) })
+    .Some(Sum { said: "${shown} → ${to}", answer: written_in(value, base), asked_is: cards_base(t, from), answer_is: cards_base(t, base), asked: shown })
 }
 
 /// The answer to a question of units, percentages or bases.
