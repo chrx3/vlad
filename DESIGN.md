@@ -46,6 +46,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The words are over the black of the notch, which goes down behind them; only
   the lower edge keeps its colour. Where there is no notch in the way, they go in
   the middle of it.
+- With a timer running (§14) the closed island under a notch grows 52 pt at
+  each side, for an hourglass and the figure, and goes back with it. **[test]**
 
 ### At rest it is a notch
 
@@ -333,6 +335,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - In `atajos`, beside them, the web shortcuts of one's own (see §14): the word
   and the address on each line, 100 at most, written aside and swapped. A broken
   line is left out, and with none there is no file. **[test]**
+- In `temporizadores`, beside them, the timers: end, length and name on each
+  line, written like `atajos`. A broken line is left out, one ended more than a
+  day ago is dropped, and with none there is no file. **[test]**
 - In `conversiones`, beside them, the last 100 conversions: a line for each with
   when, from, to, how many files, the name and where the results are. Cleared,
   there is no file. **[test]**
@@ -350,7 +355,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   interface: `historial.log`, `ajustes` and its keys and values, `costumbres`,
   `favoritos`,
   `conversiones`,
-  `atajos`, `conversiones`,
+  `atajos`, `conversiones`, `temporizadores`,
   `images/`, `texts/` and `arrastre/`.
 
 ## 10. Accessibility
@@ -674,6 +679,21 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - A time that falls on another day says so. **[test]** The zones and their summer
   time are those of macOS (`tools/check_search.m`); no money, weather or network.
 
+- A duration is a timer: "10 min pasta", "timer 5", "1:30". The first row
+  offers it and Enter starts it and closes. All of the field has to be it, so a
+  conversion, a sum or the name of a file never is. From 1 s to 24 h, ten at
+  once, a name of 40 letters at most. **[test]**
+- "timer" lists those running, with what is left; Enter cancels one without
+  asking and ⌘K adds a minute. They are not learned, nor favorites. **[test]**
+- While one runs the closed island shows what is left of the next, small and in
+  tabular figures, and gives way to anything else it has to say. It wakes once a
+  second, once a minute from an hour up, only for the end while the figure
+  cannot be seen, and never with no timer. **[test]**
+- At the end the notch says "Time's up" and one sound plays (§17); floating, the
+  drop beats and a pill says it. By the clock of the wall: one that ended during
+  sleep is told once on waking, saying how long ago. No system notification.
+  **[test]** (`tools/check_timer.m`)
+
 ### Emoji and signs
 
 - After ":" the list is only of emoji and signs, in English and in Spanish, with
@@ -847,9 +867,10 @@ checks the ones marked **[test]**; the rest are checked by looking.
 
 - **Off until turned on**: one switch, Settings → General → Sounds. Turned on,
   one drop says what it is. Settings saved before it load with it off. **[test]**
-- The drops of the tour, no new files, and five moments only: a copy kept (the
+- The drops of the tour, no new files, and six moments only: a copy kept (the
   drip), the island opening and closing, a picture of the screen (the glass), and
-  a file dropped on it or converted (the bead). **[test]**
+  a file dropped on it or converted (the bead), and the end of a timer (the
+  bead too). **[test]**
 - Silent: what is not kept (secrets, ignored apps, paused), what Vlad copies back,
   what was on the clipboard when it started, and all of it during the tour.
   **[test]**

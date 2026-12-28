@@ -35,6 +35,8 @@ pub enum Word {
     Out { version: u64 }
     Renewed
     NotUpdated
+    /// Time is up: see timers.blood.
+    Timer
 }
 
 /// The pointer is on the closed island, and nothing else is going on.
@@ -91,6 +93,7 @@ fn word_of(s: State) -> str {
             .Out { version } => return out_words(s.tongue, version)
             .Renewed => return renewed_words(s)
             .NotUpdated => return not_updated_words(s.tongue)
+            .Timer => return one_line(s.timers.said)
             _ => {}
         }
     }
@@ -103,10 +106,11 @@ pub fn glance_step(mut s: State, dt: f32, real_dt: f32) {
     if s.telling > 0.0 { s.telling = most(s.telling - real_dt, 0.0) }
     if s.telling <= 0.0 && s.word != Word.Coming && s.glance.x < 0.02 { s.word = Word.None }
     s.glance = settle(s, s.glance, glance_goal(s), 300.0, 24.0, dt)
+    figure_step(mut s, dt)
 }
 
 pub fn glance_moving(s: State) -> bool {
-    s.telling > 0.0 || (watched(s) && s.dwell < DWELL) || !resting(s.glance, glance_goal(s), 0.004)
+    s.telling > 0.0 || (watched(s) && s.dwell < DWELL) || !resting(s.glance, glance_goal(s), 0.004) || figure_moving(s)
 }
 
 /// It is out, or about to be: its icon and the day are needed.
@@ -119,7 +123,8 @@ fn glance_now(s: State) -> f32 { most(s.glance.x, 0.0) * (1.0 - clamp01(s.edge.x
 pub fn glanced(s: State, k: Shape) -> Shape {
     let g = glance_now(s)
     let low = if s.screen.notch_h > 0.0 { GLANCE_H } else { GLANCE_LOW }
-    let to = Shape { hw: k.hw + GLANCE_W * g, h: k.h + low * g, r: k.r + 4.0 * clamp01(g), s: k.s }
+    // Room for the figure of a timer, on the same sides.
+    let to = Shape { hw: k.hw + most(GLANCE_W * g, figure_ear(s)), h: k.h + low * g, r: k.r + 4.0 * clamp01(g), s: k.s }
     if loose(s.screen) { rounded(to) } else { to }
 }
 

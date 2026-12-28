@@ -388,6 +388,7 @@ pub fn launch_compose(mut s: State) -> f32 {
         })
         put_row(mut s, at, mut y)
     }
+    add_timers(mut s, typed, mut y)
     if site_of(typed) is .Some(address) {
         let at = add_own(mut s, MacHit {
             key: mac_key("vlad:site"), kind: MacKind.Site, name: say(t, "Open ${typed}", "Abrir ${typed}"), path: address.clone(), icon: "symbol:safari", about: address
@@ -505,13 +506,14 @@ pub fn launch_arrows(mut v: ui.View<Msg>, owned: bool) {
 pub fn launch_learn(mut s: State, i: u64) {
     let h = s.mac.hits[i]
     // What was written to make a shortcut is not learned: see quick.blood.
-    if s.launch && !about_quicks(h) && !about_snippets(h) && (is_file(h.kind) || h.kind == MacKind.Setting || h.kind == MacKind.Command || h.kind == MacKind.Glyph) { learn_habit(mut s, h.key) }
+    if s.launch && !about_quicks(h) && !about_snippets(h) && !about_timers(h) && (is_file(h.kind) || h.kind == MacKind.Setting || h.kind == MacKind.Command || h.kind == MacKind.Glyph) { learn_habit(mut s, h.key) }
 }
 
 /// Does what a row is for. True when it was one of the launcher's own.
 pub fn launch_run(mut s: State, i: u64) -> bool {
     if quick_run(mut s, i) { return true }
     if snippet_run(mut s, i) { return true }
+    if timer_run(mut s, i) { return true }
     if deed_holds(mut s, i) { return true }
     if quit_run(mut s, i) { return true }
     if reach_run(mut s, i) { return true }

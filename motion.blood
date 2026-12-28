@@ -135,6 +135,8 @@ pub struct State {
     reached: Reach = Reach {}
     recipes: Recipes = Recipes {}
     quit: Quit = Quit {}
+    /// Those set from the launcher: see timers.blood.
+    timers: Timers = Timers {}
     /// The images being worked on: see polish.blood.
     works: Vec<Work> = []
     rising: u64 = 0u64
@@ -676,6 +678,7 @@ pub fn set_open(mut s: State, open: bool) {
     // Closing is the end of the chance to take back a deletion.
     if !open {
         update_read(mut s)
+        timers_read(mut s)
         lose(mut s)
     }
     s.want_open = open

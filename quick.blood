@@ -321,6 +321,7 @@ fn about_quicks(h: MacHit) -> bool { h.kind == MacKind.Command && h.path.starts_
 pub fn quick_kind(t: Tongue, h: MacHit) -> str {
     if about_quicks(h) { return say(t, "Shortcut", "Atajo") }
     if is_recipe(h) { return say(t, "Apple Shortcut", "Atajo de Apple") }
+    if about_timers(h) { return say(t, "Timer", "Temporizador") }
     if about_snippets(h) { return say(t, "Snippet", "Fragmento") }
     if h.kind == MacKind.Web && h.path.starts_with("dict://") { return say(t, "Offline", "Sin red") }
     hit_word(t, h)
@@ -328,6 +329,7 @@ pub fn quick_kind(t: Tongue, h: MacHit) -> str {
 
 /// What Enter does with it.
 pub fn quick_word(t: Tongue, h: MacHit) -> str {
+    if about_timers(h) { return timer_verb(t, h) }
     if h.kind == MacKind.Command && h.path == DO_SAVE { return say(t, "Save", "Guardar") }
     if about_snippets(h) { return say(t, "Save", "Guardar") }
     if h.kind == MacKind.Command && h.path == DO_SAVED { return say(t, "Use", "Usar") }
@@ -339,6 +341,10 @@ pub fn quick_word(t: Tongue, h: MacHit) -> str {
 /// The menu of a row: that of its kind, and for a shortcut of one's own, the way
 /// to take it away.
 pub fn quick_menu(t: Tongue, h: MacHit) -> str {
+    if about_timers(h) {
+        let more = if timer_running(h) { "${ACT_TIMER_ADD}\t${timer_add_words(t)}\n" } else { "" }
+        return "${ACT_MAC_OPEN}\t${timer_verb(t, h)}\n${more}"
+    }
     let own = h.other.starts_with(OWN)
     if !own && !about_quicks(h) && h.key != mac_key("vlad:quick:home") { return mac_menu(t, h.kind) }
     let out = "${ACT_MAC_OPEN}\t${quick_word(t, h)}\n"
