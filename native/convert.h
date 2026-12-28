@@ -63,6 +63,8 @@ NSString *vlad_why(NSError *error, NSString *otherwise);
 /// Runs a program with its arguments apart, never through a shell. Nil if it
 /// ended well.
 NSString *vlad_run(VladJob *job, NSString *program, NSArray<NSString *> *arguments, NSString *folder, NSTimeInterval most);
+// The same, looking at how it goes a few times a second.
+NSString *vlad_run_seen(VladJob *job, NSString *program, NSArray<NSString *> *arguments, NSString *folder, NSTimeInterval most, void (^look)(void));
 
 // Each one writes "out" from "source" and returns nil, or why it could not.
 /// Whether a TIFF is one picture at its size and at twice it, for a Retina

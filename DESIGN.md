@@ -401,7 +401,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   one; an icon (ICNS, ICO) only the first, and says so. A damaged page fails the
   whole file. **[test]** (`tools/check_convert.m`)
 - Progress is a single bar with its percentage and "Cancel"; no animations run
-  by themselves: at rest nothing is drawn.
+  by themselves: at rest nothing is drawn. It moves for as long as the work does, also
+  while another program does it (`vlad_film`). **[test]**
+  (`tools/check_convert.m`)
 - "Done" says where it ended up, with a card that can be dragged and "Show in
   Finder". If it ends with nobody watching, the island peeks out and shows it on
   opening, once. **[test]**

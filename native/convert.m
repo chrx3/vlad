@@ -304,6 +304,10 @@ NSString *vlad_why(NSError *error, NSString *otherwise) {
 // ---- running a program ----
 
 NSString *vlad_run(VladJob *job, NSString *program, NSArray<NSString *> *arguments, NSString *folder, NSTimeInterval most) {
+    return vlad_run_seen(job, program, arguments, folder, most, nil);
+}
+
+NSString *vlad_run_seen(VladJob *job, NSString *program, NSArray<NSString *> *arguments, NSString *folder, NSTimeInterval most, void (^look)(void)) {
     if (job.cancelled) return vlad_both(@"Canceled", @"Cancelado");
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:program];
@@ -324,7 +328,16 @@ NSString *vlad_run(VladJob *job, NSString *program, NSArray<NSString *> *argumen
         [NSString stringWithFormat:@"No se pudo abrir %@", program.lastPathComponent]);
     pid_t pid = task.processIdentifier;
     [job onStop:^{ [task terminate]; }];
-    BOOL late = dispatch_semaphore_wait(over, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(most * NSEC_PER_SEC))) != 0;
+    dispatch_time_t end = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(most * NSEC_PER_SEC));
+    BOOL late = NO;
+    if (look) {
+        while (dispatch_semaphore_wait(over, MIN(end, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 4)))) {
+            if ((late = dispatch_time(DISPATCH_TIME_NOW, 0) >= end)) break;
+            @autoreleasepool { look(); }
+        }
+    } else {
+        late = dispatch_semaphore_wait(over, end) != 0;
+    }
     if (late) [task terminate];
     // One that does not leave when asked is made to.
     if ((late || job.cancelled) && dispatch_semaphore_wait(over, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC))) kill(pid, SIGKILL);

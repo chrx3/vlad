@@ -153,6 +153,9 @@ NSString *vlad_media(VladJob *job, NSString *source, NSString *format, NSString 
 
 // ---- programs already installed ----
 
+// The frames a GIF is made of.
+#define GIF_FRAMES "fps=12,scale='min(640,iw)':-1:flags=lanczos"
+
 static NSArray<NSString *> *vlad_codecs(NSString *format) {
     NSDictionary *all = @{
         @"mp3": @[@"-map", @"0:a:0", @"-vn", @"-codec:a", @"libmp3lame", @"-q:a", @"2"],
@@ -165,10 +168,52 @@ static NSArray<NSString *> *vlad_codecs(NSString *format) {
                   @"-vf", @"scale=trunc(iw/2)*2:trunc(ih/2)*2", @"-codec:a", @"aac"],
         @"webm": @[@"-map", @"0:v:0", @"-map", @"0:a?", @"-codec:v", @"libvpx-vp9", @"-crf", @"32", @"-b:v", @"0",
                    @"-codec:a", @"libopus"],
-        @"gif": @[@"-an", @"-filter_complex",
-                  @"[0:v:0]fps=12,scale='min(640,iw)':-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse"],
+        // With its colours already chosen: see "vlad_film".
+        @"gif": @[@"-an", @"-filter_complex", @"[0:v:0]" GIF_FRAMES "[a];[a][1:v]paletteuse"],
     };
     return all[format];
+}
+
+// Up to "most" bytes of a file, from its start or its end.
+static NSString *vlad_some_of(NSString *path, NSUInteger most, BOOL end) {
+    NSFileHandle *file = [NSFileHandle fileHandleForReadingAtPath:path];
+    unsigned long long size = 0;
+    if (!file || ![file seekToEndReturningOffset:&size error:nil]) return @"";
+    if (![file seekToOffset:end && size > most ? size - most : 0 error:nil]) return @"";
+    NSData *data = [file readDataUpToLength:most error:nil];
+    // Cut anywhere, it may not be whole UTF-8; what is looked for is plain.
+    return data ? [[NSString alloc] initWithData:data encoding:NSISOLatin1StringEncoding] : @"";
+}
+
+// The number after the last "name", or -1.
+static double vlad_last(NSString *text, NSString *name) {
+    NSRange at = [text rangeOfString:name options:NSBackwardsSearch];
+    return at.length ? [text substringFromIndex:NSMaxRange(at)].doubleValue : -1;
+}
+
+// How long ffmpeg says that what it reads lasts, in seconds; 0 if it does not.
+static double vlad_lasts(NSString *said) {
+    NSRange at = [said rangeOfString:@"Duration: "];
+    int hours = 0, minutes = 0;
+    double seconds = 0;
+    if (!at.length || sscanf([said substringFromIndex:NSMaxRange(at)].UTF8String, "%d:%d:%lf", &hours, &minutes, &seconds) != 3) return 0;
+    return hours * 3600.0 + minutes * 60.0 + seconds;
+}
+
+// Runs ffmpeg and tells how far it is, from "from" to "to" of the whole. The
+// second it is at comes from its report or, while it writes nothing yet, from
+// each frame it looks at.
+static NSString *vlad_film(VladJob *job, NSString *ffmpeg, NSArray<NSString *> *rest, NSString *scratch, double from, double to) {
+    NSString *report = [scratch stringByAppendingPathComponent:@"vlad-avance.txt"], *said = [scratch stringByAppendingPathComponent:@"vlad-errores.txt"];
+    [NSFileManager.defaultManager removeItemAtPath:report error:nil];
+    __block double lasts = 0;
+    NSArray *start = @[@"-nostdin", @"-hide_banner", @"-nostats", @"-loglevel", @"info", @"-y", @"-progress", report];
+    return vlad_run_seen(job, ffmpeg, [start arrayByAddingObjectsFromArray:rest], scratch, FFMPEG_MOST, ^{
+        if (lasts <= 0) lasts = vlad_lasts(vlad_some_of(said, 65536, NO));
+        if (lasts <= 0) return;
+        double at = MAX(vlad_last(vlad_some_of(report, 2048, YES), @"out_time_us=") / 1e6, vlad_last(vlad_some_of(said, 4096, YES), @"pts_time:"));
+        if (at > 0) [job report:from + (to - from) * MIN(at / lasts, 1)];
+    });
 }
 
 NSString *vlad_external(VladJob *job, NSString *source, NSString *format, NSString *out, NSString *scratch) {
@@ -202,12 +247,22 @@ NSString *vlad_external(VladJob *job, NSString *source, NSString *format, NSStri
     if (!ffmpeg) return vlad_both(@"ffmpeg is no longer installed", @"ffmpeg ya no está instalado");
     NSArray *codecs = vlad_codecs(format);
     if (!codecs) return vlad_both(@"That format isn't available", @"Ese formato no está disponible");
-    NSMutableArray *arguments = [NSMutableArray arrayWithArray:@[@"-nostdin", @"-hide_banner", @"-loglevel", @"error", @"-y",
-        // A list of files or addresses inside must not take it to the network.
-        @"-protocol_whitelist", @"file,pipe,crypto,data", @"-i", source]];
+    // A list of files or addresses inside must not take it to the network.
+    NSMutableArray *arguments = [NSMutableArray arrayWithArray:@[@"-protocol_whitelist", @"file,pipe,crypto,data", @"-i", source]];
+    double from = 0;
+    if ([format isEqualToString:@"gif"]) {
+        // First its colours, from all of it. In one go the frames would wait for
+        // them in memory, hundreds of MB, and nothing would be known meanwhile.
+        NSString *colours = [scratch stringByAppendingPathComponent:@"colores.png"];
+        from = 0.35;
+        NSString *why = vlad_film(job, ffmpeg, [arguments arrayByAddingObjectsFromArray:@[@"-an", @"-filter_complex",
+            @"[0:v:0]" GIF_FRAMES ",showinfo=checksum=0,palettegen", @"-frames:v", @"1", @"-update", @"1", colours]], scratch, 0, from);
+        if (why) return why;
+        [arguments addObjectsFromArray:@[@"-i", colours]];
+    }
     [arguments addObjectsFromArray:codecs];
     [arguments addObject:out];
-    NSString *why = vlad_run(job, ffmpeg, arguments, scratch, FFMPEG_MOST);
+    NSString *why = vlad_film(job, ffmpeg, arguments, scratch, from, 1);
     // Asked for the first sound of a file that has none: say that, as for the rest.
     if (why && [codecs containsObject:@"0:a:0"]) {
         NSString *said = [NSString stringWithContentsOfFile:[scratch stringByAppendingPathComponent:@"vlad-errores.txt"]

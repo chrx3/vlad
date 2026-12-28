@@ -962,6 +962,25 @@ static void check_together(void) {
     }, ^(VladJob *j) { over = YES; });
     pump(^{ return over; }, 60);
     expect(whole.status == VLAD_DONE_ALL && told >= 2 && told <= 40 && rising, [NSString stringWithFormat:@"progress came %d times, rising", told]);
+
+    NSString *ffmpeg = vlad_tool(@"ffmpeg");
+    if (!ffmpeg) return;
+    // Long enough to be seen halfway, in both of its steps.
+    NSString *film = [folder(@"avance") stringByAppendingPathComponent:@"largo.mkv"];
+    tool(ffmpeg, @[@"-nostdin", @"-loglevel", @"error", @"-f", @"lavfi", @"-i", @"testsrc2=s=1280x720:r=30:d=40", @"-pix_fmt", @"yuv420p", film]);
+    over = NO;
+    last = 0;
+    rising = YES;
+    __block int colours = 0, frames = 0;
+    VladJob *gif = vlad_start(@[film], @"gif", nil, ^(VladJob *j, double part) {
+        if (part > 0 && part < 0.35) colours++;
+        if (part > 0.36 && part < 1) frames++;
+        rising = rising && part >= last;
+        last = part;
+    }, ^(VladJob *j) { over = YES; });
+    pump(^{ return over; }, 90);
+    expect(gif.status == VLAD_DONE_ALL && colours && frames && rising,
+        [NSString stringWithFormat:@"a film to GIF says how it goes: %d times choosing colors, %d painting", colours, frames]);
 }
 
 // Stand-ins for the programs, to see how they are run without needing them.
@@ -1202,25 +1221,6 @@ static void check_drop(void) {
     [board clearContents];
     [board setString:@"hola" forType:NSPasteboardTypeString];
     expect([to draggingEntered:info] == NSDragOperationNone, @"text dragged over it is not files");
-    [board releaseGlobally];
-    vlad_land_inside = vlad_over;
-}
-
-// English is what Vlad speaks unless told otherwise; what a job said is read in
-// the language of the moment.
-static void check_tongues(void) {
-    printf("\nBOTH LANGUAGES\n");
-    NSString *home = folder(@"idiomas");
-    vlad_tongue(0);
-    NSString *note = [home stringByAppendingPathComponent:@"note.md"];
-    put(note, @"# Hello\n");
-    NSArray *said = [vlad_offers(@[note], 0) valueForKey:@"note"];
-    expect([said containsObject:@"Basic formatting"] && [said containsObject:@"Text only"] && ![said containsObject:@"Solo el texto"],
-        @"the notes of the formats are in English");
-    NSArray *gone = @[[home stringByAppendingPathComponent:@"gone.txt"]];
-    VladJob *missing = convert(gone, @"pdf", nil);
-    expect(says(missing.failures.firstObject, @"The file is gone"), @"why it failed, in English");
-    NSString *empty = [home stringByAppendingPathComponent:@"empty.txt"];
 
     NSData *photo = [NSData dataWithContentsOfFile:[work stringByAppendingPathComponent:@"de-png/foto.png"]];
     [board setData:photo forType:NSPasteboardTypePNG];
@@ -1243,6 +1243,25 @@ static void check_tongues(void) {
     expect(!vlad_carries(board, settled), @"nothing is carried until it is written down");
     [board setString:[NSURL fileURLWithPath:[work stringByAppendingPathComponent:@"de-png/foto.png"]].absoluteString forType:NSPasteboardTypeFileURL];
     expect(vlad_carries(board, settled), @"and then it is seen, in the same drag");
+    [board releaseGlobally];
+    vlad_land_inside = vlad_over;
+}
+
+// English is what Vlad speaks unless told otherwise; what a job said is read in
+// the language of the moment.
+static void check_tongues(void) {
+    printf("\nBOTH LANGUAGES\n");
+    NSString *home = folder(@"idiomas");
+    vlad_tongue(0);
+    NSString *note = [home stringByAppendingPathComponent:@"note.md"];
+    put(note, @"# Hello\n");
+    NSArray *said = [vlad_offers(@[note], 0) valueForKey:@"note"];
+    expect([said containsObject:@"Basic formatting"] && [said containsObject:@"Text only"] && ![said containsObject:@"Solo el texto"],
+        @"the notes of the formats are in English");
+    NSArray *gone = @[[home stringByAppendingPathComponent:@"gone.txt"]];
+    VladJob *missing = convert(gone, @"pdf", nil);
+    expect(says(missing.failures.firstObject, @"The file is gone"), @"why it failed, in English");
+    NSString *empty = [home stringByAppendingPathComponent:@"empty.txt"];
     put(empty, @"");
     VladJob *both = convert(@[gone[0], empty], @"pdf", nil);
     expect(both.failures.count == 2 && [both.failures[1] isEqualToString:@"empty.txt: The file is empty"],
