@@ -187,9 +187,13 @@ comandos. Escribe y aprieta Enter:
 | `reiniciar`, `apagar`, `cerrar sesión` | Te pide Enter otra vez; cualquier otra tecla lo cancela |
 | Cualquier otra cosa | La busca en Google, siempre en la última fila |
 
+**Ajustes → General → Enter en el lanzador** elige qué hace Enter con lo que es texto (un
+resultado, una copia, un emoji, un color, un fragmento o una nota): **Copiar**, como viene, o
+**Pegar**, y entonces ⌘Enter copia.
+
 Los **fragmentos** son textos tuyos que encuentras por un nombre. En una copia de texto, ⌘K
 tiene **Guardar como fragmento…**: escribe un nombre y aprieta Enter. Al escribir
-`fragmento` salen todos; ⌘K borra uno. En un fragmento, `{fecha}`, `{hora}` y
+`fragmento` salen todos; ⌘K edita el texto o el nombre de uno, o lo borra. En un fragmento, `{fecha}`, `{hora}` y
 `{portapapeles}` (el último texto copiado) se ponen al usarlo; lo demás entre llaves queda
 igual. Hasta 200, de hasta 10.000 caracteres, guardados solo en tu Mac. Nada se expande
 mientras escribes en otras apps: Vlad nunca escucha el teclado.

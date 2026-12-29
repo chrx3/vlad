@@ -36,6 +36,8 @@ pub const SHEET_SOUNDS: u64 = 21u64
 pub const SHEET_UPDATES: u64 = 22u64
 pub const SHEET_UPDATE: u64 = 23u64
 pub const SHEET_WINDOW_KEYS: u64 = 24u64
+/// What Enter does in the launcher: see paste.blood.
+pub const SHEET_ENTER: u64 = 25u64
 /// "Remove" of the i-th ignored app is SHEET_APP + i.
 pub const SHEET_APP: u64 = 100u64
 
@@ -68,6 +70,7 @@ fn launcher_group(s: State, mut out: str) {
     row(mut out, ["group", say(t, "Launcher", "Lanzador")])
     row(mut out, ["segments", "${SHEET_HOTKEY}", "${s.hotkey}", say(t, "Shortcut: Space with…", "Atajo: Espacio con…"), "⌥|⌥⇧|⌃⌥|⌘|${say(t, "None", "Ninguno")}"])
     if hotkey_trouble(s) is .Some((title, how)) { row(mut out, ["note", title, how]) }
+    row(mut out, ["segments", "${SHEET_ENTER}", flag(s.enter_pastes), say(t, "Return in the Launcher", "Enter en el lanzador"), "${say(t, "Copy", "Copiar")}|${say(t, "Paste", "Pegar")}"])
     switch_row(mut out, SHEET_WINDOW_KEYS, s.window_keys.on, true, say(t, "Move Windows with the Keyboard", "Mover ventanas con el teclado"), say(t, "⌃⌥ with arrows and letters. Needs Accessibility.", "⌃⌥ con flechas y letras. Necesita Accesibilidad."))
     if window_keys_trouble(s) is .Some((title, how)) { row(mut out, ["note", title, how]) }
     let learned = say(t, "Learned from You", "Lo que aprendió de ti")
@@ -233,6 +236,11 @@ pub fn sheet_said(mut s: State, id: u64, value: u64, mut cmds: ui.Cmds<Msg>) {
     } else if id == SHEET_HOTKEY {
         if value < HOTKEYS && value != s.hotkey {
             s.hotkey = value
+            s.choices += 1u64
+        }
+    } else if id == SHEET_ENTER {
+        if value <= 1u64 && (value == 1u64) != s.enter_pastes {
+            s.enter_pastes = value == 1u64
             s.choices += 1u64
         }
     } else if id == SHEET_WINDOW_KEYS {

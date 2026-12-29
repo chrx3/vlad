@@ -178,6 +178,7 @@ fn shots_in(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, std.
     shown.login = 2u64
     window_shot(shown, "${dir}/33-ajustes-apariencia-elegida.png", 1u64)
     shown.hotkey = 3u64
+    shown.enter_pastes = true
     shown.hotkey_state = HOTKEY_SYSTEM
     shown.habits = [Habit { typed: "ca", key: 1u64, times: 1u64, at: DAY }]
     window_shot(shown, "${dir}/34-ajustes-general-elegido.png", 0u64)
@@ -848,6 +849,74 @@ fn action_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdi
     shot(move s, "${dir}/67-lanzador-poner-alias.png")
     corner_shots(dir, t)
     note_shots(dir, t)
+    enter_shots(dir, t)
+    snip_shots(dir, t)
+}
+
+/// Enter set to paste: the foot and the menu, at full and least size, and with
+/// an app of a long name.
+fn enter_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    for (name, app, menu, small) in [
+        ("enter-1-pie", "Safari", false, false), ("enter-2-menu", "Safari", true, false), ("enter-3-nombre-largo", "Microsoft Remote Desktop Beta", false, false)
+        ("enter-4-sin-app", "", false, false), ("enter-5-minimo", "Safari", false, true), ("enter-6-menu-minimo", "Safari", true, true)
+    ] {
+        let s = launch_sample("12*1,5", t)
+        s.front.app = app.clone()
+        s.enter_pastes = true
+        if small {
+            s.screen = Screen { vw: MIN_W, vh: MIN_H, center_x: MIN_W / 2.0, top: MIN_H }
+            snap_size(mut s)
+            rearrange(mut s)
+        }
+        let cmds = ui.Cmds<Msg>.new()
+        if menu { let _ = actions_take(mut s, Msg.Actions, mut cmds) }
+        for h in s.mac.hits { await_icon(icon_of(h), 64u64) }
+        settle_all(mut s)
+        shot(move s, "${dir}/${name}.png")
+    }
+}
+
+/// A snippet: its menu, its text and its name written over, a name already
+/// taken, the row once saved and at the least size.
+fn snip_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    let name = say(t, "greeting", "saludo")
+    for (file, code, typed, small) in [
+        ("fragmento-1-menu", 0u64, "", false), ("fragmento-2-texto", ACT_SNIPPET_TEXT, "", false), ("fragmento-3-nombre", ACT_SNIPPET_RENAME, say(t, "welcome", "bienvenida"), false)
+        ("fragmento-4-repetido", ACT_SNIPPET_RENAME, say(t, "signature", "firma"), false), ("fragmento-5-guardado", ACT_SNIPPET_RENAME, say(t, "welcome", "bienvenida"), false)
+        ("fragmento-6-texto-minimo", ACT_SNIPPET_TEXT, "", true), ("fragmento-7-menu-minimo", 0u64, "", true), ("fragmento-8-repetido-minimo", ACT_SNIPPET_RENAME, say(t, "signature", "firma"), true)
+    ] {
+        let s = launch_sample(name, t)
+        s.front.app = "Safari"
+        s.snippets.list = [
+            Snippet { name: name.clone(), text: say(t, "Hello,\n\nThanks for writing. I will answer before {time}.\n\nAna", "Hola:\n\nGracias por escribir. Respondo antes de las {time}.\n\nAna") }
+            Snippet { name: say(t, "signature", "firma"), text: "Ana Pérez" }
+        ]
+        if small {
+            s.screen = Screen { vw: MIN_W, vh: MIN_H, center_x: MIN_W / 2.0, top: MIN_H }
+            snap_size(mut s)
+        }
+        mac_show(mut s)
+        rearrange(mut s)
+        for r in s.mac.rows {
+            if s.mac.hits[r.hit].kind == MacKind.Snippet {
+                s.mac.picked = s.mac.hits[r.hit].key
+                s.keys.finding = false
+                break
+            }
+        }
+        mac_show(mut s)
+        let cmds = ui.Cmds<Msg>.new()
+        let _ = actions_take(mut s, Msg.Actions, mut cmds)
+        if code != 0u64 { let _ = actions_take(mut s, Msg.Act { code }, mut cmds) }
+        if !typed.is_empty() { let _ = actions_take(mut s, Msg.Query(typed.clone()), mut cmds) }
+        if file == "fragmento-5-guardado" { let _ = actions_take(mut s, Msg.Take, mut cmds) }
+        for h in s.mac.hits { await_icon(icon_of(h), 64u64) }
+        s.beside.on = beside_row(s) != 0u64
+        s.beside.key = beside_row(s)
+        s.beside.open = Spring { x: if s.beside.on { 1.0 } else { 0.0 } }
+        settle_all(mut s)
+        shot(move s, "${dir}/${file}.png")
+    }
 }
 
 /// Notes: offered, saved, listed beside its panel, its menu, written over,

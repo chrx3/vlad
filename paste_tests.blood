@@ -103,3 +103,143 @@ test "what could not be pasted is told in the notch" {
     assert said_words(Tongue.English, d.s.said) == "Copied: paste it with ⌘V"
     assert said_words(Tongue.Spanish, d.s.said) == "Copiado: pégalo con ⌘V"
 }
+
+// ---- Enter set to paste: chosen in General ----
+
+/// The launcher with "typed", with Enter set to paste.
+fn paste_set(n: u64, typed: str) -> Desk {
+    let d = launched(n)
+    d.s.enter_pastes = true
+    types(mut d, typed)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    d
+}
+
+/// Closed, having copied and not pasted, as Enter does as it comes.
+fn paste_copied(s: State) -> bool {
+    for order in s.orders { if order is .Put && s.putting.paste { return false } }
+    !s.want_open && !s.typing
+}
+
+test "set to paste, Enter and a click paste what Command and Enter pasted" {
+    for (typed, text) in [("12*1.5", "18"), (":fire", "🔥"), ("#f53", "#FF5533")] {
+        let d = paste_set(0u64, typed)
+        press(mut d, ui.KeyIn.Enter)
+        assert pasted(d.s) && put_text(d.s) == text
+        let e = paste_set(0u64, typed)
+        send(mut e.s, Msg.MacOpen { key: e.s.mac.picked })
+        assert pasted(e.s) && put_text(e.s) == text
+        let f = paste_set(0u64, typed)
+        command(mut f, ui.KeyIn.Char { ch: 49u32 })
+        assert pasted(f.s) && put_text(f.s) == text
+    }
+}
+
+test "set to paste, Command and Enter copies as Enter did" {
+    let d = paste_set(0u64, "12*1.5")
+    command(mut d, ui.KeyIn.Enter)
+    assert paste_copied(d.s) && d.s.mac.orders.len() == 1u64 && d.s.mac.orders[0u64] is .Open { .. }
+    for order in d.s.orders { assert !(order is .Put) }
+    // A copy of the history goes back whole.
+    let e = paste_set(6u64, "a b c d e f g")
+    press(mut e, ui.KeyIn.Down)
+    command(mut e, ui.KeyIn.Enter)
+    assert paste_copied(e.s) && e.s.orders.len() == 1u64 && e.s.orders[0u64] is .Copy { .. }
+    let f = paste_set(6u64, "a b c d e f g")
+    press(mut f, ui.KeyIn.Down)
+    press(mut f, ui.KeyIn.Enter)
+    assert pasted(f.s) && f.s.putting.clip == 5u64
+}
+
+test "set to paste, the menus say it, each with its key, and do it" {
+    let d = paste_set(0u64, "12*1.5")
+    d.s.front.app = "Safari"
+    let h = d.s.mac.hits[d.s.mac.rows[0u64].hit].clone()
+    assert enter_word(d.s, h) == "Paste in Safari"
+    assert row_menu(d.s, h) == "${ACT_MAC_OPEN}\tPaste in Safari\n${ACT_ENTER_COPY}\tCopy\n"
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    let list = listed(d.s)
+    assert list.len() == 3u64 && list[0u64] == "Paste in Safari ⏎" && list[1u64] == "Copy Without Closing ⌘C" && list[2u64] == "Copy ⌘⏎"
+    command(mut d, ui.KeyIn.Enter)
+    assert paste_copied(d.s) && !d.s.actions.on && d.s.mac.orders.len() == 1u64
+    // Picked from the menu of a right click.
+    let e = paste_set(0u64, "12*1.5")
+    let cmds = ui.Cmds<Msg>.new()
+    mac_chosen(mut e.s, e.s.mac.picked, ACT_ENTER_COPY, mut cmds)
+    assert paste_copied(e.s)
+    e.s.tongue = Tongue.Spanish
+    assert row_menu(e.s, h) == "${ACT_MAC_OPEN}\tPegar\n${ACT_ENTER_COPY}\tCopiar\n"
+    // As it comes the menu is the one there was.
+    let f = launched(0u64)
+    types(mut f, "12*1.5")
+    let same = f.s.mac.hits[f.s.mac.rows[0u64].hit]
+    assert row_menu(f.s, same) == "${ACT_MAC_OPEN}\tCopy\n" && enter_word(f.s, same) == "Copy"
+}
+
+test "set to paste, what does not copy text is as before" {
+    let d = paste_set(0u64, "lock")
+    command(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.mac.orders.is_empty() && d.s.orders.is_empty()
+    let e = launched(0u64)
+    e.s.enter_pastes = true
+    command(mut e, ui.KeyIn.Enter)
+    assert e.s.mac.orders.len() == 1u64 && e.s.mac.orders[0u64] is .Reveal { .. }
+    let f = launched(0u64)
+    f.s.enter_pastes = true
+    press(mut f, ui.KeyIn.Enter)
+    assert f.s.mac.orders.len() == 1u64 && f.s.mac.orders[0u64] is .Open { .. }
+    for order in f.s.orders { assert !(order is .Put) }
+    let h = f.s.mac.hits[f.s.mac.rows[0u64].hit]
+    assert !enter_swapped(f.s, h) && enter_word(f.s, h) == "Open"
+}
+
+test "set to paste, a note that asks to be deleted is still answered by Enter" {
+    let d = launched(0u64)
+    d.s.enter_pastes = true
+    d.s.notes.list = [Note { at: 20800u64 * DAY, pinned: false, text: "comprar pan" }]
+    types(mut d, "notes pan")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    command(mut d, ui.KeyIn.Char { ch: 107u32 })
+    send(mut d.s, Msg.Act { code: ACT_NOTE_DROP })
+    show_it(mut d)
+    let h = d.s.mac.hits[d.s.mac.rows[0u64].hit]
+    assert enter_word(d.s, h) == "Delete" && !enter_pastes(d.s, h)
+    send(mut d.s, Msg.Deed(DeedMsg.Sure { ask: d.s.deeds.asks }))
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.notes.list.is_empty() && d.s.want_open
+}
+
+test "what Enter does is chosen in the settings and kept, and copying is what comes" {
+    let s = State {}
+    assert !s.enter_pastes
+    send(mut s, Msg.Settings)
+    assert sheet_text(s).contains("segments\t25\t0\tReturn in the Launcher\tCopy|Paste\n")
+    let cmds = ui.Cmds<Msg>.new()
+    // Nothing chosen: nothing written.
+    let p = parse_prefs("")
+    keep_choices(mut p, s)
+    assert pref(p, "intro") is .None
+    sheet_said(mut s, SHEET_ENTER, 1u64, mut cmds)
+    assert s.enter_pastes && s.choices > 0u64
+    s.tongue = Tongue.Spanish
+    assert sheet_text(s).contains("segments\t25\t1\tEnter en el lanzador\tCopiar|Pegar\n")
+    keep_choices(mut p, s)
+    assert (pref(p, "intro") ?? "") == "pegar"
+    let back = State {}
+    restore_choices(mut back, p)
+    assert back.enter_pastes
+    sheet_said(mut s, SHEET_ENTER, 7u64, mut cmds)
+    assert s.enter_pastes
+    sheet_said(mut s, SHEET_ENTER, 0u64, mut cmds)
+    keep_choices(mut p, s)
+    assert !s.enter_pastes && (pref(p, "intro") ?? "") == "copiar"
+    // Anything else in the file counts as copying.
+    for line in ["intro=paste", "intro=si", "intro=", "intro=Pegar"] {
+        let odd = State {}
+        odd.enter_pastes = true
+        restore_choices(mut odd, parse_prefs(line))
+        assert !odd.enter_pastes
+    }
+}

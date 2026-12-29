@@ -881,6 +881,17 @@ pub fn mac_taken(s: State) -> u64 {
 /// Opens it and closes the panel, giving the keyboard back.
 pub fn mac_open(mut s: State, key: u64) {
     let .Some(i) = mac_hit(s, key) else { return }
+    // Where Enter is set to paste: see paste.blood.
+    if enter_pastes(s, s.mac.hits[i]) {
+        let _ = paste_row(mut s, key)
+        return
+    }
+    mac_take(mut s, key)
+}
+
+/// Does what the row is for, whatever Enter is set to.
+pub fn mac_take(mut s: State, key: u64) {
+    let .Some(i) = mac_hit(s, key) else { return }
     launch_learn(mut s, i)
     if launch_run(mut s, i) { return }
     s.mac.orders.push(MacOrder.Open { key })
@@ -968,6 +979,7 @@ pub const MAC_SIDE: f32 = 15.0
 pub fn mac_chosen(mut s: State, key: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
     if code == ACT_MAC_OPEN { mac_open(mut s, key) }
     else if code == ACT_MAC_REVEAL { mac_reveal(mut s, key) }
+    else if code == ACT_ENTER_COPY { let _ = enter_copy(mut s, key) }
     else if code == ACT_MAC_COPY { mac_copy(mut s, key, false, mut cmds) }
     else if code == ACT_MAC_PATH { mac_copy(mut s, key, true, mut cmds) }
     else if code == ACT_QUICK_DELETE { drop_quick(mut s, key) }

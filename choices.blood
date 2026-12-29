@@ -61,6 +61,7 @@ pub fn restore_choices(mut s: State, p: Prefs) {
     s.tongue = tongue_of(pref(p, "idioma") ?? "")
     s.no_beat = (pref(p, "latido") ?? "") == "no"
     s.sounds = (pref(p, "sonidos") ?? "") == "si"
+    s.enter_pastes = (pref(p, "intro") ?? "") == "pegar"
     s.reading.off = (pref(p, "leer") ?? "") == "no"
     s.window_keys.on = (pref(p, "teclas_ventanas") ?? "") == "si"
     s.hotkey = hotkey_from(pref(p, "lanzador") ?? "")
@@ -78,6 +79,7 @@ pub fn keep_choices(mut p: Prefs, s: State) {
     // What is as it came is not written down.
     if s.no_beat || pref(p, "latido") is .Some(_) { set_pref(mut p, "latido", if s.no_beat { "no" } else { "si" }) }
     if s.sounds || pref(p, "sonidos") is .Some(_) { set_pref(mut p, "sonidos", if s.sounds { "si" } else { "no" }) }
+    if s.enter_pastes || pref(p, "intro") is .Some(_) { set_pref(mut p, "intro", if s.enter_pastes { "pegar" } else { "copiar" }) }
     if s.reading.off || pref(p, "leer") is .Some(_) { set_pref(mut p, "leer", if s.reading.off { "no" } else { "si" }) }
     if s.newer.off || pref(p, "novedades") is .Some(_) { set_pref(mut p, "novedades", if s.newer.off { "no" } else { "si" }) }
     if !s.newer.told.is_empty() { set_pref(mut p, "avisada", s.newer.told) }

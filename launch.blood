@@ -643,10 +643,10 @@ const FOOT_APP: f32 = 130.0
 
 /// "Paste in Safari", with a long name cut to the room left: empty if not even
 /// four of its letters fit, or the app is not known.
-fn foot_paste(mut v: ui.View<Msg>, t: Tongue, app: str, room: f32) -> str {
+fn foot_paste(mut v: ui.View<Msg>, t: Tongue, app: str, room: f32, keys: str) -> str {
     if app.is_empty() { return "" }
     let font = ui.Font.sized(12.0, ui.FACE_MEDIUM)
-    let (_side, said, _cap, wide) = foot_size(mut v, say(t, "Paste in ", "Pegar en "), "⌘⏎")
+    let (_side, said, _cap, wide) = foot_size(mut v, say(t, "Paste in ", "Pegar en "), keys)
     let left = room - (wide - said) - said
     if left < 24.0 { return "" }
     let (end, cut) = fit_end(mut v, app, font, if left < FOOT_APP { left } else { FOOT_APP })
@@ -655,7 +655,8 @@ fn foot_paste(mut v: ui.View<Msg>, t: Tongue, app: str, room: f32) -> str {
 }
 
 /// The foot of a chosen row: what it is, and at the right what Enter does with it
-/// and the list of ⌘K, with pasting between them where it applies. The rest of
+/// and the list of ⌘K, with pasting between them where it applies, or copying
+/// where Enter is set to paste. The rest of
 /// what can be done, each with its key, is in that list.
 fn chosen_foot(s: State, mut v: ui.View<Msg>, h: MacHit, width: f32) {
     let word = grid_name(s, mut v, h, width)
@@ -666,15 +667,26 @@ fn chosen_foot(s: State, mut v: ui.View<Msg>, h: MacHit, width: f32) {
     let all = say(s.tongue, "Actions for the chosen one", "Acciones de lo elegido")
     right -= foot_action(mut v, "more", more, "⌘K", all, right, Msg.Actions) + 4.0
     let does = quick_word(s.tongue, h)
+    let swapped = enter_swapped(s, h)
+    let copy = say(s.tongue, "Copy", "Copiar")
+    let (_side, _said, _cap, copy_w) = foot_size(mut v, copy, "⌘⏎")
+    // The app is named on the button of Enter, if copying still fits beside it.
+    if enter_pastes(s, h) {
+        let named = foot_paste(mut v, s.tongue, s.front.app, right - copy_w - 4.0 - least, "⏎")
+        does = if named.is_empty() { say(s.tongue, "Paste", "Pegar") } else { named }
+    }
     let (_side, _said, _cap, run_w) = foot_size(mut v, does, "⏎")
     if copies_text(h.kind) {
-        let paste = foot_paste(mut v, s.tongue, s.front.app, right - run_w - 4.0 - least)
-        if !paste.is_empty() {
-            let spoken = say(s.tongue, "${paste}, the chosen one", "${paste}, lo elegido")
-            right -= foot_action(mut v, "paste", paste, "⌘⏎", spoken, right, Msg.MacReveal) + 4.0
+        let other = if !swapped { foot_paste(mut v, s.tongue, s.front.app, right - run_w - 4.0 - least, "⌘⏎") }
+            else if right - run_w - 4.0 - copy_w >= least { copy.clone() }
+            else { "" }
+        if !other.is_empty() {
+            let spoken = say(s.tongue, "${other}, the chosen one", "${other}, lo elegido")
+            right -= foot_action(mut v, "paste", other, "⌘⏎", spoken, right, Msg.MacReveal) + 4.0
         }
     }
-    let said = say(s.tongue, "${does} the chosen one", "${does} lo elegido")
+    let said = if enter_pastes(s, h) { say(s.tongue, "${does}, the chosen one", "${does}, lo elegido") }
+        else { say(s.tongue, "${does} the chosen one", "${does} lo elegido") }
     right -= foot_action(mut v, "run", does, "⏎", said, right, Msg.Take) + 4.0
     // What does not fit beside the buttons is cut.
     let (end, cut) = fit_end(mut v, word, font, most(right - 28.0, 0.0))
