@@ -63,7 +63,7 @@ html:not(.live) :is(.corner, .choices) { display: none; }
 html:not(.live) .tour { background: linear-gradient(var(--deep), var(--ground)); }
 
 /* With them, it stays where it is and the page goes on under it. */
-.live .tour { display: grid; height: calc(max(100lvh, 34rem) + 4 * 82svh); }
+.live .tour { display: grid; height: calc(max(100lvh, 34rem) + 5 * 82svh); }
 .live .tour > :is(.stage, .isle, .corner), .live .words { grid-area: 1 / 1; position: sticky; top: min(0px, 100svh - 34rem); }
 .live .stage { inset-inline: auto; height: max(100lvh, 34rem); min-height: 0; background: var(--air); }
 .live .stage::after { display: none; }
@@ -177,6 +177,16 @@ html:not(.live) .tour { background: linear-gradient(var(--deep), var(--ground));
 .foot span { flex: 1; color: rgb(255 255 255 / .8); }
 .foot b { font-weight: 600; }
 .foot kbd { font: inherit; min-width: 1.5rem; height: 1.2rem; display: grid; place-items: center; border-radius: 5px; background: rgb(255 255 255 / .2); }
+/* The drop that speaks, and its words: see "the voice" in island.js. */
+.bars { display: flex; align-items: center; gap: 5.5px; height: 46px; pointer-events: none; visibility: hidden; }
+.glance .bars { gap: 2px; height: 14px; visibility: inherit; flex: none; }
+.bars i { width: 7px; height: calc(17% + 83% * var(--loud, 0) * var(--part)); border-radius: 9px; background: #fff; }
+.glance .bars i { width: 3px; }
+.bars i:nth-child(1) { --part: .55; }
+.bars i:nth-child(2) { --part: 1; }
+.bars i:nth-child(3) { --part: .75; }
+.bars i:nth-child(4) { --part: .45; }
+.said { width: min(34rem, 100% - 2.5rem); text-align: center; font-size: clamp(1.1rem, 1.7vw, 1.45rem); font-weight: 550; line-height: 1.35; visibility: hidden; text-wrap: balance; }
 .tabs { display: flex; padding: 4px; height: 36px; border-radius: 99px; visibility: hidden; touch-action: none; cursor: pointer; }
 .tabs button { padding: 0 1rem; border-radius: 99px; font-weight: 550; white-space: nowrap; }
 .tabs button[aria-pressed=true] { font-weight: 650; }
@@ -230,11 +240,21 @@ html:not(.live) .tour { background: linear-gradient(var(--deep), var(--ground));
 .deep .full p + p { color: var(--soft); max-width: 36rem; }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 4vw, 4rem); }
 .two h2 { font-size: clamp(1.6rem, 2.4vw, 2.1rem); margin: 1.6rem 0 .7rem; }
+/* All of its tools: read as a list, with nothing to press. */
+.all { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.75rem clamp(2rem, 6vw, 5rem); }
+.all header { grid-column: 1 / -1; display: grid; gap: .8rem; }
+.all header p { color: var(--soft); }
+.all h3 { font-size: 1.2rem; font-weight: 650; margin-bottom: .8rem; }
+.all dl div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.25rem; align-items: center; border-top: 1px solid var(--line); padding-block: .7rem; }
+.all dt { font-weight: 600; }
+.all dd { color: var(--soft); font-size: .97rem; line-height: 1.4; }
+.all dd + dd { grid-area: 1 / 2 / span 2; display: flex; gap: .3rem; justify-content: flex-end; max-width: 11.5rem; text-align: right; font-size: .92rem; }
+.all q { quotes: none; font: 500 .84rem/1.45 ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink); background: #3a1018; border-radius: 8px; padding: .3rem .6rem; overflow-wrap: anywhere; }
 .keys { display: grid; gap: 2.5rem; }
 .keys dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(2rem, 6vw, 5rem); }
 .keys dl div { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; border-top: 1px solid var(--line); padding-block: .95rem; }
 .keys dd { display: flex; gap: .35rem; flex: none; align-items: center; color: var(--soft); }
-.keys kbd { font: 600 .92rem/1 system-ui, -apple-system, sans-serif; min-width: 2.1rem; height: 2.1rem; padding-inline: .6rem; display: inline-grid; place-items: center; color: var(--ink); border-radius: 9px; background: #4d1a21; border: 1px solid rgb(255 255 255 / .2); box-shadow: 0 3px 0 rgb(0 0 0 / .42); }
+:is(.keys, .all) kbd { font: 600 .92rem/1 system-ui, -apple-system, sans-serif; min-width: 2.1rem; height: 2.1rem; padding-inline: .6rem; display: inline-grid; place-items: center; color: var(--ink); border-radius: 9px; background: #4d1a21; border: 1px solid rgb(255 255 255 / .2); box-shadow: 0 3px 0 rgb(0 0 0 / .42); }
 .plain ul { list-style: none; padding: 0; display: grid; gap: 1.3rem; }
 section.plain { display: grid; grid-template-columns: 4fr 7fr; gap: 2rem clamp(2rem, 6vw, 5rem); }
 .plain li { color: var(--soft); max-width: 40rem; }
@@ -299,7 +319,7 @@ footer a { padding-block: .35rem; }
   .tour:has(.isle[data-view=past]:not(.loose)) nav { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
 }
 @media (max-width: 860px) {
-  .wide, .wide.back, .full > div, .two, section.plain, .install > div, .keys dl { grid-template-columns: minmax(0, 1fr); }
+  .wide, .wide.back, .full > div, .two, section.plain, .install > div, .keys dl, .all { grid-template-columns: minmax(0, 1fr); }
   .wide.back figure { order: 0; }
   .deep > section, .install > div, footer div { width: calc(100% - 3rem); }
   .deep figure img, .step figure img, .ring.works { border-radius: 18px; }

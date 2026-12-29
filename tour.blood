@@ -8,10 +8,17 @@ pub const TOUR_OPEN: u64 = 2u64
 pub const TOUR_FIND: u64 = 3u64
 pub const TOUR_SHOOT: u64 = 4u64
 pub const TOUR_CIRCLE: u64 = 6u64
+pub const TOUR_DICTATE: u64 = 8u64
 
 // What the native side says.
 const TOUR_TONGUE: u64 = 1u64
 const TOUR_OVER: u64 = 2u64
+
+/// A shortcut as the tour takes it: its key, and what is held with it from the bit 16.
+pub fn tour_chord(s: State, which: u64) -> u64 {
+    let c = chord_of(s, which)
+    c.key | (c.bits << 16u64)
+}
 
 /// Starts it, the first time or asked for in Settings. The island waits closed.
 pub fn tour_on(mut s: State) {
@@ -43,11 +50,11 @@ pub fn tour_takes(mut s: State, msg: Msg) -> bool {
         .Launcher => s.orders.push(Order.TourKey { step: TOUR_FIND })
         .Shoot => s.orders.push(Order.TourKey { step: TOUR_SHOOT })
         .Circle => s.orders.push(Order.TourKey { step: TOUR_CIRCLE })
+        .Dictate => s.orders.push(Order.TourKey { step: TOUR_DICTATE })
         // Opened again, or an Escape on its way: the panel is under it.
         .Knock => s.knocked = true
         .Escape => {}
         .WindowKey { .. } => {}
-        .Dictate => {}
         _ => return false
     }
     true

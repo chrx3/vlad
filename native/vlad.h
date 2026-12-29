@@ -381,6 +381,9 @@ NSRect vlad_allow_place(NSRect window, NSRect screen);
 // tour.m: the tour of the first time. The rest is for tools/check_sheet.m and
 // the pictures: built, moved by hand and never put on screen.
 uint64_t vlad_tour(uint64_t what, uint64_t with);
+/// One of the shortcuts before it starts, as in chords.blood: which, its key with
+/// what is held from the bit 16, and how that key is written.
+uint64_t vlad_tour_chord(uint64_t which, uint64_t how, const uint8_t *sign, size_t len);
 NSWindow *vlad_tour_unseen(NSSize size, NSSize notch, CGFloat scale, BOOL calm);
 void vlad_tour_pass(NSWindow *window, double seconds);
 // 0 presses the keys of the step, 1 goes on, 2 skips it all.
@@ -389,6 +392,13 @@ void vlad_tour_do(NSWindow *window, int what);
 BOOL vlad_tour_tried(NSWindow *window);
 NSInteger vlad_tour_step(NSWindow *window);
 NSBitmapImageRep *vlad_tour_picture(NSWindow *window);
+// The tools: how many there are, choosing one, which one it is, and the voice of
+// that of dictation, made up.
+NSInteger vlad_tour_tools(void);
+void vlad_tour_choose(NSWindow *window, NSInteger which);
+NSInteger vlad_tour_chosen(NSWindow *window);
+void vlad_tour_hear(NSWindow *window, uint64_t how, uint64_t value, NSString *words);
+BOOL vlad_tour_listens(NSWindow *window);
 double vlad_tour_ease(double seconds, double refresh, int pictures, int *changes);
 
 // sound.m: what the tour sounds like. The last two are for the checks.
@@ -545,6 +555,11 @@ NSPasteboardItem *vlad_lift_carried(void);
 // The rest is for tools/check_dictate.m.
 uint64_t vlad_dictate(uint64_t what, uint64_t spanish);
 uint64_t vlad_dictate_text(uint8_t *out, size_t cap);
+/// Who is told of it instead of Blood, nil for Blood: one of VLAD_DICTATE_… and its
+/// value, which with VLAD_DICTATE_NONE is what went wrong, or 0.
+void vlad_dictate_to(void (^heard)(uint64_t how, uint64_t value));
+/// Whether macOS would ask for the microphone.
+BOOL vlad_dictate_asks(void);
 NSFileHandle *vlad_dictate_ear(NSString *path, BOOL spanish, NSTask **opened, void (^line)(NSDictionary *told));
 NSData *vlad_dictate_sound(AVAudioPCMBuffer *buffer);
 

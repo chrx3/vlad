@@ -80,6 +80,9 @@ export function sum(text) {
   } catch { return null }
 }
 
+// The last step, where it lives.
+const HOME = 5
+
 export function live(s, said, heard) {
   const { root, G, P } = s
   const isle = make('div', 'isle')
@@ -91,6 +94,7 @@ export function live(s, said, heard) {
   <div class="inside find"><label class="field">${SIGNS.search}<input type="search" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="true" aria-controls="rows" aria-autocomplete="list"></label><div class="list" id="rows" role="listbox"></div><div class="foot"><span></span><b></b><kbd>↵</kbd></div></div>
   <div class="tabs" role="group"></div>
   <div class="catch" hidden><img alt=""><button type="button">${SIGNS.close}</button></div>
+  <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div><p class="said" aria-hidden="true"></p>
   <p class="told" role="status"></p>`
   root.append(isle)
   const $ = (q) => isle.querySelector(q)
@@ -384,7 +388,7 @@ export function live(s, said, heard) {
   field.addEventListener('input', () => { quiet(); search() })
   // What the page does by itself stops as soon as somebody takes over.
   let demo = []
-  const quiet = () => { for (const t of demo) s.never(t); demo = [] }
+  const quiet = () => { for (const t of demo) s.never(t); demo = []; fall_silent() }
   const type = () => {
     let t = .5
     const put = (text) => { demo.push(s.after(t, () => { field.value = text; search() })) }
@@ -526,7 +530,7 @@ export function live(s, said, heard) {
     if (!still) rest_v()
   }
   // The V comes back where there is nothing else to see.
-  const rest_v = () => s.after(.8, () => { if (nothing() && !s.isV && (s.step === 0 || s.step === 4) && s.shown) { s.tuck(0); s.tuck(1); s.vee() } })
+  const rest_v = () => s.after(.8, () => { if (nothing() && !s.isV && (s.step === 0 || s.step === HOME) && s.shown) { s.tuck(0); s.tuck(1); s.vee() } })
   const land = () => {
     docked = true
     tug = 0
@@ -537,6 +541,7 @@ export function live(s, said, heard) {
     s.warm(4)
   }
   const leave = (x, y) => {
+    fall_silent()
     if (s.isV) { s.merge(); s.drain(1) }
     docked = false
     tug = 0
@@ -588,6 +593,88 @@ export function live(s, said, heard) {
     if (near) { s.out = true; if (nothing() && !saying) s.rest() } else hide = s.after(.45, () => { if (!near && !saying && !over) { s.out = false; if (nothing()) s.rest() } })
   }, { passive: true })
   let hide = null
+
+  // ---- the voice ----
+  // Dictation: a drop that speaks shakes the water, and its words come up under it.
+  // The voice is made up, a word after the other: this page never asks for a
+  // microphone. As "tour_voice" in native/tour_tools.h.
+  const FORCE = [.95, .5, .85, .45, .8, .5, 1, .55, .75, .6, .9, .7]
+  const [bars, said_] = ['.isle > .bars', '.said'].map((q) => root.querySelector(q))
+  let talk = null
+  const uttered = (t) => {
+    const words = said.speech.split(' ')
+    let at = .35
+    for (const [n, word] of words.entries()) {
+      const lasts = .13 + .052 * word.length, beats = Math.max(1, Math.round(word.length / 2.8)), k = (t - at) / lasts, so_far = words.slice(0, n).join(' ')
+      if (k < 0) return [0, so_far]
+      if (k < 1) return [FORCE[n % 12] * (.35 + .65 * Math.abs(Math.sin(k * beats * Math.PI))) * Math.min(1, Math.sin(k * Math.PI) * 2.4), so_far]
+      at += lasts + (word.endsWith(',') ? .42 : .06)
+    }
+    return [t < at + .5 ? 0 : -1, said.speech]
+  }
+  const mouth = () => {
+    const top = s.notch.h + 48, low = room() - 78, r = clamp((low - top) * .24, 28, 58)
+    return { x: s.cx, y: Math.round(top + (low - top) * .5), r }
+  }
+  const speak = () => {
+    if (!docked || caught_now) return
+    if (s.isV) { s.merge(); s.drain(1) }
+    hush()
+    const { x, y, r } = mouth()
+    talk = { t: 0, times: 0, words: null }
+    s.colour(tint)
+    s.move(G.HANG, 0)
+    s.pour(0, { x, y, w: r, h: r, r, ink: .7 })
+    s.warm(3)
+    // The notch says it too, as when one dictates.
+    demo.push(s.after(.55, () => {
+      const w = Math.min(s.pill ? 150 : s.notch.w + 96, s.W / 2 - 14)
+      const small = bars.cloneNode(true)
+      small.style.cssText = '' // not where the big ones stand
+      glance.replaceChildren(small, make('b'))
+      glance.dataset.on = '1'
+      saying = {}
+      s.out = true
+      s.swell(w, s.pill ? 44 : s.notch.h + 38, 20)
+      glance.style.width = 2 * w + 'px'
+      talk.on = true
+    }))
+  }
+  const fall_silent = () => {
+    if (!talk) return
+    const said_it = talk.on
+    talk = null
+    if (!said_it) return
+    hush()
+    s.out = false
+    s.rest()
+  }
+  // Each picture: how loud it is, and what has been said.
+  const utter = (dt) => {
+    const at = talk && mouth(), b = P[0]
+    let loud = 0
+    if (talk?.on) {
+      let words = said.speech
+      if (s.calm.matches) loud = .6
+      else if (talk.times < 2) {
+        [loud, words] = uttered(talk.t += dt)
+        if (loud < 0) loud = 0
+        // Again after a while, and then it rests with the words there.
+        if (talk.t > 9.5) { talk.t = 0; talk.times++ }
+      }
+      if (words !== talk.words) {
+        talk.words = said_.textContent = words
+        glance.querySelector('b').textContent = words.length > 34 ? '…' + words.slice(words.indexOf(' ', words.length - 34) + 1) : words || said.listening
+      }
+    }
+    const now = s.hum(dt, talk?.on && talk.times < 2 ? at : null, loud), seen = s.calm.matches && talk ? loud : now
+    if (talk) {
+      for (const el of root.querySelectorAll('.bars')) el.style.setProperty('--loud', seen.toFixed(2))
+      if (talk.on && !s.calm.matches) for (const k of ['w', 'h', 'r']) s.move(b[k], at.r * (1 + .18 * now), 420, 26)
+    }
+    place(bars, b.x.x - 22, b.y.x - 23, talk ? smooth(1 - Math.abs(b.w.x - at.r) / 26) : 0)
+    place(said_, s.cx - said_.offsetWidth / 2, at ? at.y + at.r * 1.18 + 16 : 0, talk ? 1 : 0)
+  }
 
   // ---- pictures of the screen ----
   const C = s.more(['X', 'Y', 'W', 'H', 'R', 'SEEN', 'FLASH'])
@@ -744,8 +831,9 @@ export function live(s, said, heard) {
     const o = P[n], in_ = Math.min(o.w.x * 2 / w, o.h.x * 2 / h)
     return smooth((in_ - .93) / .055) * (drag || tug ? 1 : smooth(1.4 - (Math.hypot(o.x.to - o.x.x, o.y.to - o.y.x) + 2 * Math.max(0, Math.abs(o.h.to - o.h.x) - 8)) / 22))
   }
-  function follow() {
+  function follow(dt) {
     const b = P[0]
+    utter(dt ?? 0)
     if (C && picking === null && caught_now) {
       if (caught_now.phase === 'fly') {
         const far = C.Y.x - C.H.x - s.notch.h
@@ -895,6 +983,7 @@ export function live(s, said, heard) {
     if (!seen()) return
     if (e.ctrlKey && e.altKey && e.code === 'KeyV') press('past', true)
     else if (e.ctrlKey && e.altKey && e.code === 'KeyS') press('shoot', true)
+    else if (e.ctrlKey && e.altKey && e.code === 'KeyM') press('dictate', true)
     else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'Space') press('find', true)
     else return
     e.preventDefault()
@@ -910,10 +999,18 @@ export function live(s, said, heard) {
     }
   }
   const press = (what, hand) => {
+    const spoke = !!talk
     quiet()
     if (!s.shown) s.go(Math.max(s.step, 0), true)
     light(what)
     if (what === 'shoot') hand ? ask(true) : show_how()
+    // Pressed again, it ends: and the drop goes back up.
+    else if (what === 'dictate') {
+      if (view) close(true)
+      if (spoke) s.drain(0)
+      else speak()
+      if (hand && !spoke) tell(said.speech)
+    }
     else if (view === what) close()
     else open(what, hand)
   }
@@ -963,14 +1060,14 @@ export function live(s, said, heard) {
   // Each step is tried by itself, a moment after, if nobody does before.
   const arrive = (step) => {
     size()
-    if (step === 0 || step === 4) {
+    if (step === 0 || step === HOME) {
       if (!s.isV) rest_v()
-      if (step === 4) for (const t of [2, 4.6, 7.2]) demo.push(s.after(t, beat))
+      if (step === HOME) for (const t of [2, 4.6, 7.2]) demo.push(s.after(t, beat))
       return
     }
     if (s.isV) { s.merge(); s.drain(0); s.drain(1) }
     demo.push(s.after(1.05, () => {
-      const what = ['', 'past', 'find', 'shoot'][step]
+      const what = ['', 'past', 'find', 'shoot', 'dictate'][step]
       if (view === what) return
       press(what)
       if (what === 'find') type()
@@ -978,12 +1075,12 @@ export function live(s, said, heard) {
   }
   // Up here: the notch swells now and then.
   const beat = () => {
-    if (s.step !== 4 || !nothing() || over || saying || s.pill || s.calm.matches) return
+    if (s.step !== HOME || !nothing() || over || saying || s.pill || s.calm.matches) return
     s.swell(s.notch.w + 20, s.notch.h + 15, 18, 150, 13)
     heard('heart', .7)
     s.after(.42, () => { if (nothing() && !over && !saying) s.rest() })
   }
-  s.onsize = () => { size(); if (view || !docked) { go(); if (docked && !view) s.drain(0) } }
+  s.onsize = () => { size(); if (talk) { const { x, y, r } = mouth(); s.piece(0, { x, y, w: r, h: r, r, ink: .7 }) } if (view || !docked) { go(); if (docked && !view) s.drain(0) } }
 
   size()
   fill(true)

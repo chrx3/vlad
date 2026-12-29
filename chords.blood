@@ -73,7 +73,7 @@ fn chord_function(key: u64) -> u64 {
 }
 
 /// The key by itself, as macOS writes it in its menus.
-fn chord_key(t: Tongue, c: Chord) -> str {
+pub fn chord_key(t: Tongue, c: Chord) -> str {
     let f = chord_function(c.key)
     if f != 0u64 { return "F${f}" }
     match c.key {

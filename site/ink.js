@@ -23,7 +23,11 @@
 // a[23] where the glass and its shadow end: left, top, right, bottom
 // a[24] the pad of the chosen filter: center, half its size
 // a[25] the colour of the glass, how much of the pad is glass
-export const LOOK = 26
+// a[26] where a voice speaks from (x, y), how far its waves get between two of its
+//      levels (0: nobody speaks), and where in a wave it is
+// a[27…30] how long ago the last level was taken, from 0 to 1, and how loud the
+//      voice was, the newest first: fifteen of them
+export const LOOK = 31
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -84,6 +88,17 @@ float tear(vec2 p) {
   float d = t < 0. ? length(p - vec2(0, 540)) : t < 1. ? (p.x - 47.5 * mix(t, t * t * (3. - 2. * t), .3)) * .92 : length(p - vec2(0, 668)) - 52.;
   return d * a[7].x / 93.;
 }
+// How high a wave of the voice stands here: it left when the voice was as loud as
+// it is, and dies away as it goes.
+float level(int i) { return a[27 + i / 4][i % 4]; }
+float voice(vec2 p) {
+  vec4 from = a[26];
+  if (from.z <= 0.) return 0.;
+  float far = length(p - from.xy) / from.z, n = max(far + 1. - a[27].x, 0.);
+  if (n >= 14.) return 0.;
+  int i = int(n) + 1;
+  return mix(level(i), level(i + 1), fract(n)) * sin(far * 5.2 - from.w) / (1. + far * .22) * ramp(14., 9., n);
+}
 vec4 near(sampler2D t, ivec2 p) { return texelFetch(t, clamp(p, ivec2(0), textureSize(t, 0) - 1), 0); }
 `
 
@@ -99,7 +114,7 @@ void main() {
   bent = vec4((vec2(noise(p / 38. + t * .05), noise(p / 38. + 31. - t * .04)) - .5) * 26.,
               (vec2(noise(p / 74. + 11. - t * .04), noise(p / 74. + 53. + t * .03)) - .5) * 58.);
   float ray = noise(vec2((p.x + p.y * .32) / 130. + t * .05, t * .11)) + .5 * noise(vec2((p.x + p.y * .32) / 52. - t * .07, 4. + t * .13));
-  mist = vec4(ray, noise(p / 300. + vec2(t * .02, t * .03)) * .8 + noise(p / 120. + vec2(5.1, t * .04)) * .2, clouds(p / 140. + vec2(-t * .02, 7.3)), 0.);
+  mist = vec4(ray, noise(p / 300. + vec2(t * .02, t * .03)) * .8 + noise(p / 120. + vec2(5.1, t * .04)) * .2, clouds(p / 140. + vec2(-t * .02, 7.3)), voice(p));
 }`,
   // Moves the water with itself, and with what falls, what floats and the pointer.
   flow: `
@@ -137,6 +152,13 @@ void main() {
   for (int i = 0; i < 3; i++) {
     float d = piece(p, i);
     v = mix(v, clamp(a[12 + i].xy, -900., 900.), ramp(14., -4., d) * min(1., dt * 9.));
+  }
+  // A voice pushes it away, more this way than that, and it curls.
+  if (a[26].z > 0.) {
+    vec2 away = p - a[26].xy;
+    float gone = length(away);
+    vec2 out_ = away / max(gone, 1.);
+    v += out_ * a[27].y * 760. * exp(-gone / (a[26].z * 3.4)) * (noise(out_ * 2.6 + t * .8) - .3) * dt;
   }
   vec2 off = p - a[15].xy;
   v += a[15].zw * exp(-dot(off, off) / 2600.) * min(1., dt * 7.);
@@ -202,6 +224,8 @@ void main() {
   float dt = a[22].x, t = a[0].w, still = a[22].z;
   vec2 v = texture(way, uv).xy;
   v = texture(way, uv - v * dt * .5 / size).xy;
+  // To and fro, as each wave goes by.
+  if (a[26].z > 0.) v += (p - a[26].xy) / max(length(p - a[26].xy), 1.) * texture(mist, uv).w * 130.;
   float ink = still > .5 ? texture(from, uv).x : sharp(uv - v * dt / size);
   for (int i = 0; i < 3; i++) {
     vec4 j = a[16 + 2 * i];
@@ -245,7 +269,14 @@ void main() {
   // Clear water, lit from above, with the light moving through it.
   vec2 c = (uv - vec2(.5, .30)) * vec2(size.x / size.y, 1);
   vec3 water = mix(vec3(.965, .957, .945), vec3(.800, .784, .772), ramp(.10, 1.10, length(c)));
-  water += (texture(mist, uv).x - .75) * .045 * ramp(.95, .0, uv.y);
+  vec4 light = texture(mist, uv);
+  water += (light.x - .75) * .045 * ramp(.95, .0, uv.y);
+  // What is under a wave is seen out of its place.
+  vec2 out_ = vec2(0.);
+  if (a[26].z > 0.) {
+    out_ = (p - a[26].xy) / max(length(p - a[26].xy), 1.);
+    uv += out_ * light.w * 15. / size;
+  }
   float d = texture(veils, uv).x;
   vec2 e = 4.6 / size;
   vec2 g = vec2(texture(veils, uv + vec2(e.x, 0)).x - texture(veils, uv - vec2(e.x, 0)).x, texture(veils, uv + vec2(0, e.y)).x - texture(veils, uv - vec2(0, e.y)).x);
@@ -257,6 +288,9 @@ void main() {
   // Its folds catch the light from above, to the left, and shade each other.
   float fold = clamp(dot(g, vec2(.45, .89)) * 1.3, -.55, .55);
   seen *= 1. + fold * .16 * ramp(.04, .5, d);
+  // And its crest catches it too, never so much that white is not read on it.
+  float crest = light.w * (.72 - .28 * dot(out_, vec2(.45, .89)));
+  seen = seen * (1. + .55 * crest) + max(crest, 0.) * vec3(.30, .012, .040);
   to = vec4(max(seen, 0.), 1.);
 }`,
   water: `

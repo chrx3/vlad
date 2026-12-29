@@ -25,6 +25,16 @@ static double loaded = -1;
 // When it last heard a word, or something of the model came.
 static double spoke;
 
+// Who is told instead of Blood: the tour, which keeps the words to itself.
+static void (^listener)(uint64_t how, uint64_t value);
+void vlad_dictate_to(void (^heard)(uint64_t how, uint64_t value)) { listener = [heard copy]; }
+static void dictate_tell(uint64_t how, uint64_t value) {
+    // It may stop listening right then.
+    void (^to)(uint64_t, uint64_t) = listener;
+    if (to) to(how, value);
+    else vlad_tell(VLAD_DICTATE, how, value);
+}
+
 // ---- the words ----
 
 static NSString *dictate_words(void) {
@@ -64,8 +74,10 @@ static void dictate_over(BOOL wanted, uint64_t why) {
     live = @"";
     BOOL some = wanted && closed.length;
     if (!some) closed = @"";
-    vlad_tell(VLAD_DICTATE, some ? VLAD_DICTATE_DONE : VLAD_DICTATE_NONE, 0);
-    if (!some && wanted) vlad_tell(VLAD_DEED, (why ?: VLAD_DEED_NOT_HEARD) * 1000, 0);
+    uint64_t trouble = some || !wanted ? 0 : why ?: VLAD_DEED_NOT_HEARD;
+    BOOL ours = !listener;
+    dictate_tell(some ? VLAD_DICTATE_DONE : VLAD_DICTATE_NONE, ours ? 0 : trouble);
+    if (trouble && ours) vlad_tell(VLAD_DEED, trouble * 1000, 0);
 }
 
 // No more sound: the last words are still on their way.
@@ -81,7 +93,7 @@ static void dictate_finish(void) {
     NSFileHandle *last = into;
     into = nil;
     dispatch_async(dictate_line(), ^{ [last closeAndReturnError:nil]; });
-    vlad_tell(VLAD_DICTATE, VLAD_DICTATE_LEVEL, 0);
+    dictate_tell(VLAD_DICTATE_LEVEL, 0);
     spoke = NSProcessInfo.processInfo.systemUptime;
     dictate_watch(turn);
 }
@@ -122,12 +134,12 @@ static void dictate_heard(uint64_t mine, NSDictionary *told) {
         closed = kept;
         live = guess;
         spoke = now;
-        vlad_tell(VLAD_DICTATE, VLAD_DICTATE_WORDS, 0);
+        dictate_tell(VLAD_DICTATE_WORDS, 0);
     } else if (part) {
         // Only what moves counts as life: a download that is stuck ends too.
         if (part.doubleValue != loaded) spoke = now;
         loaded = part.doubleValue;
-        vlad_tell(VLAD_DICTATE, VLAD_DICTATE_LOADING, (uint64_t)(fmin(fmax(loaded, 0), 1) * 100));
+        dictate_tell(VLAD_DICTATE_LOADING, (uint64_t)(fmin(fmax(loaded, 0), 1) * 100));
     } else if (wrong) {
         dictate_over(YES, [wrong isEqualToString:@"model"] ? VLAD_DEED_NO_MODEL : [wrong isEqualToString:@"sound"] ? VLAD_DEED_NO_SOUND : VLAD_DEED_NO_VOICE);
     } else if (told[@"done"]) {
@@ -217,7 +229,7 @@ static void dictate_listen(BOOL spanish) {
         dispatch_async(dictate_line(), ^{ [to writeData:sound error:nil]; });
         uint64_t level = dictate_level(buffer);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (mine == turn && !ending) vlad_tell(VLAD_DICTATE, VLAD_DICTATE_LEVEL, level);
+            if (mine == turn && !ending) dictate_tell(VLAD_DICTATE_LEVEL, level);
         });
     }];
 #pragma clang diagnostic pop
@@ -234,10 +246,12 @@ static void dictate_listen(BOOL spanish) {
         [NSNotificationCenter.defaultCenter addObserverForName:AVAudioEngineConfigurationChangeNotification object:nil
             queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { if (note.object == engine) dictate_finish(); }];
     });
-    vlad_tell(VLAD_DICTATE, VLAD_DICTATE_ON, 0);
+    dictate_tell(VLAD_DICTATE_ON, 0);
 }
 
 // ---- the permission ----
+
+BOOL vlad_dictate_asks(void) { return [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio] == AVAuthorizationStatusNotDetermined; }
 
 // Asks for the microphone if it has not been asked for, and then listens.
 static void dictate_allowed(uint64_t mine, BOOL spanish) {
@@ -250,8 +264,9 @@ static void dictate_allowed(uint64_t mine, BOOL spanish) {
         return;
     }
     if (ear != AVAuthorizationStatusAuthorized) {
+        BOOL shows = !listener;
         dictate_over(YES, VLAD_DEED_NO_EAR);
-        [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"]];
+        if (shows) [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"]];
         return;
     }
     dictate_listen(spanish);

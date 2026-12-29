@@ -1101,6 +1101,29 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Each tool has its step, in the order one meets them: copy, open, find, capture,
   edit an image, read the screen, convert a file. What has no shortcut of its own,
   like picking a color or copying text from the screen, is shown where it is found.
+- **Then all of them, in one stop**: before the end there is a list with every
+  tool of Vlad, its icon, its name and what it is for, and none has to be tried.
+  A click, the arrows or its own shortcut choose one, and its glass shows what it
+  does, once, with its keys or what is typed. Going on is the main button there
+  from the first moment. A new tool of Vlad goes into the list of
+  `native/tour_tools.h`, not into a step of its own; what the launcher answers
+  there is what it answers. **[test]**
+- The list is legible from 1024 × 640 to an upright screen: its words get smaller
+  before they are cut, and what is shown goes beside it, or over it. **[test]**
+- The shortcuts it shows and takes are those that were chosen in Settings. With
+  one taken off, its step is tried with a click on a key that says so. **[test]**
+- **The voice shakes the water.** Dictation is a drop that speaks as an underwater
+  speaker would: rings leave it, higher the louder the voice, bend what is behind
+  them, push the ink and die away, and the words come up under it. The rings are
+  worked out with the noises, on the wide cells of `drift`, from the last fifteen
+  levels; the pixels only read them. Their crest never gets so bright that white
+  is not read on it. With Reduce Motion there are no rings: still bars, and all
+  the words. **[test]**
+- That voice is made up. The microphone is opened only by whoever presses "Try It
+  with My Voice" or the shortcut of dictation there, never on arrival; the words
+  stay in the tour and are pasted nowhere, and finishing, another tool, another
+  step or leaving closes it. While macOS asks for its permission the tour goes
+  under the question. **[test]**, except the question.
 - **Each step is tried, not told**: its real shortcut does it, a click on the
   keys does too, and one can go on without either. The shortcuts do nothing else
   meanwhile. What is done with the hand is done with the hand: the file is dragged
@@ -1119,6 +1142,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   that go on for as long as it is read. Every drop is heard, the last step beats
   with the notch, and at the end the first drop is heard backwards as all goes
   back in.
+- While a real voice is listened to, the sound is off.
 - The speaker beside Skip mutes it, and so does M. It comes in under what is
   usual, and with nowhere to play it the tour is the same in silence. **[test]**
 - To start a sound never holds the picture: it has a queue of its own, in

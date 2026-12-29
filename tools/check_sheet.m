@@ -430,8 +430,8 @@ static void allowing(void) {
 
 // The tour, walked from end to end without ever showing it.
 static void touring(void) {
-    NSSize sizes[] = {{1470, 956}, {1280, 720}, {2560, 1440}};
-    for (int i = 0; i < 6; i++) {
+    NSSize sizes[] = {{1470, 956}, {1280, 720}, {2560, 1440}, {1024, 640}};
+    for (int i = 0; i < 8; i++) {
         vlad_tongue(i % 2);
         NSSize size = sizes[i / 2];
         NSWindow *w = vlad_tour_unseen(size, i / 2 ? NSZeroSize : NSMakeSize(185, 32), 0.25, i == 3);
@@ -441,7 +441,7 @@ static void touring(void) {
         }
         vlad_tour_pass(w, 5);
         BOOL walks = vlad_tour_step(w) == 0 && named(w, i % 2 ? @"Empezar" : @"Start") && named(w, i % 2 ? @"Saltar" : @"Skip") && named(w, i % 2 ? @"Silenciar" : @"Mute"), fits = YES, tries = YES;
-        for (int step = 1; step < 9; step++) {
+        for (int step = 1; step < 10; step++) {
             vlad_tour_do(w, 1);
             // Long enough for what was there before to be gone.
             [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
@@ -458,8 +458,8 @@ static void touring(void) {
                 fits = fits && NSMinY(v.frame) >= last;
                 last = NSMaxY(v.frame);
             }
-            if (step < 8) vlad_tour_do(w, 0);
-            tries = tries && vlad_tour_tried(w) == (step < 8);
+            if (step < 9) vlad_tour_do(w, 0);
+            tries = tries && vlad_tour_tried(w) == (step < 9);
             vlad_tour_pass(w, 0.6);
         }
         expect(walks, "the tour goes through its steps, in each language");
@@ -548,6 +548,195 @@ static void trying(void) {
     expect(!early && vlad_tour_tried(w), "and a click on it does the same");
     vlad_tour_do(w, 2);
     vlad_tour_pass(w, 1.2);
+}
+
+static NSWindow *at_step(NSSize size, NSInteger step, BOOL calm) {
+    NSWindow *w = vlad_tour_unseen(size, size.width == 1470 ? NSMakeSize(185, 32) : NSZeroSize, 0.25, calm);
+    if (!w) return nil;
+    vlad_tour_pass(w, 5);
+    while (vlad_tour_step(w) < step) vlad_tour_do(w, 1);
+    // What was there before goes in its own time.
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
+    vlad_tour_pass(w, 0.6);
+    return w;
+}
+
+static NSArray<NSView *> *of_class(NSWindow *w, NSString *name) {
+    return [w.contentView.subviews filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSView *v, NSDictionary *more) { return [v isKindOfClass:NSClassFromString(name)]; }]];
+}
+
+// All the tools in one stop: seen at once, tried or not.
+static void gallery(void) {
+    NSSize sizes[] = {{1470, 956}, {1280, 720}, {1024, 640}, {1080, 1920}, {2560, 1440}};
+    BOOL seen = YES, fits = YES, apart = YES, drawn = YES, free = YES, goes = YES;
+    for (int i = 0; i < 10; i++) {
+        vlad_tongue(i % 2);
+        NSWindow *w = at_step(sizes[i / 2], 8, NO);
+        if (!w) return;
+        NSArray<NSView *> *rows = of_class(w, @"VladTourRow");
+        NSView *on = named(w, i % 2 ? @"Continuar" : @"Continue");
+        free = free && on && !vlad_tour_tried(w) && [[on valueForKey:@"kind"] integerValue] == 0;
+        seen = seen && rows.count == 33 && vlad_tour_tools() == 33;
+        for (NSView *one in rows) {
+            id tool = [one valueForKey:@"tool"];
+            seen = seen && [[tool valueForKey:@"name"] length] && [[tool valueForKey:@"line"] length] && [one.accessibilityHelp length] && NSContainsRect(w.contentView.bounds, one.frame);
+            for (NSView *two in rows) apart = apart && (one == two || !NSIntersectsRect(one.frame, two.frame));
+            apart = apart && !NSIntersectsRect(one.frame, on.frame);
+            NSMutableArray *symbols = [NSMutableArray arrayWithObject:[tool valueForKey:@"symbol"]];
+            for (NSArray *scene in [tool valueForKey:@"scenes"]) for (NSArray *row in scene[1]) if ([row[0] hasPrefix:@"symbol:"]) [symbols addObject:[row[0] substringFromIndex:7]];
+            for (NSString *symbol in symbols) if (![NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil]) {
+                drawn = NO;
+                printf("     no symbol %s\n", symbol.UTF8String);
+            }
+        }
+        for (int n = 0; n < 33; n++) {
+            vlad_tour_choose(w, n);
+            goes = goes && vlad_tour_chosen(w) == n && vlad_tour_tried(w);
+            for (NSView *v in [w.contentView valueForKey:@"told"]) {
+                fits = fits && NSContainsRect(w.contentView.bounds, v.frame) && !NSIntersectsRect(v.frame, on.frame);
+                for (NSView *one in rows) fits = fits && !NSIntersectsRect(v.frame, one.frame);
+            }
+        }
+        vlad_tour_pass(w, 0.2);
+        vlad_tour_do(w, 1);
+        goes = goes && vlad_tour_step(w) == 9;
+    }
+    expect(seen, "the tour shows every tool at once, with its name and what it is for, in each language");
+    expect(apart, "each in its place, on small, large and upright screens");
+    expect(drawn, "every one has its icon");
+    expect(free, "one can go on from the first moment, with none of them tried");
+    expect(goes, "choosing one shows it, and one can go on from any");
+    expect(fits, "what is said of each fits beside the list");
+    vlad_tongue(1);
+    NSWindow *w = at_step(NSMakeSize(1470, 956), 8, NO);
+    void (^key)(unsigned short) = ^(unsigned short code) { [w.contentView keyDown:typed(w, code, @"", 0)]; };
+    key(125);
+    BOOL walks = vlad_tour_chosen(w) == 14;
+    key(126), key(123);
+    walks = walks && vlad_tour_chosen(w) == 2;
+    key(124), key(124);
+    walks = walks && vlad_tour_chosen(w) == 24 && vlad_tour_step(w) == 8;
+    key(124);
+    walks = walks && vlad_tour_step(w) == 9;
+    key(123), key(123), key(123), key(123);
+    expect(walks && vlad_tour_step(w) == 7, "the arrows go through the list, and past it to the next step or the one before");
+    vlad_tour_do(w, 1);
+    [w.contentView keyDown:typed(w, 1, @"s", NSEventModifierFlagControl | NSEventModifierFlagOption)];
+    BOOL shows = vlad_tour_chosen(w) == 5;
+    [w.contentView keyDown:typed(w, 49, @" ", NSEventModifierFlagOption)];
+    expect(shows && vlad_tour_chosen(w) == 14, "a real shortcut shows its tool");
+    vlad_tour_do(w, 2);
+}
+
+// The shortcuts are those that were chosen, or none.
+static void chosen_chords(void) {
+    vlad_tongue(1);
+    vlad_tour_chord(1, 0xFFFF, (const uint8_t *)"", 0);
+    vlad_tour_chord(2, 15 | 9 << 16, (const uint8_t *)"R", 1);
+    NSWindow *w = at_step(NSMakeSize(1470, 956), 4, NO);
+    if (!w) return;
+    [w.contentView keyDown:typed(w, 1, @"s", NSEventModifierFlagControl | NSEventModifierFlagOption)];
+    BOOL none = named(w, @"Capturar: Pruébalo") && !vlad_tour_tried(w);
+    [named(w, @"Capturar: Pruébalo") accessibilityPerformPress];
+    expect(none && vlad_tour_tried(w), "a step whose shortcut was taken off is tried with a click");
+    vlad_tour_do(w, 1);
+    vlad_tour_do(w, 1);
+    BOOL says = named(w, @"Leer la pantalla: Control Comando R") != nil;
+    [w.contentView keyDown:typed(w, 3, @"f", NSEventModifierFlagControl | NSEventModifierFlagOption)];
+    BOOL old = vlad_tour_tried(w);
+    [w.contentView performKeyEquivalent:typed(w, 15, @"r", NSEventModifierFlagControl | NSEventModifierFlagCommand)];
+    expect(says && !old && vlad_tour_tried(w), "and one that was changed is shown and answers as it was chosen");
+    vlad_tour_do(w, 2);
+    vlad_tour_chord(1, 1 | 3 << 16, (const uint8_t *)"S", 1);
+    vlad_tour_chord(2, 3 | 3 << 16, (const uint8_t *)"F", 1);
+}
+
+// How much the water goes up and down to the right of the drop that speaks, where
+// there is nothing written.
+static double waves(NSWindow *w) {
+    vlad_tour_pass(w, 0.02);
+    NSBitmapImageRep *rep = vlad_tour_picture(w);
+    NSRect stage = [[w.contentView valueForKey:@"stage"] rectValue];
+    double fine = rep.pixelsWide / NSWidth(w.contentView.bounds), x = NSMidX(stage), y = NSMinY(stage) + NSHeight(stage) * 0.4, last = -1, before = 0, all = 0;
+    for (double r = 80; r < 230; r += 6) {
+        double sum = 0;
+        for (int i = -6; i <= 6; i++) {
+            const uint8_t *p = rep.bitmapData + (NSInteger)((y + sin(i * 0.06) * r) * fine) * rep.bytesPerRow + (NSInteger)((x + cos(i * 0.06) * r) * fine) * rep.samplesPerPixel;
+            sum += p[0];
+        }
+        sum /= 13;
+        // What turns, and not what only gets darker.
+        if (last >= 0) {
+            all += fabs(sum - last - before);
+            before = sum - last;
+        }
+        last = sum;
+    }
+    return all;
+}
+
+static NSString *said(NSWindow *w) {
+    NSString *most = @"";
+    for (NSView *v in of_class(w, @"VladTourPane")) if (v.alphaValue > 0) {
+        NSString *one = [v valueForKey:@"typed"];
+        if (one.length > most.length) most = one;
+    }
+    return most;
+}
+
+// The voice in the water, always made up: no microphone is opened here.
+static void speaking(void) {
+    vlad_tongue(1);
+    NSWindow *w = at_step(NSMakeSize(1470, 956), 8, NO), *calm = at_step(NSMakeSize(1470, 956), 8, YES);
+    if (!w || !calm) return;
+    vlad_tour_pass(w, 2.4);
+    vlad_tour_pass(calm, 1);
+    BOOL first = vlad_tour_chosen(w) == 13 && said(w).length > 5 && !vlad_tour_listens(w);
+    expect(first, "dictation speaks with a voice that is made up, and listens to nobody");
+    expect([said(calm) hasSuffix:@"café"], "with Reduce Motion its words are all there");
+    // Their own, with its levels and its words written here.
+    [w.contentView keyDown:typed(w, 46, @"m", NSEventModifierFlagControl | NSEventModifierFlagOption)];
+    BOOL listens = vlad_tour_listens(w) && named(w, @"Detener") && !said(w).length;
+    vlad_tour_pass(w, 3);
+    double still = waves(w), soft, loud, none;
+    vlad_tour_hear(w, VLAD_DICTATE_LEVEL, 30, nil);
+    vlad_tour_pass(w, 2);
+    soft = waves(w);
+    vlad_tour_hear(w, VLAD_DICTATE_LEVEL, 100, nil);
+    vlad_tour_pass(w, 2);
+    loud = waves(w);
+    vlad_tour_hear(w, VLAD_DICTATE_WORDS, 0, @"uno dos tres");
+    BOOL words = [said(w) isEqualToString:@"uno dos tres"];
+    none = waves(calm);
+    printf("     waves: %.1f still, %.1f soft, %.1f loud, %.1f calm\n", still, soft, loud, none);
+    expect(loud > soft && soft > still * 1.5 && loud > still * 3, "the louder the voice, the more the water shakes");
+    expect(none * 3 < soft, "and with Reduce Motion it does not");
+    vlad_tour_hear(w, VLAD_DICTATE_DONE, 0, @"uno dos tres cuatro");
+    vlad_tour_pass(w, 1);
+    expect(listens && words && [said(w) isEqualToString:@"uno dos tres cuatro"] && !vlad_tour_listens(w) && named(w, @"Probar con mi voz"), "one's own is only listened to when asked for, and its words stay there");
+    void (^again)(void) = ^{
+        vlad_tour_choose(w, 13);
+        vlad_tour_pass(w, 1);
+        [w.contentView keyDown:typed(w, 46, @"m", NSEventModifierFlagControl | NSEventModifierFlagOption)];
+    };
+    again();
+    vlad_tour_hear(w, VLAD_DICTATE_NONE, VLAD_DEED_NO_EAR, nil);
+    vlad_tour_pass(w, 1);
+    expect(!vlad_tour_listens(w) && [said(w) containsString:@"Ajustes del Sistema"], "without permission it says so, and goes on");
+    again();
+    BOOL on = vlad_tour_listens(w);
+    vlad_tour_choose(w, 2);
+    BOOL shut = !vlad_tour_listens(w);
+    again();
+    on = on && vlad_tour_listens(w);
+    vlad_tour_do(w, 1);
+    shut = shut && !vlad_tour_listens(w);
+    [w.contentView keyDown:typed(w, 123, @"", 0)];
+    again();
+    on = on && vlad_tour_listens(w);
+    vlad_tour_do(w, 2);
+    expect(on && shut && !vlad_tour_listens(w), "another tool, another step or leaving always closes the microphone");
+    vlad_tour_do(calm, 2);
 }
 
 // The everyday sounds, on an engine that renders: nothing is heard.
@@ -661,6 +850,9 @@ int main(void) {
         allowing();
         touring();
         trying();
+        gallery();
+        chosen_chords();
+        speaking();
         ringing();
         catching();
         printf("%d failed\n", failures);

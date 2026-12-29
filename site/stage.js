@@ -9,7 +9,9 @@ export const RED = [.857, .052, .091]
 const spring = (x) => ({ x, v: 0, to: x, pull: 120, drag: 20 })
 // Where the water is still clear at each step, from the top, and how deep the ink
 // looks: every step dyes a little more.
-const POOLS = [.555, .49, .30, .17, -.3], LATES = [0, .12, .36, .55, 1]
+const POOLS = [.555, .49, .30, .17, -.06, -.3], LATES = [0, .12, .36, .55, .8, 1]
+// How often the level of a voice is taken, and how many are still in the water.
+const BEAT = .12, LEVELS = 15
 // Without the graphics card for it, the page is painted from the start and the
 // glass is plain: the same pieces, drawn by the browser.
 function plain(stage) {
@@ -130,6 +132,21 @@ export async function open(root, heard) {
   }
   // For how long yet the water moves: then it stops, little by little.
   s.warm = (seconds) => { warmth = Math.max(warmth, clock + seconds); wake() }
+
+  // ---- a voice in the water ----
+  // Told where it speaks from and how loud it is now, its waves go out; told
+  // nothing, the last ones leave. As "hum" in native/tour.m.
+  const voice = { x: 0, y: 0, wave: 0, beat: 0, loud: 0, levels: new Array(LEVELS).fill(0), on: false }
+  s.hum = (dt, at, loud = 0) => {
+    voice.loud += (loud - voice.loud) * Math.min(1, dt * (loud > voice.loud ? 24 : 11))
+    if (at) { voice.x = at.x; voice.y = at.y; voice.on = true }
+    if (!voice.on || calm.matches) return voice.loud
+    voice.wave = (voice.wave + 5.2 * dt / BEAT) % (2 * Math.PI)
+    for (voice.beat += dt; voice.beat >= BEAT; voice.beat -= BEAT) { voice.levels.pop(); voice.levels.unshift(voice.loud) }
+    if (at || Math.max(...voice.levels) > .004) s.warm(1)
+    else { voice.on = false; voice.levels.fill(0) }
+    return voice.loud
+  }
 
   // ---- the notch ----
   // As it is when nothing happens. A pill hides whole, past the edge.
@@ -392,6 +409,7 @@ export async function open(root, heard) {
     // The pad is on the second piece, and goes with it.
     const bar = P[1], seen = there[1] && !s.isV && s.bar ? smooth((bar.w.x * 2 / s.bar - .93) / .055) * smooth(1.5 - Math.abs(bar.y.to - bar.y.x) / 14) : 0, lift = clamp(G.LENS.x, 0, 1.2)
     a.set([bar.x.x - bar.w.x + G.BAR_X.x, bar.y.x, seen * (G.BAR_W.x / 2 + 6 * lift), bar.h.x - 4 + 7 * lift, G.RED.x, G.GREEN.x, G.BLUE.x, clamp(lift, 0, 1)], 96)
+    a.set([voice.x, voice.y, voice.on && !calm.matches ? 36 * g : 0, voice.wave, voice.beat / BEAT, ...voice.levels], 104)
     return a
   }
 

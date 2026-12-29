@@ -21,13 +21,17 @@
 // a[22] seconds of this step, points per cell of the water, whether it is still,
 //      seconds since the last step
 // a[23] where the glass and its shadow end: left, top, right, bottom
+// a[24] where a voice speaks from (x, y), how far its waves get between two of
+//      its levels (0: nobody speaks), and where in a wave it is
+// a[25…28] how long ago the last level was taken, from 0 to 1, and how loud the
+//      voice was, the newest first: fifteen of them
 //
 // What is wide is worked out once, on few cells, and what is thin at every
 // pixel: "drift" the noises, "veils" and "dye" the ink as it is seen, and
 // "water" only the surface and the glass, reading the rest.
 #define INK(...) #__VA_ARGS__
 static const char *const VLAD_INK = "#include <metal_stdlib>\nusing namespace metal;\n" INK(
-struct Look { float4 a[24]; };
+struct Look { float4 a[29]; };
 
 constexpr sampler soft(coord::normalized, address::clamp_to_edge, filter::linear);
 
@@ -105,6 +109,18 @@ static float noise(float2 p) {
 
 static float clouds(float2 p) { return noise(p) * .55f + noise(p * 2.1f + 9.2f) * .29f + noise(p * 4.3f + 3.7f) * .16f; }
 
+// How high a wave of the voice stands here: it left when the voice was as loud as
+// it is, and dies away as it goes.
+static float voice(float2 p, constant Look &u) {
+    float4 from = u.a[24];
+    if (from.z <= 0) return 0;
+    float far = length(p - from.xy) / from.z, n = far + 1 - u.a[25].x;
+    if (n >= 14) return 0;
+    int i = int(max(n, 0.f)) + 1;
+    float loud = mix(u.a[25 + i / 4][i % 4], u.a[25 + (i + 1) / 4][(i + 1) % 4], fract(max(n, 0.f)));
+    return loud * sin(far * 5.2f - from.w) / (1 + far * .22f) * smoothstep(14.f, 9.f, n);
+}
+
 // All the noise that is wider than a cell of it, for whoever reads it after: how
 // the veils of ink are bent, and the light in the water and the clouds of what
 // has settled.
@@ -115,7 +131,7 @@ kernel void drift(texture2d<float, access::write> bent [[texture(0)]], texture2d
     bent.write(float4((float2(noise(p / 38 + t * .05f), noise(p / 38 + 31 - t * .04f)) - .5f) * 26,
                       (float2(noise(p / 74 + 11 - t * .04f), noise(p / 74 + 53 + t * .03f)) - .5f) * 58), at);
     float ray = noise(float2((p.x + p.y * .32f) / 130 + t * .05f, t * .11f)) + .5f * noise(float2((p.x + p.y * .32f) / 52 - t * .07f, 4 + t * .13f));
-    mist.write(float4(ray, noise(p / 300 + float2(t * .02f, t * .03f)) * .8f + noise(p / 120 + float2(5.1f, t * .04f)) * .2f, clouds(p / 140 + float2(-t * .02f, 7.3f)), 0), at);
+    mist.write(float4(ray, noise(p / 300 + float2(t * .02f, t * .03f)) * .8f + noise(p / 120 + float2(5.1f, t * .04f)) * .2f, clouds(p / 140 + float2(-t * .02f, 7.3f)), voice(p, u)), at);
 }
 
 // ---- the fluid ----
@@ -153,6 +169,13 @@ kernel void flow(texture2d<float> from [[texture(0)]], texture2d<float> ink [[te
     for (int i = 0; i < 3; i++) {
         float d = piece(p, u, i);
         v = mix(v, clamp(u.a[12 + i].xy, -900.f, 900.f), smoothstep(14.f, -4.f, d) * min(1.f, dt * 9));
+    }
+    // A voice pushes it away, more this way than that, and it curls.
+    if (u.a[24].z > 0) {
+        float2 away = p - u.a[24].xy;
+        float gone = length(away);
+        float2 to = away / max(gone, 1.f);
+        v += to * u.a[25].y * 760 * exp(-gone / (u.a[24].z * 3.4f)) * (noise(to * 2.6f + t * .8f) - .3f) * dt;
     }
     float2 hand = u.a[15].zw, off = p - u.a[15].xy;
     v += hand * exp(-dot(off, off) / 2600) * min(1.f, dt * 7);
@@ -213,6 +236,8 @@ kernel void carry(texture2d<float> from [[texture(0)]], texture2d<float> v [[tex
     float dt = u.a[22].x, t = u.a[0].w, still = u.a[22].z;
     float2 way = v.sample(soft, uv).xy;
     way = v.sample(soft, uv - way * dt * .5f / size).xy;
+    // To and fro, as each wave goes by.
+    if (u.a[24].z > 0) way += (p - u.a[24].xy) / max(length(p - u.a[24].xy), 1.f) * mist.sample(soft, uv).w * 130;
     float ink = still > .5f ? from.sample(soft, uv).x : sharp(from, uv - way * dt / size);
     for (int i = 0; i < 3; i++) {
         float4 j = u.a[16 + 2 * i];
@@ -253,7 +278,14 @@ kernel void dye(texture2d<float> veils [[texture(0)]], texture2d<float> mist [[t
     // Clear water, lit from above, with the light moving through it.
     float2 c = (uv - float2(.5f, .30f)) * float2(size.x / size.y, 1);
     float3 water = mix(float3(.965f, .957f, .945f), float3(.800f, .784f, .772f), smoothstep(.10f, 1.10f, length(c)));
-    water += (mist.sample(soft, uv).x - .75f) * .045f * smoothstep(.95f, .0f, uv.y);
+    float4 light = mist.sample(soft, uv);
+    water += (light.x - .75f) * .045f * smoothstep(.95f, .0f, uv.y);
+    // What is under a wave is seen out of its place.
+    float2 out = 0;
+    if (u.a[24].z > 0) {
+        out = (p - u.a[24].xy) / max(length(p - u.a[24].xy), 1.f);
+        uv += out * light.w * 15 / size;
+    }
     float d = veils.sample(soft, uv).x;
     float2 e = 4.6f / size;
     float2 g = float2(veils.sample(soft, uv + float2(e.x, 0)).x - veils.sample(soft, uv - float2(e.x, 0)).x,
@@ -266,6 +298,9 @@ kernel void dye(texture2d<float> veils [[texture(0)]], texture2d<float> mist [[t
     // Its folds catch the light from above, to the left, and shade each other.
     float fold = clamp(dot(g, float2(.45f, .89f)) * 1.3f, -.55f, .55f);
     seen *= 1 + fold * .16f * smoothstep(.04f, .5f, d);
+    // And its crest catches it too, never so much that white is not read on it.
+    float crest = light.w * (.72f - .28f * dot(out, float2(.45f, .89f)));
+    seen = seen * (1 + .55f * crest) + max(crest, 0.f) * float3(.30f, .012f, .040f);
     to.write(float4(max(seen, 0.f), 1), at);
 }
 
