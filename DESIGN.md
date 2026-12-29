@@ -1406,12 +1406,12 @@ picture that hangs from the notch (§15) and the frozen screen (§19).
 - At the end the words are pasted where one was typing, and are the last copy.
   Where they cannot be pasted, the notch says to do it with ⌘V. **[test]**
 - Esc drops it, and is only taken from the other apps while it listens.
-  **[test]** It also ends after 60 s without a new word: a microphone is never
-  left open.
-- If the microphone changes, or headphones over Bluetooth go from music to a call
-  as it opens, it is opened again and goes on listening. Only when none opens in
-  two seconds does it end, with what was said so far. **[test]**
-  (`tools/check_dictate.m`)
+  **[test]** It also ends after 60 s without a new word, and when the Mac goes to
+  sleep: a microphone is never left open. **[test]** (`tools/check_dictate.m`)
+- Headphones over Bluetooth go from music to a call as it opens: the microphone
+  stays open through it. If it is lost, or nothing comes from it, the one there is
+  then is opened. Only when none opens in two seconds does it end, with what was
+  said so far. **[test]** (`tools/check_dictate.m`)
 - The system recognizes the speech **on this Mac**, with Siri and Dictation on or
   off. The first time, macOS downloads the model of the language: the island says
   how much of it is here, and what is said meanwhile is not lost. The voice never
