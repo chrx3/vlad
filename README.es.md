@@ -57,7 +57,7 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
   como secreto, y puedes ignorar las apps que elijas.
 - **Al día:** el notch te avisa cuando hay una versión nueva, y con un clic se instala y se
   vuelve a abrir.
-- **Liviano:** pesa menos de 6 MB, y en reposo casi no usa procesador.
+- **Liviano:** pesa unos 7 MB, y en reposo casi no usa procesador.
 
 | Flotante | Vista previa |
 |---|---|

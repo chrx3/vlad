@@ -56,7 +56,7 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
   kept, and you can ignore any app.
 - **Up to date:** the notch tells you when there is a new version, and one click installs it
   and opens it again.
-- **Light:** under 6 MB, and next to no processor use at rest.
+- **Light:** about 7 MB, and next to no processor use at rest.
 
 | Floating | Preview |
 |---|---|
