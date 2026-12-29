@@ -5,6 +5,7 @@
 #import <ImageIO/ImageIO.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/CARenderer.h>
+#import <objc/runtime.h>
 #include <sys/stat.h>
 
 uint64_t vlad_home(uint8_t *out, size_t cap);
@@ -64,6 +65,11 @@ uint64_t vlad_edit_look(uint64_t code);
 @end
 
 static int failures;
+
+// Pixels per point of every window, whatever screen this Mac has now: what is
+// compared here pixel by pixel is so at one.
+static CGFloat dense = 1;
+static CGFloat dense_now(id window, SEL what) { return dense; }
 
 static void expect(BOOL ok, const char *what) {
     printf("%s %s\n", ok ? "ok  " : "FAIL", what);
@@ -394,6 +400,14 @@ static void same_as_seen(void) {
     CGImageRelease(shown);
     printf("     on the window, %lu pixels of %d apart, by %d at most\n", far, 640 * 400, most);
     expect(far < 640 * 400 / 500, "also as its window paints it");
+    dense = 2;
+    NSWindow *sharp = vlad_edit_unseen(page(640, 400), ROOM);
+    draw_all(vlad_edit_canvas(sharp));
+    [vlad_edit_canvas(sharp) letGo];
+    vlad_edit_wait(sharp);
+    NSData *one = pixels_of(result_of(window)), *two = pixels_of(result_of(sharp));
+    dense = 1;
+    expect(one.length && [one isEqualToData:two], "and the same comes out on a screen with twice the pixels");
 
     // Seen smaller, the marks are the same ones: over a plain page, as large.
     CGImageRef plain = image_of(2800, 1600, 8, kCGColorSpaceSRGB, ^(CGContextRef to, size_t w, size_t h) {
@@ -1477,6 +1491,7 @@ int main(void) {
             fprintf(stderr, "set VLAD_BOARD and VLAD_HOME: see tools/check.sh\n");
             return 2;
         }
+        method_setImplementation(class_getInstanceMethod(NSWindow.class, @selector(backingScaleFactor)), (IMP)dense_now);
         // Still springs: what a press does is there to be looked at at once.
         vlad_sheet_pretend(1, 0);
         vlad_tongue(0);
