@@ -88,13 +88,15 @@ BOOL vlad_is_aside(NSWindow *window) { return [window isKindOfClass:VladAside.cl
     }
     _shade.hidden = self.light;
     _dye.hidden = !dyed;
-    _tag.hidden = !dyed || r.size.width < 2 || r.size.height < 2;
+    _tag.hidden = !dyed || self.quiet || r.size.width < 2 || r.size.height < 2;
     NSString *said = [NSString stringWithFormat:@"%.0f × %.0f", r.size.width, r.size.height];
     _size.string = said;
     CGFloat w = ceil([said sizeWithAttributes:@{NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:11 weight:NSFontWeightMedium]}].width) + 18;
-    // Under its corner; where there is no room, inside.
-    CGFloat x = MAX(NSMinX(all) + 6, NSMaxX(r) - w), y = NSMaxY(r) + 9;
-    if (y + 26 > NSMaxY(all)) y = NSMaxY(r) - 29, x -= 8;
+    // Under its corner, or that of what is seen of it here; where there is no
+    // room, inside.
+    NSRect here = NSIntersectionRect(r, all);
+    CGFloat x = MAX(NSMinX(all) + 6, NSMaxX(here) - w), y = NSMaxY(here) + 9;
+    if (y + 26 > NSMaxY(all)) y = NSMaxY(here) - 29, x -= 8;
     _tag.frame = CGRectMake(round(x), round(y), w, 20);
     _size.frame = CGRectMake(0, 3, w, 15);
     [CATransaction commit];
@@ -120,6 +122,7 @@ NSView *vlad_foot_hint(NSString *said, NSSize all) {
 // ---- choosing ----
 
 @interface VladPick : NSView
+@property (readonly) VladFrame *frameOf;
 @end
 
 static NSMutableArray<VladAside *> *pick_panels;
@@ -168,8 +171,39 @@ static uint32_t pick_window(NSPoint p, NSRect *frame, pid_t *pid) {
     return 0;
 }
 
+static NSRect pick_turned(NSRect r) {
+    r.origin.y = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(r);
+    return r;
+}
+
+// What there is of screens, from side to side.
+static NSRect pick_all(void) {
+    NSRect all = NSZeroRect;
+    for (VladAside *p in pick_panels) all = NSUnionRect(all, p.frame);
+    return all;
+}
+
+// The frame around something of the screen, on each of the screens it is on.
+static void pick_show(NSRect r, BOOL light, BOOL dyed) {
+    for (VladAside *p in pick_panels) {
+        VladPick *view = (VladPick *)p.contentView;
+        VladFrame *frame = view.frameOf;
+        if (!NSIntersectsRect(r, p.frame) && !NSPointInRect(NSEvent.mouseLocation, p.frame)) {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            frame.hidden = YES;
+            [CATransaction commit];
+            continue;
+        }
+        frame.light = light;
+        frame.quiet = !NSPointInRect(NSEvent.mouseLocation, p.frame);
+        [frame surround:[view convertRect:[p convertRectFromScreen:r] fromView:nil] within:view.bounds dyed:dyed];
+    }
+}
+
 @implementation VladPick {
     VladFrame *_frame;
+    // From the bottom left of all the screens: what is dragged goes across them.
     NSPoint _from, _to;
     BOOL _held;
     uint32_t _window;
@@ -179,6 +213,7 @@ static uint32_t pick_window(NSPoint p, NSRect *frame, pid_t *pid) {
     NSUInteger _part;
     NSView *_hint;
 }
+- (VladFrame *)frameOf { return _frame; }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
@@ -219,17 +254,15 @@ static uint32_t pick_window(NSPoint p, NSRect *frame, pid_t *pid) {
 
 - (NSRect)chosen {
     NSRect r = NSMakeRect(MIN(_from.x, _to.x), MIN(_from.y, _to.y), fabs(_from.x - _to.x), fabs(_from.y - _to.y));
-    // On whole points, and on this screen.
-    return NSIntersectionRect(NSIntegralRect(r), self.bounds);
+    // On whole points, and on the screens there are.
+    return NSIntersectionRect(NSIntegralRect(r), pick_all());
 }
-- (NSRect)global:(NSRect)r { return [self.window convertRectToScreen:[self convertRect:r toView:nil]]; }
 
 - (void)look {
     if (!pick_windows) {
         if (!pick_dragging) [self offer];
         return;
     }
-    _frame.light = NO;
     NSRect at = NSZeroRect;
     pid_t pid = 0;
     NSPoint p = NSEvent.mouseLocation;
@@ -239,15 +272,10 @@ static uint32_t pick_window(NSPoint p, NSRect *frame, pid_t *pid) {
         return;
     }
     _around = at;
-    [_frame surround:[self convertRect:[self.window convertRectFromScreen:at] fromView:nil] within:self.bounds dyed:YES];
+    pick_show(at, NO, YES);
 }
 
 // ---- what is offered ----
-
-static NSRect pick_turned(NSRect r) {
-    r.origin.y = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(r);
-    return r;
-}
 
 // Finds what is under the pointer. What was offered stays until it is known.
 - (void)offer {
@@ -291,12 +319,9 @@ static NSRect pick_turned(NSRect r) {
     NSPoint now = NSEvent.mouseLocation;
     if (fabs(now.x - p.x) > 2 || fabs(now.y - p.y) > 2) [self offer];
 }
-// On this screen, and on whole points.
-- (NSRect)part { return NSIntersectionRect(NSIntegralRect([self convertRect:[self.window convertRectFromScreen:_parts[_part].rectValue] fromView:nil]), self.bounds); }
-- (void)light:(BOOL)dyed {
-    _frame.light = YES;
-    [_frame surround:self.part within:self.bounds dyed:dyed];
-}
+// On whole points, and on the screens there are.
+- (NSRect)part { return NSIntersectionRect(NSIntegralRect(_parts[_part].rectValue), pick_all()); }
+- (void)light:(BOOL)dyed { pick_show(self.part, YES, dyed); }
 // One more, or one less, of what holds what: it stays so as the pointer moves.
 - (void)grow:(NSInteger)by {
     if (!pick_over || pick_windows || pick_dragging || !_parts.count) return;
@@ -317,7 +342,7 @@ static NSRect pick_turned(NSRect r) {
     _parts = nil;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _frame.hidden = YES;
+    for (VladAside *p in pick_panels) ((VladPick *)p.contentView).frameOf.hidden = YES;
     [CATransaction commit];
 }
 - (void)point { [(pick_windows ? NSCursor.pointingHandCursor : NSCursor.crosshairCursor) set]; }
@@ -329,8 +354,15 @@ static NSRect pick_turned(NSRect r) {
     // The keys go to where the pointer is, unless something is being dragged.
     if (pick_over && !pick_dragging) [self.window makeKeyWindow];
     [self point];
+    if (!pick_dragging) [self look];
 }
-- (void)mouseExited:(NSEvent *)e { if (!pick_dragging) [self clear]; }
+- (void)mouseExited:(NSEvent *)e {
+    if (pick_dragging) return;
+    _parts = nil;
+    // On another screen, what is there takes the place of this.
+    for (VladAside *p in pick_panels) if (p != self.window && NSPointInRect(NSEvent.mouseLocation, p.frame)) return;
+    [self clear];
+}
 - (void)rightMouseDown:(NSEvent *)e { pick_done(NSZeroRect, 0); }
 
 - (void)mouseDown:(NSEvent *)e {
@@ -340,27 +372,25 @@ static NSRect pick_turned(NSRect r) {
         [self look];
         return;
     }
-    _from = _to = [self convertPoint:e.locationInWindow fromView:nil];
+    _from = _to = [self.window convertPointToScreen:e.locationInWindow];
     pick_dragging = YES;
 }
 - (void)mouseDragged:(NSEvent *)e {
     if (!pick_over || !pick_dragging) return;
-    NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+    NSPoint p = [self.window convertPointToScreen:e.locationInWindow];
     // With Space held it moves whole.
     if (_held) _from.x += p.x - _to.x, _from.y += p.y - _to.y;
     _to = p;
     // Until it is more than a slip of the hand, what was offered stays.
     if (_parts && NSWidth(self.chosen) < 4 && NSHeight(self.chosen) < 4) return;
     _parts = nil;
-    _frame.light = NO;
-    [_frame surround:self.chosen within:self.bounds dyed:YES];
+    pick_show(self.chosen, NO, YES);
 }
 - (void)mouseUp:(NSEvent *)e {
     if (!pick_over) return;
     if (pick_windows) {
         if (!_window) return;
-        NSRect here = [self convertRect:[self.window convertRectFromScreen:_around] fromView:nil];
-        [_frame surround:here within:self.bounds dyed:NO];
+        pick_show(_around, NO, NO);
         pick_done(_around, _window);
         return;
     }
@@ -371,7 +401,7 @@ static NSRect pick_turned(NSRect r) {
     if (_parts && NSPointInRect(NSEvent.mouseLocation, _parts[_part].rectValue)) {
         [self light:NO];
         if (_part + 1 == _parts.count) pick_done(_around, _window);
-        else pick_done([self global:self.part], 0);
+        else pick_done(self.part, 0);
         return;
     }
     // Or, with nothing there, nothing was chosen yet.
@@ -380,8 +410,8 @@ static NSRect pick_turned(NSRect r) {
         [self hint];
         return;
     }
-    [_frame surround:r within:self.bounds dyed:NO];
-    pick_done([self global:r], 0);
+    pick_show(r, NO, NO);
+    pick_done(r, 0);
 }
 
 - (void)keyDown:(NSEvent *)e {

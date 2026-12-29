@@ -176,6 +176,26 @@ static void choosing(void) {
     [v mouseDragged:mouse(NSEventTypeLeftMouseDragged, v, dx, dy)];
     [v mouseUp:mouse(NSEventTypeLeftMouseUp, v, dx, dy)];
     check(times == 1 && !got_window && fabs(NSWidth(got) - 90) <= 1 && fabs(NSHeight(got) - 60) <= 1, "dragging takes the area dragged, as ever");
+    // From one screen into the next one, wherever it is.
+    NSScreen *next = nil;
+    for (NSScreen *s in NSScreen.screens) if (!NSEqualRects(s.frame, all) && !next) next = s;
+    if (next) {
+        NSRect o = next.frame;
+        NSPoint p = NSEvent.mouseLocation, a = NSMakePoint(NSMidX(all), NSMidY(all)), b = NSMakePoint(NSMidX(o), NSMidY(o));
+        v = start();
+        [v mouseDown:mouse(NSEventTypeLeftMouseDown, v, a.x - p.x, a.y - p.y)];
+        [v mouseDragged:mouse(NSEventTypeLeftMouseDragged, v, b.x - p.x, b.y - p.y)];
+        int on = 0, sizes = 0;
+        for (NSWindow *w in NSApp.windows) {
+            if (!vlad_is_aside(w) || !w.visible) continue;
+            for (CALayer *l in w.contentView.layer.sublayers) if ([l isKindOfClass:VladFrame.class] && !l.hidden) on++, sizes += !((VladFrame *)l).quiet;
+        }
+        check(on >= 2 && sizes == 1, "what is dragged to another screen is framed on both, and its size said once");
+        [v mouseUp:mouse(NSEventTypeLeftMouseUp, v, b.x - p.x, b.y - p.y)];
+        check(times == 1 && !got_window && fabs(NSWidth(got) - fabs(a.x - b.x)) <= 2 && fabs(NSHeight(got) - fabs(a.y - b.y)) <= 2, "and all of it is taken");
+    } else {
+        printf("     only one screen: dragging to another was not checked\n");
+    }
     v = start();
     [v mouseDown:mouse(NSEventTypeLeftMouseDown, v, 0, 0)];
     [v mouseDragged:mouse(NSEventTypeLeftMouseDragged, v, dx, dy)];

@@ -252,6 +252,8 @@ BOOL vlad_is_aside(NSWindow *window);
 - (instancetype)initWithScale:(CGFloat)scale;
 /// Without the dark around it: what it is on is only offered.
 @property BOOL light;
+/// Without its size: another screen, with the rest of it, says it.
+@property BOOL quiet;
 - (void)surround:(NSRect)r within:(NSRect)all dyed:(BOOL)dyed;
 @end
 void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window));
