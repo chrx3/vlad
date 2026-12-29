@@ -13,7 +13,7 @@
 // What Blood is told: see "tour_heard" in tour.blood.
 enum { SAY_TONGUE = 1, SAY_OVER = 2 };
 // The steps.
-enum { HELLO, COPY, OPEN, FIND, SHOOT, MARK, CIRCLE, CONVERT, READY, STEPS };
+enum { HELLO, COPY, OPEN, FIND, SHOOT, MARK, CIRCLE, CONVERT, MORE, READY, STEPS };
 // What moves. Each piece of glass is center, half its size, roundness, turn and
 // darkness, in a row.
 enum { FAR, DIM, LATE, POOL, TOP, DRINK, JOIN, NECK, CROSS, NOTCH_W, NOTCH_H, NOTCH_R,
@@ -24,7 +24,10 @@ typedef struct { double x, v, to, pull, drag; } Spring;
 // Ink that comes into the water for a while: where, how big, how much a second,
 // where to, and until when.
 typedef struct { double x, y, r, ink, vx, vy, until; } Jet;
-enum { JETS = 3, LOOK = 24 };
+enum { JETS = 3, LOOK = 29 };
+// The levels of a voice that are still in the water, and how often one is taken.
+enum { LEVELS = 15 };
+#define BEAT 0.12
 
 static NSColor *tour_white(CGFloat a) { return [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:a]; }
 static NSColor *tour_ink(CGFloat a) { return [NSColor colorWithSRGBRed:0.10 green:0.01 blue:0.03 alpha:a]; }
@@ -175,12 +178,15 @@ static NSString *tour_phrase(void) { return vlad_say(@"Good ideas get copied.", 
         }
         NSColor *colour = lit ? tour_ink(1) : tour_white(1);
         NSString *big = cap[0], *name = cap[1];
-        NSDictionary *look = tour_look(_side * 0.36, NSFontWeightMedium, colour);
+        NSDictionary *look = tour_look(_side * (_side < 40 ? 0.44 : 0.36), NSFontWeightMedium, colour);
         NSSize s = [big sizeWithAttributes:look];
+        // So small, nobody would read the name of one that has a sign.
+        BOOL tight = _side < 40;
+        if (tight && big.length) name = @"";
         CGFloat lift = name.length ? _side * 0.10 : 0;
         if (big.length) [big drawAtPoint:NSMakePoint(NSMidX(r) - s.width / 2, NSMidY(r) - s.height / 2 - lift) withAttributes:look];
         if (name.length) {
-            NSDictionary *small = tour_look(_side * 0.175, NSFontWeightRegular, [colour colorWithAlphaComponent:0.82]);
+            NSDictionary *small = tour_look(_side * (tight ? 0.36 : 0.175), NSFontWeightRegular, [colour colorWithAlphaComponent:0.82]);
             NSSize n = [name sizeWithAttributes:small];
             CGFloat y = big.length ? NSMaxY(r) - n.height - _side * 0.11 : NSMidY(r) - n.height / 2;
             [name drawAtPoint:NSMakePoint(NSMidX(r) - n.width / 2, y) withAttributes:small];
@@ -200,6 +206,10 @@ static NSString *tour_phrase(void) { return vlad_say(@"Good ideas get copied.", 
 // How far each of its parts has come, from 0, in seconds.
 @property (nonatomic) double age;
 @property (nonatomic, copy) NSString *typed;
+// What is found with that, if it is not one of the usual, and what the field says
+// with nothing written: see tour_tools.h.
+@property (nonatomic, copy) NSArray<NSArray *> *rows;
+@property (copy) NSString *hint;
 @property (nonatomic) BOOL lit;
 // How much of what is drawn on it by hand is done: 2.5 is two and a half marks.
 @property (nonatomic) double far;
@@ -213,6 +223,7 @@ static NSString *tour_phrase(void) { return vlad_say(@"Good ideas get copied.", 
 - (NSView *)hitTest:(NSPoint)p { return nil; }
 - (void)drawRect:(NSRect)dirty { if (self.paint) self.paint(self, self.bounds); }
 - (void)setTyped:(NSString *)typed { if (![typed isEqualToString:_typed]) { _typed = [typed copy]; self.needsDisplay = YES; } }
+- (void)setRows:(NSArray *)rows { _rows = [rows copy]; self.needsDisplay = YES; }
 - (void)setLit:(BOOL)lit { if (lit != _lit) { _lit = lit; self.needsDisplay = YES; } }
 - (void)setFar:(double)far { if (far != _far) { _far = far; self.needsDisplay = YES; } }
 - (BOOL)accessibilityPerformPress {
@@ -267,7 +278,8 @@ static void paint_view(NSRect r, CGFloat round) {
     [NSGraphicsContext restoreGraphicsState];
 }
 
-static void paint_history(VladTourPane *pane, NSRect r) {
+// With "up" from 0 to 1, the last card goes to the first place and the rest after it.
+static void paint_copies(VladTourPane *pane, NSRect r, double up) {
     CGFloat g = pane.unit, side = 18 * g, head = 60 * g, gap = 9 * g;
     tour_pad(NSMakeRect(side, 16 * g, 176 * g, 28 * g), 14 * g, tour_white(0.22));
     tour_symbol(@"magnifyingglass", 12.5 * g, NSColor.whiteColor, NSMakePoint(side + 16 * g, 30 * g));
@@ -288,7 +300,8 @@ static void paint_history(VladTourPane *pane, NSRect r) {
         // One after the other, the last copy first.
         double k = tour_smooth((pane.age - 0.05 * i) / 0.32);
         if (k <= 0) continue;
-        NSRect c = NSMakeRect(side + (i % 3) * (w + gap), head + (i / 3) * (h + gap) + (1 - k) * 14 * g, w, h);
+        NSUInteger to = (i + 1) % cards.count;
+        NSRect c = NSMakeRect(side + ((i % 3) * (1 - up) + (to % 3) * up) * (w + gap), head + ((i / 3) * (1 - up) + (to / 3) * up) * (h + gap) + (1 - k) * 14 * g, w, h);
         CGContextSaveGState(NSGraphicsContext.currentContext.CGContext);
         CGContextSetAlpha(NSGraphicsContext.currentContext.CGContext, k);
         CGFloat foot = 32 * g;
@@ -314,6 +327,8 @@ static void paint_history(VladTourPane *pane, NSRect r) {
     }
 }
 
+static void paint_history(VladTourPane *pane, NSRect r) { paint_copies(pane, r, 0); }
+
 static void paint_filters(VladTourPane *pane, NSRect r) {
     CGFloat g = pane.unit;
     NSArray *names = @[vlad_say(@"All", @"Todo"), vlad_say(@"Text", @"Textos"), vlad_say(@"Images", @"Imágenes"), vlad_say(@"Links", @"Enlaces"), @"Mac"];
@@ -326,14 +341,41 @@ static void paint_filters(VladTourPane *pane, NSRect r) {
     }
 }
 
-static void paint_launcher(VladTourPane *pane, NSRect r) {
+static void paint_field(VladTourPane *pane) {
     CGFloat g = pane.unit;
     tour_symbol(@"magnifyingglass", 17 * g, NSColor.whiteColor, NSMakePoint(32 * g, 34 * g));
     NSString *typed = pane.typed ?: @"";
     NSDictionary *look = tour_look(21 * g, NSFontWeightRegular, NSColor.whiteColor);
     CGFloat end = 54 * g + [typed sizeWithAttributes:look].width;
     [typed drawAtPoint:NSMakePoint(54 * g, 21 * g) withAttributes:look];
+    if (!typed.length) [pane.hint drawAtPoint:NSMakePoint(60 * g, 21 * g) withAttributes:tour_look(21 * g, NSFontWeightRegular, tour_white(0.66))];
     tour_pad(NSMakeRect(end + 2 * g, 23 * g, 2 * g, 23 * g), g, [NSColor colorWithSRGBRed:1 green:0.45 blue:0.45 alpha:1]);
+}
+
+// Each: its icon, its name, what it is and, if there is something, more of it.
+static void paint_rows(VladTourPane *pane, NSRect r, NSArray<NSArray *> *rows) {
+    CGFloat g = pane.unit;
+    for (NSUInteger i = 0; i < rows.count; i++) {
+        NSRect c = NSMakeRect(12 * g, 68 * g + i * 46 * g, NSWidth(r) - 24 * g, 44 * g);
+        if (!i) tour_pad(c, 11 * g, tour_white(0.2));
+        NSString *what = rows[i][0];
+        NSPoint m = NSMakePoint(c.origin.x + 26 * g, NSMidY(c));
+        NSImage *icon = what.length > 1 ? tour_app(what) : nil;
+        if (icon) tour_image(icon, NSMakeRect(m.x - 15 * g, m.y - 15 * g, 30 * g, 30 * g));
+        else tour_symbol([what hasPrefix:@"symbol:"] ? [what substringFromIndex:7] : [what isEqualToString:@"="] ? @"equal" : what.length ? @"app" : @"doc.on.clipboard", 16 * g, NSColor.whiteColor, m);
+        BOOL result = [what isEqualToString:@"="];
+        NSDictionary *name = tour_look((result ? 20 : 15) * g, NSFontWeightMedium, NSColor.whiteColor), *kind = tour_look(12 * g, NSFontWeightRegular, tour_white(0.72));
+        NSString *words = rows[i][1];
+        NSSize n = [words sizeWithAttributes:name], s = [rows[i][2] sizeWithAttributes:kind];
+        [words drawAtPoint:NSMakePoint(c.origin.x + 52 * g, NSMidY(c) - n.height / 2) withAttributes:name];
+        [rows[i][2] drawAtPoint:NSMakePoint(NSMaxX(c) - 14 * g - s.width, NSMidY(c) - s.height / 2) withAttributes:kind];
+        if (rows[i].count > 3) [rows[i][3] drawAtPoint:NSMakePoint(c.origin.x + 62 * g + n.width, NSMidY(c) - s.height / 2 + g) withAttributes:kind];
+    }
+}
+
+static void paint_launcher(VladTourPane *pane, NSRect r) {
+    paint_field(pane);
+    NSString *typed = pane.typed ?: @"";
     BOOL sum = [typed hasPrefix:@"1"];
     NSArray *rows = @[];
     if ([typed isEqualToString:@"cal"]) {
@@ -347,21 +389,7 @@ static void paint_launcher(VladTourPane *pane, NSRect r) {
     } else if (sum && typed.length > 5) {
         rows = @[@[@"=", @"3048", vlad_say(@"Sum", @"Cálculo")]];
     }
-    for (NSUInteger i = 0; i < rows.count; i++) {
-        NSRect c = NSMakeRect(12 * g, 68 * g + i * 46 * g, NSWidth(r) - 24 * g, 44 * g);
-        if (!i) tour_pad(c, 11 * g, tour_white(0.2));
-        NSString *what = rows[i][0];
-        NSPoint m = NSMakePoint(c.origin.x + 26 * g, NSMidY(c));
-        NSImage *icon = what.length > 1 ? tour_app(what) : nil;
-        if (icon) tour_image(icon, NSMakeRect(m.x - 15 * g, m.y - 15 * g, 30 * g, 30 * g));
-        else tour_symbol([what hasPrefix:@"symbol:"] ? [what substringFromIndex:7] : what.length ? @"equal" : @"doc.on.clipboard", 16 * g, NSColor.whiteColor, m);
-        BOOL result = [what isEqualToString:@"="];
-        NSDictionary *name = tour_look((result ? 20 : 15) * g, NSFontWeightMedium, NSColor.whiteColor), *kind = tour_look(12 * g, NSFontWeightRegular, tour_white(0.72));
-        NSString *words = rows[i][1];
-        [words drawAtPoint:NSMakePoint(c.origin.x + 52 * g, NSMidY(c) - [words sizeWithAttributes:name].height / 2) withAttributes:name];
-        NSSize s = [rows[i][2] sizeWithAttributes:kind];
-        [rows[i][2] drawAtPoint:NSMakePoint(NSMaxX(c) - 14 * g - s.width, NSMidY(c) - s.height / 2) withAttributes:kind];
-    }
+    paint_rows(pane, r, rows);
 }
 
 // An order, as a captured image: there is something in it to point at, and
@@ -573,6 +601,8 @@ static void paint_formats(VladTourPane *pane, NSRect r) {
     }
 }
 
+#include "tour_tools.h"
+
 // ---- what this Mac can do ----
 
 // How well the water is painted, the best first: how fine the picture is, how
@@ -641,6 +671,117 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 }
 @end
 
+// ---- the shortcuts ----
+
+// As they were chosen, in the order of chords.blood: the key, what is held with
+// it and how that key is written. Without one, the key is NO_KEY.
+enum { NO_KEY = 0xFFFF };
+static struct { NSUInteger key, bits; } tour_chords[CHORDS] = {{9, 3}, {1, 3}, {3, 3}, {46, 3}};
+static NSString *tour_signs[CHORDS];
+
+uint64_t vlad_tour_chord(uint64_t which, uint64_t how, const uint8_t *sign, size_t len) {
+    @autoreleasepool {
+        if (which >= CHORDS) return 0;
+        tour_chords[which].key = how & 0xFFFF;
+        tour_chords[which].bits = how >> 16;
+        tour_signs[which] = [[NSString alloc] initWithBytes:sign length:len encoding:NSUTF8StringEncoding];
+        return 1;
+    }
+}
+
+// Which of them is asked for with "bits" and "key": BY_LAUNCHER for that of the
+// launcher, always with the space bar, and -1 for none.
+static NSInteger tour_chord_at(NSUInteger bits, NSUInteger key, NSUInteger launcher) {
+    for (int i = 0; i < CHORDS; i++) if (tour_chords[i].key == key && tour_chords[i].bits == bits) return i;
+    return launcher && key == 49 && bits == launcher ? BY_LAUNCHER : -1;
+}
+
+// One of the keys, for VladTourKeys.
+static NSArray *tour_cap(NSString *sign) {
+    if (sign.length < 2) return @[sign ?: @"", @"", @0, @1];
+    return @[sign.length > 3 ? @"" : sign, sign.length > 3 ? sign.lowercaseString : @"", @0, sign.length > 3 ? @2.6 : @1.2];
+}
+static NSArray<NSArray *> *tour_held(NSUInteger bits) {
+    NSMutableArray *caps = [NSMutableArray array];
+    if (bits & 1) [caps addObject:@[@"⌃", @"control", @(NSEventModifierFlagControl), @1.18]];
+    if (bits & 2) [caps addObject:@[@"⌥", vlad_say(@"option", @"opción"), @(NSEventModifierFlagOption), @1.12]];
+    if (bits & 4) [caps addObject:@[@"⇧", @"shift", @(NSEventModifierFlagShift), @1.18]];
+    if (bits & 8) [caps addObject:@[@"⌘", vlad_say(@"command", @"comando"), @(NSEventModifierFlagCommand), @1.3]];
+    return caps;
+}
+// Those of a shortcut, and none without it.
+static NSArray<NSArray *> *tour_caps(NSInteger chord, NSUInteger launcher) {
+    if (chord == BY_LAUNCHER) return launcher ? [tour_held(launcher) arrayByAddingObject:@[@"", vlad_say(@"space", @"espacio"), @0, @2.6]] : @[];
+    if (chord < 0 || chord >= CHORDS || tour_chords[chord].key == NO_KEY) return @[];
+    static NSString *const came[] = {@"V", @"S", @"F", @"M"};
+    // The space bar is the same key in each language of the tour.
+    NSString *sign = tour_chords[chord].key == 49 ? vlad_say(@"Space", @"Espacio") : tour_signs[chord].length ? tour_signs[chord] : came[chord];
+    return [tour_held(tour_chords[chord].bits) arrayByAddingObject:tour_cap(sign)];
+}
+// And as they are said: "Control Option V".
+static NSString *tour_spoken(NSArray<NSArray *> *caps) {
+    NSMutableArray *all = [NSMutableArray array];
+    for (NSArray *cap in caps) [all addObject:[cap[1] length] ? [cap[1] capitalizedString] : cap[0]];
+    return [all componentsJoinedByString:@" "];
+}
+
+// ---- the tools, in their list ----
+
+@interface VladTourRow : NSView
+@property VladTourTool *tool;
+@property CGFloat unit;
+@property (nonatomic) BOOL chosen;
+@property (copy) void (^fire)(void);
+@end
+@implementation VladTourRow {
+    BOOL _over;
+}
+- (instancetype)initWithFrame:(NSRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.wantsLayer = YES;
+    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect owner:self userInfo:nil]];
+    self.accessibilityElement = YES;
+    self.accessibilityRole = NSAccessibilityRadioButtonRole;
+    return self;
+}
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+- (NSString *)accessibilityLabel { return [NSString stringWithFormat:@"%@. %@", self.tool.name, self.tool.line]; }
+- (NSString *)accessibilityHelp { return self.tool.more; }
+- (id)accessibilityValue { return @(self.chosen); }
+- (BOOL)accessibilityPerformPress {
+    if (self.fire) self.fire();
+    return YES;
+}
+- (void)setChosen:(BOOL)chosen { if (chosen != _chosen) { _chosen = chosen; self.needsDisplay = YES; } }
+- (void)drawFocusRingMask { [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:11 * self.unit yRadius:11 * self.unit] fill]; }
+- (NSRect)focusRingMaskBounds { return self.bounds; }
+- (void)mouseEntered:(NSEvent *)e { _over = YES; self.needsDisplay = YES; }
+- (void)mouseExited:(NSEvent *)e { _over = NO; self.needsDisplay = YES; }
+- (void)mouseDown:(NSEvent *)e {}
+- (void)mouseUp:(NSEvent *)e { if (NSPointInRect([self convertPoint:e.locationInWindow fromView:nil], self.bounds)) [self accessibilityPerformPress]; }
+- (void)keyDown:(NSEvent *)e {
+    if (e.keyCode == 49 && !(e.modifierFlags & (NSEventModifierFlagOption | NSEventModifierFlagControl | NSEventModifierFlagCommand | NSEventModifierFlagShift))) [self accessibilityPerformPress];
+    else [super keyDown:e];
+}
+- (void)drawRect:(NSRect)dirty {
+    CGFloat k = self.unit, x = 40 * k, room = NSWidth(self.bounds) - x - 8 * k, middle = NSMidY(self.bounds);
+    if (self.chosen || _over) tour_pad(self.bounds, 11 * k, tour_white(self.chosen ? 0.22 : 0.1));
+    tour_symbol(self.tool.symbol, 15 * k, tour_white(self.chosen ? 1 : 0.9), NSMakePoint(21 * k, middle));
+    // Smaller rather than cut: every word of it counts.
+    void (^say)(NSString *, CGFloat, NSFontWeight, CGFloat, BOOL) = ^(NSString *words, CGFloat size, NSFontWeight weight, CGFloat alpha, BOOL under) {
+        CGFloat wide = [words sizeWithAttributes:tour_look(size, weight, NSColor.whiteColor)].width;
+        NSDictionary *look = tour_look(wide > room ? size * room / wide : size, weight, tour_white(alpha));
+        NSSize s = [words sizeWithAttributes:look];
+        [words drawAtPoint:NSMakePoint(x, under ? middle + 0.5 * k : middle - s.height + 0.5 * k) withAttributes:look];
+    };
+    say(self.tool.name, MAX(11, 13.5 * k), NSFontWeightSemibold, 1, NO);
+    say(self.tool.line, MAX(10, 11.5 * k), NSFontWeightRegular, 0.8, YES);
+}
+@end
+
 // ---- the whole of it ----
 
 @interface VladTourTimer : NSObject
@@ -657,6 +798,9 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 @property NSUInteger combo;
 // What this step asks for was done.
 @property (readonly) BOOL tried;
+// The tool that is chosen, and whether a real voice is being listened to.
+@property (readonly) NSInteger chosen;
+@property (readonly) BOOL listens;
 @property (copy) void (^over)(BOOL open);
 @end
 
@@ -699,12 +843,30 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     BOOL _held, _went, _near;
     NSSize _by;
     NSPoint _from;
+    // The tools: the rows of the list, the one that is chosen, what is said of
+    // it, how large it all is and where its glass goes.
+    NSArray<VladTourTool *> *_tools;
+    NSMutableArray<VladTourRow *> *_rows;
+    NSMutableArray<NSView *> *_told;
+    NSInteger _chosen;
+    CGFloat _k;
+    NSRect _stage, _about;
+    // The voice in the water: whether there is one and whether it is a real one,
+    // since when, how loud it comes and how loud it is, the levels that are still
+    // on their way, and the part of a wave and of a level it is in.
+    BOOL _speaks, _hears, _low, _quiet;
+    double _since, _force, _loud, _levels[LEVELS], _wave, _beat;
+    NSPoint _mouth;
+    VladTourButton *_try;
+    VladTourPane *_said, *_bars, *_ear;
 }
 
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
 - (BOOL)tried { return _pressed; }
+- (NSInteger)chosen { return _chosen; }
+- (BOOL)listens { return _hears; }
 
 - (instancetype)initWithFrame:(NSRect)frame notch:(NSSize)notch scale:(CGFloat)scale unseen:(BOOL)unseen {
     if (!(self = [super initWithFrame:frame])) return nil;
@@ -762,6 +924,10 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     _words = [NSMutableArray array];
     _panes = [NSMutableArray array];
     _always = [NSMutableArray array];
+    _rows = [NSMutableArray array];
+    _told = [NSMutableArray array];
+    _tools = tour_tools();
+    _chosen = TOOL_DICTATE;
     _step = -1;
     for (int i = 0; i < MOVING; i++) _p[i] = (Spring){0, 0, 0, 120, 20};
     [self put:NOTCH_W at:_notchW];
@@ -969,6 +1135,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
             s->x += s->v * d;
         }
     }
+    [self hum:dt];
     if (!_metal) [self follow];
     [self paint:dt];
 }
@@ -1056,6 +1223,12 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
         if (!_there[n]) continue;
         float *b = all + 24 + n * 8, c = fabsf(all[50 + n * 4]), s = fabsf(all[51 + n * 4]), x = b[2] * c + b[3] * s + 170, y = b[2] * s + b[3] * c + 170;
         end[0] = MIN(end[0], b[0] - x), end[1] = MIN(end[1], b[1] - y), end[2] = MAX(end[2], b[0] + x), end[3] = MAX(end[3], b[1] + y);
+    }
+    if (_mouth.x > 0 && !self.calm) {
+        float *voice = all + 96;
+        voice[0] = _mouth.x, voice[1] = _mouth.y, voice[2] = 36 * _g, voice[3] = _wave;
+        voice[4] = _beat / BEAT;
+        for (int i = 0; i < LEVELS; i++) voice[5 + i] = _levels[i];
     }
     memcpy(a, all, sizeof all);
 }
@@ -1273,22 +1446,18 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     [_panes removeAllObjects];
 }
 
+// The shortcut that a step tries, or -1.
+- (NSInteger)chordOf:(NSInteger)step {
+    return step == OPEN ? CHORD_OPEN : step == FIND ? BY_LAUNCHER : step == SHOOT ? CHORD_SHOOT : step == CIRCLE ? CHORD_READ : -1;
+}
+
 - (NSArray<NSArray *> *)capsOf:(NSInteger)step {
-    NSArray *control = @[@"⌃", @"control", @(NSEventModifierFlagControl), @1.18], *option = @[@"⌥", vlad_say(@"option", @"opción"), @(NSEventModifierFlagOption), @1.12];
-    NSArray *command = @[@"⌘", vlad_say(@"command", @"comando"), @(NSEventModifierFlagCommand), @1.3], *shift = @[@"⇧", @"shift", @(NSEventModifierFlagShift), @1.18];
-    if (step == COPY) return @[command, @[@"C", @"", @0, @1]];
-    if (step == OPEN) return @[control, option, @[@"V", @"", @0, @1]];
-    if (step == SHOOT) return @[control, option, @[@"S", @"", @0, @1]];
-    if (step == MARK) return @[command, @[@"E", @"", @0, @1]];
-    if (step == CIRCLE) return @[control, option, @[@"F", @"", @0, @1]];
-    if (step != FIND || !self.combo) return @[];
-    NSMutableArray *caps = [NSMutableArray array];
-    if (self.combo & 1) [caps addObject:control];
-    if (self.combo & 2) [caps addObject:option];
-    if (self.combo & 4) [caps addObject:shift];
-    if (self.combo & 8) [caps addObject:command];
-    [caps addObject:@[@"", vlad_say(@"space", @"espacio"), @0, @2.6]];
-    return caps;
+    if (step == COPY) return [tour_held(8) arrayByAddingObject:tour_cap(@"C")];
+    if (step == MARK) return [tour_held(8) arrayByAddingObject:tour_cap(@"E")];
+    if ([self chordOf:step] < 0) return @[];
+    NSArray *caps = tour_caps([self chordOf:step], self.combo);
+    // Without a shortcut there is still something to press.
+    return caps.count ? caps : @[@[@"", vlad_say(@"Try It", @"Pruébalo"), @0, @2.6]];
 }
 
 - (NSArray<NSString *> *)wordsOf:(NSInteger)step {
@@ -1301,28 +1470,35 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
         case MARK: return @[vlad_say(@"Fix up your images", @"Arregla tus imágenes"), vlad_say(@"Choose one and point, write, cover what's private or change its backdrop.", @"Elige una y señala, escribe, tapa lo privado o cámbiale el fondo.")];
         case CIRCLE: return @[vlad_say(@"Read the screen", @"Leer la pantalla"), vlad_say(@"Select any text on screen, as on a page.", @"Selecciona cualquier texto de la pantalla, como en una página.")];
         case CONVERT: return @[vlad_say(@"Convert files", @"Convierte archivos"), vlad_say(@"Drag one up to me and choose a format. The original stays as it is.", @"Arrastra uno hasta mí y elige un formato. El original queda como estaba.")];
+        case MORE: return @[vlad_say(@"And there's more", @"Y hay más"), vlad_say(@"Choose any tool to see it. No need to try them all: keep going whenever you like.", @"Elige una herramienta para verla. No hace falta probarlas todas: sigue cuando quieras.")];
         default: return @[vlad_say(@"I live up here", @"Vivo aquí arriba"), vlad_say(@"Rest the pointer on me, or click. Everything stays on this Mac.", @"Deja el puntero sobre mí, o haz clic. Todo se queda en este Mac.")];
     }
 }
 
 - (void)dress:(NSInteger)step {
-    for (NSView *view in _words) [self leave:view];
+    for (NSArray *all in @[_words, _rows, _told]) for (NSView *view in all) [self leave:view];
     [_words removeAllObjects];
+    [_rows removeAllObjects];
+    [_told removeAllObjects];
     if (_keys) [self leave:_keys];
     if (_next) [self leave:_next];
     _keys = nil;
     _next = nil;
     CGFloat h = NSHeight(self.bounds), top = round(h * 0.645);
     NSArray<NSString *> *words = [self wordsOf:step];
-    [self say:words[0] size:50 * _g weight:NSFontWeightBold alpha:1 y:top after:0.10];
-    [self say:words[1] size:18 * _g weight:NSFontWeightRegular alpha:0.86 y:top + 68 * _g after:0.17];
+    if (step == MORE) {
+        [self lay_tools:words];
+    } else {
+        [self say:words[0] size:50 * _g weight:NSFontWeightBold alpha:1 y:top after:0.10];
+        [self say:words[1] size:18 * _g weight:NSFontWeightRegular alpha:0.86 y:top + 68 * _g after:0.17];
+    }
     __weak VladTourView *me = self;
     NSArray *caps = [self capsOf:step];
     BOOL ends = step == HELLO || step == READY;
     if (caps.count) {
-        NSString *spoken = step == COPY ? vlad_say(@"Copy: Command C", @"Copiar: Comando C") : step == OPEN ? vlad_say(@"Open: Control Option V", @"Abrir: Control Opción V")
-            : step == FIND ? vlad_say(@"Search: the keys of the launcher", @"Buscar: las teclas del lanzador") : step == SHOOT ? vlad_say(@"Capture: Control Option S", @"Capturar: Control Opción S")
-            : step == MARK ? vlad_say(@"Edit: Command E", @"Editar: Comando E") : vlad_say(@"Read the screen: Control Option F", @"Leer la pantalla: Control Opción F");
+        NSString *does = step == COPY ? vlad_say(@"Copy", @"Copiar") : step == OPEN ? vlad_say(@"Open", @"Abrir") : step == FIND ? vlad_say(@"Search", @"Buscar")
+            : step == SHOOT ? vlad_say(@"Capture", @"Capturar") : step == MARK ? vlad_say(@"Edit", @"Editar") : vlad_say(@"Read the screen", @"Leer la pantalla");
+        NSString *spoken = [NSString stringWithFormat:@"%@: %@", does, tour_spoken(caps)];
         _keys = [[VladTourKeys alloc] initWithCaps:caps side:round(58 * _g) spoken:spoken];
         [_keys setFrameOrigin:NSMakePoint(round(_cx - NSWidth(_keys.frame) / 2), round(top + 118 * _g))];
         _keys.fire = ^{ [me press]; };
@@ -1331,8 +1507,9 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     }
     NSString *title = step == HELLO ? vlad_say(@"Start", @"Empezar") : step == READY ? vlad_say(@"Open Vlad", @"Abrir Vlad") : vlad_say(@"Continue", @"Continuar");
     NSPoint at = NSMakePoint(_cx, ends ? top + 146 * _g : h * 0.905);
-    // The keys are what is asked for: until then, going on is second to them.
-    _next = [self button:title kind:ends ? 0 : 1 middle:at fire:^{ [me go_on]; }];
+    // The keys are what is asked for: until then, going on is second to them. Of
+    // the tools nothing is asked.
+    _next = [self button:title kind:ends || step == MORE ? 0 : 1 middle:at fire:^{ [me go_on]; }];
     [self enter:_next after:ends ? 0.26 : 0.5 rise:14 * _g];
     for (VladTourButton *b in _always) [b removeFromSuperview];
     [_always removeAllObjects];
@@ -1362,6 +1539,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     if (vlad_in_spanish() == spanish) return;
     vlad_tongue(spanish);
     if (self.copies) vlad_tell(VLAD_TOUR, SAY_TONGUE, spanish);
+    _tools = tour_tools();
     [self dress:self.step];
 }
 
@@ -1402,6 +1580,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 
 - (void)show:(NSInteger)step {
     if (step < 0 || step >= STEPS || _leaving) return;
+    [self silence];
     [_timers removeAllObjects];
     // What was cut short is where it was going.
     for (int i = 0; i < 3; i++) if (_there[i] && _p[A + i * PIECE + 1].to == 0) [self tuck:i];
@@ -1415,7 +1594,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     [self drop_panes];
     CGFloat h = NSHeight(self.bounds), g = _g;
     // Down to where the water is still clear: at the end, nowhere.
-    const double pools[STEPS] = {0.555, 0.50, 0.44, 0.37, 0.29, 0.21, 0.13, 0.05, -0.30}, lates[STEPS] = {0, 0.07, 0.15, 0.25, 0.36, 0.48, 0.60, 0.74, 1};
+    const double pools[STEPS] = {0.555, 0.50, 0.44, 0.37, 0.29, 0.21, 0.13, 0.05, -0.08, -0.30}, lates[STEPS] = {0, 0.07, 0.15, 0.25, 0.36, 0.48, 0.60, 0.74, 0.87, 1};
     [self move:POOL to:h * pools[step] pull:3.2 drag:3.4];
     [self move:LATE to:lates[step] pull:5 drag:4.5];
     [self quiet_notch];
@@ -1439,13 +1618,14 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
         [self drain:2];
         if (step == MARK) [self lay_shot];
         else [self lay_file:NO];
+    } else if (step == MORE) {
+        [self merge];
     } else {
         [self merge];
         for (int i = 0; i < 3; i++) [self drain:i];
     }
     [self dress:step];
-    // With no shortcut chosen for the launcher, it shows by itself.
-    if (step == FIND && !self.combo) [self after:0.9 do:^{ [self press]; }];
+    if (step == MORE) [self play];
 }
 
 // Up here: the notch swells now and then.
@@ -1472,6 +1652,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 
 // The keys of this step were pressed, or clicked.
 - (void)press {
+    if (self.step == MORE) return [self choose:_chosen];
     if (_pressed || _leaving || !_shown) return;
     if (self.step == COPY) [self do_copy];
     else if (self.step == OPEN) [self do_open];
@@ -1790,6 +1971,450 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     }];
 }
 
+// ---- all the tools ----
+
+- (NSTextField *)write:(NSString *)text size:(CGFloat)size weight:(NSFontWeight)weight alpha:(CGFloat)alpha at:(NSPoint)at wide:(CGFloat)wide after:(double)wait {
+    NSTextField *label = [NSTextField wrappingLabelWithString:text];
+    label.selectable = NO;
+    label.font = [NSFont systemFontOfSize:size weight:weight];
+    label.textColor = tour_white(alpha);
+    label.wantsLayer = YES;
+    NSSize s = [label.cell cellSizeForBounds:NSMakeRect(0, 0, wide, 1e4)];
+    label.frame = NSMakeRect(round(at.x - 2), round(at.y), wide + 4, ceil(s.height));
+    [self addSubview:label];
+    [self enter:label after:wait rise:12 * _k];
+    return label;
+}
+
+// To the left what there is to see and what is said of it, and to the right the
+// list. On a screen that is taller than wide, one over the other.
+- (void)lay_tools:(NSArray<NSString *> *)words {
+    CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds), g = _g, top = _notchH + 48 * g, low = h * 0.905 - 42 * g;
+    BOOL tall = w < h * 1.2;
+    CGFloat k = _k = MAX(0.8, MIN(1.3, tall ? MIN(w / 860, (low - top) / 1150) : MIN(w / 1440, (low - top) / 610)));
+    CGFloat edge = MAX(28, 44 * k), gap = 14 * k, between = 48 * k, head = 25 * k, parted = 16 * k;
+    CGFloat col = tall ? MIN(290 * k, (w - 2 * edge - 2 * gap) / 3) : MIN(272 * k, (w - 2 * edge - between - 2 * gap - 316 * MIN(1, k)) / 3);
+    CGFloat grid = 3 * col + 2 * gap, side = tall ? grid : MIN(520 * k, w - 2 * edge - between - grid);
+    CGFloat list = low - top, row = MIN(47 * k, (MIN(list, 640 * k) - 2 * head - parted) / TOOL_COLUMN);
+    list = TOOL_COLUMN * row + 2 * head + parted;
+    CGFloat x = round((w - (tall ? grid : side + between + grid)) / 2), y = tall ? top : round(top + MAX(0, (low - top - list) / 2));
+    // The words, what is seen, and what is said of it.
+    NSTextField *title = [self write:words[0] size:34 * k weight:NSFontWeightBold alpha:1 at:NSMakePoint(x, y) wide:side after:0.10];
+    NSTextField *about = [self write:words[1] size:MAX(12, 14.5 * k) weight:NSFontWeightRegular alpha:0.86 at:NSMakePoint(x, NSMaxY(title.frame) + 5 * k) wide:side after:0.17];
+    [_words addObjectsFromArray:@[title, about]];
+    CGFloat under = NSMaxY(about.frame) + 18 * k, told = 172 * k, seen = MIN(side * 0.62, tall ? 330 * k : y + list - told - under);
+    _stage = NSMakeRect(x, under, side, seen);
+    _about = NSMakeRect(x, NSMaxY(_stage) + 16 * k, side, told - 16 * k);
+    CGFloat left = tall ? x : x + side + between, from = tall ? NSMaxY(_about) + 14 * k : y;
+    NSArray<NSString *> *groups = tour_groups();
+    __weak VladTourView *me = self;
+    for (int i = 0, group = 0; i < TOOLS; i++) {
+        int column = i / TOOL_COLUMN, at = i % TOOL_COLUMN;
+        CGFloat cx = left + column * (col + gap);
+        if (!at) from = tall ? NSMaxY(_about) + 14 * k : y;
+        double wait = 0.14 + 0.05 * column + 0.016 * at;
+        if (group < 6 && GROUPS[group] == i) {
+            if (at) from += parted;
+            NSTextField *name = [self write:groups[group] size:MAX(10.5, 12 * k) weight:NSFontWeightSemibold alpha:0.78 at:NSMakePoint(cx + 11 * k, from + 2 * k) wide:col - 11 * k after:wait];
+            name.accessibilityRole = NSAccessibilityStaticTextRole;
+            [_words addObject:name];
+            from += head;
+            group++;
+        }
+        VladTourRow *one = [[VladTourRow alloc] initWithFrame:NSIntegralRect(NSMakeRect(cx, from, col, row - 2))];
+        one.tool = _tools[i];
+        one.unit = k;
+        one.chosen = i == _chosen;
+        one.fire = ^{ [me choose:i]; };
+        [self addSubview:one];
+        [_rows addObject:one];
+        [self enter:one after:wait rise:12 * k];
+        from += row;
+    }
+    [self tell_tool:0.24];
+}
+
+// What is said of the one that is chosen, and how to get to it.
+- (void)tell_tool:(double)wait {
+    for (NSView *view in _told) [self leave:view];
+    [_told removeAllObjects];
+    _try = nil;
+    CGFloat k = _k, x = NSMinX(_about), y = NSMinY(_about), wide = NSWidth(_about);
+    VladTourTool *tool = _tools[_chosen];
+    NSTextField *name = [self write:tool.name size:20 * k weight:NSFontWeightBold alpha:1 at:NSMakePoint(x, y) wide:wide after:wait];
+    NSTextField *more = [self write:tool.more size:MAX(11.5, 14 * k) weight:NSFontWeightRegular alpha:0.88 at:NSMakePoint(x, NSMaxY(name.frame) + 4 * k) wide:wide after:wait + 0.04];
+    [_told addObjectsFromArray:@[name, more]];
+    y = NSMaxY(more.frame) + 12 * k;
+    CGFloat side = 30 * k, end = x;
+    NSArray *caps = tour_caps(tool.chord, self.combo);
+    if (tool.keys) caps = tool.keys.length > 1 ? [tour_held(8) arrayByAddingObject:tour_cap([tool.keys substringFromIndex:1])] : @[@[@"", vlad_say(@"space", @"espacio"), @0, @2.6]];
+    if (caps.count) {
+        VladTourKeys *keys = [[VladTourKeys alloc] initWithCaps:caps side:side spoken:[NSString stringWithFormat:@"%@: %@", tool.name, tour_spoken(caps)]];
+        [keys setFrameOrigin:NSMakePoint(round(x), round(y))];
+        __weak VladTourView *me = self;
+        keys.fire = ^{ [me press]; };
+        [self addSubview:keys];
+        [_told addObject:keys];
+        [self enter:keys after:wait + 0.08 rise:10 * k];
+        end = NSMaxX(keys.frame) + 12 * k;
+    }
+    NSString *typed = tool.chord == BY_LAUNCHER && !tool.keys ? tool.scenes.firstObject[0] : nil, *then = nil;
+    if (typed.length && caps.count) then = [NSString stringWithFormat:vlad_say(@"and type “%@”", @"y escribe «%@»"), typed];
+    else if (typed.length) then = [NSString stringWithFormat:vlad_say(@"In the launcher, type “%@”", @"En el lanzador, escribe «%@»"), typed];
+    else if (!caps.count && tool.chord != BY_HAND) then = vlad_say(@"Choose a shortcut for it in Settings", @"Elige su atajo en Ajustes");
+    if (then) {
+        NSTextField *words = [self write:then size:MAX(11.5, 13.5 * k) weight:NSFontWeightRegular alpha:0.86 at:NSMakePoint(end, y + 7 * k) wide:NSMaxX(_about) - end after:wait + 0.08];
+        // Beside the keys, in their middle, on one line or two.
+        [words setFrameOrigin:NSMakePoint(words.frame.origin.x, round(y + (caps.count ? (side - NSHeight(words.frame)) / 2 : 0)))];
+        [_told addObject:words];
+    }
+    if (tool.demo == VOICE) [self offer:NSMakePoint(end, y) after:wait + 0.08];
+}
+
+// The glass of a tool, where what there is to see goes.
+- (VladTourPane *)glass:(NSSize)size middle:(NSPoint)at unit:(CGFloat)u paint:(void (^)(VladTourPane *, NSRect))paint {
+    if (!_there[0]) [self tuck:0];
+    _there[0] = YES;
+    [self piece:0 x:at.x y:at.y w:size.width * u / 2 h:size.height * u / 2 r:MIN(26 * _k, size.height * u / 2) turn:0 ink:0.62 pull:120 drag:19];
+    VladTourPane *pane = [self pane:0 size:NSMakeSize(size.width * u, size.height * u) paint:paint];
+    pane.unit = u;
+    return pane;
+}
+
+- (NSImage *)imageOf:(CGImageRef)image {
+    NSImage *it = [[NSImage alloc] initWithCGImage:image size:NSMakeSize(CGImageGetWidth(image), CGImageGetHeight(image))];
+    CGImageRelease(image);
+    return it;
+}
+
+// What the one that is chosen does, on the glass. Once: whoever wants it again
+// presses it again.
+- (void)play {
+    VladTourTool *tool = _tools[_chosen];
+    NSPoint middle = NSMakePoint(NSMidX(_stage), NSMidY(_stage));
+    if (tool.demo == VOICE) return [self speak_up];
+    NSUInteger most = 1;
+    for (NSArray *scene in tool.scenes) most = MAX(most, found_rows(scene[1]));
+    NSSize size;
+    switch (tool.demo) {
+        // Narrower where there is little room: its words have to be read.
+        case LAUNCH: size = NSMakeSize(MAX(460, MIN(600, NSWidth(_stage) / (0.8 * _k))), 80 + 46 * most); break;
+        case PAST: case WHOLE_ONE: case ON_TOP: size = NSMakeSize(664, 344); break;
+        case IN_IMAGE: case EDIT: case BACKDROP: size = NSMakeSize(SHOT_W + 24, SHOT_H + 24); break;
+        case ANSWER: size = NSMakeSize(518.4, 158.4); break;
+        case FORMATS: size = NSMakeSize(600, 180); break;
+        case DONE: size = NSMakeSize(560, 220); break;
+        default: size = NSMakeSize(480, 290);
+    }
+    CGFloat u = MIN(1.05 * _k, MIN(NSWidth(_stage) / size.width, NSHeight(_stage) / size.height));
+    double t = 0.7;
+    NSImage *shot, *whole;
+    if (tool.demo == IN_IMAGE || tool.demo == EDIT || tool.demo == BACKDROP) {
+        double fine = u * MAX(1, _dots);
+        CGImageRef one = tour_shot(fine, @[]);
+        if (tool.demo == BACKDROP) {
+            CGImageRef made = vlad_backdrop(one, VLAD_BACKDROP_USUAL);
+            if (made) whole = [self imageOf:made];
+        }
+        shot = [self imageOf:one];
+    }
+    NSImage *subject = tool.demo == STICKER ? tour_subject(164 * u, NO) : nil, *edge = subject ? tour_subject(164 * u, YES) : nil;
+    int demo = tool.demo;
+    VladTourPane *pane = [self glass:size middle:middle unit:u paint:^(VladTourPane *p, NSRect r) {
+        if (demo == LAUNCH) paint_found(p, r);
+        else if (demo == PAST) paint_history(p, r);
+        else if (demo == WHOLE_ONE) paint_whole_one(p, r);
+        else if (demo == ON_TOP) paint_on_top(p, r);
+        else if (demo == IN_IMAGE) paint_in_image(p, r, shot);
+        else if (demo == EDIT) paint_marks(p, r, shot, nil);
+        else if (demo == BACKDROP) paint_backdrop(p, r, shot, whole);
+        else if (demo == ANSWER) paint_chosen(p, r, tour_phrase());
+        else if (demo == FORMATS) paint_formats(p, r);
+        else if (demo == DONE) paint_done(p, r);
+        else if (demo == AREA) paint_area(p, r);
+        else if (demo == PILL) paint_pill(p, r);
+        else if (demo == HALVES) paint_halves(p, r);
+        else if (demo == STICKER) paint_sticker(p, r, subject, edge);
+    }];
+    if (demo == LAUNCH) {
+        for (NSArray *scene in tool.scenes) t = [self type:scene on:pane at:t];
+    } else if (demo == WHOLE_ONE || demo == BACKDROP) {
+        [self draw:pane from:0 to:1 at:t + 0.4 for:0.6];
+    } else if (demo == ON_TOP) {
+        [self draw:pane from:0 to:1 at:t + 0.4 for:0.3];
+        [self draw:pane from:1 to:2 at:t + 1.0 for:0.6];
+    } else if (demo == EDIT) {
+        for (int i = 0; i < MARKS; i++) [self draw:pane from:i to:i + 1 at:t + 0.5 * i for:0.34];
+    } else if (demo == ANSWER) {
+        [self draw:pane from:0 to:1 at:t for:0.4];
+    } else if (demo == FORMATS) {
+        [self after:t + 0.9 do:^{ pane.lit = YES; }];
+    } else if (demo == AREA) {
+        [self draw:pane from:0 to:1 at:t for:0.8];
+        [self draw:pane from:1 to:2 at:t + 1.1 for:0.7];
+    } else if (demo == PILL) {
+        // Calm, the pill is simply out.
+        [self draw:pane from:0 to:2 at:t for:1.3];
+    } else if (demo == STICKER) {
+        [self draw:pane from:0 to:1 at:t for:0.5];
+        [self draw:pane from:1 to:2 at:t + 0.7 for:0.7];
+    } else if (demo == HALVES) {
+        for (int i = 0; i < 3; i++) [self draw:pane from:i to:i + 1 at:t + 1.1 * i for:0.5];
+    }
+}
+
+// Writes a scene of the launcher, and says when the next one can start.
+- (double)type:(NSArray *)scene on:(VladTourPane *)pane at:(double)t {
+    NSString *words = scene[0], *hint = scene.count > 2 ? scene[2] : nil;
+    [self after:t do:^{
+        pane.rows = words.length ? @[] : scene[1];
+        pane.hint = hint;
+        pane.typed = @"";
+        pane.needsDisplay = YES;
+    }];
+    for (NSUInteger n = self.calm ? words.length : 1; n && n <= words.length; n++) {
+        // Never half of a character.
+        if (NSMaxRange([words rangeOfComposedCharacterSequenceAtIndex:n - 1]) != n) continue;
+        t += self.calm ? 0 : words.length > 16 ? 0.034 : 0.07;
+        NSString *so = [words substringToIndex:n];
+        [self after:t do:^{ pane.typed = so; }];
+    }
+    [self after:t + 0.08 do:^{ pane.rows = scene[1]; }];
+    return t + 2.2;
+}
+
+- (void)choose:(NSInteger)which {
+    if (self.step != MORE || _leaving || which < 0 || which >= TOOLS) return;
+    BOOL other = which != _chosen;
+    [self silence];
+    [_timers removeAllObjects];
+    for (int i = 0; i < 3; i++) if (_there[i] && _p[A + i * PIECE + 1].to == 0) [self tuck:i];
+    [self quiet_notch];
+    [self drop_panes];
+    _rows[_chosen].chosen = NO;
+    _rows[which].chosen = YES;
+    // The keyboard goes with it.
+    if ([_rows containsObject:(id)self.window.firstResponder]) [self.window makeFirstResponder:_rows[which]];
+    _chosen = which;
+    _pressed = YES;
+    if (other) [self tell_tool:0.05];
+    [self sound:@"bead" loud:0.2];
+    [self play];
+    if (other) [self announce:[NSString stringWithFormat:@"%@. %@", _tools[which].name, _tools[which].more]];
+}
+
+- (void)announce:(NSString *)words {
+    if (!self.window.isKeyWindow) return;
+    NSAccessibilityPostNotificationWithUserInfo(self.window, NSAccessibilityAnnouncementRequestedNotification,
+        @{NSAccessibilityAnnouncementKey: words, NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh)});
+}
+
+// With the arrows, by columns; past the first and the last, as in any other step.
+- (void)walk:(unsigned short)key {
+    NSInteger column = _chosen / TOOL_COLUMN, at = _chosen % TOOL_COLUMN;
+    if (key == 125 || key == 126) [self choose:column * TOOL_COLUMN + (at + (key == 125 ? 1 : TOOL_COLUMN - 1)) % TOOL_COLUMN];
+    else if (key == 123) column ? [self choose:_chosen - TOOL_COLUMN] : [self show:MORE - 1];
+    else column < TOOL_COLUMNS - 1 ? [self choose:_chosen + TOOL_COLUMN] : [self go_on];
+}
+
+// A real shortcut was pressed: here it shows its tool.
+- (void)chord:(NSInteger)which {
+    if (self.step != MORE) {
+        if (which >= 0 && which == [self chordOf:self.step]) [self press];
+        return;
+    }
+    if (which == CHORD_DICTATE && _chosen == TOOL_DICTATE) return [self listen:YES];
+    for (NSInteger n = which == BY_LAUNCHER ? GROUPS[3] : 0; n < TOOLS; n++) if (_tools[n].chord == which) return [self choose:n];
+}
+
+// ---- the voice ----
+
+// The drop that speaks, and its words under it. The voice is made up: the
+// microphone is only opened by whoever asks for it.
+- (void)speak_up {
+    CGFloat k = _k, r = 50 * k;
+    NSPoint at = NSMakePoint(NSMidX(_stage), NSMinY(_stage) + NSHeight(_stage) * 0.40);
+    _mouth = at;
+    if (!_there[0]) [self tuck:0];
+    _there[0] = YES;
+    [self piece:0 x:at.x y:at.y w:r h:r r:r turn:0 ink:0.7 pull:130 drag:17];
+    _bars = [self pane:0 size:NSMakeSize(r * 1.4, r * 1.4) paint:^(VladTourPane *pane, NSRect box) {
+        CGFloat u = pane.unit;
+        paint_bars(NSMakePoint(NSMidX(box), NSMidY(box)), 7 * u, 5.5 * u, 8 * u, 46 * u, pane.far);
+    }];
+    _bars.unit = k;
+    CGFloat top = at.y + r + 20 * k;
+    _said = [self pane:-1 size:NSMakeSize(NSWidth(_stage), MAX(52 * k, NSMaxY(_stage) - top)) paint:^(VladTourPane *pane, NSRect box) { paint_said(pane, box); }];
+    [_said setFrameOrigin:NSMakePoint(round(NSMinX(_stage)), round(top))];
+    _said.unit = k * 0.9;
+    [self after:self.calm ? 0 : 0.55 do:^{ [self prompt]; }];
+}
+
+// The notch says it too, as when one dictates.
+- (void)prompt {
+    CGFloat w = _notchW + 96 * _g, h = _notchH + 38 * _g, top = _notchH;
+    [self move:NOTCH_W to:w pull:230 drag:19];
+    [self move:NOTCH_H to:h pull:230 drag:19];
+    [self move:NOTCH_R to:20 * _g];
+    _ear = [self pane:3 size:NSMakeSize(w * 2, h) paint:^(VladTourPane *pane, NSRect r) { paint_hearing(pane, r, top); }];
+    _speaks = YES;
+    _since = _clock;
+}
+
+- (void)voice:(NSString *)words {
+    _said.typed = words;
+    _ear.typed = words;
+}
+
+// How loud it is now, and what of it is still in the water. The waves go on until
+// the last one has left.
+- (void)hum:(double)dt {
+    double loud = 0;
+    if (_hears) loud = _force;
+    else if (_speaks) {
+        NSString *phrase = tour_speech();
+        NSUInteger said = phrase.length;
+        double t = _clock - _since;
+        // Calm, it is all said, and the bars stay as they are.
+        loud = self.calm ? 0.6 : tour_voice(phrase, t, &said);
+        if (loud < 0) {
+            loud = 0;
+            // Another time, after a while.
+            if (t > 9.5) _since = _clock;
+        }
+        [self voice:[phrase substringToIndex:said]];
+    }
+    _loud += (loud - _loud) * MIN(1, dt * (loud > _loud ? 24 : 11));
+    // A bar that hardly moves is not painted again.
+    double seen = self.calm && _speaks ? loud : round(_loud * 40) / 40;
+    _bars.far = seen;
+    _ear.far = seen;
+    if (self.calm || _mouth.x <= 0) return;
+    _wave = fmod(_wave + 5.2 * dt / BEAT, 2 * M_PI);
+    for (_beat += dt; _beat >= BEAT; _beat -= BEAT) {
+        memmove(_levels + 1, _levels, sizeof *_levels * (LEVELS - 1));
+        _levels[0] = _loud;
+    }
+    if (_bars && _speaks) {
+        // The drop swells with it.
+        CGFloat r = (50 + 9 * _loud) * _k;
+        [self move:AW to:r pull:420 drag:26];
+        [self move:AH to:r pull:420 drag:26];
+        [self move:AR to:r pull:420 drag:26];
+        return;
+    }
+    double left = 0;
+    for (int i = 0; i < LEVELS; i++) left = MAX(left, _levels[i]);
+    if (left < 0.004 && !_bars) _mouth = NSZeroPoint;
+}
+
+// Nobody speaks any more, and nobody listens.
+- (void)silence {
+    if (_hears) {
+        vlad_dictate(0, 0);
+        [self deaf];
+    }
+    _speaks = NO;
+    _bars = _said = _ear = nil;
+}
+
+- (void)deaf {
+    vlad_dictate_to(nil);
+    _hears = NO;
+    _force = 0;
+    if (_low) self.window.level = NSPopUpMenuWindowLevel;
+    if (_quiet) vlad_sound_mute(NO);
+    _low = _quiet = NO;
+    [self name_try];
+}
+
+- (void)offer:(NSPoint)at after:(double)wait {
+    __weak VladTourView *me = self;
+    _try = [self button:@"" kind:1 middle:at fire:^{ [me listen:NO]; }];
+    _try.size = MAX(11.5, 13 * _k);
+    [_told addObject:_try];
+    [self name_try];
+    [_try setFrameOrigin:NSMakePoint(round(at.x), round(at.y + 15 * _k - NSHeight(_try.frame) / 2))];
+    // Where it does not fit beside the keys, under them.
+    if (NSMaxX(_try.frame) > NSMaxX(_about)) [_try setFrameOrigin:NSMakePoint(round(NSMinX(_about)), round(at.y + 42 * _k))];
+    [self enter:_try after:wait rise:10 * _k];
+}
+- (void)name_try {
+    if (!_try) return;
+    _try.title = _hears ? vlad_say(@"Stop", @"Detener") : vlad_say(@"Try It with My Voice", @"Probar con mi voz");
+    CGFloat w = MAX([vlad_say(@"Try It with My Voice", @"Probar con mi voz") sizeWithAttributes:tour_look(_try.size, NSFontWeightSemibold, NSColor.whiteColor)].width + 32 * _k, 90 * _k);
+    [_try setFrameSize:NSMakeSize(ceil(w), round(32 * _k))];
+    _try.needsDisplay = YES;
+}
+
+// Their own voice, and only because they asked: the same dictation as anywhere,
+// whose words stay here. Asked again, it ends; and with its shortcut held, once
+// that is let go.
+- (void)listen:(BOOL)keys {
+    if (self.step != MORE || _chosen != TOOL_DICTATE || _leaving) return;
+    if (_hears) {
+        vlad_dictate(1, vlad_in_spanish());
+        return;
+    }
+    if (!_bars) return;
+    if (!_ear) [self prompt];
+    __weak VladTourView *me = self;
+    vlad_dictate_to(^(uint64_t how, uint64_t value) { [me hear:how value:value words:nil]; });
+    _hears = _speaks = YES;
+    _force = 0;
+    [self voice:@""];
+    [self name_try];
+    // What is asked by macOS has to be seen, and it goes under this window.
+    if (_metal && vlad_dictate_asks()) {
+        _low = YES;
+        self.window.level = NSNormalWindowLevel;
+    }
+    // The music would be heard too.
+    if (_metal && !vlad_sound_muted()) {
+        _quiet = YES;
+        vlad_sound_mute(YES);
+    }
+    uint64_t with = keys ? 1 | tour_chords[CHORD_DICTATE].bits << 8 | tour_chords[CHORD_DICTATE].key << 16 : 1;
+    if (_metal && !vlad_dictate(with, vlad_in_spanish())) [self hear:VLAD_DICTATE_NONE value:VLAD_DEED_NO_SOUND words:nil];
+}
+
+- (void)hear:(uint64_t)how value:(uint64_t)value words:(NSString *)words {
+    if (!_hears) return;
+    if (_low) {
+        self.window.level = NSPopUpMenuWindowLevel;
+        [self.window makeKeyWindow];
+        _low = NO;
+    }
+    if (how == VLAD_DICTATE_LEVEL) _force = MIN(1, value / 100.0);
+    if (how == VLAD_DICTATE_LOADING) [self voice:[NSString stringWithFormat:vlad_say(@"Getting the voice of macOS… %d%%", @"Bajando la voz de macOS… %d %%"), (int)value]];
+    if (how == VLAD_DICTATE_WORDS || how == VLAD_DICTATE_DONE) {
+        if (!words) {
+            NSMutableData *all = [NSMutableData dataWithLength:vlad_dictate_text(NULL, 0)];
+            vlad_dictate_text(all.mutableBytes, all.length);
+            words = [[NSString alloc] initWithData:all encoding:NSUTF8StringEncoding];
+        }
+        [self voice:words];
+    }
+    if (how == VLAD_DICTATE_NONE) {
+        [self voice:value == VLAD_DEED_NO_EAR ? vlad_say(@"Vlad can't use the microphone: allow it in System Settings, Privacy.", @"Vlad no puede usar el micrófono: permítelo en Ajustes del Sistema, Privacidad.")
+            : value == VLAD_DEED_NO_VOICE ? vlad_say(@"This Mac can't hear this language", @"Este Mac no entiende este idioma")
+            : value == VLAD_DEED_NO_SOUND ? vlad_say(@"No microphone to listen with", @"No hay micrófono con que oír")
+            : value == VLAD_DEED_NO_MODEL ? vlad_say(@"Couldn't get the voice of macOS", @"No se pudo bajar la voz de macOS") : vlad_say(@"Didn't hear anything", @"No se oyó nada")];
+    }
+    if (how == VLAD_DICTATE_DONE || how == VLAD_DICTATE_NONE) {
+        [self announce:_said.typed];
+        // What was said stays, and the made up voice does not talk over it.
+        _speaks = NO;
+        [self deaf];
+        [self quiet_notch];
+        if (_ear) {
+            [self leave:_ear];
+            [_panes removeObject:_ear];
+        }
+        _ear = nil;
+    }
+}
+
 - (void)go_on {
     if (_leaving || !_shown) return;
     if (self.step == READY) [self end:YES];
@@ -1880,6 +2505,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 
 - (void)end:(BOOL)open {
     if (_leaving) return;
+    [self silence];
     _leaving = YES;
     _shown = YES;
     [_timers removeAllObjects];
@@ -1887,7 +2513,7 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
     _frame.hidden = YES;
     vlad_catch_off();
     for (NSView *view in _words) [self leave:view];
-    for (NSView *view in _always) [self leave:view];
+    for (NSArray *all in @[_always, _rows, _told]) for (NSView *view in all) [self leave:view];
     if (_keys) [self leave:_keys];
     if (_next) [self leave:_next];
     _next = nil;
@@ -1929,9 +2555,18 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
     if (!(e.modifierFlags & NSEventModifierFlagCommand)) return NO;
     NSString *key = e.charactersIgnoringModifiers.lowercaseString;
+    NSInteger which = [self chord_of:e];
     if (([key isEqualToString:@"c"] && self.step == COPY) || ([key isEqualToString:@"e"] && self.step == MARK)) [self press];
+    else if (which >= 0) [self chord:which];
     if ([key isEqualToString:@"q"] || [key isEqualToString:@"w"]) [self end:NO];
     return YES;
+}
+
+// For when Blood could not have the shortcut for itself.
+- (NSInteger)chord_of:(NSEvent *)e {
+    NSEventModifierFlags held = e.modifierFlags;
+    NSUInteger bits = (held & NSEventModifierFlagControl ? 1 : 0) | (held & NSEventModifierFlagOption ? 2 : 0) | (held & NSEventModifierFlagShift ? 4 : 0) | (held & NSEventModifierFlagCommand ? 8 : 0);
+    return e.isARepeat ? -1 : tour_chord_at(bits, e.keyCode, self.combo);
 }
 
 - (void)keyDown:(NSEvent *)e {
@@ -1942,10 +2577,12 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
         [self hush];
     } else if (!_shown) {
         [self hurry];
+    } else if ([self chord_of:e] >= 0) {
+        [self chord:[self chord_of:e]];
     } else if (held) {
-        // For when Blood could not have the shortcut for itself.
-        BOOL both = held == (NSEventModifierFlagControl | NSEventModifierFlagOption);
-        if ((both && e.keyCode == 9 && self.step == OPEN) || (both && e.keyCode == 1 && self.step == SHOOT) || (both && e.keyCode == 3 && self.step == CIRCLE)) [self press];
+        return;
+    } else if (self.step == MORE && e.keyCode >= 123 && e.keyCode <= 126) {
+        [self walk:e.keyCode];
     } else if (e.keyCode == 36 || e.keyCode == 76 || e.keyCode == 49 || e.keyCode == 124) {
         [self go_on];
     } else if (e.keyCode == 123) {
@@ -1959,6 +2596,8 @@ static int tour_every(int level, double refresh) { return MAX(1, (int)ceil(1 / r
 - (NSArray<NSView *> *)stops {
     NSMutableArray *all = [NSMutableArray array];
     if (_next) [all addObject:_next];
+    if (self.step == MORE) [all addObject:_rows[_chosen]];
+    if (_try) [all addObject:_try];
     [all addObjectsFromArray:_always];
     return all;
 }
@@ -2017,6 +2656,8 @@ static id tour_moved;
 
 static void tour_close(BOOL open) {
     if (!tour_window) return;
+    // However it ends, nobody is left listening.
+    [(VladTourView *)tour_window.contentView silence];
     [tour_link invalidate];
     tour_link = nil;
     if (tour_moved) [NSNotificationCenter.defaultCenter removeObserver:tour_moved];
@@ -2050,7 +2691,7 @@ uint64_t vlad_tour(uint64_t what, uint64_t with) {
     @autoreleasepool {
         VladTourView *now = (VladTourView *)tour_window.contentView;
         if (what == 2) {
-            if (now.step == (NSInteger)with) [now press];
+            [now chord:with == MORE ? CHORD_DICTATE : [now chordOf:(NSInteger)with]];
             return now != nil;
         }
         if (what != 1) return 0;
@@ -2064,6 +2705,8 @@ uint64_t vlad_tour(uint64_t what, uint64_t with) {
         view.calm = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
         view.copies = YES;
         view.over = ^(BOOL open) { tour_close(open); };
+        // What was being dictated is not of the tour.
+        vlad_dictate(0, 0);
         vlad_sound_on();
         [tour_window orderFrontRegardless];
         [tour_window makeKeyWindow];
@@ -2118,4 +2761,9 @@ double vlad_tour_ease(double seconds, double refresh, int pictures, int *changes
 
 BOOL vlad_tour_tried(NSWindow *window) { return ((VladTourView *)window.contentView).tried; }
 NSInteger vlad_tour_step(NSWindow *window) { return ((VladTourView *)window.contentView).step; }
+NSInteger vlad_tour_tools(void) { return TOOLS; }
+void vlad_tour_choose(NSWindow *window, NSInteger which) { [(VladTourView *)window.contentView choose:which]; }
+NSInteger vlad_tour_chosen(NSWindow *window) { return ((VladTourView *)window.contentView).chosen; }
+void vlad_tour_hear(NSWindow *window, uint64_t how, uint64_t value, NSString *words) { [(VladTourView *)window.contentView hear:how value:value words:words]; }
+BOOL vlad_tour_listens(NSWindow *window) { return ((VladTourView *)window.contentView).listens; }
 NSBitmapImageRep *vlad_tour_picture(NSWindow *window) { return [(VladTourView *)window.contentView picture]; }

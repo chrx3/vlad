@@ -133,6 +133,7 @@ extern service Native {
     fn drop_ready() -> u64 = "vlad_drop_ready";
     fn tongue(spanish: u64) -> u64 = "vlad_tongue";
     fn tour(what: u64, with: u64) -> u64 = "vlad_tour";
+    fn tour_chord(which: u64, how: u64, sign: [u8]) -> u64 = "vlad_tour_chord";
     fn ring(what: u64) -> u64 = "vlad_chime";
     fn circle_text(mut out: [u8]) -> u64 = "vlad_circle_text";
     fn update(want: u64) -> u64 = "vlad_update";

@@ -23,8 +23,8 @@ test "during the tour the shortcuts are its own, and open nothing" {
     set_open(mut s, false)
     tour_on(mut s)
     s.orders.clear()
-    for (i, step) in [(0u64, TOUR_OPEN), (1u64, TOUR_FIND), (2u64, TOUR_SHOOT), (3u64, TOUR_CIRCLE)] {
-        send(mut s, if i == 0u64 { Msg.Toggle } else if i == 1u64 { Msg.Launcher } else if i == 2u64 { Msg.Shoot } else { Msg.Circle })
+    for (i, step) in [(0u64, TOUR_OPEN), (1u64, TOUR_FIND), (2u64, TOUR_SHOOT), (3u64, TOUR_CIRCLE), (4u64, TOUR_DICTATE)] {
+        send(mut s, if i == 0u64 { Msg.Toggle } else if i == 1u64 { Msg.Launcher } else if i == 2u64 { Msg.Shoot } else if i == 3u64 { Msg.Circle } else { Msg.Dictate })
         assert s.orders.len() == 1u64
         match s.orders[0u64] {
             .TourKey { step: asked } => assert asked == step
@@ -35,6 +35,13 @@ test "during the tour the shortcuts are its own, and open nothing" {
     }
     send(mut s, Msg.Knock)
     assert !s.want_open && s.knocked
+}
+
+test "the tour is told the shortcuts that were chosen, and which were taken off" {
+    let s = varied(notched(), false, 0u64)
+    assert tour_chord(s, CHORD_SHOOT) == 1u64 | (3u64 << 16u64)
+    s.chords.list = [chord_came(CHORD_OPEN), Chord { key: 49u64, bits: 9u64, ch: 32u64 }, Chord {}, chord_came(CHORD_DICTATE)]
+    assert tour_chord(s, CHORD_SHOOT) == 49u64 | (9u64 << 16u64) && tour_chord(s, CHORD_READ) == CHORD_NONE
 }
 
 test "finished it opens the panel for the keyboard, and skipped it stays closed" {

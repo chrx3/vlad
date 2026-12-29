@@ -486,7 +486,13 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                 let .Some(address) = circle_address(s.tongue, how, std.text.from_utf8_lossy(raw.view_of()[0u64..n])) else { continue }
                 if Native.open(std.bytes.of_str(address)) != 1u64 { complain("could not open the browser") }
             }
-            .Tour => if Native.tour(1u64, if s.hotkey == HOTKEY_NONE { 0u64 } else { hotkey_bits(s.hotkey) }) != 1u64 { tour_failed(mut s) }
+            .Tour => {
+                // With the shortcuts that were chosen, and not those it came with.
+                for which in 0u64..CHORDS {
+                    let _ = Native.tour_chord(which, tour_chord(s, which), std.bytes.of_str(chord_key(s.tongue, chord_of(s, which))))
+                }
+                if Native.tour(1u64, if s.hotkey == HOTKEY_NONE { 0u64 } else { hotkey_bits(s.hotkey) }) != 1u64 { tour_failed(mut s) }
+            }
             .TourKey { step } => {
                 let _ = Native.tour(2u64, step)
             }
