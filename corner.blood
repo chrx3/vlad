@@ -260,34 +260,39 @@ fn corner_row(s: State, mut v: ui.View<Msg>, h: MacHit, w: f32, y: f32) {
 fn corner_list(s: State, mut v: ui.View<Msg>, at: CornerBox) {
     let from = s.actions.scroll.x
     let clip = v.style(ui.Style { clip_children: true })
+    // Nothing can be put above the edge of a stack: what is scrolled past it hangs
+    // from the bottom, and is cut at the top.
+    let down = whole(from)
     v.col("list-at", place_at(0.0, CORNER_TITLE)) { mut v =>
-        v.stack("list", ui.Box { style: clip, w: .Fixed(at.w), h: .Fixed(at.view) }) { mut v =>
-            let wide = at.w - 2.0 * CORNER_SIDE
-            if corner_mark(s) is .Some(_) {
-                let frame = v.style(ui.Style { bg: .Some(veil(0.07)), radius: 8.0, border_w: 1.5, border: .Some(veil(0.92)) })
-                v.col("chosen-at", place_at(CORNER_SIDE, whole(most(s.actions.mark.x - from, 0.0)))) { mut v =>
-                    v.col("chosen", ui.Box { style: frame, w: .Fixed(wide), h: .Fixed(CORNER_ROW) }) { mut v => v.decorative() }
+        v.col("list-cut", ui.Box { style: clip, w: .Fixed(at.w), h: .Fixed(at.view), justify: .End }) { mut v =>
+            v.stack("list", ui.Box { w: .Fixed(at.w), h: .Fixed(at.view + down) }) { mut v =>
+                let wide = at.w - 2.0 * CORNER_SIDE
+                if corner_mark(s) is .Some(_) {
+                    let frame = v.style(ui.Style { bg: .Some(veil(0.07)), radius: 8.0, border_w: 1.5, border: .Some(veil(0.92)) })
+                    v.col("chosen-at", place_at(CORNER_SIDE, whole(s.actions.mark.x))) { mut v =>
+                        v.col("chosen", ui.Box { style: frame, w: .Fixed(wide), h: .Fixed(CORNER_ROW) }) { mut v => v.decorative() }
+                    }
                 }
-            }
-            let line = v.style(ui.Style { bg: .Some(veil(0.16)) })
-            for i in 0u64..s.actions.rules.len() {
-                let y = s.actions.rules[i] - from
-                if y < 0.0 || y > at.view { continue }
-                v.col("rule${i}-at", place_at(14.0, whole(y))) { mut v =>
-                    v.col("rule${i}", ui.Box { style: line, w: .Fixed(at.w - 28.0), h: .Fixed(1.0) }) { mut v => v.decorative() }
+                let line = v.style(ui.Style { bg: .Some(veil(0.16)) })
+                for i in 0u64..s.actions.rules.len() {
+                    let y = s.actions.rules[i] - from
+                    if y < 0.0 || y > at.view { continue }
+                    v.col("rule${i}-at", place_at(14.0, whole(s.actions.rules[i]))) { mut v =>
+                        v.col("rule${i}", ui.Box { style: line, w: .Fixed(at.w - 28.0), h: .Fixed(1.0) }) { mut v => v.decorative() }
+                    }
                 }
-            }
-            for r in s.actions.rows {
-                let y = r.y - from
-                // A line that starts under the edge is not declared at all.
-                if y + r.h <= 0.0 || y >= at.view { continue }
-                corner_row(s, mut v, s.mac.hits[r.hit], wide, whole(y))
-            }
-            if !s.actions.note.is_empty() {
-                let ink = v.style(ui.Style { color: .Some(white(0.72)), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
-                v.col("note-at", place_at(14.0, whole(s.actions.note_y - from))) { mut v =>
-                    v.col("note", ui.Box { w: .Fixed(at.w - 28.0), h: .Fixed(CORNER_NOTE), justify: .Center }) { mut v =>
-                        v.text_box("t", s.actions.note, .Fixed(at.w - 28.0), .Hug, ink)
+                for r in s.actions.rows {
+                    let y = r.y - from
+                    // A line that starts under the edge is not declared at all.
+                    if y + r.h <= 0.0 || y >= at.view { continue }
+                    corner_row(s, mut v, s.mac.hits[r.hit], wide, whole(r.y))
+                }
+                if !s.actions.note.is_empty() {
+                    let ink = v.style(ui.Style { color: .Some(white(0.72)), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
+                    v.col("note-at", place_at(14.0, whole(s.actions.note_y))) { mut v =>
+                        v.col("note", ui.Box { w: .Fixed(at.w - 28.0), h: .Fixed(CORNER_NOTE), justify: .Center }) { mut v =>
+                            v.text_box("t", s.actions.note, .Fixed(at.w - 28.0), .Hug, ink)
+                        }
                     }
                 }
             }
