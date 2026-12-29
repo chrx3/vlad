@@ -89,7 +89,7 @@ fn word_of(s: State) -> str {
             .Failed => return say(s.tongue, "Couldn't take the screenshot", "No se pudo capturar")
             .Gone => return say(s.tongue, "It's not there any more", "Eso ya no está")
             .Improved { said } => return improve_words(s.tongue, said)
-            .Done { said } => return said_words(s.tongue, said)
+            .Done { said } => return uninstall_said(s, said)
             .Out { version } => return out_words(s.tongue, version)
             .Renewed => return renewed_words(s)
             .NotUpdated => return not_updated_words(s.tongue)

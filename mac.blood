@@ -584,7 +584,7 @@ pub fn mac_order(s: State) -> Vec<u64> {
     let keys: Vec<u64> = []
     let n = if s.mac.hits.len() > 9999u64 { 9999u64 } else { s.mac.hits.len() }
     for i in 0u64..n {
-        if s.launch && quit_stray(s, i) { continue }
+        if s.launch && (quit_stray(s, i) || about_uninstall(s.mac.hits[i])) { continue }
         let score = mac_rank(s.mac.hits[i], words, s.now, s.mac.home)
         // In the launcher a row also answers to its alias: see favourites.blood.
         if s.launch { score = alias_score(s, fold(s.query.trim()), s.mac.hits[i].key, score) }
@@ -694,6 +694,7 @@ pub fn mac_empty(s: State) -> Option<(str, str)> {
     if s.launch && s.reached.on { return .Some(reach_empty(s)) }
     if s.launch && s.meet.on { return .Some(meet_empty(s)) }
     if s.launch && s.procs.on { return .Some(proc_empty(s)) }
+    if s.launch && s.uninstall.on { return .Some(uninstall_empty(s)) }
     if s.launch && glyph_asked(s.query) is .Some(_) { return .Some((say(s.tongue, "No Emoji or Symbol", "Ningún emoji ni símbolo"), say(s.tongue, "Try another word.", "Prueba con otra palabra."))) }
     // There is always something to do in the launcher, once it has looked.
     if s.launch { return .Some((searching_words(s.tongue), "")) }
@@ -1071,6 +1072,7 @@ fn mac_kind_word(t: Tongue, kind: MacKind) -> str {
 pub fn mac_spoken(t: Tongue, h: MacHit, home: str, now: u64) -> str {
     // The title of a meeting is heard whole.
     if about_meeting(h) { return "${quick_kind(t, h)} ${h.other}, ${h.about}" }
+    if about_uninstall(h) && h.path != "uninstall.offer" { return uninstall_spoken(t, h) }
     // The shortcut of a menu item is heard as it is seen.
     if h.kind == MacKind.Item && !h.other.is_empty() { return "${quick_kind(t, h)} ${h.name}, ${h.about}, ${h.other}" }
     if !h.about.is_empty() { return "${quick_kind(t, h)} ${h.name}, ${h.about}" }

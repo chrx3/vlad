@@ -97,7 +97,7 @@ pub fn news_of(s: State, mut t: Told) -> str {
     }
     t.trash = s.trash_seq
     t.gone = s.trash.len()
-    if s.copied != 0u64 && (s.copied != t.copied || s.said != t.said) { add(mut out, "${said_words(s.tongue, s.said)}.") }
+    if s.copied != 0u64 && (s.copied != t.copied || s.said != t.said) { add(mut out, "${uninstall_said(s, s.said)}.") }
     t.copied = s.copied
     t.said = s.said
     let chosen = if s.typing && s.want_open { s.keys.picked } else { 0u64 }

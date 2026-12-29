@@ -37,6 +37,8 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
     VLAD_LIFT = 41,
     // The calendar was read, or it changed or the permission did: see meeting.m.
     VLAD_MEETING = 42, VLAD_MEETING_CHANGED = 43,
+    // The apps that may be uninstalled, and what one left: see uninstall.m.
+    VLAD_UNINSTALL_APPS = 45, VLAD_UNINSTALL = 46,
     // Dictation: one of those below, see dictate.m.
     VLAD_DICTATE = 44,
     // The processes were read again: see process.m.
@@ -62,6 +64,8 @@ enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DE
     VLAD_DEED_STILL_OPEN = 40, VLAD_DEED_APP_GONE = 41,
     // Of dictation: see dictate.m.
     VLAD_DEED_NOT_HEARD = 50, VLAD_DEED_NO_EAR = 51, VLAD_DEED_NO_VOICE = 52, VLAD_DEED_NO_SOUND = 53, VLAD_DEED_NO_MODEL = 54,
+    // Of uninstalling: see uninstall.m.
+    VLAD_DEED_UNINSTALLED = 60, VLAD_DEED_UNINSTALL_OPEN = 61, VLAD_DEED_UNINSTALL_STAYED = 62, VLAD_DEED_UNINSTALL_CHANGED = 63,
     // Of ending a process: see process.m.
     VLAD_DEED_PROCESS_GONE = 65, VLAD_DEED_PROCESS_STILL = 66 };
 // Out, with its version as one number; none newer; nobody answered; how much of it

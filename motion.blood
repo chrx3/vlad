@@ -145,6 +145,7 @@ pub struct State {
     /// The shortcuts that answer in any app: see chords.blood.
     chords: Chords = Chords {}
     quit: Quit = Quit {}
+    uninstall: Uninstall = Uninstall {}
     /// Those set from the launcher: see timers.blood.
     timers: Timers = Timers {}
     /// The images being worked on: see polish.blood.

@@ -318,6 +318,7 @@ pub fn quick_kind(t: Tongue, h: MacHit) -> str {
     if about_timers(h) { return timer_kind(t, h) }
     if about_meeting(h) { return meet_kind(t, h) }
     if proc_of_it(h) { return proc_kind(t, h) }
+    if about_uninstall(h) { return uninstall_kind(t, h) }
     if about_snippets(h) { return say(t, "Snippet", "Fragmento") }
     if about_notes(h) { return say(t, "Note", "Nota") }
     if h.kind == MacKind.Web && h.path.starts_with("dict://") { return say(t, "Offline", "Sin red") }
@@ -329,6 +330,7 @@ pub fn quick_word(t: Tongue, h: MacHit) -> str {
     if about_timers(h) { return timer_verb(t, h) }
     if about_meeting(h) { return meet_verb(t, h) }
     if proc_of_it(h) { return proc_verb(t, h) }
+    if about_uninstall(h) { return uninstall_verb(t, h) }
     if h.kind == MacKind.Command && h.path == DO_SAVE { return say(t, "Save", "Guardar") }
     if about_snippets(h) { return say(t, "Save", "Guardar") }
     if about_notes(h) { return note_verb(t, h) }
@@ -349,6 +351,7 @@ pub fn quick_menu(t: Tongue, h: MacHit) -> str {
     }
     if about_meeting(h) { return meet_menu(t, h) }
     if about_process(h) { return proc_menu(t, h) }
+    if about_uninstall(h) { return "${ACT_MAC_OPEN}\t${uninstall_verb(t, h)}\n" }
     let own = h.other.starts_with(OWN)
     if !own && !about_quicks(h) && h.key != mac_key("vlad:quick:home") { return mac_menu(t, h.kind) }
     let out = "${ACT_MAC_OPEN}\t${quick_word(t, h)}\n"

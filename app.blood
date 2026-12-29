@@ -176,6 +176,8 @@ fn step_back(mut s: State) {
         meet_back(mut s)
     } else if s.procs.on {
         proc_back(mut s)
+    } else if s.uninstall.on {
+        uninstall_back(mut s)
     } else if s.settings {
         s.settings = false
         s.sweeping = false

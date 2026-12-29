@@ -304,6 +304,11 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         s.procs.fresh = true
     } else if what == HEARD_RUNNING {
         s.quit.fresh = true
+        s.uninstall.recheck = true
+    } else if what == HEARD_UNINSTALL_APPS {
+        s.uninstall.fresh = true
+    } else if what == HEARD_UNINSTALL {
+        s.uninstall.news = true
     } else if what == HEARD_TIMER {
         // main.blood looks at them on every turn: waking it was all.
     } else if what == HEARD_DEED {
