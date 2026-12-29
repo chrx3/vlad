@@ -1047,6 +1047,12 @@ checks the ones marked **[test]**; the rest are checked by looking.
   The screen is not dyed: a line goes along its edge. How much larger or smaller
   stays as the pointer moves. What is offered darkens nothing around it: dragging
   is as ready as ever. **[test]** (`tools/check_parts.m`)
+- One section turns into the next: its sides go there on a spring with no bounce,
+  which can be caught halfway, and across screens. The colour and the dark fade.
+  With Reduce Motion it jumps. What is dragged goes with the hand. **[test]**
+- What is lit does not blink: between two lines of a paragraph one is still in it,
+  and what holds a section never takes its place while the pointer is on it, nor
+  in the first 140 ms out of it. What is inside or beside does at once. **[test]**
 - The app says where its parts are, with Accessibility if it is already allowed: it
   is never asked for here. Where that says nothing, they are told from a picture
   of the window, by the lines across it and the air between things. Only places

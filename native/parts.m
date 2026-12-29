@@ -13,7 +13,7 @@ static const float ASK_MOST = 0.15f;
 static const double ALL_MOST = 0.3;
 enum { DEEPEST = 40, CORNER = 16 };
 // The least of a part, and of one to offer first.
-static const CGFloat PART_LEAST = 14, FIRST_WIDE = 80, FIRST_TALL = 44;
+static const CGFloat PART_GRIP = 8, PART_LEAST = 14, FIRST_WIDE = 80, FIRST_TALL = 44;
 // A part that takes less than this much of the window says something of it.
 static const double PART_OF_ALL = 0.7;
 
@@ -48,6 +48,12 @@ NSUInteger vlad_parts_first(NSArray<NSValue *> *parts) {
         if (s.width >= FIRST_WIDE && s.height >= FIRST_TALL) return i;
     }
     return parts.count ? parts.count - 1 : 0;
+}
+
+// Whether what is lit stays, though "now" is what is offered at a point: what
+// holds it does not take its place while one is on it, or right by its edge.
+BOOL vlad_parts_stays(CGRect lit, CGRect now, CGPoint p) {
+    return !CGRectEqualToRect(lit, now) && CGRectContainsRect(now, lit) && CGRectContainsPoint(CGRectInset(lit, -PART_GRIP, -PART_GRIP), p);
 }
 
 // Whether they say something of the window, and not just where it is.
@@ -136,8 +142,14 @@ static BOOL parts_tell(NSArray<NSValue *> *parts) {
         if ([self edge:start row:!row from:*lo to:*hi]) a += CORNER;
         if ([self edge:end row:!row from:*lo to:*hi]) b -= CORNER;
         if (b - a < PART_LEAST) a = start, b = end;
-        // In the air itself there is nothing to go around.
-        if ([self blank:at row:row from:a to:b]) return NO;
+        // In the air itself there is nothing to go around, but between two lines of
+        // a paragraph one is still in it.
+        if ([self blank:at row:row from:a to:b]) {
+            int first = at, last = at;
+            while (first > *lo && at - first < gap && [self blank:first - 1 row:row from:a to:b]) first--;
+            while (last < *hi - 1 && last - at < gap && [self blank:last + 1 row:row from:a to:b]) last++;
+            if (last - first + 1 >= gap || first == *lo || last == *hi - 1) return NO;
+        }
         int run = 0;
         for (int i = at - 1; i >= *lo; i--) {
             run = [self blank:i row:row from:a to:b] ? run + 1 : 0;

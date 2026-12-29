@@ -2,6 +2,7 @@
 // pointer lights up to be clicked (see parts.m), an area is dragged and dyes as it
 // grows, or Space and a window. The frame waits around it, on the outside,
 // until the picture is taken.
+#import "sheet.h"
 #import "vlad.h"
 #import <QuartzCore/QuartzCore.h>
 
@@ -69,9 +70,23 @@ BOOL vlad_is_aside(NSWindow *window) { return [window isKindOfClass:VladAside.cl
     self.hidden = YES;
     return self;
 }
+// From what is seen of it: the colour and the dark come and go, never at once.
+static void frame_fade(CALayer *layer, float to, BOOL seen) {
+    if (layer.opacity == to) return;
+    if (seen) {
+        CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        fade.fromValue = @((layer.presentationLayer ?: layer).opacity);
+        fade.duration = 0.16;
+        [layer addAnimation:fade forKey:@"fade"];
+    }
+    layer.opacity = to;
+}
+
 - (void)surround:(NSRect)r within:(NSRect)all dyed:(BOOL)dyed {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    BOOL seen = !self.hidden;
+    NSRect goal = NSIsEmptyRect(self.goal) ? r : self.goal;
     // All of a screen has no outside: its line goes inside, with nothing dyed, and
     // leaves before the picture.
     BOOL whole = self.light && NSContainsRect(r, all);
@@ -89,10 +104,12 @@ BOOL vlad_is_aside(NSWindow *window) { return [window isKindOfClass:VladAside.cl
         each[i].path = path;
         CGPathRelease(path);
     }
-    _shade.hidden = self.light;
-    _dye.hidden = !dyed || whole;
+    frame_fade(_shade, self.light ? 0 : 1, seen);
+    frame_fade(_dye, self.light && NSContainsRect(goal, all) ? 0 : 1, seen);
+    // Before a picture it is gone at once.
+    _dye.hidden = !dyed;
     _tag.hidden = !dyed || self.quiet || !NSIntersectsRect(r, all) || r.size.width < 2 || r.size.height < 2;
-    NSString *said = [NSString stringWithFormat:@"%.0f × %.0f", r.size.width, r.size.height];
+    NSString *said = [NSString stringWithFormat:@"%.0f × %.0f", goal.size.width, goal.size.height];
     _size.string = said;
     CGFloat w = ceil([said sizeWithAttributes:@{NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:11 weight:NSFontWeightMedium]}].width) + 18;
     // Under its corner, or that of what is seen of it here; where there is no
@@ -138,6 +155,18 @@ static CGFloat pick_wheel;
 static NSArray<NSValue *> *(^pick_instead)(NSPoint, uint32_t *, NSRect *);
 void vlad_pick_pretend(NSArray<NSValue *> *(^with)(NSPoint, uint32_t *, NSRect *)) { pick_instead = [with copy]; }
 
+// What is lit, and the way it goes there: see "from one to the next".
+static BOOL pick_lit, pick_light;
+static NSRect pick_goal;
+static double pick_side[4], pick_speed[4];
+static CADisplayLink *pick_link;
+static CFTimeInterval pick_last;
+static void pick_rest(void) {
+    [pick_link invalidate];
+    pick_link = nil;
+    pick_lit = NO;
+}
+
 static void pick_done(NSRect r, uint32_t window) {
     void (^over)(NSRect, uint32_t) = pick_over;
     pick_over = nil;
@@ -150,6 +179,7 @@ void vlad_pick_end(void) {
     if (!pick_panels) return;
     pick_over = nil;
     vlad_parts_end();
+    pick_rest();
     for (id one in pick_watch) {
         [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:one];
         [NSNotificationCenter.defaultCenter removeObserver:one];
@@ -193,7 +223,7 @@ static NSRect pick_all(void) {
 }
 
 // The frame around something of the screen, on each of the screens it is on.
-static void pick_show(NSRect r, BOOL light, BOOL dyed) {
+static void pick_draw(NSRect r, NSRect goal, BOOL light, BOOL dyed) {
     for (VladAside *p in pick_panels) {
         VladPick *view = (VladPick *)p.contentView;
         VladFrame *frame = view.frameOf;
@@ -205,13 +235,76 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
             continue;
         }
         frame.light = light;
+        frame.goal = [view convertRect:[p convertRectFromScreen:goal] fromView:nil];
         frame.quiet = !NSPointInRect(NSEvent.mouseLocation, p.frame);
         [frame surround:[view convertRect:[p convertRectFromScreen:r] fromView:nil] within:view.bounds dyed:dyed];
     }
 }
 
+// ---- from one to the next ----
+
+// What is lit turns into the next one: each side goes on a spring of its own, with
+// no bounce, from where it is and as fast as it was going.
+
+static void pick_sides(NSRect r, double to[4]) { to[0] = NSMinX(r), to[1] = NSMinY(r), to[2] = NSMaxX(r), to[3] = NSMaxY(r); }
+
+@interface VladGlide : NSObject
+@end
+@implementation VladGlide
+- (void)tick:(CADisplayLink *)link {
+    double w = sqrt(420), dt = pick_last ? MIN(link.targetTimestamp - pick_last, 1.0 / 30) : link.duration, e = exp(-w * dt), to[4];
+    pick_last = link.targetTimestamp;
+    pick_sides(pick_goal, to);
+    BOOL still = YES;
+    for (int i = 0; i < 4; i++) {
+        double x = pick_side[i] - to[i], c = pick_speed[i] + w * x;
+        pick_side[i] = to[i] + (x + c * dt) * e;
+        pick_speed[i] = (c - w * (x + c * dt)) * e;
+        if (fabs(pick_side[i] - to[i]) > 0.25 || fabs(pick_speed[i]) > 8) still = NO;
+    }
+    if (still) pick_link.paused = YES;
+    pick_draw(still ? pick_goal : NSMakeRect(pick_side[0], pick_side[1], pick_side[2] - pick_side[0], pick_side[3] - pick_side[1]), pick_goal, pick_light, YES);
+}
+@end
+
+// At once: what is dragged goes with the hand, and nothing moves in a picture.
+static void pick_show(NSRect r, BOOL light, BOOL dyed) {
+    pick_rest();
+    pick_draw(r, r, light, dyed);
+}
+
+static void pick_glide(NSView *on, NSRect r, BOOL light) {
+    if (pick_lit && NSEqualRects(r, pick_goal) && light == pick_light) return;
+    BOOL first = !pick_lit;
+    pick_lit = YES;
+    pick_light = light;
+    pick_goal = r;
+    if (first || vlad_calm()) {
+        pick_sides(r, pick_side);
+        memset(pick_speed, 0, sizeof pick_speed);
+        pick_link.paused = YES;
+        pick_draw(r, r, light, YES);
+        return;
+    }
+    if (!pick_link) {
+        pick_last = 0;
+        pick_link = [on displayLinkWithTarget:[VladGlide new] selector:@selector(tick:)];
+        [pick_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    }
+    if (pick_link.paused) pick_last = 0;
+    pick_link.paused = NO;
+}
+
+// How long what holds the one that is lit waits to take its place: from a section
+// to the next one there is air, and it is not what one is going to.
+static const double PICK_WAIT = 0.14;
+// It is still what a click takes this near of it: see vlad_parts_stays.
+static const CGFloat PICK_GRIP = 9;
+
 @implementation VladPick {
     VladFrame *_frame;
+    // What waits, until it is taken or something else is offered.
+    void (^_waits)(void);
     // From the bottom left of all the screens: what is dragged goes across them.
     NSPoint _from, _to;
     BOOL _held;
@@ -282,7 +375,7 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
         return;
     }
     _around = at;
-    pick_show(at, NO, YES);
+    pick_glide(self, at, NO);
 }
 
 // ---- what is offered ----
@@ -320,22 +413,49 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
     // The pointer has gone somewhere else meanwhile: that is on its way.
     if (parts.count && !NSPointInRect(NSEvent.mouseLocation, parts.lastObject.rectValue)) return;
     NSRect screen = self.window.frame;
-    _parts = parts.count && NSEqualRects(parts.lastObject.rectValue, screen) ? parts : [parts arrayByAddingObject:[NSValue valueWithRect:screen]];
-    _window = window;
-    _around = parts.count ? parts.lastObject.rectValue : NSZeroRect;
-    _first = vlad_parts_first(parts);
-    _part = (NSUInteger)MIN((NSInteger)_parts.count - 1, MAX(0, (NSInteger)_first + pick_more));
-    [self light:YES];
+    NSArray<NSValue *> *all = parts.count && NSEqualRects(parts.lastObject.rectValue, screen) ? parts : [parts arrayByAddingObject:[NSValue valueWithRect:screen]];
+    NSUInteger first = vlad_parts_first(parts), part = (NSUInteger)MIN((NSInteger)all.count - 1, MAX(0, (NSInteger)first + pick_more));
+    __weak VladPick *mine = self;
+    void (^take)(void) = ^{
+        VladPick *me = mine;
+        if (!me) return;
+        me->_waits = nil;
+        me->_parts = all;
+        me->_window = window;
+        me->_around = parts.count ? parts.lastObject.rectValue : NSZeroRect;
+        me->_first = first;
+        me->_part = part;
+        [me light:YES];
+    };
+    NSRect lit = _parts ? self.part : NSZeroRect, next = [self cut:all[part].rectValue];
+    if (_parts && window == _window && vlad_parts_stays(lit, next, NSEvent.mouseLocation)) {
+        _waits = nil;
+    } else if (_parts && window == _window && !NSEqualRects(lit, next) && NSContainsRect(next, lit)) {
+        // Only the first one starts to count: the pointer goes on moving meanwhile.
+        BOOL counts = _waits != nil;
+        _waits = take;
+        if (!counts) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PICK_WAIT * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [mine waited]; });
+    } else {
+        take();
+    }
     // It moved on while that was found out.
     NSPoint now = NSEvent.mouseLocation;
     if (fabs(now.x - p.x) > 2 || fabs(now.y - p.y) > 2) [self offer];
 }
+- (void)waited {
+    if (_waits && pick_over && !pick_windows && !pick_dragging) _waits();
+}
 // On whole points, and on the screens there are.
-- (NSRect)part { return NSIntersectionRect(NSIntegralRect(_parts[_part].rectValue), pick_all()); }
-- (void)light:(BOOL)dyed { pick_show(self.part, YES, dyed); }
+- (NSRect)cut:(NSRect)r { return NSIntersectionRect(NSIntegralRect(r), pick_all()); }
+- (NSRect)part { return [self cut:_parts[_part].rectValue]; }
+- (void)light:(BOOL)dyed {
+    if (dyed) pick_glide(self, self.part, YES);
+    else pick_show(self.part, YES, NO);
+}
 // One more, or one less, of what holds what: it stays so as the pointer moves.
 - (void)grow:(NSInteger)by {
     if (!pick_over || pick_windows || pick_dragging || !_parts.count) return;
+    _waits = nil;
     _part = (NSUInteger)MIN((NSInteger)_parts.count - 1, MAX(0, (NSInteger)_part + by));
     pick_more = (NSInteger)_part - (NSInteger)_first;
     [self light:YES];
@@ -351,6 +471,8 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
 }
 - (void)clear {
     _parts = nil;
+    _waits = nil;
+    pick_rest();
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     for (VladAside *p in pick_panels) ((VladPick *)p.contentView).frameOf.hidden = YES;
@@ -370,6 +492,7 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
 - (void)mouseExited:(NSEvent *)e {
     if (pick_dragging) return;
     _parts = nil;
+    _waits = nil;
     // On another screen, what is there takes the place of this.
     for (VladAside *p in pick_panels) if (p != self.window && NSPointInRect(NSEvent.mouseLocation, p.frame)) return;
     [self clear];
@@ -383,6 +506,9 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
         [self look];
         return;
     }
+    // Off what is lit, the press is on what was about to be.
+    if (_waits && !NSPointInRect(NSEvent.mouseLocation, self.part)) _waits();
+    _waits = nil;
     _from = _to = [self.window convertPointToScreen:e.locationInWindow];
     pick_dragging = YES;
 }
@@ -410,7 +536,7 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
     NSRect r = self.chosen;
     // A click takes what is offered: a window whole, as it is; a part, or the
     // screen, as it is seen.
-    if (_parts && NSPointInRect(NSEvent.mouseLocation, _parts[_part].rectValue)) {
+    if (_parts && NSPointInRect(NSEvent.mouseLocation, NSInsetRect(_parts[_part].rectValue, -PICK_GRIP, -PICK_GRIP))) {
         [self light:NO];
         if (_window && NSEqualRects(_parts[_part].rectValue, _around)) pick_done(_around, _window);
         else pick_done(self.part, 0);

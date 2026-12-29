@@ -88,6 +88,24 @@ static void looks(void) {
     check([[VladMap alloc] initWithImage:NULL size:CGSizeMake(10, 10)] == nil, "with no picture there is nothing to look at");
 }
 
+static void steady(void) {
+    CGImageRef image = drawn(YES);
+    VladMap *map = [[VladMap alloc] initWithImage:image size:CGSizeMake(900, 600)];
+    CGImageRelease(image);
+    // Down a paragraph, on its lines and between them.
+    int told = 0;
+    for (int y = 115; y < 162; y++) {
+        NSArray<NSValue *> *in = [map partsAt:CGPointMake(275, y)];
+        for (NSValue *v in in) if (NSMinY(v.rectValue) > 95 && NSMaxY(v.rectValue) < 190 && NSWidth(v.rectValue) > 430 && NSHeight(v.rectValue) > 44) { told++; break; }
+    }
+    if (told != 47) printf("     %d of 47\n", told);
+    check(told == 47, "between two lines of a paragraph one is still in it");
+    CGRect lit = CGRectMake(100, 100, 200, 60), page = CGRectMake(0, 0, 900, 600);
+    check(vlad_parts_stays(lit, page, CGPointMake(150, 120)) && vlad_parts_stays(lit, page, CGPointMake(150, 165)), "what holds a section does not take its place while one is on it");
+    check(!vlad_parts_stays(lit, page, CGPointMake(150, 200)) && !vlad_parts_stays(page, lit, CGPointMake(150, 120)) && !vlad_parts_stays(lit, CGRectMake(100, 170, 200, 60), CGPointMake(150, 165)),
+        "but it does further out, and what is inside or beside does at once");
+}
+
 static void chains(void) {
     CGRect window = CGRectMake(100, 100, 1000, 800);
     CGPoint p = CGPointMake(300, 300);
@@ -132,6 +150,60 @@ static NSView *start(void) {
     got = NSZeroRect, got_window = 0, times = 0;
     vlad_pick(NO, ^(NSRect r, uint32_t window) { got = r, got_window = window, times++; });
     return under();
+}
+
+static void pump(double seconds) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; }
+// How wide the line of the frame is seen.
+static CGFloat breadth(NSView *v) {
+    for (CALayer *l in v.layer.sublayers) if ([l isKindOfClass:VladFrame.class] && !l.hidden) {
+        for (CAShapeLayer *s in l.sublayers) if ([s isKindOfClass:CAShapeLayer.class] && s.lineWidth == 2 && s.strokeColor) return NSWidth(CGPathGetBoundingBox(s.path)) - 2;
+    }
+    return 0;
+}
+
+// One that is lit turns into the next one, and does not go back and forth.
+static void turning(void) {
+    __block CGFloat side = 200;
+    vlad_pick_pretend(^NSArray<NSValue *> *(NSPoint p, uint32_t *window, NSRect *frame) {
+        *window = 77;
+        // Whole on its screen, wherever the pointer is.
+        NSRect all = NSZeroRect;
+        for (NSScreen *one in NSScreen.screens) if (NSPointInRect(p, one.frame)) all = NSInsetRect(one.frame, 301, 301);
+        CGFloat x = round(MIN(MAX(p.x, NSMinX(all)), NSMaxX(all))), y = round(MIN(MAX(p.y, NSMinY(all)), NSMaxY(all)));
+        NSMutableArray *parts = [NSMutableArray array];
+        for (NSNumber *s in side < 400 ? @[@(side), @400, @600] : @[@400, @600])
+            [parts addObject:at(x - s.doubleValue / 2, y - s.doubleValue / 2, s.doubleValue, s.doubleValue)];
+        *frame = [parts.lastObject rectValue];
+        return parts;
+    });
+    void (^move)(NSView *) = ^(NSView *v) { [v mouseMoved:mouse(NSEventTypeMouseMoved, v, 0, 0)]; };
+    NSView *v = start();
+    if (!v) { check(NO, "the crosshair is on the screen of the pointer"); return; }
+    vlad_sheet_pretend(0, -1);
+    CGFloat small = breadth(v);
+    side = 100;
+    move(v);
+    BOOL jumped = fabs(breadth(v) - small) > 1, between = NO, back = NO;
+    CGFloat last = small;
+    for (int i = 0; i < 60; i++) {
+        pump(0.01);
+        CGFloat now = breadth(v);
+        if (now < small - 2 && now > 102) between = YES;
+        if (now > last + 0.01 || now < 99) back = YES;
+        last = now;
+    }
+    check(!jumped && between && !back && fabs(last - 100) <= 1, "one that is lit turns into the next, with no jump and no bounce");
+    side = 200;
+    v = start();
+    for (int i = 0; i < 6; i++) { side = side == 400 ? 200 : 400; move(v); pump(0.03); }
+    check(fabs(breadth(v) - small) <= 1, "what holds it does not blink as one goes over it");
+    vlad_sheet_pretend(1, -1);
+    side = 100;
+    move(v);
+    check(fabs(breadth(v) - 100) <= 1, "with Reduce Motion it is simply there");
+    vlad_sheet_pretend(-1, -1);
+    vlad_pick_end();
+    vlad_pick_pretend(nil);
 }
 
 static void choosing(void) {
@@ -241,6 +313,8 @@ int main(void) {
         NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
         chains();
         looks();
+        steady();
+        turning();
         choosing();
         printf("%s\n", failed ? "parts: something failed" : "parts: all ok");
     }

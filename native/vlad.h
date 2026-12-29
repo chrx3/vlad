@@ -255,6 +255,9 @@ BOOL vlad_is_aside(NSWindow *window);
 @property BOOL light;
 /// Without its size: another screen, with the rest of it, says it.
 @property BOOL quiet;
+/// Where it is on its way to, if it is: its size is that one's, and the colour
+/// leaves from the start if it is all of a screen.
+@property NSRect goal;
 - (void)surround:(NSRect)r within:(NSRect)all dyed:(BOOL)dyed;
 @end
 void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window));
@@ -272,6 +275,7 @@ void vlad_parts_end(void);
 NSArray<NSValue *> *vlad_parts_chain(NSArray<NSValue *> *frames, CGRect window, CGPoint p);
 /// Which of them is offered first.
 NSUInteger vlad_parts_first(NSArray<NSValue *> *parts);
+BOOL vlad_parts_stays(CGRect lit, CGRect now, CGPoint p);
 /// Where a picture changes, and the parts that tells at a point of it.
 @interface VladMap : NSObject
 - (instancetype)initWithImage:(CGImageRef)image size:(CGSize)size;
