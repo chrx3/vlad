@@ -574,8 +574,9 @@ static void gallery(void) {
         NSWindow *w = at_step(sizes[i / 2], 8, NO);
         if (!w) return;
         NSArray<NSView *> *rows = of_class(w, @"VladTourRow");
-        NSView *on = named(w, i % 2 ? @"Continuar" : @"Continue");
-        free = free && on && !vlad_tour_tried(w) && [[on valueForKey:@"kind"] integerValue] == 0;
+        // The one of the step before has the same name while it fades.
+        NSView *on = [w.contentView valueForKey:@"next"];
+        free = free && [on.accessibilityLabel isEqual:i % 2 ? @"Continuar" : @"Continue"] && !vlad_tour_tried(w) && [[on valueForKey:@"kind"] integerValue] == 0;
         seen = seen && rows.count == 33 && vlad_tour_tools() == 33;
         for (NSView *one in rows) {
             id tool = [one valueForKey:@"tool"];
