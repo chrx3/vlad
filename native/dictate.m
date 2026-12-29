@@ -1,80 +1,45 @@
 // Dictation: what is said to the microphone, turned into words by the speech
-// recognition of macOS, on this Mac and never on a server: without the model of
-// the language here, it does not start. Nothing of the sound is kept. See
-// dictate.blood, which shows the words and pastes them.
+// recognition of macOS, on this Mac and never on a server. The microphone is
+// opened here; the words come from "vlad-ear" (dictate.swift), beside the program.
+// Nothing of the sound is kept. See dictate.blood, which shows the words and
+// pastes them.
 #import <AVFoundation/AVFoundation.h>
 #import <AppKit/AppKit.h>
-#import <Speech/Speech.h>
+#import <fcntl.h>
 
 #import "vlad.h"
 
-// How long the last words are waited for, how long without a new word ends it,
-// and how long ⌃⌥ has to be down to be held to talk, and not pressed.
-static const double LAST = 2.0, SILENCE = 60.0, HOLD = 0.5;
+// How long the last words are waited for with nothing new, how long without a new
+// word ends it, and how long the shortcut has to be down to be held to talk, and
+// not pressed.
+static const double LAST = 15.0, SILENCE = 60.0, HOLD = 0.5;
 
 // All of this is the main thread's. "turn" tells one dictation from the next.
 static uint64_t turn;
 static BOOL on, ending;
 static AVAudioEngine *engine;
-static SFSpeechRecognizer *hearer;
-static SFSpeechAudioBufferRecognitionRequest *request;
-static SFSpeechRecognitionTask *task;
+static NSTask *ear;
+static NSFileHandle *into;
 static NSString *closed = @"", *live = @"";
+static double loaded = -1;
+// When it last heard a word, or something of the model came.
 static double spoke;
 
 // ---- the words ----
 
-// Only letters and figures, in lower case: the marks change as it hears more.
-static NSString *dictate_bare(NSString *text) {
-    NSArray *parts = [text.lowercaseString componentsSeparatedByCharactersInSet:NSCharacterSet.alphanumericCharacterSet.invertedSet];
-    return [parts componentsJoinedByString:@""];
+static NSString *dictate_words(void) {
+    return [[closed stringByAppendingString:live] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 }
 
-static NSString *dictate_both(NSString *a, NSString *b) {
-    if (!a.length) return b;
-    return b.length ? [NSString stringWithFormat:@"%@ %@", a, b] : a;
+// The sound goes to the ear in order and off the thread that records it.
+static dispatch_queue_t dictate_line(void) {
+    static dispatch_queue_t line;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ line = dispatch_queue_create("vlad.dictate", dispatch_queue_attr_make_with_qos_class(NULL, QOS_CLASS_USER_INITIATED, 0)); });
+    return line;
 }
 
-// After a pause the system may start again from nothing, or go on with all that
-// was said. What was closed is kept, and never said twice.
-void vlad_dictate_join(NSString **kept, NSString **now, NSString *heard, BOOL ends) {
-    heard = [heard stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    NSString *bare = dictate_bare(heard), *had = dictate_bare(*kept), *was = dictate_bare(*now);
-    if (!bare.length) return;
-    if (had.length && [bare hasPrefix:had]) {
-        // All of it again, from the start.
-        *kept = @"";
-    } else if (was.length > 12 && bare.length * 2 < was.length && ![was hasPrefix:bare]) {
-        // It started again without closing what it had.
-        *kept = dictate_both(*kept, *now);
-    }
-    *now = heard;
-    if (!ends) return;
-    *kept = dictate_both(*kept, *now);
-    *now = @"";
-}
-
-// The locale to hear with: the language of Vlad as it is spoken where this Mac
-// is, or else another of the same language, of those "ready" has here.
-NSString *vlad_dictate_locale(BOOL spanish, NSString *region, BOOL (^ready)(NSString *)) {
-    NSString *tongue = spanish ? @"es" : @"en";
-    NSMutableArray *tried = [NSMutableArray array];
-    if (region.length) [tried addObject:[NSString stringWithFormat:@"%@-%@", tongue, region]];
-    [tried addObjectsFromArray:spanish ? @[@"es-ES", @"es-MX", @"es-US", @"es-CL", @"es-419"] : @[@"en-US", @"en-GB", @"en-AU", @"en-CA"]];
-    for (NSString *one in tried) if (ready(one)) return one;
-    return nil;
-}
-
-static SFSpeechRecognizer *dictate_hearer(BOOL spanish) {
-    __block SFSpeechRecognizer *found = nil;
-    vlad_dictate_locale(spanish, NSLocale.currentLocale.countryCode, ^BOOL(NSString *name) {
-        SFSpeechRecognizer *one = [[SFSpeechRecognizer alloc] initWithLocale:[NSLocale localeWithLocaleIdentifier:name]];
-        if (!one.supportsOnDeviceRecognition) return NO;
-        found = one;
-        return YES;
-    });
-    return found;
-}
+static void dictate_watch(uint64_t mine);
 
 // ---- the end ----
 
@@ -92,11 +57,10 @@ static void dictate_over(BOOL wanted, uint64_t why) {
     turn++;
     on = ending = NO;
     dictate_quiet();
-    [task cancel];
-    task = nil;
-    request = nil;
-    hearer = nil;
-    closed = dictate_both(closed, live);
+    into = nil;
+    if (ear.running) [ear terminate];
+    ear = nil;
+    closed = dictate_words();
     live = @"";
     BOOL some = wanted && closed.length;
     if (!some) closed = @"";
@@ -107,21 +71,32 @@ static void dictate_over(BOOL wanted, uint64_t why) {
 // No more sound: the last words are still on their way.
 static void dictate_finish(void) {
     if (!on || ending) return;
-    if (!request) {
+    if (!ear) {
         dictate_over(NO, 0);
         return;
     }
     ending = YES;
     dictate_quiet();
-    [request endAudio];
+    // Closed once what was said is written: the ear tells the rest and leaves.
+    NSFileHandle *last = into;
+    into = nil;
+    dispatch_async(dictate_line(), ^{ [last closeAndReturnError:nil]; });
     vlad_tell(VLAD_DICTATE, VLAD_DICTATE_LEVEL, 0);
-    uint64_t mine = turn;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(LAST * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (mine == turn) dictate_over(YES, 0);
-    });
+    spoke = NSProcessInfo.processInfo.systemUptime;
+    dictate_watch(turn);
 }
 
 // ---- hearing ----
+
+// The first channel alone, one sample after the other.
+NSData *vlad_dictate_sound(AVAudioPCMBuffer *buffer) {
+    float *const *all = buffer.floatChannelData;
+    if (!all) return [NSData data];
+    NSMutableData *one = [NSMutableData dataWithLength:buffer.frameLength * sizeof(float)];
+    float *to = one.mutableBytes;
+    for (AVAudioFrameCount i = 0; i < buffer.frameLength; i++) to[i] = all[0][i * buffer.stride];
+    return one;
+}
 
 // From 0 to 100, by ear and not by the numbers: a low voice shows too.
 static uint64_t dictate_level(AVAudioPCMBuffer *buffer) {
@@ -136,50 +111,93 @@ static uint64_t dictate_level(AVAudioPCMBuffer *buffer) {
     return (uint64_t)(fmin(fmax((loud + 50) / 40, 0), 1) * 100);
 }
 
-static void dictate_heard(uint64_t mine, SFSpeechRecognitionResult *result, NSError *error) {
-    if (mine != turn) return;
-    if (result) {
-        NSString *kept = closed, *now = live;
-        vlad_dictate_join(&kept, &now, result.bestTranscription.formattedString, result.isFinal || result.speechRecognitionMetadata != nil);
-        if (![kept isEqualToString:closed] || ![now isEqualToString:live]) {
-            closed = kept;
-            live = now;
-            spoke = NSProcessInfo.processInfo.systemUptime;
-            vlad_tell(VLAD_DICTATE, VLAD_DICTATE_WORDS, 0);
-        }
-    }
-    if (error || result.isFinal) {
-        // 201: Dictation is off in System Settings.
-        BOOL off = [error.domain isEqualToString:@"kLSRErrorDomain"] && error.code == 201;
-        dictate_over(YES, off ? VLAD_DEED_DICTATION_OFF : 0);
-        if (off) [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.Keyboard-Settings.extension"]];
+// One line of the ear: see dictate.swift.
+static void dictate_heard(uint64_t mine, NSDictionary *told) {
+    if (mine != turn || ![told isKindOfClass:NSDictionary.class]) return;
+    double now = NSProcessInfo.processInfo.systemUptime;
+    NSString *kept = told[@"closed"], *guess = told[@"live"], *wrong = told[@"error"];
+    NSNumber *part = told[@"loading"];
+    if (kept && guess) {
+        if ([kept isEqualToString:closed] && [guess isEqualToString:live]) return;
+        closed = kept;
+        live = guess;
+        spoke = now;
+        vlad_tell(VLAD_DICTATE, VLAD_DICTATE_WORDS, 0);
+    } else if (part) {
+        // Only what moves counts as life: a download that is stuck ends too.
+        if (part.doubleValue != loaded) spoke = now;
+        loaded = part.doubleValue;
+        vlad_tell(VLAD_DICTATE, VLAD_DICTATE_LOADING, (uint64_t)(fmin(fmax(loaded, 0), 1) * 100));
+    } else if (wrong) {
+        dictate_over(YES, [wrong isEqualToString:@"model"] ? VLAD_DEED_NO_MODEL : [wrong isEqualToString:@"sound"] ? VLAD_DEED_NO_SOUND : VLAD_DEED_NO_VOICE);
+    } else if (told[@"done"]) {
+        dictate_over(YES, 0);
     }
 }
 
-// Ends it if nobody has spoken for long: a microphone is never left open.
+// Ends it if nobody has spoken for long, as a microphone is never left open, and
+// gives up on the last words if they do not come.
 static void dictate_watch(uint64_t mine) {
-    double left = spoke + SILENCE - NSProcessInfo.processInfo.systemUptime;
+    double left = spoke + (ending ? LAST : SILENCE) - NSProcessInfo.processInfo.systemUptime;
     if (left <= 0) {
-        dictate_finish();
+        if (ending) dictate_over(YES, 0);
+        else dictate_finish();
         return;
     }
+    BOOL last = ending;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((left + 0.1) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (mine == turn && !ending) dictate_watch(mine);
+        if (mine == turn && last == ending) dictate_watch(mine);
     });
+}
+
+// Opens the ear: "line" gets each thing it tells, on the main thread, and nil when
+// it has left. What it returns takes the sound; nil if it could not be opened.
+NSFileHandle *vlad_dictate_ear(NSString *path, BOOL spanish, NSTask **opened, void (^line)(NSDictionary *)) {
+    NSTask *task = [NSTask new];
+    NSPipe *in = [NSPipe pipe], *out = [NSPipe pipe];
+    task.executableURL = [NSURL fileURLWithPath:path];
+    task.arguments = @[spanish ? @"es" : @"en"];
+    task.standardInput = in;
+    task.standardOutput = out;
+    task.standardError = NSFileHandle.fileHandleWithNullDevice;
+    if (![task launchAndReturnError:nil]) return nil;
+    // It may leave before all is written: that is an error here, not a signal.
+    fcntl(in.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1);
+    NSFileHandle *from = out.fileHandleForReading;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSMutableData *rest = [NSMutableData data];
+        NSData *end = [NSData dataWithBytes:"\n" length:1];
+        for (;;) {
+            @autoreleasepool {
+                NSData *some = [from availableData];
+                if (!some.length) break;
+                [rest appendData:some];
+                for (NSRange at; (at = [rest rangeOfData:end options:0 range:NSMakeRange(0, rest.length)]).length;) {
+                    id told = [NSJSONSerialization JSONObjectWithData:[rest subdataWithRange:NSMakeRange(0, at.location)] options:0 error:nil];
+                    [rest replaceBytesInRange:NSMakeRange(0, NSMaxRange(at)) withBytes:NULL length:0];
+                    if (told) dispatch_async(dispatch_get_main_queue(), ^{ line(told); });
+                }
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ line(nil); });
+    });
+    *opened = task;
+    return in.fileHandleForWriting;
 }
 
 static void dictate_listen(BOOL spanish) {
     uint64_t mine = turn;
-    hearer = dictate_hearer(spanish);
-    if (!hearer) {
+    NSString *path = [NSBundle.mainBundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"vlad-ear"];
+    NSTask *opened = nil;
+    into = vlad_dictate_ear(path, spanish, &opened, ^(NSDictionary *told) {
+        if (told) dictate_heard(mine, told);
+        else if (mine == turn) dictate_over(YES, VLAD_DEED_NO_VOICE);
+    });
+    if (!into) {
         dictate_over(YES, VLAD_DEED_NO_VOICE);
         return;
     }
-    request = [SFSpeechAudioBufferRecognitionRequest new];
-    request.requiresOnDeviceRecognition = YES;
-    request.shouldReportPartialResults = YES;
-    request.addsPunctuation = YES;
-    request.taskHint = SFSpeechRecognitionTaskHintDictation;
+    ear = opened;
     engine = [AVAudioEngine new];
     AVAudioInputNode *input = engine.inputNode;
     AVAudioFormat *format = [input outputFormatForBus:0];
@@ -189,11 +207,14 @@ static void dictate_listen(BOOL spanish) {
         return;
     }
     // The tap runs on a thread of the sound: it only touches what is its own.
-    SFSpeechAudioBufferRecognitionRequest *into = request;
+    NSFileHandle *to = into;
+    uint32_t rate = (uint32_t)format.sampleRate;
+    dispatch_async(dictate_line(), ^{ [to writeData:[NSData dataWithBytes:&rate length:4] error:nil]; });
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations" // The new one is only in macOS 27.
     [input installTapOnBus:0 bufferSize:2048 format:format block:^(AVAudioPCMBuffer *buffer, AVAudioTime *when) {
-        [into appendAudioPCMBuffer:buffer];
+        NSData *sound = vlad_dictate_sound(buffer);
+        dispatch_async(dictate_line(), ^{ [to writeData:sound error:nil]; });
         uint64_t level = dictate_level(buffer);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (mine == turn && !ending) vlad_tell(VLAD_DICTATE, VLAD_DICTATE_LEVEL, level);
@@ -205,9 +226,6 @@ static void dictate_listen(BOOL spanish) {
         dictate_over(YES, VLAD_DEED_NO_SOUND);
         return;
     }
-    task = [hearer recognitionTaskWithRequest:request resultHandler:^(SFSpeechRecognitionResult *result, NSError *error) {
-        dispatch_async(dispatch_get_main_queue(), ^{ dictate_heard(mine, result, error); });
-    }];
     spoke = NSProcessInfo.processInfo.systemUptime;
     dictate_watch(mine);
     // Another microphone, or none: what was said so far is kept.
@@ -219,14 +237,9 @@ static void dictate_listen(BOOL spanish) {
     vlad_tell(VLAD_DICTATE, VLAD_DICTATE_ON, 0);
 }
 
-// ---- the permissions ----
+// ---- the permission ----
 
-static void dictate_refused(NSString *pane) {
-    dictate_over(YES, VLAD_DEED_NO_EAR);
-    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:[@"x-apple.systempreferences:com.apple.preference.security?" stringByAppendingString:pane]]];
-}
-
-// Asks for what has not been asked, one after the other, and then listens.
+// Asks for the microphone if it has not been asked for, and then listens.
 static void dictate_allowed(uint64_t mine, BOOL spanish) {
     if (mine != turn || !on) return;
     AVAuthorizationStatus ear = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
@@ -237,18 +250,8 @@ static void dictate_allowed(uint64_t mine, BOOL spanish) {
         return;
     }
     if (ear != AVAuthorizationStatusAuthorized) {
-        dictate_refused(@"Privacy_Microphone");
-        return;
-    }
-    SFSpeechRecognizerAuthorizationStatus words = SFSpeechRecognizer.authorizationStatus;
-    if (words == SFSpeechRecognizerAuthorizationStatusNotDetermined) {
-        [SFSpeechRecognizer requestAuthorization:^(SFSpeechRecognizerAuthorizationStatus status) {
-            dispatch_async(dispatch_get_main_queue(), ^{ dictate_allowed(mine, spanish); });
-        }];
-        return;
-    }
-    if (words != SFSpeechRecognizerAuthorizationStatusAuthorized) {
-        dictate_refused(@"Privacy_SpeechRecognition");
+        dictate_over(YES, VLAD_DEED_NO_EAR);
+        [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"]];
         return;
     }
     dictate_listen(spanish);
@@ -265,8 +268,8 @@ static BOOL dictate_held(void) {
 static void dictate_hold(uint64_t mine, double since) {
     if (mine != turn || ending) return;
     if (!dictate_held()) {
-        // With no request a permission is being asked for.
-        if (request && NSProcessInfo.processInfo.systemUptime - since >= HOLD) dictate_finish();
+        // With no ear the permission is being asked for.
+        if (ear && NSProcessInfo.processInfo.systemUptime - since >= HOLD) dictate_finish();
         return;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.04 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ dictate_hold(mine, since); });
@@ -282,11 +285,11 @@ uint64_t vlad_dictate(uint64_t what, uint64_t spanish) {
             return 1;
         }
         if (!what) return 1;
-        NSDictionary *info = NSBundle.mainBundle.infoDictionary;
-        if (!info[@"NSMicrophoneUsageDescription"] || !info[@"NSSpeechRecognitionUsageDescription"]) return 0;
+        if (!NSBundle.mainBundle.infoDictionary[@"NSMicrophoneUsageDescription"]) return 0;
         uint64_t mine = ++turn;
         on = YES;
         closed = live = @"";
+        loaded = -1;
         dictate_hold(mine, NSProcessInfo.processInfo.systemUptime);
         dictate_allowed(mine, spanish != 0);
         return 1;
@@ -297,7 +300,7 @@ uint64_t vlad_dictate(uint64_t what, uint64_t spanish) {
 // or not.
 uint64_t vlad_dictate_text(uint8_t *out, size_t cap) {
     @autoreleasepool {
-        NSData *text = [dictate_both(closed, live) dataUsingEncoding:NSUTF8StringEncoding];
+        NSData *text = [dictate_words() dataUsingEncoding:NSUTF8StringEncoding];
         if (text.length && text.length <= cap) memcpy(out, text.bytes, text.length);
         return text.length;
     }

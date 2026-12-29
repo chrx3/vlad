@@ -1255,14 +1255,17 @@ picture that hangs from the notch (§15) and the frozen screen (§19).
 - Esc drops it, and is only taken from the other apps while it listens.
   **[test]** It also ends after 60 s without a new word, or if the microphone
   changes: one is never left open.
-- The system recognizes the speech **on this Mac**. If the model of the language
-  is not here it does not start and says where to add it, rather than send the
-  voice to a server. The sound is not kept.
+- The system recognizes the speech **on this Mac**, with Siri and Dictation on or
+  off. The first time, macOS downloads the model of the language: the island says
+  how much of it is here, and what is said meanwhile is not lost. The voice never
+  goes to a server and the sound is not kept.
 - It hears the language of the interface, as it is spoken where this Mac is if
-  that is ready. After a pause no word is lost nor told twice. **[test]**
-  (`tools/check_dictate.m`)
-- The microphone and the speech recognition are asked for the first time it is
-  used, never before.
+  macOS has that. No word is lost between the microphone and the text.
+  **[test]** (`tools/check_dictate.m`)
+- The recognition is a program of its own, `native/dictate.swift`, since only
+  Swift reaches it. It is open while one dictates, and its memory leaves with it.
+- The microphone is asked for the first time it is used, never before, and it is
+  the only permission.
 
 ## Where it comes from
 

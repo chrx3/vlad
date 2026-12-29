@@ -331,7 +331,7 @@ Un TIFF de varias páginas da una imagen por página, en una carpeta, como un PD
 ## Compilar
 
 Está escrito en [Blood](https://github.com/anomalyco/blood), con Objective-C en
-`native/` para el vidrio y lo que es propio de macOS. Con Blood en `~/.blood` y las
+`native/` para el vidrio y lo que es propio de macOS, y un archivo de Swift para el dictado. Con Blood en `~/.blood` y las
 herramientas de Xcode:
 
 ```sh

@@ -12,13 +12,14 @@ const DICTATE_WORDS: u64 = 2u64
 const DICTATE_LEVEL: u64 = 3u64
 const DICTATE_DONE: u64 = 4u64
 const DICTATE_NONE: u64 = 5u64
+const DICTATE_LOADING: u64 = 6u64
 
 // How it can go wrong: see "deed_words".
 const DEED_NOT_HEARD: u64 = 50u64
 const DEED_NO_EAR: u64 = 51u64
 const DEED_NO_VOICE: u64 = 52u64
 const DEED_NO_SOUND: u64 = 53u64
-const DEED_DICTATION_OFF: u64 = 54u64
+const DEED_NO_MODEL: u64 = 54u64
 
 /// Its shortcut, and Esc while it listens.
 pub const DICTATE_KEY: u32 = 5u32
@@ -45,6 +46,8 @@ pub struct Dictate {
     /// They changed, and they are all there.
     fresh: bool = false
     done: bool = false
+    /// How much of the model of the language macOS has downloaded, from 0 to 100.
+    loading: Option<u64> = .None
     /// How loud the voice is, from 0 to 1.
     loud: f32 = 0.0
     voice: Spring = Spring {}
@@ -66,10 +69,14 @@ pub fn dictate_heard(mut s: State, how: u64, value: u64) {
         s.dictate.shown = true
         s.dictate.words = ""
         s.dictate.done = false
+        s.dictate.loading = .None
         s.dictate.loud = 0.0
         if s.mode != Mode.Docked { pulse(mut s) }
     } else if how == DICTATE_WORDS {
         s.dictate.fresh = true
+        s.dictate.loading = .None
+    } else if how == DICTATE_LOADING {
+        s.dictate.loading = .Some(value)
     } else if how == DICTATE_LEVEL {
         s.dictate.loud = clamp01(value.to_f32() / 100.0)
     } else if how == DICTATE_DONE || how == DICTATE_NONE {
@@ -125,6 +132,14 @@ fn dictate_tail(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> str
     "…"
 }
 
+/// What it says before the first word.
+fn dictate_waits(s: State) -> str {
+    match s.dictate.loading {
+        .Some(part) => say(s.tongue, "Speak: getting the voice… ${part}%", "Habla: bajando la voz… ${part} %")
+        .None => say(s.tongue, "Listening… Esc drops it", "Escuchando… Esc descarta")
+    }
+}
+
 /// The voice as four bars, and the last words beside it.
 pub fn dictate_view(s: State, mut v: ui.View<Msg>, x: f32, row: f32, w: f32) {
     let ink = v.style(ui.Style { bg: .Some(veil(0.95)), corners: .Capsule })
@@ -138,7 +153,7 @@ pub fn dictate_view(s: State, mut v: ui.View<Msg>, x: f32, row: f32, w: f32) {
     let font = ui.Font.sized(12.0, ui.FACE_MEDIUM)
     let from = 4.0 * (VOICE_W + VOICE_GAP) + 6.0
     let said = !s.dictate.words.is_empty()
-    let words = if said { dictate_tail(mut v, s.dictate.words, font, w - from) } else { say(s.tongue, "Listening… Esc drops it", "Escuchando… Esc descarta") }
+    let words = if said { dictate_tail(mut v, s.dictate.words, font, w - from) } else { dictate_waits(s) }
     line_at(mut v, "words", x + from, row, words, 12.0, ui.FACE_MEDIUM, if said { 0.95 } else { 0.72 }, SOURCE)
     v.decorative()
 }

@@ -41,7 +41,8 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
     VLAD_DICTATE = 44 };
 // It listens, the words changed, how loud it is (0 to 100), the words are ready
 // to be pasted, and it ended with none.
-enum { VLAD_DICTATE_ON = 1, VLAD_DICTATE_WORDS = 2, VLAD_DICTATE_LEVEL = 3, VLAD_DICTATE_DONE = 4, VLAD_DICTATE_NONE = 5 };
+enum { VLAD_DICTATE_ON = 1, VLAD_DICTATE_WORDS = 2, VLAD_DICTATE_LEVEL = 3, VLAD_DICTATE_DONE = 4, VLAD_DICTATE_NONE = 5,
+    VLAD_DICTATE_LOADING = 6 };
 // What is told of one, as a thousand times this and a number; and with it, until
 // when the Mac is kept awake, 0 until it is let go. As in deeds.blood.
 enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DEED_NO_VOLUME = 4,
@@ -58,7 +59,7 @@ enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DE
     // Of quitting apps: see quit.m.
     VLAD_DEED_STILL_OPEN = 40, VLAD_DEED_APP_GONE = 41,
     // Of dictation: see dictate.m.
-    VLAD_DEED_NOT_HEARD = 50, VLAD_DEED_NO_EAR = 51, VLAD_DEED_NO_VOICE = 52, VLAD_DEED_NO_SOUND = 53, VLAD_DEED_DICTATION_OFF = 54 };
+    VLAD_DEED_NOT_HEARD = 50, VLAD_DEED_NO_EAR = 51, VLAD_DEED_NO_VOICE = 52, VLAD_DEED_NO_SOUND = 53, VLAD_DEED_NO_MODEL = 54 };
 // Out, with its version as one number; none newer; nobody answered; how much of it
 // is here, of 100; it could not be; only by hand, and its page is open; and that
 // this one is the new one.
@@ -528,12 +529,13 @@ NSString *vlad_lift_opened(void);
 NSString *vlad_lift_toasted(void);
 NSPasteboardItem *vlad_lift_carried(void);
 
+@class AVAudioPCMBuffer;
 // dictate.m: 0 drops the dictation, 1 starts or ends it; and the words so far.
 // The rest is for tools/check_dictate.m.
 uint64_t vlad_dictate(uint64_t what, uint64_t spanish);
 uint64_t vlad_dictate_text(uint8_t *out, size_t cap);
-void vlad_dictate_join(NSString **kept, NSString **now, NSString *heard, BOOL ends);
-NSString *vlad_dictate_locale(BOOL spanish, NSString *region, BOOL (^ready)(NSString *));
+NSFileHandle *vlad_dictate_ear(NSString *path, BOOL spanish, NSTask **opened, void (^line)(NSDictionary *told));
+NSData *vlad_dictate_sound(AVAudioPCMBuffer *buffer);
 
 // meeting.m: the calendar. "do" 1 asks for it, 2 opens where it is allowed and 3
 // shows an event. The rest is for tools/check_meeting.m.

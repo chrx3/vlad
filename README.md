@@ -327,8 +327,8 @@ A TIFF of several pages gives one image per page, in a folder, as a PDF does.
 ## Build
 
 About three quarters of Vlad are [Blood](https://github.com/anomalyco/blood). The rest is
-Objective-C, in `native/`, for the glass and everything specific to macOS. GitHub does not
-know Blood yet, so its language bar leaves it out. With Blood in `~/.blood` and the
+Objective-C, in `native/`, for the glass and everything specific to macOS, but for one file
+of Swift that dictation needs. GitHub does not know Blood yet, so its language bar leaves it out. With Blood in `~/.blood` and the
 Xcode tools:
 
 ```sh

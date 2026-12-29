@@ -22,7 +22,7 @@ frameworks="-framework AppKit -framework QuartzCore -framework CoreText -framewo
     -framework PDFKit -framework AVFoundation -framework CoreMedia -framework CoreVideo
     -framework CoreServices -framework Quartz -framework QuickLookThumbnailing -framework Carbon
     -framework NaturalLanguage -framework Security -framework CoreAudio
-    -framework AudioToolbox -framework IOKit -framework EventKit -framework Speech -lz"
+    -framework AudioToolbox -framework IOKit -framework EventKit -lz"
 clang -fobjc-arc -Inative tools/check_clips.m native/*.m -o "$work/check" $frameworks
 VLAD_HOME="$work/history" VLAD_BOARD="vlad-check-$$" "$work/check"
 clang -fobjc-arc -Inative tools/check_beat.m native/*.m -o "$work/beat" $frameworks
@@ -52,9 +52,10 @@ clang -fobjc-arc -Inative tools/check_timer.m native/*.m -o "$work/timer" $frame
 # The calendar: events and a permission of its own, never those of this Mac.
 clang -fobjc-arc -Inative tools/check_meeting.m native/*.m -o "$work/meeting" $frameworks
 "$work/meeting"
-# Dictation: how the words are put together. It never listens.
+# Dictation: a voice made there goes in and its words come out. It never listens.
 clang -fobjc-arc -Inative tools/check_dictate.m native/*.m -o "$work/dictate" $frameworks
-"$work/dictate"
+swiftc -parse-as-library -O -target arm64-apple-macos26.0 native/dictate.swift -o "$work/vlad-ear"
+VLAD_EAR="$work/vlad-ear" "$work/dictate"
 # What improves an image, by itself and from the menu of a card.
 clang -fobjc-arc -Inative tools/check_polish.m native/*.m -o "$work/polish" $frameworks
 mkdir "$work/polished"

@@ -25,6 +25,8 @@ fi
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp build/vlad "$app/Contents/MacOS/Vlad"
+# The ear of dictation, apart: it is the only thing in Swift (see the file).
+swiftc -parse-as-library -O -target arm64-apple-macos26.0 native/dictate.swift -o "$app/Contents/MacOS/vlad-ear"
 cp tools/Vlad.icns "$app/Contents/Resources/Vlad.icns"
 cp -R sounds "$app/Contents/Resources/sounds"
 cp LICENSE-UNICODE "$app/Contents/Resources/LICENSE-UNICODE"
@@ -52,7 +54,6 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>NSDocumentsFolderUsageDescription</key><string>To save the images you copy, show what you search for and convert files in Documents.</string>
     <key>NSDownloadsFolderUsageDescription</key><string>To save the images you copy, show what you search for and convert files in Downloads.</string>
     <key>NSMicrophoneUsageDescription</key><string>To write what you say, when you dictate. The sound is not kept.</string>
-    <key>NSSpeechRecognitionUsageDescription</key><string>To turn what you dictate into words, on this Mac.</string>
     <key>NSCalendarsFullAccessUsageDescription</key><string>To show your next meeting and what you have today and tomorrow, when you ask for your schedule.</string>
     <key>NSAppleEventsUsageDescription</key><string>To convert Word and PowerPoint files to PDF with Pages and Keynote, to switch light and dark, and to restart, shut down or log out, when you choose that.</string>
 </dict>
@@ -67,7 +68,6 @@ cat > "$app/Contents/Resources/en.lproj/InfoPlist.strings" <<STRINGS
 "NSDocumentsFolderUsageDescription" = "To save the images you copy, show what you search for and convert files in Documents.";
 "NSDownloadsFolderUsageDescription" = "To save the images you copy, show what you search for and convert files in Downloads.";
 "NSMicrophoneUsageDescription" = "To write what you say, when you dictate. The sound is not kept.";
-"NSSpeechRecognitionUsageDescription" = "To turn what you dictate into words, on this Mac.";
 "NSCalendarsFullAccessUsageDescription" = "To show your next meeting and what you have today and tomorrow, when you ask for your schedule.";
 "NSAppleEventsUsageDescription" = "To convert Word and PowerPoint files to PDF with Pages and Keynote, to switch light and dark, and to restart, shut down or log out, when you choose that.";
 STRINGS
@@ -76,11 +76,11 @@ cat > "$app/Contents/Resources/es.lproj/InfoPlist.strings" <<STRINGS
 "NSDocumentsFolderUsageDescription" = "Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en Documentos.";
 "NSDownloadsFolderUsageDescription" = "Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en Descargas.";
 "NSMicrophoneUsageDescription" = "Para escribir lo que dices, cuando dictas. El sonido no se guarda.";
-"NSSpeechRecognitionUsageDescription" = "Para convertir en palabras lo que dictas, en este Mac.";
 "NSCalendarsFullAccessUsageDescription" = "Para mostrar tu próxima reunión y lo que tienes hoy y mañana, cuando pides tu agenda.";
 "NSAppleEventsUsageDescription" = "Para convertir archivos de Word y PowerPoint a PDF con Pages y Keynote, cambiar entre modo claro y oscuro, y reiniciar, apagar o cerrar sesión, cuando tú lo eliges.";
 STRINGS
 
+codesign --force --sign "${VLAD_SIGN:--}" --identifier com.chrsx3.vlad.ear "$app/Contents/MacOS/vlad-ear"
 codesign --force --sign "${VLAD_SIGN:--}" "$app"
 
 plutil -lint "$app/Contents/Info.plist" "$app/Contents/Resources/en.lproj/InfoPlist.strings" \

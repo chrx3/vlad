@@ -87,6 +87,24 @@ test "what was said is pasted once, when all of it is there" {
 
 test "what goes wrong is said in words" {
     for t in [Tongue.English, Tongue.Spanish] {
-        for deed in [DEED_NOT_HEARD, DEED_NO_EAR, DEED_NO_VOICE, DEED_NO_SOUND, DEED_DICTATION_OFF] { assert !deed_words(t, SAID_DEED + deed * 1000u64).is_empty() }
+        for deed in [DEED_NOT_HEARD, DEED_NO_EAR, DEED_NO_VOICE, DEED_NO_SOUND, DEED_NO_MODEL] { assert !deed_words(t, SAID_DEED + deed * 1000u64).is_empty() }
+    }
+}
+
+/// The first time macOS downloads the model of the language, and it says so until
+/// there are words.
+test "dictation says how much of the voice is here" {
+    for t in [Tongue.English, Tongue.Spanish] {
+        let s = State { mode: Mode.Docked, tongue: t }
+        dictated(mut s, DICTATE_ON)
+        let listening = dictate_waits(s)
+        dictated(mut s, DICTATE_LOADING, 40u64)
+        assert dictate_waits(s) != listening && dictate_waits(s).contains("40")
+        dictated(mut s, DICTATE_WORDS)
+        assert dictate_waits(s) == listening
+        dictated(mut s, DICTATE_LOADING, 90u64)
+        dictated(mut s, DICTATE_NONE)
+        dictated(mut s, DICTATE_ON)
+        assert dictate_waits(s) == listening
     }
 }
