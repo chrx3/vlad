@@ -67,6 +67,8 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
     let t = s.tongue
     let out: Vec<Action> = []
     let opens = if h.kind == MacKind.Running { "xmark.circle" } else if h.kind == MacKind.Command { "play" } else if h.kind == MacKind.Web { "magnifyingglass" } else if copies_text(h.kind) { "doc.on.doc" } else { "arrow.up.forward.app" }
+    // A process says what can be done with it: see process.blood.
+    if about_process(h) { return proc_actions(t, h) }
     out.push(action(ACT_MAC_OPEN, quick_word(t, h), "⏎", opens))
     if is_file(h.kind) {
         out.push(action(ACT_MAC_REVEAL, say(t, "Show in Finder", "Mostrar en el Finder"), "⌘⏎", "folder"))
@@ -97,7 +99,7 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
     if h.other.starts_with(OWN) { out.push(action(ACT_QUICK_DELETE, say(t, "Delete Shortcut", "Borrar atajo"), "", "trash")) }
     // A row about making a shortcut is not one to come back to.
     for (code, words, icon) in timer_more(t, h) { out.push(action(code, words.clone(), "", icon.clone())) }
-    if can_keep(h.kind) && !about_quicks(h) && !about_snippets(h) && !about_notes(h) && !about_timers(h) && !about_meeting(h) {
+    if can_keep(h.kind) && !about_quicks(h) && !about_snippets(h) && !about_notes(h) && !about_timers(h) && !about_meeting(h) && !proc_of_it(h) {
         let alias = alias_of(s, h.key)
         if is_starred(s, h.key) {
             out.push(action(ACT_MAC_STAR, say(t, "Remove from Favorites", "Quitar de favoritos"), "⌘⇧F", "star.slash"))

@@ -173,6 +173,7 @@ Type and press Enter:
 | Search Menu Items | Lists the menus of the app in front; Enter runs one. Asks for Accessibility |
 | The name of one of your Apple Shortcuts | Runs it in the background; ⌘K also opens it in Shortcuts |
 | `quit chrome`, `quit`, `quit all` | Asks the app to quit, lists the open ones, or quits them all (twice). ⌘K forces one, asking twice |
+| `processes`, `processes node`, `port 3000`, `ports` | Lists your processes by processor use, or says who listens on a port. Enter ends one, asking twice (an app in the Dock is asked to quit); if it stays after 5 s it can be forced. ⌘K copies its number or path. What is part of macOS only shows |
 | Lock Screen, Turn Off Display, Sleep, Clipboard History, Vlad Settings | Runs it |
 | A shortcut and words: `gh vlad`, `yt lofi` | Searches them on that site |
 | Anything else | **Use “…” with**, at the end of the list: Google, YouTube, Google Maps, Wikipedia or the Dictionary of your Mac |

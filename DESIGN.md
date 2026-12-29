@@ -934,6 +934,36 @@ checks the ones marked **[test]**; the rest are checked by looking.
   done and it is said to be closed. **[test]** (`tools/check_quit.m`) These rows
   are not learned, favorites nor aliases, except "Quit All Apps". **[test]**
 
+### Processes and ports
+
+- "processes" or "procesos", typed whole, is the command that opens the list in
+  the launcher: the user's processes, the busiest first, each with its app's icon
+  if it has one, "CPU 38% · 1.2 GB" and at the end its PID. The field filters by
+  name, PID or port; Esc goes back. **[test]**
+- "processes node", "port 3000" and "ports" lead the results with their rows.
+  ":3000" stays with the emoji, and no other query brings a process. **[test]**
+- A port says who listens ("node · port 3000"), that nobody uses it, or that
+  another user or macOS has it: what cannot be read is said, not made up.
+  "ports" lists by port and says that those of others are not seen. **[test]**
+  (`tools/check_process.m`)
+- Enter asks twice in the row, like restarting, with "Unsaved changes are lost"
+  beside it, and sends SIGTERM. An app with a place in the Dock is asked to quit
+  as in "Quitting apps" instead. Only one still running after 5 s is offered to
+  be forced, in the row and in ⌘K, asking twice. **[test]**
+- Only the user's own. Never Vlad nor its children; what runs from /System,
+  /usr/libexec, /usr/sbin or /sbin, the Finder, the Dock and their like show
+  but cannot be ended and say "Part of macOS". A process is its number, start
+  and executable, looked at again right before the signal, which never goes to
+  a group. **[test]** (`tools/check_process.m`)
+- ⌘K copies the PID and the path and shows it in the Finder. These rows are not
+  learned, favorites nor aliases. **[test]**
+- They are read with libproc, without running anything, off the main thread,
+  only while such a list is in sight, every 2 s. Arguments are never read, and
+  nothing is written. **[test]** (`tools/check_process.m`)
+- A new reading sorts only while the list is untouched: once the arrows, the
+  pointer, the scroll or a question are on it, rows keep their place and only
+  their figures change. **[test]**
+
 ## 15. Pictures of the screen
 
 - An area or a window, all of it, or only the text of an area: three commands of

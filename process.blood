@@ -1,0 +1,566 @@
+namespace vlad
+
+// The processes of the user in the launcher: "processes" lists those that use
+// the most, "port 3000" says who listens there and "ports" all that listen.
+// native/process.m reads them away from the main thread, only while such a list
+// is in sight, and ends one asked twice in its row (see deeds.blood); an app
+// with a place in the Dock is asked to quit as quit.blood does. Nothing of them
+// is written, learned or logged. All of it is pure but "feed_processes".
+
+/// As in native/vlad.h: they were read again, and what is told of one.
+pub const HEARD_PROCESS: u64 = 47u64
+const PROC_GONE: u64 = 65u64
+const PROC_STILL: u64 = 66u64
+// Of the list of actions.
+pub const ACT_PROC_FORCE: u64 = 93u64
+
+// As in native/process.m: what is known of one, and how it is told to end.
+const PROC_SPARED: u64 = 1u64
+const PROC_ASKED: u64 = 2u64
+const PROC_STUBBORN: u64 = 4u64
+const PROC_TERM: u64 = 0u64
+const PROC_KILL: u64 = 1u64
+const PROC_WATCH: u64 = 2u64
+
+/// The most rows.
+const PROC_SHOWN: u64 = 40u64
+/// The command that opens the list, and what the path of a row starts with.
+const PROC_LIST: str = "proc.list"
+const PROC_ROW: str = "proc:"
+
+// What Enter does with a row, kept as its other name: see "proc_verb".
+const PROC_DO_END: str = "end"
+const PROC_DO_QUIT: str = "quit"
+const PROC_DO_FORCE: str = "force"
+const PROC_DO_WAIT: str = "wait"
+const PROC_DO_NOTHING: str = "none"
+
+pub struct Proc {
+    /// What tells it apart from any other that ever has its number: that number,
+    /// when it started and its executable, with tabs between.
+    who: str
+    pid: u64
+    flags: u64
+    /// Tenths of a percent of one processor, and bytes.
+    cpu: u64
+    mem: u64
+    ports: Vec<u64>
+    /// The bundle it runs from, empty if none.
+    app: str
+    path: str
+    name: str
+}
+
+pub enum ProcOrder {
+    End { how: u64, who: str }
+    Copy { text: str }
+    Reveal { path: str }
+}
+
+pub struct Procs {
+    /// The list is open: the command it came from, what had been typed and
+    /// whether the keys were for the results.
+    on: bool = false
+    over: u64 = 0u64
+    typed: str = ""
+    finding: bool = false
+    /// The native side is reading, and the port it was asked about.
+    held: bool = false
+    asked: u64 = 0u64
+    fresh: bool = false
+    read: bool = false
+    /// In the order they show.
+    list: Vec<Proc> = []
+    /// The port that was asked about and whether something holds it.
+    port: u64 = 0u64
+    taken: bool = false
+    /// What was last read, to lay out again only on a change.
+    said: str = ""
+    orders: Vec<ProcOrder> = []
+}
+
+// ---- what is typed ----
+
+pub struct ProcAsk {
+    /// Who listens there; 0 if no port was said.
+    port: u64 = 0u64
+    /// All that listen.
+    ports: bool = false
+    /// What the name, the number or the port has to hold.
+    words: Vec<str> = []
+}
+
+/// "processes node", "port 3000" or "ports". "processes" alone is the command,
+/// and ":3000" is of the emoji.
+pub fn proc_asked(typed: str) -> Option<ProcAsk> {
+    let words: Vec<str> = [w.clone() for w in fold(typed.trim()).split(" ") if !w.is_empty()]
+    if words.is_empty() { return .None }
+    let first = words[0u64].clone()
+    if first == "puertos" || first == "ports" {
+        return if words.len() == 1u64 { .Some(ProcAsk { ports: true }) } else { .None }
+    }
+    if first == "puerto" || first == "port" {
+        if words.len() != 2u64 || words[1u64].len() > 5u64 || !all_digits(words[1u64]) { return .None }
+        let port = number(words[1u64])
+        return if port > 0u64 && port <= 65535u64 { .Some(ProcAsk { port }) } else { .None }
+    }
+    if (first != "procesos" && first != "processes") || words.len() < 2u64 { return .None }
+    .Some(ProcAsk { words: [words[i].clone() for i in 1u64..words.len()] })
+}
+
+/// In the open list all that is typed filters it, the same phrases too.
+fn proc_filter(typed: str) -> ProcAsk {
+    if proc_asked(typed) is .Some(ask) { return ask }
+    let words: Vec<str> = [w.clone() for w in fold(typed.trim()).split(" ") if !w.is_empty()]
+    ProcAsk { words }
+}
+
+/// Whether it answers a word: its name, its number or a port. Out of the list
+/// only the start of a word of the name counts.
+fn proc_answers(p: Proc, name: str, word: str, listed: bool) -> bool {
+    if all_digits(word) {
+        for port in p.ports { if "${port}" == word { return true } }
+        if "${p.pid}" == word || (listed && "${p.pid}".starts_with(word)) { return true }
+    }
+    if listed { folded_contains(name, word) } else { mac_tier(name, mac_words(word)) >= TIER_WORDS }
+}
+
+/// Which of the list an ask shows, as places in it.
+fn proc_listed(s: State, ask: ProcAsk, listed: bool) -> Vec<u64> {
+    let out: Vec<u64> = []
+    if ask.port > 0u64 || ask.ports {
+        // By port, so that nothing moves as the figures change.
+        let keys: Vec<u64> = []
+        for i in 0u64..s.procs.list.len() {
+            let p = s.procs.list[i]
+            if p.ports.is_empty() { continue }
+            let low = 65536u64
+            let has = false
+            for port in p.ports {
+                if port < low { low = port }
+                if port == ask.port { has = true }
+            }
+            if ask.ports || has { keys.push(low * 100000u64 + i) }
+        }
+        keys.sort()
+        for k in keys { if out.len() < PROC_SHOWN { out.push(k % 100000u64) } }
+        return out
+    }
+    for i in 0u64..s.procs.list.len() {
+        if out.len() == PROC_SHOWN { break }
+        let name = proc_name(s, s.procs.list[i])
+        let has = true
+        for word in ask.words { if !proc_answers(s.procs.list[i], name, word, listed) { has = false } }
+        if has { out.push(i) }
+    }
+    out
+}
+
+// ---- words ----
+
+/// "340 MB" or "1.2 GB", as Activity Monitor counts.
+pub fn proc_size(t: Tongue, bytes: u64) -> str {
+    let mb = (bytes + 524288u64) / 1048576u64
+    if mb < 1000u64 { return "${mb} MB" }
+    let tenths = (mb * 10u64 + 512u64) / 1024u64
+    let whole = tenths / 10u64
+    let rest = tenths % 10u64
+    say(t, "${whole}.${rest} GB", "${whole},${rest} GB")
+}
+
+/// "CPU 38% · 1.2 GB".
+pub fn proc_figures(t: Tongue, cpu: u64, mem: u64) -> str {
+    let percent = (cpu + 5u64) / 10u64
+    let size = proc_size(t, mem)
+    say(t, "CPU ${percent}% · ${size}", "CPU ${percent} % · ${size}")
+}
+
+/// The open app with a place in the Dock that it is, if it is one.
+fn proc_app(s: State, pid: u64) -> Option<u64> {
+    for i in 0u64..s.quit.apps.len() { if s.quit.apps[i].who.starts_with("${pid}\t") { return .Some(i) } }
+    .None
+}
+
+fn proc_name(s: State, p: Proc) -> str { if proc_app(s, p.pid) is .Some(i) { s.quit.apps[i].name.clone() } else { p.name.clone() } }
+
+// ---- the rows ----
+
+fn proc_key(who: str) -> u64 { mac_key("vlad:proc:${who}") }
+
+/// A row of a process.
+pub fn about_process(h: MacHit) -> bool { h.kind == MacKind.Command && h.path.starts_with(PROC_ROW) }
+
+/// That, or the command of the list: none is learned, a favorite nor an alias.
+pub fn proc_of_it(h: MacHit) -> bool { about_process(h) || (h.kind == MacKind.Command && h.path == PROC_LIST) }
+
+fn proc_find(s: State, h: MacHit) -> Option<u64> {
+    for i in 0u64..s.procs.list.len() { if "${PROC_ROW}${s.procs.list[i].who}" == h.path { return .Some(i) } }
+    .None
+}
+
+fn add_process(mut s: State, i: u64, ask: ProcAsk) -> u64 {
+    let t = s.tongue
+    let who = s.procs.list[i].who.clone()
+    let flags = s.procs.list[i].flags
+    let spared = flags & PROC_SPARED != 0u64
+    let name = proc_name(s, s.procs.list[i])
+    let app = s.procs.list[i].app.clone()
+    let what = if spared { PROC_DO_NOTHING }
+        else if flags & PROC_STUBBORN != 0u64 { PROC_DO_FORCE }
+        else if flags & PROC_ASKED != 0u64 { PROC_DO_WAIT }
+        else if proc_app(s, s.procs.list[i].pid) is .Some(_) { PROC_DO_QUIT }
+        else { PROC_DO_END }
+    let about: Vec<str> = []
+    if ask.port > 0u64 {
+        let port = ask.port
+        about.push(say(t, "port ${port}", "puerto ${port}"))
+    } else if ask.ports {
+        let all = std.text.join(["${port}" for port in s.procs.list[i].ports], ", ")
+        about.push(if s.procs.list[i].ports.len() > 1u64 { say(t, "ports ${all}", "puertos ${all}") } else { say(t, "port ${all}", "puerto ${all}") })
+    }
+    if spared { about.push(say(t, "Part of macOS", "Del sistema")) }
+    else if what == PROC_DO_FORCE { about.push(say(t, "Still running", "Sigue abierto")) }
+    else if what == PROC_DO_WAIT { about.push(say(t, "Quitting…", "Terminando…")) }
+    about.push(proc_figures(t, s.procs.list[i].cpu, s.procs.list[i].mem))
+    let key = proc_key(who)
+    let said = std.text.join(about, " · ")
+    // A second choice is asked in its row, which does not move.
+    if s.deeds.armed == key && !spared {
+        // The picture of a name with emoji would not follow.
+        let bare = has_emoji(name)
+        name = if what == PROC_DO_FORCE {
+            if bare { say(t, "Press Enter again to force quit", "Enter otra vez para forzar el cierre") }
+            else { say(t, "Press Enter again to force quit ${name}", "Enter otra vez para forzar ${name}") }
+        } else if bare { say(t, "Press Enter again to quit", "Enter otra vez para terminar") }
+            else { say(t, "Press Enter again to quit ${name}", "Enter otra vez para terminar ${name}") }
+        said = say(t, "Unsaved changes are lost", "Se pierde lo que no guardaste")
+    }
+    add_own(mut s, MacHit {
+        key, kind: MacKind.Command, name, other: what.clone(), path: "${PROC_ROW}${who}"
+        icon: if !app.is_empty() { app } else if spared { "symbol:gearshape" } else { "symbol:terminal" }, about: said
+    })
+}
+
+/// The command, only for its whole name: a word on the way to another thing
+/// does not bring it.
+pub fn add_processes(mut s: State, typed: str) {
+    let small = fold(typed.trim())
+    if small != "procesos" && small != "processes" { return }
+    let t = s.tongue
+    let _ = add_own(mut s, MacHit {
+        key: mac_key("vlad:${PROC_LIST}"), kind: MacKind.Command, name: say(t, "Processes", "Procesos"), other: say(t, "Procesos", "Processes")
+        path: PROC_LIST.clone(), icon: "symbol:cpu", about: say(t, "Yours, the busiest first", "Los tuyos, primero los que más gastan")
+    })
+}
+
+/// The heads and rows of an ask. False if there is nothing to say of it.
+fn proc_put(mut s: State, ask: ProcAsk, listed: bool, mut y: f32) -> bool {
+    if !s.procs.read { return false }
+    let t = s.tongue
+    let found = proc_listed(s, ask, listed)
+    if ask.port > 0u64 {
+        let port = ask.port
+        if found.is_empty() {
+            // Until the answer is of this port nothing is said of it.
+            if s.procs.port != port { return false }
+            put_head(mut s, if s.procs.taken { say(t, "Port ${port} is taken by another user or by macOS", "El puerto ${port} lo usa otro usuario o el sistema") }
+                else { say(t, "Nobody is using port ${port}", "Nadie usa el puerto ${port}") }, mut y)
+            return true
+        }
+        put_head(mut s, say(t, "Port ${port}", "Puerto ${port}"), mut y)
+    } else if ask.ports {
+        put_head(mut s, if found.is_empty() { say(t, "No process of yours is listening", "Ningún proceso tuyo está escuchando") } else { say(t, "Listening Ports", "Puertos en escucha") }, mut y)
+    } else {
+        if found.is_empty() { return false }
+        put_head(mut s, say(t, "Processes · Busiest First", "Procesos · los que más gastan"), mut y)
+    }
+    for i in found {
+        let at = add_process(mut s, i, ask)
+        put_row(mut s, at, mut y)
+    }
+    if ask.ports { put_head(mut s, say(t, "Those of other users can't be seen", "Los de otros usuarios no se pueden ver"), mut y) }
+    true
+}
+
+/// The rows of the open list.
+pub fn proc_compose(mut s: State) -> f32 {
+    let y: f32 = 4.0
+    let ask = proc_filter(s.query)
+    if proc_put(mut s, ask, true, mut y) { y } else { 0.0 }
+}
+
+/// Among the results of the launcher, on top, for what asks for processes by
+/// name. True if it put something.
+pub fn proc_lead(mut s: State, typed: str, mut y: f32) -> bool {
+    let .Some(ask) = proc_asked(typed) else { return false }
+    proc_put(mut s, ask, false, mut y)
+}
+
+/// What the middle says when the open list has no row.
+pub fn proc_empty(s: State) -> (str, str) {
+    let t = s.tongue
+    if !s.procs.read { (say(t, "Reading processes…", "Leyendo los procesos…"), "") }
+    else { (say(t, "No Such Process", "Ningún proceso así"), say(t, "Try a name, a PID or a port.", "Prueba con un nombre, un PID o un puerto.")) }
+}
+
+/// What Enter does with a row.
+pub fn proc_verb(t: Tongue, h: MacHit) -> str {
+    if h.path == PROC_LIST { say(t, "Open", "Abrir") }
+    else if h.other == PROC_DO_QUIT { say(t, "Quit", "Cerrar") }
+    else if h.other == PROC_DO_FORCE { say(t, "Force Quit", "Forzar") }
+    else if h.other == PROC_DO_END { say(t, "Quit Process", "Terminar") }
+    // Part of macOS, or already asked: there is nothing to run.
+    else { "" }
+}
+
+fn proc_pid_of(h: MacHit) -> str {
+    let who = h.path[PROC_ROW.len()..h.path.len()].clone()
+    let out = who.split("\t")[0u64].clone()
+    out
+}
+
+/// At the end of a row, its number.
+pub fn proc_kind(t: Tongue, h: MacHit) -> str {
+    if h.path == PROC_LIST { return say(t, "Command", "Comando") }
+    "PID ${proc_pid_of(h)}"
+}
+
+/// The lines of the menu of a row. Forcing goes apart, at the end, and what is
+/// part of macOS can only be copied and shown.
+pub fn proc_actions(t: Tongue, h: MacHit) -> Vec<Action> {
+    let out: Vec<Action> = []
+    if h.other == PROC_DO_END || h.other == PROC_DO_QUIT { out.push(action(ACT_MAC_OPEN, proc_verb(t, h), "⏎", "xmark.circle")) }
+    out.push(action(ACT_MAC_COPY, say(t, "Copy PID", "Copiar PID"), "⌘C", "doc.on.doc"))
+    if !h.path.ends_with("\t") {
+        out.push(action(ACT_MAC_PATH, say(t, "Copy Path", "Copiar ruta"), "⌥⌘C", "text.quote"))
+        out.push(action(ACT_MAC_REVEAL, say(t, "Show in Finder", "Mostrar en el Finder"), "⌘⏎", "folder"))
+    }
+    if h.other == PROC_DO_FORCE { out.push(action(ACT_PROC_FORCE, say(t, "Force Quit…", "Forzar cierre…"), "", "xmark.octagon")) }
+    out
+}
+
+pub fn proc_menu(t: Tongue, h: MacHit) -> str {
+    let out = ""
+    for a in proc_actions(t, h) { out.push("${a.code}\t${a.label}\n") }
+    out
+}
+
+pub fn proc_words(t: Tongue, what: u64) -> Option<str> {
+    if what == PROC_GONE { return .Some(say(t, "That process is already gone", "Ese proceso ya no está")) }
+    if what == PROC_STILL { return .Some(say(t, "That process is still running", "Ese proceso sigue abierto")) }
+    .None
+}
+
+// ---- what is done ----
+
+/// The list changed under the field, which now reads "typed", with "key" chosen
+/// or the first.
+fn proc_again(mut s: State, move typed: str, key: u64) {
+    s.query = move typed
+    s.mac.picked = key
+    s.keys.finding = key == 0u64 || s.procs.finding
+    s.scroll_goal = 0.0
+    mac_show(mut s)
+}
+
+/// Out of the list, back to the launcher with its command chosen.
+pub fn proc_back(mut s: State) {
+    s.procs.on = false
+    let typed = s.procs.typed.clone()
+    proc_again(mut s, move typed, s.procs.over)
+}
+
+/// Before a row runs: true if it was one of these.
+pub fn proc_run(mut s: State, i: u64) -> bool {
+    let h = s.mac.hits[i].clone()
+    if !proc_of_it(h) { return false }
+    if h.path == PROC_LIST {
+        s.procs.on = true
+        s.procs.over = h.key
+        s.procs.finding = s.keys.finding
+        s.procs.typed = s.query.clone()
+        proc_again(mut s, "", 0u64)
+        return true
+    }
+    let armed = s.deeds.armed == h.key
+    if h.other == PROC_DO_NOTHING || h.other == PROC_DO_WAIT || (armed && !s.deeds.sure) { return true }
+    let who = h.path[PROC_ROW.len()..h.path.len()].clone()
+    if !armed && h.other == PROC_DO_QUIT && proc_app(s, number(proc_pid_of(h))) is .Some(at) {
+        // As anywhere: the app is asked, and can ask to save.
+        s.deeds.ran = h.key
+        s.quit.orders.push(QuitOrder { who: s.quit.apps[at].who.clone(), force: false })
+        s.procs.orders.push(.End { how: PROC_WATCH, who: move who })
+        quit_leave(mut s)
+        return true
+    }
+    if !armed {
+        deed_arm(mut s, h.key)
+        return true
+    }
+    s.deeds.armed = 0u64
+    s.deeds.ran = h.key
+    s.procs.orders.push(.End { how: if h.other == PROC_DO_FORCE { PROC_KILL } else { PROC_TERM }, who: move who })
+    mac_show(mut s)
+    true
+}
+
+/// "Force Quit…" of the menu only asks.
+pub fn proc_force(mut s: State, key: u64) {
+    if mac_row_of(s, key) is .Some(_) { deed_arm(mut s, key) }
+}
+
+/// Its number, or with "path" where it is, to the clipboard. False for any row
+/// that is not of a process.
+pub fn proc_copy(mut s: State, key: u64, path: bool, mut cmds: ui.Cmds<Msg>) -> bool {
+    let .Some(i) = mac_hit(s, key) else { return false }
+    if !about_process(s.mac.hits[i]) { return false }
+    let .Some(at) = proc_find(s, s.mac.hits[i]) else { return true }
+    let text = if path { s.procs.list[at].path.clone() } else { "${s.procs.list[at].pid}" }
+    if text.is_empty() { return true }
+    s.procs.orders.push(.Copy { text: move text })
+    s.copied = key
+    s.said = SAID_COPIED
+    cmds.after(std.time.millis(1100), Msg.Forget)
+    true
+}
+
+/// Shows its executable, or its app, in the Finder. False for any other row.
+pub fn proc_reveal(mut s: State, key: u64) -> bool {
+    let .Some(i) = mac_hit(s, key) else { return false }
+    if !about_process(s.mac.hits[i]) { return false }
+    let .Some(at) = proc_find(s, s.mac.hits[i]) else { return true }
+    let app = s.procs.list[at].app.clone()
+    let path = if app.is_empty() { s.procs.list[at].path.clone() } else { app }
+    if path.is_empty() { return true }
+    s.procs.orders.push(.Reveal { path: move path })
+    drop_keys(mut s)
+    set_open(mut s, false)
+    true
+}
+
+// ---- what is read ----
+
+fn proc_one(f: Vec<str>) -> Proc {
+    Proc {
+        who: "${f[0u64]}\t${f[1u64]}\t${f[7u64]}", pid: number(f[0u64]), flags: number(f[2u64]), cpu: number(f[3u64]), mem: number(f[4u64])
+        ports: [number(port) for port in f[5u64].split(",") if !port.is_empty()], app: f[6u64].clone(), path: f[7u64].clone(), name: f[8u64].clone()
+    }
+}
+
+/// Whether the person has been at the list: then nothing changes its place.
+fn proc_touched(s: State) -> bool { !s.keys.finding || s.hover || s.scroll_goal > 4.0 || s.actions.on || s.deeds.armed != 0u64 }
+
+/// The busiest first.
+fn proc_sorted(list: Vec<Proc>) -> Vec<Proc> {
+    let keys: Vec<u64> = []
+    let n = if list.len() > 9999u64 { 9999u64 } else { list.len() }
+    for i in 0u64..n {
+        let mb = list[i].mem / 1048576u64
+        keys.push(list[i].cpu * 100000000000u64 + (if mb > 9999999u64 { 9999999u64 } else { mb }) * 10000u64 + (9999u64 - i))
+    }
+    keys.sort()
+    let out: Vec<Proc> = []
+    let i = keys.len()
+    while i > 0u64 {
+        i -= 1u64
+        out.push(list[9999u64 - keys[i] % 10000u64].clone())
+    }
+    out
+}
+
+/// Takes in what was read: a first line with the port asked about and whether it
+/// is taken, and then one per process. Lays out again on a change, and says so.
+pub fn proc_read(mut s: State, text: str) -> bool {
+    let lines = text.split("\n")
+    if lines.is_empty() { return false }
+    let first = lines[0u64].split("\t")
+    if first.len() != 3u64 || first[0u64] != "1" { return false }
+    if s.procs.read && text == s.procs.said { return false }
+    let next: Vec<Proc> = []
+    for i in 1u64..lines.len() {
+        let f = lines[i].split("\t")
+        if f.len() != 9u64 || number(f[0u64]) <= 1u64 || f[8u64].is_empty() { continue }
+        next.push(proc_one(f))
+    }
+    if s.procs.read && proc_touched(s) {
+        // Those there keep their place, with their figures of now; one being
+        // asked about or spoken of stays even if it has gone.
+        let kept: Vec<Proc> = []
+        for old in s.procs.list {
+            let here = false
+            for n in next {
+                if n.who == old.who {
+                    kept.push(n.clone())
+                    here = true
+                    break
+                }
+            }
+            let key = proc_key(old.who)
+            if !here && (s.deeds.armed == key || s.copied == key) { kept.push(old.clone()) }
+        }
+        for n in proc_sorted(next) {
+            let had = false
+            for k in kept { if k.who == n.who { had = true } }
+            if !had { kept.push(n.clone()) }
+        }
+        s.procs.list = move kept
+    } else {
+        s.procs.list = proc_sorted(next)
+    }
+    s.procs.port = number(first[1u64])
+    s.procs.taken = first[2u64] == "1"
+    s.procs.read = true
+    s.procs.said = text.clone()
+    mac_show(mut s)
+    true
+}
+
+/// The port to read with, if some list of processes is in sight.
+pub fn proc_wanted(s: State) -> Option<u64> {
+    if !s.launch || !s.want_open || s.reached.on || s.meet.on { return .None }
+    if s.procs.on { return .Some(proc_filter(s.query).port) }
+    if proc_asked(s.query) is .Some(ask) { .Some(ask.port) } else { .None }
+}
+
+/// Lets go of what was read.
+pub fn proc_drop(mut s: State) {
+    s.procs.list = []
+    s.procs.read = false
+    s.procs.said = ""
+    s.procs.held = false
+    s.procs.fresh = false
+}
+
+/// Does what was asked of the native side, and reads while a list is in sight.
+/// Says whether there is something new to draw.
+pub fn feed_processes(mut s: State) -> bool needs { Native } {
+    for order in std.mem.replace(mut s.procs.orders, []) {
+        match order {
+            .End { how, who } => { let _ = Native.process_end(how, std.bytes.of_str(who)) }
+            .Copy { text } => { let _ = Native.put(kind_code(Kind.Text), std.bytes.of_str(text)) }
+            .Reveal { path } => { let _ = Native.reveal(std.bytes.of_str(path), std.bytes.of_str("")) }
+        }
+    }
+    let .Some(port) = proc_wanted(s) else {
+        if !s.launch || !s.want_open { s.procs.on = false }
+        if !s.procs.held { return false }
+        let _ = Native.process_stop()
+        proc_drop(mut s)
+        // What it showed goes with what it was asked by.
+        if s.launch && s.want_open { mac_show(mut s) }
+        return s.want_open
+    }
+    if !s.procs.held || port != s.procs.asked {
+        let _ = Native.process_watch(port)
+        s.procs.held = true
+        s.procs.asked = port
+    }
+    if !std.mem.replace(mut s.procs.fresh, false) { return false }
+    let none: Vec<u8> = []
+    let n = Native.process_take(mut none.items.slice_mut(0u64, 0u64))
+    if n == 0u64 { return false }
+    let buf = std.Vec.with_capacity<u8>(n)
+    for _i in 0u64..n { buf.push(0u8) }
+    if Native.process_take(mut buf.items.slice_mut(0u64, n)) != n { return false }
+    proc_read(mut s, std.text.from_utf8_lossy(buf.view_of()))
+}

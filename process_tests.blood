@@ -1,0 +1,301 @@
+namespace vlad
+
+// The processes in the launcher, with made-up ones: what brings them, their
+// order and what each key does. Nothing is read from the Mac and nothing is
+// ever signaled here.
+
+const PROC_MB: u64 = 1048576u64
+
+/// One as the native side writes it.
+fn proc_line(pid: u64, cpu: u64, mb: u64, ports: str, name: str, flags: u64 = 0u64, path: str = "", app: str = "") -> str {
+    let at = if path.is_empty() { "/opt/homebrew/bin/${name}" } else { path.clone() }
+    "${pid}\t1000\t${flags}\t${cpu}\t${mb * PROC_MB}\t${ports}\t${app}\t${at}\t${name}\n"
+}
+
+fn proc_some() -> str {
+    "${proc_line(4101u64, 30u64, 90u64, "3000,9229", "node")}${proc_line(4102u64, 381u64, 1229u64, "", "render")}${proc_line(4103u64, 2u64, 45u64, "6379", "redis-server")}${proc_line(4104u64, 120u64, 300u64, "", "indexer", 1u64, "/usr/libexec/indexer")}"
+}
+
+/// What the native side hands over.
+fn proc_heard(mut d: Desk, lines: str, port: u64 = 0u64, taken: bool = false) {
+    let _ = proc_read(mut d.s, "1\t${port}\t${if taken { 1u64 } else { 0u64 }}\n${lines}")
+    show_it(mut d)
+}
+
+fn proc_typed(text: str, lines: str = "", port: u64 = 0u64, taken: bool = false) -> Desk {
+    let d = launched(0u64)
+    types(mut d, text)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    proc_heard(mut d, if lines.is_empty() { proc_some() } else { lines }, port, taken)
+    d
+}
+
+/// The list, opened from its command.
+fn proc_opened() -> Desk {
+    let d = launched(0u64)
+    types(mut d, "processes")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    show_it(mut d)
+    press(mut d, ui.KeyIn.Enter)
+    proc_heard(mut d, proc_some())
+    d
+}
+
+fn proc_names(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in s.mac.rows { if about_process(s.mac.hits[r.hit]) { out.push(s.mac.hits[r.hit].name.clone()) } }
+    out
+}
+
+fn proc_heads(s: State) -> Vec<str> { [h.text.clone() for h in s.mac.heads] }
+
+fn proc_about(s: State, i: u64) -> str { s.mac.hits[s.mac.rows[i].hit].about.clone() }
+
+fn proc_sent(s: State) -> str {
+    let out = ""
+    for o in s.procs.orders {
+        match o {
+            .End { how, who } => out.push("end ${how} ${who.split("\t")[0u64]};")
+            .Copy { text } => out.push("copy ${text};")
+            .Reveal { path } => out.push("reveal ${path};")
+        }
+    }
+    out
+}
+
+fn proc_labels(s: State) -> Vec<str> { [row_name(s, i) for i in 0u64..corner_rows(s).len()] }
+
+test "what asks for processes, and what does not" {
+    for (typed, port) in [("port 3000", 3000u64), ("puerto 80", 80u64), ("  Puerto   65535 ", 65535u64)] {
+        let .Some(ask) = proc_asked(typed) else { assert false; return }
+        assert ask.port == port && !ask.ports
+    }
+    for typed in ["ports", "puertos", "Puertos "] {
+        let .Some(ask) = proc_asked(typed) else { assert false; return }
+        assert ask.ports && ask.port == 0u64
+    }
+    let .Some(ask) = proc_asked("Processes Node") else { assert false; return }
+    assert ask.words == ["node"]
+    for typed in [":3000", "puerto montt", "port 0", "port 70000", "port 123456", "port 30 00", "puertos de chile", "port", "procesos", "processes", "proceso de compra", "portal 80", "3000"] {
+        assert proc_asked(typed) is .None
+    }
+}
+
+test "an ordinary query and an empty field show nothing of processes" {
+    for typed in ["puerto montt", "proceso de compra", "procesos de compra", ":3000", "proces", "note"] {
+        let d = proc_typed(typed)
+        assert proc_names(d.s).is_empty()
+        for r in d.s.mac.rows { assert d.s.mac.hits[r.hit].path != "proc.list" }
+    }
+    let d = launched(0u64)
+    proc_heard(mut d, proc_some())
+    assert proc_names(d.s).is_empty() && d.s.mac.rows.len() == 3u64 + 12u64 && proc_wanted(d.s) is .None
+    types(mut d, "safari")
+    assert proc_wanted(d.s) is .None
+}
+
+test "the command opens the list, busiest first, and Escape goes back" {
+    for (tongue, typed, name) in [(Tongue.English, "processes", "Processes"), (Tongue.Spanish, "procesos", "Procesos")] {
+        let d = launched(0u64)
+        d.s.tongue = tongue
+        types(mut d, typed)
+        launch_answer(mut d.s, MAC_DONE, some_apps())
+        show_it(mut d)
+        assert chosen_name(d.s) == name && proc_wanted(d.s) is .None
+        press(mut d, ui.KeyIn.Enter)
+        assert d.s.procs.on && d.s.query.is_empty() && d.s.want_open && proc_wanted(d.s) is .Some(_)
+        assert d.s.mac.rows.is_empty() && mac_empty(d.s) is .Some(_)
+        proc_heard(mut d, proc_some())
+        assert proc_names(d.s) == ["render", "indexer", "node", "redis-server"]
+        assert chosen_name(d.s) == "render"
+        press(mut d, ui.KeyIn.Escape)
+        assert !d.s.procs.on && d.s.query == typed && chosen_name(d.s) == name && proc_names(d.s).is_empty()
+    }
+}
+
+test "the open list filters by name, number or port" {
+    for (typed, found) in [("red", "redis-server"), ("4101", "node"), ("41 nod", "node"), ("6379", "redis-server"), ("port 9229", "node"), ("ren", "render")] {
+        let d = proc_opened()
+        types(mut d, typed)
+        assert proc_names(d.s) == [found.clone()]
+    }
+    let d = proc_opened()
+    types(mut d, "zzz")
+    let .Some((title, _under)) = mac_empty(d.s) else { assert false; return }
+    assert title == "No Such Process" && proc_names(d.s).is_empty()
+}
+
+test "with one word more the rows lead the results" {
+    let d = proc_typed("processes node")
+    assert row_name(d.s, 0u64) == "node" && chosen_name(d.s) == "node" && proc_names(d.s).len() == 1u64
+    assert proc_heads(d.s)[0u64] == "Processes · Busiest First"
+    assert proc_wanted(d.s) is .Some(_)
+}
+
+test "a port says who listens, nobody, or that it cannot be seen" {
+    let d = proc_typed("port 3000", "", 3000u64, true)
+    assert proc_names(d.s) == ["node"] && proc_about(d.s, 0u64) == "port 3000 · CPU 3% · 90 MB"
+    assert proc_heads(d.s)[0u64] == "Port 3000" && proc_wanted(d.s) is .Some(3000u64)
+    let free = proc_typed("port 8080", "", 8080u64)
+    assert proc_names(free.s).is_empty() && proc_heads(free.s)[0u64] == "Nobody is using port 8080"
+    let other = proc_typed("port 80", "", 80u64, true)
+    assert proc_names(other.s).is_empty() && proc_heads(other.s)[0u64] == "Port 80 is taken by another user or by macOS"
+    // What was read of another port says nothing of this one.
+    let early = proc_typed("port 81", "", 80u64, true)
+    assert !proc_heads(early.s).contains("Nobody is using port 81") && !proc_heads(early.s).contains("Port 81 is taken by another user or by macOS")
+    let e = launched(0u64)
+    e.s.tongue = Tongue.Spanish
+    types(mut e, "puerto 3000")
+    proc_heard(mut e, proc_some(), 3000u64, true)
+    assert proc_about(e.s, 0u64) == "puerto 3000 · CPU 3 % · 90 MB"
+}
+
+test "ports lists all that listen, by port, and says others are not seen" {
+    let d = proc_typed("ports")
+    assert proc_names(d.s) == ["node", "redis-server"]
+    assert proc_about(d.s, 0u64).starts_with("ports 3000, 9229 · ")
+    assert proc_heads(d.s).contains("Listening Ports") && proc_heads(d.s).contains("Those of other users can't be seen")
+}
+
+test "figures are said as each language writes them" {
+    assert proc_figures(Tongue.English, 381u64, 1229u64 * PROC_MB) == "CPU 38% · 1.2 GB"
+    assert proc_figures(Tongue.Spanish, 381u64, 1229u64 * PROC_MB) == "CPU 38 % · 1,2 GB"
+    assert proc_figures(Tongue.Spanish, 1u64, 999u64 * PROC_MB) == "CPU 0 % · 999 MB"
+    assert proc_figures(Tongue.English, 4u64 * 1000u64, 1000u64 * PROC_MB) == "CPU 400% · 1.0 GB"
+    let d = proc_opened()
+    assert quick_kind(Tongue.English, d.s.mac.hits[d.s.mac.rows[0u64].hit]) == "PID 4102"
+    assert mac_spoken(Tongue.English, d.s.mac.hits[d.s.mac.rows[0u64].hit], "", 0u64) == "PID 4102 render, CPU 38% · 1.2 GB"
+}
+
+test "ending one takes two choices, and a held Enter is one" {
+    let d = proc_opened()
+    press(mut d, ui.KeyIn.Enter)
+    assert chosen_name(d.s) == "Press Enter again to quit render" && proc_about(d.s, 0u64) == "Unsaved changes are lost"
+    assert proc_sent(d.s).is_empty()
+    // Held, it is one press: see "deed_key".
+    assert deed_key(true, .Key { key: ui.KeyIn.Enter, repeat: true }, ui.Mods {}) is .Take
+    press(mut d, ui.KeyIn.Enter)
+    assert proc_sent(d.s).is_empty()
+    waited(mut d)
+    press(mut d, ui.KeyIn.Enter)
+    assert proc_sent(d.s) == "end 0 4102;" && d.s.want_open && d.s.deeds.armed == 0u64
+    // Another key takes the question back.
+    let e = proc_opened()
+    press(mut e, ui.KeyIn.Enter)
+    press(mut e, ui.KeyIn.Down)
+    assert e.s.deeds.armed == 0u64 && !proc_names(e.s).contains("Press Enter again to quit render")
+}
+
+test "one asked to end says so, and only then may it be forced, asking again" {
+    let d = proc_opened()
+    command_k(mut d)
+    assert proc_labels(d.s) == ["Quit Process", "Copy PID", "Copy Path", "Show in Finder"]
+    press(mut d, ui.KeyIn.Escape)
+    let asked = proc_line(4102u64, 381u64, 1229u64, "", "render", 2u64)
+    proc_heard(mut d, asked)
+    assert proc_about(d.s, 0u64).starts_with("Quitting… · ")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.deeds.armed == 0u64 && proc_sent(d.s).is_empty()
+    proc_heard(mut d, proc_line(4102u64, 381u64, 1229u64, "", "render", 6u64))
+    assert proc_about(d.s, 0u64).starts_with("Still running · ") && quick_word(Tongue.English, d.s.mac.hits[d.s.mac.rows[0u64].hit]) == "Force Quit"
+    command_k(mut d)
+    assert proc_labels(d.s) == ["Copy PID", "Copy Path", "Show in Finder", "Force Quit…"]
+    press(mut d, ui.KeyIn.Escape)
+    press(mut d, ui.KeyIn.Enter)
+    assert chosen_name(d.s) == "Press Enter again to force quit render" && proc_sent(d.s).is_empty()
+    waited(mut d)
+    press(mut d, ui.KeyIn.Enter)
+    assert proc_sent(d.s) == "end 1 4102;"
+}
+
+test "what is part of macOS shows but cannot be ended" {
+    let d = proc_typed("processes indexer")
+    assert proc_about(d.s, 0u64).starts_with("Part of macOS · ") && quick_word(Tongue.English, d.s.mac.hits[d.s.mac.rows[0u64].hit]).is_empty()
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.deeds.armed == 0u64 && proc_sent(d.s).is_empty() && d.s.want_open
+    command_k(mut d)
+    assert proc_labels(d.s) == ["Copy PID", "Copy Path", "Show in Finder"]
+    let e = launched(0u64)
+    e.s.tongue = Tongue.Spanish
+    types(mut e, "procesos indexer")
+    proc_heard(mut e, proc_some())
+    assert proc_about(e.s, 0u64).starts_with("Del sistema · ")
+}
+
+test "an app with a place in the Dock is asked to quit as anywhere" {
+    let d = launched(0u64)
+    apps_open(mut d, ["4200\t2000\tx.paper\tPaper\t/Applications/Paper.app"])
+    types(mut d, "processes paper")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    proc_heard(mut d, proc_line(4200u64, 50u64, 200u64, "", "Paper", 0u64, "/Applications/Paper.app/Contents/MacOS/Paper", "/Applications/Paper.app"))
+    assert d.s.mac.hits[d.s.mac.rows[0u64].hit].icon == "/Applications/Paper.app"
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open && asked_of(d.s) == [("4200\t2000\tx.paper", false)] && proc_sent(d.s) == "end 2 4200;"
+    assert d.s.habits.is_empty()
+}
+
+test "the number and the path are copied, and the file shown" {
+    let d = proc_opened()
+    command(mut d, ui.KeyIn.Char { ch: 99u32 })
+    assert proc_sent(d.s) == "copy 4102;"
+    event(mut d, .Key { key: ui.KeyIn.Char { ch: 99u32 }, mods: ui.Mods { cmd: true, opt: true } })
+    assert proc_sent(d.s) == "copy 4102;copy /opt/homebrew/bin/render;"
+    command(mut d, ui.KeyIn.Enter)
+    assert proc_sent(d.s).ends_with("reveal /opt/homebrew/bin/render;") && !d.s.want_open
+}
+
+test "nothing moves under the arrows or the pointer, and it sorts again untouched" {
+    let busier = "${proc_line(4101u64, 900u64, 90u64, "3000", "node")}${proc_line(4102u64, 10u64, 1229u64, "", "render")}${proc_line(4104u64, 20u64, 300u64, "", "indexer", 1u64, "/usr/libexec/indexer")}${proc_line(4105u64, 999u64, 10u64, "", "fresh")}"
+    let d = proc_opened()
+    press(mut d, ui.KeyIn.Down)
+    let chosen = chosen_name(d.s)
+    proc_heard(mut d, busier)
+    // Those there stay where they were, with their new figures; the new one last.
+    assert proc_names(d.s) == ["render", "indexer", "node", "fresh"] && chosen == "indexer" && chosen_name(d.s) == chosen
+    assert proc_about(d.s, 0u64).starts_with("CPU 1% · ")
+    let e = proc_opened()
+    e.s.hover = true
+    proc_heard(mut e, busier)
+    assert proc_names(e.s) == ["render", "indexer", "node", "fresh"]
+    let f = proc_opened()
+    proc_heard(mut f, busier)
+    assert proc_names(f.s) == ["fresh", "node", "indexer", "render"] && chosen_name(f.s) == "fresh"
+    // One asked about stays though it has gone.
+    let g = proc_opened()
+    press(mut g, ui.KeyIn.Enter)
+    proc_heard(mut g, proc_line(4101u64, 1u64, 90u64, "", "node"))
+    assert proc_names(g.s)[0u64] == "Press Enter again to quit render"
+}
+
+test "it is read only while a list is in sight, and let go" {
+    let d = proc_opened()
+    assert d.s.procs.read && proc_wanted(d.s) is .Some(_)
+    press(mut d, ui.KeyIn.Escape)
+    press(mut d, ui.KeyIn.Escape)
+    assert proc_wanted(d.s) is .None
+    proc_drop(mut d.s)
+    assert d.s.procs.list.is_empty() && !d.s.procs.read
+}
+
+test "a process is not learned, a favorite nor an alias" {
+    let d = proc_opened()
+    let h = d.s.mac.hits[d.s.mac.rows[0u64].hit].clone()
+    launch_learn(mut d.s, d.s.mac.rows[0u64].hit)
+    assert d.s.habits.is_empty()
+    for a in actions_of(d.s, h) { assert a.code != ACT_MAC_STAR && a.code != ACT_MAC_ALIAS }
+}
+
+test "what comes of it is said on its row or on the notch" {
+    assert deed_words(Tongue.English, SAID_DEED + 65000u64) == "That process is already gone"
+    assert deed_words(Tongue.Spanish, SAID_DEED + 66000u64) == "Ese proceso sigue abierto"
+    let d = proc_opened()
+    press(mut d, ui.KeyIn.Enter)
+    waited(mut d)
+    press(mut d, ui.KeyIn.Enter)
+    news(mut d, 65u64, 0u64)
+    let key = d.s.deeds.ran
+    assert d.s.copied == key
+    // Its row stays while it says it.
+    proc_heard(mut d, proc_line(4101u64, 1u64, 90u64, "", "node"))
+    assert proc_names(d.s).contains("render")
+}

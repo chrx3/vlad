@@ -693,6 +693,7 @@ pub fn mac_top(s: State) -> f32 { s.mosaic.h - s.mac.h }
 pub fn mac_empty(s: State) -> Option<(str, str)> {
     if s.launch && s.reached.on { return .Some(reach_empty(s)) }
     if s.launch && s.meet.on { return .Some(meet_empty(s)) }
+    if s.launch && s.procs.on { return .Some(proc_empty(s)) }
     if s.launch && glyph_asked(s.query) is .Some(_) { return .Some((say(s.tongue, "No Emoji or Symbol", "Ningún emoji ni símbolo"), say(s.tongue, "Try another word.", "Prueba con otra palabra."))) }
     // There is always something to do in the launcher, once it has looked.
     if s.launch { return .Some((searching_words(s.tongue), "")) }
@@ -889,6 +890,7 @@ pub fn mac_open(mut s: State, key: u64) {
 }
 
 pub fn mac_reveal(mut s: State, key: u64) {
+    if proc_reveal(mut s, key) { return }
     let .Some(i) = mac_hit(s, key) else { return }
     if !is_file(s.mac.hits[i].kind) { return }
     launch_learn(mut s, i)
@@ -908,6 +910,8 @@ pub fn mac_copy(mut s: State, key: u64, path: bool, mut cmds: ui.Cmds<Msg>) {
     let kind = s.mac.hits[i].kind
     // Of a meeting, the link of its call.
     if !path && meet_copy(mut s, key, mut cmds) { return }
+    // Of a process, its number or its path.
+    if proc_copy(mut s, key, path, mut cmds) { return }
     if kind == MacKind.Command || kind == MacKind.Setting || kind == MacKind.Running || (path && !is_file(kind)) { return }
     // A snippet is filled in as it goes: see snippets.blood.
     if kind == MacKind.Snippet {
@@ -973,6 +977,7 @@ pub fn mac_chosen(mut s: State, key: u64, code: u64, mut cmds: ui.Cmds<Msg>) {
     else if code == ACT_QUICK_DELETE { drop_quick(mut s, key) }
     else if code == ACT_TIMER_ADD || (code >= ACT_REMIND_TEN && code <= ACT_REMIND_DAY) { timer_row_act(mut s, key, code) }
     else if code == ACT_MEETING_COPY || code == ACT_MEETING_CALENDAR { meet_act(mut s, key, code, mut cmds) }
+    else if code == ACT_PROC_FORCE { proc_force(mut s, key) }
 }
 
 // ---- what a row says ----

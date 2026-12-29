@@ -147,7 +147,7 @@ pub fn deed_ask(mut s: State) {
     for i in 0u64..s.mac.hits.len() {
         if s.mac.hits[i].key != s.deeds.armed { continue }
         // A note asks in its own words: see notes.blood.
-        if s.mac.hits[i].kind == MacKind.Note || quit_asking(mut s, i) { continue }
+        if s.mac.hits[i].kind == MacKind.Note || about_process(s.mac.hits[i]) || quit_asking(mut s, i) { continue }
         let code = s.mac.hits[i].path.clone()
         s.mac.hits[i].name = if code == "restart" { say(t, "Press Enter again to restart", "Enter otra vez para reiniciar") }
             else if code == "shutdown" { say(t, "Press Enter again to shut down", "Enter otra vez para apagar") }
@@ -277,6 +277,7 @@ pub fn deed_words(t: Tongue, said: u64) -> str {
     let what = a / 1000u64
     let n = a % 1000u64
     if quit_words(t, what) is .Some(words) { return words }
+    if proc_words(t, what) is .Some(words) { return words }
     match what {
         DEED_VOLUME => say(t, "Volume ${n}%", "Volumen al ${n} %")
         DEED_MUTED => say(t, "Sound muted", "Sonido silenciado")

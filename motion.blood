@@ -139,6 +139,7 @@ pub struct State {
     reached: Reach = Reach {}
     recipes: Recipes = Recipes {}
     meet: Meetings = Meetings {}
+    procs: Procs = Procs {}
     /// What is being dictated: see dictate.blood.
     dictate: Dictate = Dictate {}
     quit: Quit = Quit {}

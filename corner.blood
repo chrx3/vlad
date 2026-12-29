@@ -33,7 +33,7 @@ pub const CORNER_ENDS: u64 = 2u64
 
 pub fn corner_group(code: u64) -> u64 {
     if code == ACT_MAC_STAR || code == ACT_MAC_UP || code == ACT_MAC_DOWN || code == ACT_MAC_ALIAS || code == ACT_MAC_UNALIAS || code == ACT_NOTE_PIN { CORNER_KEEPS }
-    else if code == ACT_QUIT || code == ACT_QUIT_FORCE || code == ACT_SNIPPET_DROP || code == ACT_NOTE_DROP || code == ACT_QUICK_DELETE { CORNER_ENDS }
+    else if code == ACT_QUIT || code == ACT_QUIT_FORCE || code == ACT_PROC_FORCE || code == ACT_SNIPPET_DROP || code == ACT_NOTE_DROP || code == ACT_QUICK_DELETE { CORNER_ENDS }
     else { CORNER_DOES }
 }
 
@@ -352,7 +352,10 @@ pub fn corner_field(s: State, mut v: ui.View<Msg>, b: Pane) {
         v.col("was-at", place_at(spot.search_x, spot.search_y)) { mut v =>
             v.row("was", ui.Box { style: was, w: .Fixed(spot.search_w), h: .Fixed(spot.search_h), align: .Center, pad: ui.Insets { left: 40.0, top: 0.0, right: 10.0, bottom: 0.0 } }) { mut v =>
                 v.decorative()
-                if s.query.is_empty() { label(mut v, "t", say(s.tongue, "Search apps, files and copies", "Busca apps, archivos y copias"), 17.0, ui.FACE_REGULAR, 0.5) }
+                if s.query.is_empty() {
+                    let empty = if s.procs.on { say(s.tongue, "Name, PID or port", "Nombre, PID o puerto") } else { say(s.tongue, "Search apps, files and copies", "Busca apps, archivos y copias") }
+                    label(mut v, "t", empty, 17.0, ui.FACE_REGULAR, 0.5)
+                }
                 else { label(mut v, "t", s.query, 17.0, ui.FACE_REGULAR, 1.0) }
             }
         }
