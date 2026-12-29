@@ -61,6 +61,46 @@ static CGImageRef two(size_t w, size_t h) CF_RETURNS_RETAINED {
 // Where each one is, from the top left, in parts of the picture.
 static const CGPoint FOX = {0.21, 0.62}, BEAR = {0.74, 0.62}, FIELD = {0.5, 0.1};
 
+// Eight scenes with no air between them on a plain page: as a whole, a single thing.
+static const int ACROSS = 4, DOWN = 2;
+static const CGFloat AIR = 0.08;
+static CGImageRef collage(void) CF_RETURNS_RETAINED {
+    const size_t side = 700, w = ACROSS * side / (1 - 2 * AIR), h = DOWN * side / (1 - 2 * AIR);
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
+    CGColorSpaceRelease(space);
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:c flipped:NO];
+    [[NSColor colorWithWhite:0.95 alpha:1] set];
+    NSRectFill(NSMakeRect(0, 0, w, h));
+    void (^block)(CGFloat, CGFloat, CGFloat, CGFloat, NSColor *) = ^(CGFloat x, CGFloat y, CGFloat w, CGFloat h, NSColor *of) {
+        [of set];
+        NSRectFill(NSMakeRect(x, y, w, h));
+    };
+    NSColor *(^hue)(double, double, double) = ^(double h, double s, double b) { return [NSColor colorWithHue:fmod(h, 1) saturation:s brightness:b alpha:1]; };
+    for (int i = 0; i < ACROSS * DOWN; i++) {
+        CGFloat x = AIR * w + i % ACROSS * side, y = AIR * h + i / ACROSS * side;
+        // A sky, a house and a floor, all of blocks, no two alike.
+        for (int v = 0; v < 14; v++) for (int u = 0; u < 14; u++) {
+            double grain = 0.05 * ((u * 7 + v * 5) % 4);
+            BOOL house = v > 5 && u > 7 - i % 3 && v < 12;
+            block(x + u * 50, y + v * 50, 50, 50, v < 6 ? hue(0.08 + i * 0.13, 0.4, 0.45 + grain) : house ? hue(0.97 + i * 0.1, 0.7, 0.5 + grain) : hue(0.55 + i * 0.05, 0.35, 0.75 + grain));
+        }
+        // Who stands in the middle: legs, a body, two arms, a head and its hair.
+        block(x + 290, y + 110, 120, 130, hue(0.62, 0.9, 0.7));
+        block(x + 270, y + 240, 160, 170, hue(0.06, 0.85, 0.95));
+        block(x + 235, y + 250, 35, 150, hue(0.06, 0.85, 0.85));
+        block(x + 430, y + 250, 35, 150, hue(0.06, 0.85, 0.85));
+        block(x + 280, y + 410, 140, 130, hue(0.08, 0.35, 0.95));
+        block(x + 270, y + 510, 160, 50, hue(0.05, 0.6, 0.25));
+        block(x + 310, y + 455, 25, 25, hue(0.6, 0.8, 0.8));
+        block(x + 370, y + 455, 25, 25, hue(0.6, 0.8, 0.8));
+    }
+    NSGraphicsContext.currentContext = nil;
+    CGImageRef image = CGBitmapContextCreateImage(c);
+    CGContextRelease(c);
+    return image;
+}
+
 static NSString *write_jpeg(CGImageRef image, NSString *path) {
     NSData *data = vlad_encoded(@[(__bridge id)image], UTTypeJPEG.identifier,
         @{(id)kCGImagePropertyDPIWidth: @144, (id)kCGImagePropertyDPIHeight: @144, (id)kCGImageDestinationLossyCompressionQuality: @0.9});
@@ -452,6 +492,34 @@ int main(void) {
         [carried releaseGlobally];
 
         expect(said(VLAD_LIFT_DRAGGED) && [heard.lastObject intValue] == VLAD_LIFT_DONE, @"who holds the picture hears it leave, and then that it is over");
+
+        // A collage, where all of it stands out as one.
+        CGImageRef many = collage();
+        NSString *album = write_jpeg(many, [work stringByAppendingPathComponent:@"collage.jpg"]);
+        int apart = 0;
+        for (int i = 0; i < ACROSS * DOWN; i++) {
+            CGPoint at = CGPointMake(AIR + (1 - 2 * AIR) * (i % ACROSS + 0.5) / ACROSS, AIR + (1 - 2 * AIR) * (i / ACROSS + 0.52) / DOWN);
+            press(NULL, album, at);
+            if (!resolved() || !said(VLAD_LIFT_UP)) continue;
+            NSRect one = vlad_lift_subject();
+            apart += one.size.width < shown.size.width / ACROSS && one.size.height < shown.size.height / DOWN;
+            if (!i) picture(shots, @"lift-9-collage", many, 3);
+            send_event(mouse(NSEventTypeLeftMouseUp, on(at)));
+            if (i) {
+                key(@"\e", 53);
+                continue;
+            }
+            key(@"c", 8);
+            until(30, ^{ return (BOOL)(vlad_lift_current() == nil); });
+            CGImageRef cut = opened([board dataForType:NSPasteboardTypePNG]);
+            // Drawn 230 wide and 450 tall.
+            size_t w = cut ? CGImageGetWidth(cut) : 0, h = cut ? CGImageGetHeight(cut) : 0;
+            expect(w > 180 && w < 300 && h > 380 && h < 520 && alpha_at(cut, 0, 0) == 0, [NSString stringWithFormat:@"of a collage, only what was held is copied (%zu × %zu)", w, h]);
+            if (cut) CGImageRelease(cut);
+        }
+        printf("     %d of %d of a collage apart\n", apart, ACROSS * DOWN);
+        expect(apart >= ACROSS * DOWN - 1, @"what is held in a collage comes away, and not all of it");
+        CGImageRelease(many);
 
         // A small photo on a whole screen of text, where nothing stands out as a whole.
         CGImageRef page = screenful(small);

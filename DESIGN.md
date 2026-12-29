@@ -1357,6 +1357,10 @@ picture that hangs from the notch (§15) and the frozen screen (§19).
   if there is none. **[test]**
 - On a whole screen a photo is too small to stand out: what is around the press
   is looked at by itself. **[test]**
+- A subject has not the straight sides of a picture. When all that comes away has
+  them, as with a collage or a busy drawing, what is under the press is looked at
+  from nearer and nearer, and what comes out the same at several distances is what
+  lifts. **[test]** Only if nothing does, all of it.
 - What hangs from the notch waits while something of it is up, and goes in once
   that is copied, searched, saved or dragged; put back, it hangs again. The
   frozen screen goes then too, and gets out of the way of a drag. **[test]**

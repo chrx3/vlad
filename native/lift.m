@@ -20,6 +20,11 @@ enum { SEEN = 1536, MARGIN = 48 };
 // times NEAR is looked at around the press: a small photo on it is not seen among
 // all the rest. Of one that shows nothing as a whole, this part of it.
 static const double AROUND = 60, PART = 0.45;
+// A collage or a busy drawing is taken whole, as if it were the subject. Then it
+// is looked at closer and closer, each time this much of the last, and what comes
+// out the same this many times, or nearly, is what is there.
+static const double CLOSER = 0.87, SAME = 0.88;
+enum { LOOKS = 12, SURE = 2, CLOSE = 4096 };
 // How much what lifts grows.
 static const CGFloat GROWN = 1.03;
 // The card: its air, a row and what is between two.
@@ -70,21 +75,23 @@ static dispatch_queue_t lift_queue(void) {
 @property id cut, outline;
 @property CGRect box;
 @property CGPoint seed;
+// The part of the picture it was only told apart in, or nothing.
+@property CGRect within;
 @end
 @implementation VladSubject
 @end
 
-// The picture as it is looked at: no longer than SEEN on a side.
-static CGImageRef lift_small(id image, NSString *file) CF_RETURNS_RETAINED {
+// The picture as it is looked at, no longer than so much on a side.
+static CGImageRef lift_small(id image, NSString *file, size_t longest) CF_RETURNS_RETAINED {
     if (file) {
         CGImageSourceRef from = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:file], NULL);
         CGImageRef small = from ? CGImageSourceCreateThumbnailAtIndex(from, 0, (__bridge CFDictionaryRef)@{
             (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES, (id)kCGImageSourceCreateThumbnailWithTransform: @YES,
-            (id)kCGImageSourceThumbnailMaxPixelSize: @(SEEN)}) : NULL;
+            (id)kCGImageSourceThumbnailMaxPixelSize: @(longest)}) : NULL;
         if (from) CFRelease(from);
         if (small) return small;
     }
-    return image ? vlad_resize_to((__bridge CGImageRef)image, SEEN, NO) : NULL;
+    return image ? vlad_resize_to((__bridge CGImageRef)image, longest, NO) : NULL;
 }
 
 // Which subject is at a point of the mask that says so (0 is none), or the
@@ -104,6 +111,33 @@ static int lift_label(CVPixelBufferRef mask, CGPoint at, double reach) {
     }
     CVPixelBufferUnlockBaseAddress(mask, kCVPixelBufferLock_ReadOnly);
     return found;
+}
+
+// The box of a subject of the mask, in parts of it; of all of them, with 0. It is
+// "framed" if it has the straight sides of a picture, three of them at least: what
+// stands out in a photo has not.
+static CGRect lift_box(CVPixelBufferRef mask, int label, BOOL *framed) {
+    CVPixelBufferLockBaseAddress(mask, kCVPixelBufferLock_ReadOnly);
+    const uint8_t *px = CVPixelBufferGetBaseAddress(mask);
+    long w = CVPixelBufferGetWidth(mask), h = CVPixelBufferGetHeight(mask), row = CVPixelBufferGetBytesPerRow(mask);
+    long left = w, right = -1, top = h, foot = -1;
+    // Of each column its first and last, and of each row.
+    long *ends = malloc(2 * (w + h) * sizeof *ends), *tops = ends, *feet = ends + w, *lefts = ends + 2 * w, *rights = ends + 2 * w + h;
+    for (long i = 0; i < 2 * (w + h); i++) ends[i] = -1;
+    for (long y = 0; y < h; y++) for (long x = 0; x < w; x++) {
+        if (label ? px[y * row + x] != label : !px[y * row + x]) continue;
+        left = MIN(left, x), right = MAX(right, x), top = MIN(top, y), foot = y;
+        if (tops[x] < 0) tops[x] = y;
+        if (lefts[y] < 0) lefts[y] = x;
+        feet[x] = y, rights[y] = x;
+    }
+    CVPixelBufferUnlockBaseAddress(mask, kCVPixelBufferLock_ReadOnly);
+    double wide = right + 1 - left, tall = foot + 1 - top, on[4] = {0};
+    for (long x = left; x <= right; x++) if (tops[x] >= 0) on[0] += tops[x] <= top + 0.03 * tall, on[1] += feet[x] >= foot - 0.03 * tall;
+    for (long y = top; y <= foot; y++) if (lefts[y] >= 0) on[2] += lefts[y] <= left + 0.03 * wide, on[3] += rights[y] >= right - 0.03 * wide;
+    free(ends);
+    *framed = right >= 0 && (on[0] > 0.6 * wide) + (on[1] > 0.6 * wide) + (on[2] > 0.6 * tall) + (on[3] > 0.6 * tall) >= 3;
+    return right < 0 ? CGRectZero : CGRectMake((double)left / w, (double)top / h, wide / w, tall / h);
 }
 
 // The largest subject, and a point of it.
@@ -188,8 +222,9 @@ static CGPathRef lift_outline(CVPixelBufferRef mask) CF_RETURNS_RETAINED {
 }
 
 // What is at a point of a small picture ("any", the largest of them). Nil if
-// there is nothing there; "none", if there is nothing in all of it.
-static VladSubject *lift_find(CGImageRef small, BOOL any, CGPoint at, double reach, BOOL *none) {
+// there is nothing there; "none", if there is nothing in all of it; "framed", if
+// what there is looks like a picture itself.
+static VladSubject *lift_find(CGImageRef small, BOOL any, CGPoint at, double reach, BOOL *none, BOOL *framed) {
     VNImageRequestHandler *used = nil;
     VladPolished how;
     VNInstanceMaskObservation *seen = vlad_subjects(small, &used, &how);
@@ -197,6 +232,8 @@ static VladSubject *lift_find(CGImageRef small, BOOL any, CGPoint at, double rea
     CGPoint seed = at;
     // "reach" is a part of the width of the picture.
     int label = !seen ? 0 : any ? lift_largest(seen.instanceMask, &seed) : lift_label(seen.instanceMask, at, reach * CVPixelBufferGetWidth(seen.instanceMask));
+    *framed = NO;
+    if (seen) lift_box(seen.instanceMask, label, framed);
     CVPixelBufferRef mask = label ? vlad_subject_mask(seen, used, [NSIndexSet indexSetWithIndex:label], small) : NULL;
     CGRect box = CGRectZero;
     CGImageRef cut = mask ? vlad_cut_mask(small, mask, YES, &box, &how) : NULL;
@@ -213,42 +250,119 @@ static VladSubject *lift_find(CGImageRef small, BOOL any, CGPoint at, double rea
     return one;
 }
 
-// The same, only in the part of a picture around the point that is "wide" of its
-// width. What it says counts in all of the picture. "whole" is that the part did
-// not cut what was found.
-static VladSubject *lift_around(CGImageRef all, CGPoint at, double reach, double wide, BOOL *whole) {
+// The part of a picture around a point that is "wide" of its width, in pixels.
+static CGRect lift_part(CGImageRef all, CGPoint at, double wide) {
     CGFloat w = CGImageGetWidth(all), h = CGImageGetHeight(all), side = wide * w;
-    CGRect in = CGRectIntersection(CGRectIntegral(CGRectMake(at.x * w - side / 2, at.y * h - side / 2, side, side)), CGRectMake(0, 0, w, h));
+    return CGRectIntersection(CGRectIntegral(CGRectMake(at.x * w - side / 2, at.y * h - side / 2, side, side)), CGRectMake(0, 0, w, h));
+}
+
+static CGImageRef lift_piece(CGImageRef all, CGRect in) CF_RETURNS_RETAINED {
     CGImageRef part = CGRectIsEmpty(in) ? NULL : CGImageCreateWithImageInRect(all, in);
     CGImageRef small = part ? vlad_resize_to(part, SEEN, NO) : NULL;
     if (part) CGImageRelease(part);
+    return small;
+}
+
+// Whether a box in parts of "in" is cut by a side of it that is not one of the
+// picture as well.
+static BOOL lift_clipped(CGRect box, CGRect in, CGFloat w, CGFloat h) {
+    const CGFloat edge = 0.01;
+    return (box.origin.x < edge && in.origin.x > 0) || (box.origin.y < edge && in.origin.y > 0)
+        || (CGRectGetMaxX(box) > 1 - edge && CGRectGetMaxX(in) < w) || (CGRectGetMaxY(box) > 1 - edge && CGRectGetMaxY(in) < h);
+}
+
+// From parts of "in" to parts of the picture.
+static CGRect lift_out(CGRect box, CGRect in, CGFloat w, CGFloat h) {
+    return CGRectMake((in.origin.x + box.origin.x * in.size.width) / w, (in.origin.y + box.origin.y * in.size.height) / h, box.size.width * in.size.width / w, box.size.height * in.size.height / h);
+}
+
+// What is at a point, only in the part of the picture around it. What it says
+// counts in all of the picture. "whole" is that the part did not cut what was
+// found.
+static VladSubject *lift_around(CGImageRef all, CGPoint at, double reach, double wide, BOOL *whole, BOOL *framed) {
+    CGFloat w = CGImageGetWidth(all), h = CGImageGetHeight(all);
+    CGRect in = lift_part(all, at, wide);
+    CGImageRef small = lift_piece(all, in);
     if (!small) return nil;
     BOOL none;
-    VladSubject *one = lift_find(small, NO, CGPointMake((at.x * w - in.origin.x) / in.size.width, (at.y * h - in.origin.y) / in.size.height), reach * w / in.size.width, &none);
+    VladSubject *one = lift_find(small, NO, CGPointMake((at.x * w - in.origin.x) / in.size.width, (at.y * h - in.origin.y) / in.size.height), reach * w / in.size.width, &none, framed);
     CGImageRelease(small);
     if (!one) return nil;
-    CGRect box = one.box;
-    const CGFloat edge = 0.01;
-    *whole = !((box.origin.x < edge && in.origin.x > 0) || (box.origin.y < edge && in.origin.y > 0)
-        || (CGRectGetMaxX(box) > 1 - edge && CGRectGetMaxX(in) < w) || (CGRectGetMaxY(box) > 1 - edge && CGRectGetMaxY(in) < h));
-    one.box = CGRectMake((in.origin.x + box.origin.x * in.size.width) / w, (in.origin.y + box.origin.y * in.size.height) / h, box.size.width * in.size.width / w, box.size.height * in.size.height / h);
+    *whole = !lift_clipped(one.box, in, w, h);
+    one.box = lift_out(one.box, in, w, h);
     one.seed = at;
     CGAffineTransform to = CGAffineTransformMake(in.size.width / w, 0, 0, in.size.height / h, in.origin.x / w, (h - CGRectGetMaxY(in)) / h);
     if (one.outline) one.outline = CFBridgingRelease(CGPathCreateCopyByTransformingPath((__bridge CGPathRef)one.outline, &to));
     return one;
 }
 
+// The box of what is at a point seen from so near, or nothing.
+static CGRect lift_glance(CGImageRef all, CGPoint at, double reach, double wide, BOOL *clipped) {
+    CGFloat w = CGImageGetWidth(all), h = CGImageGetHeight(all);
+    CGRect in = lift_part(all, at, wide);
+    CGImageRef small = lift_piece(all, in);
+    if (!small) return CGRectZero;
+    VladPolished how;
+    VNInstanceMaskObservation *seen = vlad_subjects(small, NULL, &how);
+    CGImageRelease(small);
+    CGPoint here = CGPointMake((at.x * w - in.origin.x) / in.size.width, (at.y * h - in.origin.y) / in.size.height);
+    int label = seen ? lift_label(seen.instanceMask, here, reach * w / in.size.width * CVPixelBufferGetWidth(seen.instanceMask)) : 0;
+    if (!label) return CGRectZero;
+    BOOL framed;
+    CGRect box = lift_box(seen.instanceMask, label, &framed);
+    *clipped = lift_clipped(box, in, w, h);
+    return framed ? CGRectZero : lift_out(box, in, w, h);
+}
+
+static BOOL lift_same(CGRect a, CGRect b) {
+    CGRect both = CGRectIntersection(a, b);
+    double shared = CGRectIsNull(both) ? 0 : both.size.width * both.size.height;
+    return shared > SAME * (a.size.width * a.size.height + b.size.width * b.size.height - shared);
+}
+
+// What is at a point of a picture where all seems one thing: seen from nearer and
+// nearer, the box that comes out most times. What the part cuts gets smaller with
+// it, and is never the same twice. Nil if none is.
+static VladSubject *lift_closer(CGImageRef all, CGPoint at, double reach, double wide) {
+    CGRect boxes[LOOKS];
+    double from[LOOKS];
+    BOOL clipped[LOOKS] = {NO};
+    for (int i = 0; i < LOOKS; i++, wide *= CLOSER) {
+        from[i] = wide;
+        @autoreleasepool { boxes[i] = lift_glance(all, at, reach, wide, &clipped[i]); }
+    }
+    int best = -1, most = 0;
+    for (int i = 0; i < LOOKS; i++) {
+        int times = 0;
+        for (int j = 0; j < LOOKS && !CGRectIsEmpty(boxes[i]); j++) times += !CGRectIsEmpty(boxes[j]) && lift_same(boxes[i], boxes[j]);
+        if (times > most || (times == most && best >= 0 && clipped[best] && !clipped[i])) most = times, best = i;
+    }
+    if (most < SURE) return nil;
+    BOOL whole, framed;
+    VladSubject *one = lift_around(all, at, reach, from[best], &whole, &framed);
+    CGRect in = lift_part(all, at, from[best]);
+    CGFloat w = CGImageGetWidth(all), h = CGImageGetHeight(all);
+    one.within = CGRectMake(in.origin.x / w, in.origin.y / h, in.size.width / w, in.size.height / h);
+    return one;
+}
+
 // What is at a point of the picture ("any", the largest of them). Nil if there
 // is nothing there.
 static VladSubject *lift_look(id image, NSString *file, BOOL any, CGPoint at, double reach) {
-    BOOL whole = NO, none = NO;
-    VladSubject *near = !any && image && !file && AROUND * reach < 0.7 ? lift_around((__bridge CGImageRef)image, at, reach, AROUND * reach, &whole) : nil;
+    BOOL whole = NO, none = NO, framed = NO, part = NO;
+    VladSubject *near = !any && image && !file && AROUND * reach < 0.7 ? lift_around((__bridge CGImageRef)image, at, reach, AROUND * reach, &whole, &part) : nil;
     if (near && whole) return near;
-    CGImageRef small = lift_small(image, file);
+    CGImageRef small = lift_small(image, file, SEEN);
     if (!small) return near;
-    VladSubject *one = lift_find(small, any, at, reach, &none);
-    if (!one && !near && none && !any && PART < AROUND * reach) one = lift_around(small, at, reach, PART, &whole);
+    VladSubject *one = lift_find(small, any, at, reach, &none, &framed);
+    if (!one && !near && none && !any && PART < AROUND * reach) one = lift_around(small, at, reach, PART, &whole, &part);
     CGImageRelease(small);
+    if (!any && (framed || part)) {
+        CGImageRef large = lift_small(image, file, CLOSE);
+        VladSubject *closer = large ? lift_closer(large, at, reach, part ? AROUND * reach : PART) : nil;
+        if (large) CGImageRelease(large);
+        if (closer) return closer;
+    }
     return one ?: near;
 }
 
@@ -267,7 +381,9 @@ static CGImageRef lift_cut_at(CGImageRef all, CGPoint seed) CF_RETURNS_RETAINED 
 // The same subject with the pixels of the picture, as a see-through PNG. Only the
 // part around its box is worked on: of a large photo, a mask and a canvas of all
 // of it take hundreds of megabytes, and its edge comes out finer so.
-static NSData *lift_full(id image, NSString *file, CGPoint seed, CGRect box) {
+static NSData *lift_full(id image, NSString *file, VladSubject *subject) {
+    CGPoint seed = subject.seed;
+    CGRect box = subject.box, within = subject.within;
     double dpi = 0;
     CGImageRef all = file ? vlad_picture_open(file, &dpi) : NULL;
     if (!all && image) all = CGImageRetain((__bridge CGImageRef)image);
@@ -275,6 +391,8 @@ static NSData *lift_full(id image, NSString *file, CGPoint seed, CGRect box) {
     CGFloat w = CGImageGetWidth(all), h = CGImageGetHeight(all);
     CGRect part = CGRectIntegral(CGRectMake((box.origin.x - 0.08 * box.size.width) * w, (box.origin.y - 0.08 * box.size.height) * h,
         1.16 * box.size.width * w, 1.16 * box.size.height * h));
+    // Told apart in a part of it, it is only so there again.
+    if (!CGRectIsEmpty(within)) part = CGRectIntegral(CGRectMake(within.origin.x * w, within.origin.y * h, within.size.width * w, within.size.height * h));
     part = CGRectIntersection(part, CGRectMake(0, 0, w, h));
     CGImageRef cut = NULL;
     if (part.size.width * part.size.height < 0.7 * w * h) {
@@ -286,6 +404,14 @@ static NSData *lift_full(id image, NSString *file, CGPoint seed, CGRect box) {
             CGImageRelease(cut);
             cut = NULL;
         }
+    }
+    if (!CGRectIsEmpty(within)) {
+        // Taken for something larger, what was seen is what there is.
+        if (cut && (CGImageGetWidth(cut) > 1.2 * box.size.width * w || CGImageGetHeight(cut) > 1.2 * box.size.height * h)) {
+            CGImageRelease(cut);
+            cut = NULL;
+        }
+        if (!cut) cut = CGImageRetain((__bridge CGImageRef)subject.cut);
     }
     if (!cut) cut = lift_cut_at(all, seed);
     CGImageRelease(all);
@@ -970,13 +1096,12 @@ static _Atomic long lift_turn;
     NSPoint where = NSMakePoint(NSMidX(_card.frame), NSMidY(_card.frame));
     id image = _image;
     NSString *file = _file;
-    CGPoint seed = _subject.seed;
-    CGRect box = _subject.box;
+    VladSubject *subject = _subject;
     VladLift *me = self;
     // What was asked for is done even if it is put down meanwhile.
     dispatch_async(lift_queue(), ^{
         @autoreleasepool {
-            NSData *png = lift_full(image, file, seed, box);
+            NSData *png = lift_full(image, file, subject);
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (!png) {
                     lift_toast(vlad_say(@"Couldn't cut it out", @"No se pudo recortar"), @"exclamationmark.triangle", where, level, 2);
@@ -1012,11 +1137,10 @@ static _Atomic long lift_turn;
     carry.made = dispatch_semaphore_create(0);
     id image = _image;
     NSString *file = _file;
-    CGPoint seed = _subject.seed;
-    CGRect box = _subject.box;
+    VladSubject *subject = _subject;
     dispatch_async(lift_queue(), ^{
         @autoreleasepool {
-            carry.png = lift_full(image, file, seed, box);
+            carry.png = lift_full(image, file, subject);
             dispatch_semaphore_signal(carry.made);
         }
     });
