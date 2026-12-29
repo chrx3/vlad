@@ -433,6 +433,36 @@ static void reading_screen(void) {
     vlad_circle_end();
 }
 
+// Words at the top and at the foot, and the pointer near one.
+static void by_the_pointer(void) {
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:PAGE_W * 2 pixelsHigh:PAGE_H * 2 bitsPerSample:8
+        samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    rep.size = NSMakeSize(PAGE_W, PAGE_H);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+    [NSColor.whiteColor set];
+    NSRectFill(NSMakeRect(0, 0, PAGE_W, PAGE_H));
+    NSArray *names = @[@"Morning", @"Evening"];
+    const CGFloat places[] = {80, PAGE_H - 80};
+    for (int i = 0; i < 2; i++) for (int n = 0; n < 5; n++) {
+        [[NSString stringWithFormat:@"%@ was quiet in the harbour", names[i]] drawAtPoint:NSMakePoint(80, PAGE_H - places[i] + (n - 2) * 24) withAttributes:@{NSFontAttributeName: [NSFont systemFontOfSize:15]}];
+    }
+    [NSGraphicsContext restoreGraphicsState];
+    for (int i = 0; i < 2; i++) {
+        view = vlad_circle_unseen(NULL, NSMakeSize(PAGE_W, PAGE_H), 0);
+        [view setValue:@(places[i]) forKey:@"near"];
+        [view showStill:rep.CGImage];
+        wait_for(60, ^BOOL { return view.page.words.count > 0; });
+        NSString *first = vlad_page_text(view.page.words);
+        expect([first containsString:names[i]] && ![first containsString:names[1 - i]] && !view.done, i ? "with the pointer at the foot, that is read first" : "with it at the top, that");
+        wait_for(60, ^BOOL { return view.done; });
+        NSString *all = vlad_page_text(view.page.words);
+        expect([all containsString:names[1]] && [all rangeOfString:names[0]].location < [all rangeOfString:names[1]].location,
+            "and at the end it is all there, in its order");
+    }
+    vlad_circle_end();
+}
+
 static void selecting(void) {
     uint64_t a = 0, b = 0;
     begin(light);
@@ -1185,6 +1215,7 @@ int main(void) {
         reading();
         reading_screen();
         columns();
+        by_the_pointer();
         selecting();
         linking();
         areas();

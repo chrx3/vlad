@@ -346,6 +346,8 @@ enum { DO_COPY = 1, DO_SEARCH, DO_TRANSLATE, DO_IMAGE, DO_OPEN };
 @interface VladCircle : NSView
 @property (nonatomic, readonly) CGImageRef still;
 @property CGFloat top;
+/// How far down the pointer was: read from there on. From the top if it was not here.
+@property CGFloat near;
 /// What has been read of it, and what of that is selected.
 @property (nonatomic, readonly) VladPage *page;
 @property (nonatomic, readonly) NSArray<VladSpot *> *chosen;
@@ -634,6 +636,8 @@ static CGPathRef circle_boxes(NSArray<NSValue *> *places, CGFloat wider, CGFloat
     // How many parts of the picture are still being read, and when the line set off.
     int _left;
     CFTimeInterval _began;
+    // What is by the pointer is lit as soon as it is read.
+    BOOL _soon;
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -806,12 +810,12 @@ static NSColor *circle_bright(void) {
 
 // Reads a part of the picture away from here and says where each thing is on the
 // screen.
-- (void)look:(NSRect)r with:(NSArray<VladSpot *> *(*)(CGImageRef, CGFloat))how then:(void (^)(NSArray<VladSpot *> *))then {
+- (void)look:(NSRect)r on:(dispatch_queue_t)queue with:(NSArray<VladSpot *> *(*)(CGImageRef, CGFloat))how then:(void (^)(NSArray<VladSpot *> *))then {
     NSRect in = r;
     CGImageRef part = [self part:&in];
     NSInteger turn = circle_turn;
     CGFloat k = part ? CGImageGetWidth(part) / in.size.width : 1;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    dispatch_async(queue, ^{
         @autoreleasepool {
             // Closed before its turn came, nothing is spent on it.
             NSArray<VladSpot *> *found = turn == circle_turn ? how(part, k) : nil;
@@ -822,6 +826,17 @@ static NSColor *circle_bright(void) {
     });
 }
 
+// Vision reads one thing at a time whatever it is asked. So the bands go one after
+// another, and the one the pointer is on, which is what is wanted, does not wait.
+static dispatch_queue_t circle_line(void) {
+    static dispatch_queue_t line;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        line = dispatch_queue_create("vlad.circle", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+    });
+    return line;
+}
+
 - (void)read {
     CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds);
     int count = MAX(1, MIN(6, (int)lround(h / BAND)));
@@ -830,19 +845,29 @@ static NSColor *circle_bright(void) {
     _failed = YES;
     _read = NO;
     __weak VladCircle *me = self;
-    for (int i = 0; i < count; i++) {
+    CGFloat near = self.near;
+    NSMutableArray<NSNumber *> *order = [NSMutableArray array];
+    for (int i = 0; i < count; i++) [order addObject:@(i)];
+    [order sortWithOptions:NSSortStable usingComparator:^(NSNumber *a, NSNumber *b) {
+        return [@(fabs((a.intValue + 0.5) * each - near)) compare:@(fabs((b.intValue + 0.5) * each - near))];
+    }];
+    for (NSNumber *one in order) {
+        int i = one.intValue;
+        BOOL soon = near > 0 && one == order.firstObject;
         // Of what two of them see, each keeps what has its middle in its own.
         CGFloat from = i ? i * each : -OVER, to = i == count - 1 ? h + OVER : (i + 1) * each;
-        [self look:NSMakeRect(0, i * each - OVER, w, each + 2 * OVER) with:vlad_circle_words then:^(NSArray<VladSpot *> *found) {
+        [self look:NSMakeRect(0, i * each - OVER, w, each + 2 * OVER) on:circle_line() with:vlad_circle_words then:^(NSArray<VladSpot *> *found) {
             VladCircle *it = me;
             if (!it) return;
             if (found) it->_failed = NO;
+            it->_soon = soon;
             [it took:[found filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(VladSpot *one, NSDictionary *none) {
                 return NSMidY(one.at) >= from - 3 && NSMidY(one.at) < to + 3;
             }]]];
+            it->_soon = NO;
         }];
     }
-    [self look:self.bounds with:vlad_circle_codes then:^(NSArray<VladSpot *> *found) { [me took:found]; }];
+    [self look:self.bounds on:dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0) with:vlad_circle_codes then:^(NSArray<VladSpot *> *found) { [me took:found]; }];
 }
 
 - (void)took:(NSArray<VladSpot *> *)found {
@@ -948,7 +973,7 @@ static NSColor *circle_bright(void) {
         comes.toValue = @1;
         comes.duration = 0.18;
         double passes = _began + SWEEP * ((slice.intValue + 1) * tall + TRAIL / 2) / (h + TRAIL);
-        comes.beginTime = circle_still() || !_began ? now : MAX(now, passes);
+        comes.beginTime = circle_still() || !_began || _soon ? now : MAX(now, passes);
         comes.fillMode = kCAFillModeBackwards;
         [group addAnimation:comes forKey:@"comes"];
     }
@@ -1402,6 +1427,7 @@ uint64_t vlad_circle(void) {
     }
     [first.window makeKeyWindow];
     [first point:NSMakePoint(-1, -1)];
+    first.near = NSMaxY(first.window.frame) - NSEvent.mouseLocation.y;
     circle_first = first;
     circle_later = [NSHashTable weakObjectsHashTable];
     NSArray *mine = circle_panels;

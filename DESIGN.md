@@ -1286,7 +1286,10 @@ checks the ones marked **[test]**; the rest are checked by looking.
   Each band is read once, at a pixel and a half per point, whatever the screen
   has: larger or in more pieces takes twice as long and reads no better, and
   smaller misreads. **[test]** Only those over 3,840 pixels wide go in pieces.
-- With several screens, the one with the pointer is read first.
+- With several screens, the one with the pointer is read first. In it, the band
+  the pointer is on goes before the rest, and its words are lit as soon as they
+  are read, without waiting for the light. **[test]** The Mac reads one thing at
+  a time: more or thinner bands only take longer.
 - The main thread never waits for the reading.
 - Text is selected as on a page: a drag goes word by word in the order of
   reading, a column or a side bar whole before the next, so that a drag down one
