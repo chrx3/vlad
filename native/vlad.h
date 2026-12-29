@@ -173,6 +173,9 @@ NSString *vlad_ocr(NSString *path);
 /// The words of a picture that is in no file, for who is looking at it. It waits
 /// as well, and nil is that it could not be read.
 NSArray<VladWordBox *> *vlad_words_soon(CGImageRef image);
+/// The same for a band of the screen, low and wide: read in one go, without its
+/// codes, in less than half the time.
+NSArray<VladWordBox *> *vlad_words_of_band(CGImageRef image);
 NSArray<VladWordBox *> *vlad_seen_soon(CGImageRef image, NSArray<VladCodeBox *> *__autoreleasing *codes);
 /// Being the reader and not Vlad: see "vlad_reader" and tools/check_read.m.
 uint64_t vlad_reader(void);

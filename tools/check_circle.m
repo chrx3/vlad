@@ -720,6 +720,32 @@ static void leaks(void) {
     expect(!shown, "and nothing was ever on screen");
 }
 
+// A screen with a single pixel per point, full of small text: bands read in one
+// go have to get it right.
+static void plainly(void) {
+    int w = 1920, h = 360;
+    CGContextRef into = CGBitmapContextCreate(NULL, w, h, 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextTranslateCTM(into, 0, h);
+    CGContextScaleCTM(into, 1, -1);
+    NSGraphicsContext *before = NSGraphicsContext.currentContext;
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:into flipped:YES];
+    [NSColor.whiteColor setFill];
+    NSRectFill(NSMakeRect(0, 0, w, h));
+    NSString *text = @"Revisa el presupuesto antes de enviarlo a la imprenta central";
+    int lines = 0;
+    for (CGFloat y = 20; y < h - 30; y += 20) for (int x = 0; x < 3; x++, lines++) say_at(text, 40 + x * 620, y, 13, NSFontWeightRegular, NSColor.blackColor);
+    NSGraphicsContext.currentContext = before;
+    CGImageRef still = CGBitmapContextCreateImage(into);
+    CGContextRelease(into);
+    NSCountedSet *all = [NSCountedSet set];
+    for (VladSpot *one in vlad_circle_words(still, 1)) [all addObject:one.text];
+    NSUInteger right = 0;
+    NSArray<NSString *> *each = [text componentsSeparatedByString:@" "];
+    for (NSString *word in each) right += MIN([all countForObject:word], (NSUInteger)lines);
+    expect(right > each.count * (NSUInteger)lines * 0.9, "small text on a screen with a pixel per point is read right");
+    CGImageRelease(still);
+}
+
 // A line from one side to the other of a screen as wide as the largest.
 static void across(void) {
     CGFloat w = 3008, h = 500, k = 2;
@@ -1163,6 +1189,7 @@ int main(void) {
         linking();
         areas();
         hurrying();
+        plainly();
         across();
         sweeping();
         leaving();

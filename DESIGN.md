@@ -1251,7 +1251,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   the screen and stays frozen and darker, so that what can be selected stands out.
   The island hides for it, and neither the darkness nor the light is in what
   comes out. **[test]**
-- A line of light in the colour of Appearance goes down it once, in 0.8 s, and
+- A line of light in the colour of Appearance goes down it once, in 0.6 s, and
   the words are lit as it passes, with the light they had and a thin edge that is
   seen on a dark page too; those read later fade in. **[test]**
   While something is still to be read it goes on, calmer, and never looks stuck.
@@ -1259,6 +1259,10 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - All of it is read on the Mac, in bands that share their edges: what is read
   first can be selected at once, what comes after joins it, and nothing comes
   twice where two meet. **[test]**
+  Each band is read once, at a pixel and a half per point, whatever the screen
+  has: larger or in more pieces takes twice as long and reads no better, and
+  smaller misreads. **[test]** Only those over 3,840 pixels wide go in pieces.
+- With several screens, the one with the pointer is read first.
 - The main thread never waits for the reading.
 - Text is selected as on a page: a drag goes word by word in the order of
   reading, a column or a side bar whole before the next, so that a drag down one

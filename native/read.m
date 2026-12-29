@@ -216,6 +216,19 @@ static NSArray<VladReadLine *> *read_lines(CGImageRef image, BOOL spanish, BOOL 
     return lines;
 }
 
+// A band of the screen is low and wide, and someone waits for it: it is read in
+// one go. Measured: it gets as many words right as in pieces, two in a hundred up
+// or down, in less than half the time. Past some 3,840 pixels across it misses
+// much of it, and those are still read in pieces.
+// If next to nothing comes out, the simpler reader says whether that is so.
+static NSArray<VladReadLine *> *read_band(CGImageRef image, BOOL spanish) {
+    CGRect all = CGRectMake(0, 0, CGImageGetWidth(image), CGImageGetHeight(image));
+    if (all.size.width > 3840) return read_lines(image, spanish, NO);
+    NSArray<VladReadLine *> *lines = read_piece(image, all, spanish, NO);
+    if (!lines || lines.count > 3 || read_piece(image, all, spanish, YES).count < lines.count + 3) return lines;
+    return read_lines(image, spanish, NO);
+}
+
 static NSArray<VladWordBox *> *read_words(NSArray<VladReadLine *> *lines) {
     if (!lines) return nil;
     NSMutableArray<VladWordBox *> *words = [NSMutableArray array];
@@ -330,8 +343,9 @@ static BOOL read_works(void) {
 }
 
 // What is in a file, and how it went: see VLAD_NOTHING and the rest. An empty
-// name is the sample. With "simply" only the simpler reader is used.
-static VladSeen *read_file(NSString *file, BOOL spanish, BOOL simply, uint64_t *how) {
+// name is the sample. With "simply" only the simpler reader is used; a "band" is
+// a part of the screen, of a size to be read in one go, and only for its words.
+static VladSeen *read_file(NSString *file, BOOL spanish, BOOL simply, BOOL band, uint64_t *how) {
     if (!file.length) {
         *how = read_works() ? VLAD_FOUND : VLAD_NOT_NOW;
         return nil;
@@ -342,10 +356,11 @@ static VladSeen *read_file(NSString *file, BOOL spanish, BOOL simply, uint64_t *
         return nil;
     }
     VladSeen *seen = [VladSeen new];
-    seen.words = simply && !read_tiny(image) ? read_words(read_lines(image, spanish, YES)) : vlad_words_in(image, spanish, NULL);
+    if (read_tiny(image) || !(simply || band)) seen.words = vlad_words_in(image, spanish, NULL);
+    else seen.words = read_words(simply ? read_lines(image, spanish, YES) : read_band(image, spanish));
     // Either the model or this image: the sample tells which.
     if (!seen.words) *how = !simply && read_works() ? VLAD_UNREADABLE : VLAD_NOT_NOW;
-    else seen.codes = vlad_codes_in(image);
+    else if (!band) seen.codes = vlad_codes_in(image);
     CGImageRelease(image);
     if (!seen.words) return nil;
     *how = seen.words.count || seen.codes.count ? VLAD_FOUND : VLAD_NOTHING;
@@ -403,8 +418,8 @@ static BOOL read_write(int to, const void *bytes, size_t n) {
 // ---- the reader ----
 
 // What it does instead of being Vlad: a line for each image comes in, "job, in a
-// hurry, in Spanish, file" with tabs in between, and what is in it goes out. It
-// ends when nobody is on the other side.
+// hurry, in Spanish, a band, file" with tabs in between, and what is in it goes
+// out. It ends when nobody is on the other side.
 uint64_t vlad_reader(void) {
     // Whatever the system writes by itself would get into the answers.
     int out = dup(STDOUT_FILENO), none = open("/dev/null", O_WRONLY);
@@ -419,14 +434,14 @@ uint64_t vlad_reader(void) {
         @autoreleasepool {
             if (line[n - 1] == '\n') n--;
             NSArray<NSString *> *part = [vlad_string((const uint8_t *)line, (size_t)n) componentsSeparatedByString:@"\t"];
-            if (part.count != 4) continue;
+            if (part.count != 5) continue;
             uint64_t job = strtoull(part[0].UTF8String, NULL, 10);
-            BOOL hurry = part[1].boolValue, spanish = part[2].boolValue;
+            BOOL hurry = part[1].boolValue, spanish = part[2].boolValue, band = part[3].boolValue;
             // What someone waits for does not queue behind what nobody does.
             dispatch_async(hurry ? dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0) : calm, ^{
                 @autoreleasepool {
                     uint64_t how = VLAD_NOT_NOW;
-                    VladSeen *seen = read_file(part[3], spanish, NO, &how);
+                    VladSeen *seen = read_file(part[4], spanish, NO, band, &how);
                     NSData *answer = read_packed(job, how, seen);
                     uint32_t size = (uint32_t)answer.length;
                     dispatch_sync(door, ^{
@@ -444,7 +459,7 @@ uint64_t vlad_reader(void) {
 
 @interface VladReadJob : NSObject
 @property(copy) NSString *file;
-@property BOOL hurry;
+@property BOOL hurry, band;
 @property int goes;
 @property(copy) void (^done)(VladSeen *seen, uint64_t how);
 @end
@@ -491,7 +506,7 @@ static void read_finish(NSNumber *number, VladSeen *seen, uint64_t how) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         @autoreleasepool {
             uint64_t again = VLAD_NOT_NOW;
-            VladSeen *simple = read_file(job.file, spanish, YES, &again);
+            VladSeen *simple = read_file(job.file, spanish, YES, job.band, &again);
             job.done(simple, again == VLAD_FOUND ? VLAD_ROUGHLY : again);
         }
     });
@@ -601,7 +616,7 @@ static void read_send(NSNumber *number) {
         read_finish(number, nil, VLAD_NOT_NOW);
         return;
     }
-    NSString *line = [NSString stringWithFormat:@"%@\t%d\t%d\t%@\n", number, job.hurry, vlad_in_spanish(), job.file];
+    NSString *line = [NSString stringWithFormat:@"%@\t%d\t%d\t%d\t%@\n", number, job.hurry, vlad_in_spanish(), job.band, job.file];
     NSData *bytes = [line dataUsingEncoding:NSUTF8StringEncoding];
     // If nobody takes it, the end of the reader is about to be told.
     (void)read_write(read_in, bytes.bytes, bytes.length);
@@ -612,15 +627,15 @@ static void read_send(NSNumber *number) {
 
 // Looks at a file away from here and says what is in it, on any thread. In a
 // hurry there is always an answer, if only a rough one.
-static void read_look(NSString *file, BOOL hurry, void (^done)(VladSeen *seen, uint64_t how)) {
+static void read_look(NSString *file, BOOL hurry, BOOL band, void (^done)(VladSeen *seen, uint64_t how)) {
     if (!read_apart) {
         BOOL spanish = vlad_in_spanish();
         dispatch_async(dispatch_get_global_queue(hurry ? QOS_CLASS_USER_INITIATED : QOS_CLASS_BACKGROUND, 0), ^{
             @autoreleasepool {
                 uint64_t how = VLAD_NOT_NOW;
-                VladSeen *seen = read_file(file, spanish, NO, &how);
+                VladSeen *seen = read_file(file, spanish, NO, band, &how);
                 if (how == VLAD_NOT_NOW && hurry) {
-                    seen = read_file(file, spanish, YES, &how);
+                    seen = read_file(file, spanish, YES, band, &how);
                     if (how == VLAD_FOUND) how = VLAD_ROUGHLY;
                 }
                 done(seen, how);
@@ -632,6 +647,7 @@ static void read_look(NSString *file, BOOL hurry, void (^done)(VladSeen *seen, u
         VladReadJob *job = [VladReadJob new];
         job.file = file;
         job.hurry = hurry;
+        job.band = band;
         job.done = done;
         NSNumber *number = @(++read_last);
         read_jobs[number] = job;
@@ -640,10 +656,10 @@ static void read_look(NSString *file, BOOL hurry, void (^done)(VladSeen *seen, u
 }
 
 // The same, waiting for it.
-static VladSeen *read_now(NSString *file) {
+static VladSeen *read_now(NSString *file, BOOL band) {
     __block VladSeen *found = nil;
     dispatch_semaphore_t wait = dispatch_semaphore_create(0);
-    read_look(file, YES, ^(VladSeen *seen, uint64_t how) {
+    read_look(file, YES, band, ^(VladSeen *seen, uint64_t how) {
         (void)how;
         found = seen;
         dispatch_semaphore_signal(wait);
@@ -653,24 +669,29 @@ static VladSeen *read_now(NSString *file) {
 }
 
 NSString *vlad_ocr(NSString *path) {
-    VladSeen *seen = read_now(path);
+    VladSeen *seen = read_now(path, NO);
     return seen ? vlad_text_of(seen.words) : nil;
 }
 
 static NSString *const READ_NAME = @"vlad-read-";
 
-NSArray<VladWordBox *> *vlad_words_soon(CGImageRef image) { return vlad_seen_soon(image, NULL); }
-
-// The same, with what its codes say: the reader reads both at once.
-NSArray<VladWordBox *> *vlad_seen_soon(CGImageRef image, NSArray<VladCodeBox *> *__autoreleasing *codes) {
-    if (codes) *codes = nil;
+static VladSeen *read_picture(CGImageRef image, BOOL band) {
     if (!image) return nil;
     NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"%@%d-%@", READ_NAME, getpid(), NSUUID.UUID.UUIDString]];
     NSData *tiff = [[[NSBitmapImageRep alloc] initWithCGImage:image] TIFFRepresentation];
     // For nobody else, and gone as soon as it is read.
     if (![NSFileManager.defaultManager createFileAtPath:file contents:tiff attributes:@{NSFilePosixPermissions: @0600}]) return nil;
-    VladSeen *seen = read_now(file);
+    VladSeen *seen = read_now(file, band);
     unlink(file.fileSystemRepresentation);
+    return seen;
+}
+
+NSArray<VladWordBox *> *vlad_words_soon(CGImageRef image) { return read_picture(image, NO).words; }
+NSArray<VladWordBox *> *vlad_words_of_band(CGImageRef image) { return read_picture(image, YES).words; }
+
+// The same, with what its codes say: the reader reads both at once.
+NSArray<VladWordBox *> *vlad_seen_soon(CGImageRef image, NSArray<VladCodeBox *> *__autoreleasing *codes) {
+    VladSeen *seen = read_picture(image, NO);
     if (codes) *codes = seen.codes;
     return seen.words;
 }
@@ -719,7 +740,7 @@ static BOOL read_may(void) {
 uint64_t vlad_read_ask(uint64_t id, const uint8_t *path, size_t n, uint64_t hurry) {
     @autoreleasepool {
         if (!hurry && !read_may()) return 0;
-        read_look(vlad_string(path, n), hurry != 0, ^(VladSeen *seen, uint64_t how) {
+        read_look(vlad_string(path, n), hurry != 0, NO, ^(VladSeen *seen, uint64_t how) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (!read_ready) read_ready = [NSMutableDictionary dictionary];
                 if (seen) read_ready[@(id)] = seen;

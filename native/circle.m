@@ -16,7 +16,7 @@ enum { CARD_W = 432, PAD = 14, ROW = 34, BETWEEN = 8, LINES = 5, WORDS = 13 };
 static const CGFloat DIM = 0.45, TRAIL = 130;
 // The line goes down the screen in this long; while there is still something to
 // read it goes on, calmer.
-static const double SWEEP = 0.8, CALMER = 1.9;
+static const double SWEEP = 0.6, CALMER = 1.9;
 // Slower, it is the first reading, which readies the model: see carry.blood.
 static const double SLOW = 2;
 // The screen is read in bands about this tall, at once, so that the first words
@@ -64,27 +64,36 @@ static VladSpot *circle_spot(NSString *text, CGRect part, NSInteger line, CGImag
     return one;
 }
 
+static CGImageRef circle_scaled(CGImageRef image, CGFloat k) CF_RETURNS_RETAINED {
+    CGFloat w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    CGContextRef to = CGBitmapContextCreate(NULL, (size_t)(w * k), (size_t)(h * k), 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    if (!to) return CGImageRetain(image);
+    CGContextSetInterpolationQuality(to, kCGInterpolationHigh);
+    CGContextDrawImage(to, CGRectMake(0, 0, CGBitmapContextGetWidth(to), CGBitmapContextGetHeight(to)), image);
+    CGImageRef scaled = CGBitmapContextCreateImage(to);
+    CGContextRelease(to);
+    return scaled ?: CGImageRetain(image);
+}
+
 // Someone waits for this one, and read.m reads a large picture in pieces: it is
 // made smaller, but never under a pixel and a half per point of a sharp screen,
 // where a small line on its own begins to be missed, nor under one of another.
 enum { WIDE = 1400, TALL = 1200 };
 static CGImageRef circle_smaller(CGImageRef image, CGFloat scale) CF_RETURNS_RETAINED {
     CGFloat w = CGImageGetWidth(image), h = CGImageGetHeight(image), k = MAX(MIN(WIDE / w, TALL / h), MIN(1, 1.5 / MAX(scale, 1)));
-    if (k >= 1) return CGImageRetain(image);
-    CGContextRef to = CGBitmapContextCreate(NULL, (size_t)(w * k), (size_t)(h * k), 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
-    if (!to) return CGImageRetain(image);
-    CGContextSetInterpolationQuality(to, kCGInterpolationHigh);
-    CGContextDrawImage(to, CGRectMake(0, 0, CGBitmapContextGetWidth(to), CGBitmapContextGetHeight(to)), image);
-    CGImageRef small = CGBitmapContextCreateImage(to);
-    CGContextRelease(to);
-    return small ?: CGImageRetain(image);
+    return k >= 1 ? CGImageRetain(image) : circle_scaled(image, k);
 }
 
 NSArray<VladSpot *> *vlad_circle_words(CGImageRef image, CGFloat scale) {
     if (!image) return nil;
-    CGImageRef small = circle_smaller(image, scale);
-    NSArray<VladWordBox *> *read = vlad_words_soon(small);
-    CGImageRelease(small);
+    // Read in one go, a band wants a pixel and a half per point, no more and no
+    // less: one of a screen that has a single one is made larger, or it is misread.
+    // The widest screens would not fit in one go: see read.m.
+    CGFloat k = 1.5 / MAX(scale, 1);
+    BOOL fits = CGImageGetWidth(image) * k <= 3840;
+    CGImageRef sized = fits ? circle_scaled(image, k) : circle_smaller(image, scale);
+    NSArray<VladWordBox *> *read = fits ? vlad_words_of_band(sized) : vlad_words_soon(sized);
+    CGImageRelease(sized);
     if (!read) return nil;
     NSMutableArray<VladSpot *> *words = [NSMutableArray array];
     for (VladWordBox *one in read) [words addObject:circle_spot(one.text, one.box, one.line, image)];
@@ -359,6 +368,10 @@ static NSWindow *circle_before;
 static NSArray *circle_watch;
 // How many screens have no picture yet.
 static int circle_missing;
+// The screen with the pointer, and those that are read after it: all at once,
+// each would get its words later.
+static __weak VladCircle *circle_first;
+static NSHashTable<VladCircle *> *circle_later;
 
 @implementation VladCircleCard {
     VladCircleRoot *_root;
@@ -697,7 +710,8 @@ static CGPathRef circle_boxes(NSArray<NSValue *> *places, CGFloat wider, CGFloat
     [self in:0.16 do:^{ self->_dim.opacity = 1; }];
     [self hint:self.said];
     [self sweep];
-    [self read];
+    if (circle_first && circle_first != self && !circle_first.done) [circle_later addObject:self];
+    else [self read];
 }
 
 // ---- the line of light ----
@@ -841,6 +855,10 @@ static NSColor *circle_bright(void) {
     }
     if (!_read) return;
     [self end_sweep];
+    if (circle_first == self) {
+        for (VladCircle *one in circle_later.allObjects) [one read];
+        [circle_later removeAllObjects];
+    }
     if (!_page.words.count && !_page.codes.count && _hint) {
         [self hint:_failed ? vlad_say(@"Couldn't read the screen  ·  Esc: close", @"No se pudo leer la pantalla  ·  Esc: cerrar")
             : vlad_say(@"No text on this screen  ·  Drag for an area  ·  Esc: close", @"No hay texto en esta pantalla  ·  Arrastra para un área  ·  Esc: cerrar")];
@@ -1257,6 +1275,8 @@ void vlad_circle_end(void) {
     if (circle_card) [gone addObject:circle_card];
     circle_panels = nil;
     circle_card = nil;
+    circle_first = nil;
+    circle_later = nil;
     vlad_lift_end();
     for (id one in circle_watch) {
         [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:one];
@@ -1378,6 +1398,8 @@ uint64_t vlad_circle(void) {
     }
     [first.window makeKeyWindow];
     [first point:NSMakePoint(-1, -1)];
+    circle_first = first;
+    circle_later = [NSHashTable weakObjectsHashTable];
     NSArray *mine = circle_panels;
     // The island gives the keyboard back as it closes, and Esc is needed here.
     for (NSNumber *t in @[@0.25, @0.6]) {
@@ -1397,7 +1419,7 @@ uint64_t vlad_circle(void) {
         for (VladAside *p in mine) circle_take((VladCircle *)p.contentView, p.frame);
     });
     // The model is readied while the picture is taken.
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         @autoreleasepool {
             CGContextRef blank = CGBitmapContextCreate(NULL, 64, 64, 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
             CGImageRef none = CGBitmapContextCreateImage(blank);
