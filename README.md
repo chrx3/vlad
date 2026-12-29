@@ -179,7 +179,6 @@ Type and press Enter:
 | Lock Screen, Turn Off Display, Sleep, Clipboard History, Vlad Settings | Runs it |
 | A shortcut and words: `gh vlad`, `yt lofi` | Searches them on that site |
 | Anything else | **Use “…” with**, at the end of the list: Google, YouTube, Google Maps, Wikipedia or the Dictionary of your Mac |
-
 | `mute`, `volume 50`, `mic`, `dark mode`, `hidden`, `eject`, `trash`, `screen saver`, `hide` | Sound, microphone, light or dark, the Finder's hidden files, external disks, the Trash, the screen saver and the other apps |
 | `window`, `left half`, `top right`, `third`, `maximize`, `center`, `next display`, `restore` | Moves and resizes the window in front: halves, quarters, thirds and two thirds, maximize, almost maximize, center, the next display or back to how it was |
 | ⌃⌥ and ←, →, ↑, ↓, Enter, C, U, I, J, K, D, G, T, N or Backspace, with **Settings → General → Move Windows with the Keyboard** on | The same without opening the launcher: the four halves, maximize, center, the four quarters, the three thirds, the next display and back to how it was. Asks for Accessibility |
