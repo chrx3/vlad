@@ -167,6 +167,7 @@ fn deeds(t: Tongue) -> Vec<Deed> {
         Deed { code: RUN_COPIES, icon: "symbol:doc.on.clipboard", english: "Clipboard History", spanish: "Historial de copias", about: say(t, "Everything you have copied", "Todo lo que has copiado") }
         Deed { code: RUN_AREA, icon: "symbol:camera.viewfinder", english: "Take a Screenshot", spanish: "Capturar un área", about: say(t, "Drag over an area, or press Space for a window", "Arrastra, o pulsa Espacio para una ventana") }
         Deed { code: RUN_CIRCLE, icon: "symbol:doc.text.viewfinder", english: "Read the Screen", spanish: "Leer la pantalla", about: say(t, "Select any text on the screen", "Selecciona cualquier texto de la pantalla") }
+        Deed { code: RUN_DICTATE, icon: "symbol:mic", english: "Dictate", spanish: "Dictar", about: say(t, "Writes what you say where you were typing", "Escribe lo que dices donde estabas escribiendo") }
         Deed { code: RUN_WORDS, icon: "symbol:text.viewfinder", english: "Copy Text from Screen", spanish: "Copiar texto de la pantalla", about: say(t, "Reads the text of an area", "Lee el texto de un área") }
         Deed { code: RUN_SCREEN, icon: "symbol:macbook", english: "Take a Full Screenshot", spanish: "Capturar toda la pantalla", about: say(t, "The one with the pointer", "La que tiene el puntero") }
         Deed { code: RUN_COLOUR, icon: "symbol:eyedropper", english: "Pick a Color", spanish: "Tomar un color", about: say(t, "Copies the color of any point of the screen", "Copia el color de cualquier punto de la pantalla") }
@@ -537,6 +538,7 @@ pub fn launch_run(mut s: State, i: u64) -> bool {
         let code = s.mac.hits[i].path.clone()
         // What could not be done with a window is said on its row.
         if code.starts_with("window.") { s.deeds.ran = s.mac.hits[i].key }
+        if code == RUN_DICTATE { dictate_pressed(mut s); return true }
         if code != RUN_COPIES && code != RUN_SETTINGS { return false }
         launch_off(mut s)
         if code == RUN_SETTINGS && !s.settings { show_settings(mut s) }

@@ -139,6 +139,8 @@ pub struct State {
     reached: Reach = Reach {}
     recipes: Recipes = Recipes {}
     meet: Meetings = Meetings {}
+    /// What is being dictated: see dictate.blood.
+    dictate: Dictate = Dictate {}
     quit: Quit = Quit {}
     /// Those set from the launcher: see timers.blood.
     timers: Timers = Timers {}
@@ -310,6 +312,9 @@ pub enum Order {
     Shoot
     /// Read the screen, and where to send the text that came of it.
     Circle
+    /// Start or end dictating, or drop what was said: see dictate.blood.
+    Dictate
+    DictateDrop
     Send { how: u64, bytes: u64 }
     /// The tour, and a shortcut pressed while it is on show.
     Tour

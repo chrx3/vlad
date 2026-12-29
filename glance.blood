@@ -48,7 +48,7 @@ fn watched(s: State) -> bool {
 fn has_glance(s: State) -> bool { s.history.paused || !s.history.clips.is_empty() }
 
 /// Docked and closed, it tells how a picture went.
-fn tells(s: State) -> bool { s.telling > 0.0 && s.mode == Mode.Docked && !s.want_open }
+fn tells(s: State) -> bool { (s.telling > 0.0 || s.dictate.on) && s.mode == Mode.Docked && !s.want_open }
 
 fn glance_goal(s: State) -> f32 { if tells(s) || (s.dwell >= DWELL && has_glance(s)) { 1.0 } else { 0.0 } }
 
@@ -107,10 +107,11 @@ pub fn glance_step(mut s: State, dt: f32, real_dt: f32) {
     if s.telling <= 0.0 && s.word != Word.Coming && s.glance.x < 0.02 { s.word = Word.None }
     s.glance = settle(s, s.glance, glance_goal(s), 300.0, 24.0, dt)
     figure_step(mut s, dt)
+    dictate_step(mut s, dt)
 }
 
 pub fn glance_moving(s: State) -> bool {
-    s.telling > 0.0 || (watched(s) && s.dwell < DWELL) || !resting(s.glance, glance_goal(s), 0.004) || figure_moving(s)
+    s.telling > 0.0 || (watched(s) && s.dwell < DWELL) || !resting(s.glance, glance_goal(s), 0.004) || figure_moving(s) || dictate_moving(s)
 }
 
 /// It is out, or about to be: its icon and the day are needed.
@@ -195,7 +196,9 @@ pub fn glance_view(s: State, mut v: ui.View<Msg>, b: Pane) {
         v.stack("glance", ui.Box { style: clip, w: .Fixed(b.w), h: .Fixed(b.h) }) { mut v =>
             v.decorative()
             let word = word_of(s)
-            if !word.is_empty() {
+            if s.dictate.on || (s.dictate.shown && word.is_empty()) {
+                dictate_view(s, mut v, side, row, b.w - 2.0 * side)
+            } else if !word.is_empty() {
                 let (upto, cut) = fit_end(mut v, word, font, b.w - 2.0 * side)
                 line_at(mut v, "words", side, row, if cut { "${word[0u64..upto]}…" } else { word }, 12.0, ui.FACE_MEDIUM, 0.95, SOURCE)
                 v.decorative()

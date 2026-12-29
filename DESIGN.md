@@ -1243,6 +1243,27 @@ picture that hangs from the notch (§15) and the frozen screen (§19).
   frozen screen goes then too, and gets out of the way of a drag. **[test]**
 - Nothing of it stays in memory once it is put back. **[test]**
 
+## 21. Dictation
+
+- ⌃⌥M or its command. The shortcut starts it and ends it; held for half a second
+  or more, it ends when ⌃⌥ are let go. The panel closes first. **[test]**
+- While it listens the island stays out, as when it tells something: four bars
+  that follow the voice and the last words, cut at their start. With no voice
+  nothing moves, and the bars settle as everything does. **[test]**
+- At the end the words are pasted where one was typing, and are the last copy.
+  Where they cannot be pasted, the notch says to do it with ⌘V. **[test]**
+- Esc drops it, and is only taken from the other apps while it listens.
+  **[test]** It also ends after 60 s without a new word, or if the microphone
+  changes: one is never left open.
+- The system recognizes the speech **on this Mac**. If the model of the language
+  is not here it does not start and says where to add it, rather than send the
+  voice to a server. The sound is not kept.
+- It hears the language of the interface, as it is spoken where this Mac is if
+  that is ready. After a pause no word is lost nor told twice. **[test]**
+  (`tools/check_dictate.m`)
+- The microphone and the speech recognition are asked for the first time it is
+  used, never before.
+
 ## Where it comes from
 
 From Apple:

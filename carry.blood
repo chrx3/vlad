@@ -294,6 +294,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         s.reached.fresh = true
     } else if what == HEARD_RECIPES {
         s.recipes.fresh = true
+    } else if what == HEARD_DICTATE {
+        dictate_heard(mut s, a, b)
     } else if what == HEARD_MEETING {
         s.meet.fresh = true
     } else if what == HEARD_MEETING_CHANGED {

@@ -50,6 +50,7 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 - **Improve an image** from its right click: remove its background, give a screenshot a
   backdrop, resize it or make its file smaller. The result is ready to paste.
 - **Make it yours:** colour, strength, glass, text size and motion, seen as you change them.
+- **Dictate** anywhere with ⌃⌥M: macOS turns your voice into text on your Mac.
 - **English and Spanish.**
 - **Private:** everything stays on your Mac. What password managers mark as secret is not
   kept, and you can ignore any app.
@@ -114,6 +115,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | See all you can do with a row of the launcher | ⌘K |
 | Set a timer | In the launcher, `10 min pasta`, `timer 5` or `1:30`; the notch counts it down and says when it is up. `timer` lists those running |
 | Set a reminder | `remind me to call Ana tomorrow at 9`: the row says when before you press Enter, up to a year ahead, with no permission and no other app. `reminders` lists them |
+| Dictate | Control + Option + M (⌃⌥M), speak, and again to finish; or hold it while you speak. The words show in the notch and are pasted where you were typing. Esc drops them. macOS turns them into text on your Mac, free and without sending your voice anywhere |
 | See your next meeting | With the calendar allowed, it tops the launcher: Enter joins the call, ⌘⏎ copies its link. `My Schedule` lists today and tomorrow, and is the only thing that asks for permission |
 | Copy again | Click a card |
 | Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |

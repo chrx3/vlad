@@ -51,6 +51,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>NSDesktopFolderUsageDescription</key><string>To save the images you copy, show what you search for and convert files on your Desktop.</string>
     <key>NSDocumentsFolderUsageDescription</key><string>To save the images you copy, show what you search for and convert files in Documents.</string>
     <key>NSDownloadsFolderUsageDescription</key><string>To save the images you copy, show what you search for and convert files in Downloads.</string>
+    <key>NSMicrophoneUsageDescription</key><string>To write what you say, when you dictate. The sound is not kept.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>To turn what you dictate into words, on this Mac.</string>
     <key>NSCalendarsFullAccessUsageDescription</key><string>To show your next meeting and what you have today and tomorrow, when you ask for your schedule.</string>
     <key>NSAppleEventsUsageDescription</key><string>To convert Word and PowerPoint files to PDF with Pages and Keynote, to switch light and dark, and to restart, shut down or log out, when you choose that.</string>
 </dict>
@@ -64,6 +66,8 @@ cat > "$app/Contents/Resources/en.lproj/InfoPlist.strings" <<STRINGS
 "NSDesktopFolderUsageDescription" = "To save the images you copy, show what you search for and convert files on your Desktop.";
 "NSDocumentsFolderUsageDescription" = "To save the images you copy, show what you search for and convert files in Documents.";
 "NSDownloadsFolderUsageDescription" = "To save the images you copy, show what you search for and convert files in Downloads.";
+"NSMicrophoneUsageDescription" = "To write what you say, when you dictate. The sound is not kept.";
+"NSSpeechRecognitionUsageDescription" = "To turn what you dictate into words, on this Mac.";
 "NSCalendarsFullAccessUsageDescription" = "To show your next meeting and what you have today and tomorrow, when you ask for your schedule.";
 "NSAppleEventsUsageDescription" = "To convert Word and PowerPoint files to PDF with Pages and Keynote, to switch light and dark, and to restart, shut down or log out, when you choose that.";
 STRINGS
@@ -71,6 +75,8 @@ cat > "$app/Contents/Resources/es.lproj/InfoPlist.strings" <<STRINGS
 "NSDesktopFolderUsageDescription" = "Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en el Escritorio.";
 "NSDocumentsFolderUsageDescription" = "Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en Documentos.";
 "NSDownloadsFolderUsageDescription" = "Para guardar las imágenes que copias, mostrar lo que buscas y convertir archivos en Descargas.";
+"NSMicrophoneUsageDescription" = "Para escribir lo que dices, cuando dictas. El sonido no se guarda.";
+"NSSpeechRecognitionUsageDescription" = "Para convertir en palabras lo que dictas, en este Mac.";
 "NSCalendarsFullAccessUsageDescription" = "Para mostrar tu próxima reunión y lo que tienes hoy y mañana, cuando pides tu agenda.";
 "NSAppleEventsUsageDescription" = "Para convertir archivos de Word y PowerPoint a PDF con Pages y Keynote, cambiar entre modo claro y oscuro, y reiniciar, apagar o cerrar sesión, cuando tú lo eliges.";
 STRINGS

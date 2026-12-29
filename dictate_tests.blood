@@ -1,0 +1,92 @@
+namespace vlad
+
+// Dictation: how it starts, what the island says and what is pasted at the end.
+
+fn dictated(mut s: State, how: u64, value: u64 = 0u64) {
+    let cmds = ui.Cmds<Msg>.new()
+    hear(mut s, HEARD_DICTATE, how, value, mut cmds)
+}
+
+test "the shortcut starts dictating, gives the keyboard back and ends it" {
+    let d = desk(closed(3u64, PANEL_W))
+    event(mut d, .Key { key: ui.KeyIn.Hotkey { id: DICTATE_KEY } })
+    assert !d.s.want_open && d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Dictate
+    d.s.orders.clear()
+    shortcut(mut d)
+    assert d.s.want_open && d.s.typing
+    event(mut d, .Key { key: ui.KeyIn.Hotkey { id: DICTATE_KEY } })
+    assert !d.s.want_open && !d.s.typing && d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Dictate
+}
+
+test "Escape drops it, and only while it listens" {
+    let d = desk(closed(3u64, PANEL_W))
+    event(mut d, .Key { key: ui.KeyIn.Hotkey { id: DICTATE_ESC } })
+    assert d.s.orders.is_empty()
+    dictated(mut d.s, DICTATE_ON)
+    event(mut d, .Key { key: ui.KeyIn.Hotkey { id: DICTATE_ESC } })
+    assert d.s.orders.len() == 1u64 && d.s.orders[0u64] is .DictateDrop
+    d.s.orders.clear()
+    dictated(mut d.s, DICTATE_NONE)
+    assert !d.s.dictate.on && !d.s.dictate.fresh && d.s.orders.is_empty()
+}
+
+test "dictating is a command of the launcher and a shortcut of the settings, in both languages" {
+    for (t, name) in [(Tongue.English, "Dictate"), (Tongue.Spanish, "Dictar")] {
+        let found = false
+        for d in deeds(t) { if d.code == RUN_DICTATE { found = say(t, d.english, d.spanish) == name } }
+        assert found
+        let listed = false
+        for (key, _does) in shortcuts(t) { if key == "⌃⌥M" { listed = true } }
+        assert listed
+    }
+}
+
+test "from the launcher it closes and starts" {
+    let d = asked("dictate")
+    for i in 0u64..d.s.mac.hits.len() {
+        if d.s.mac.hits[i].path != RUN_DICTATE { continue }
+        d.s.orders.clear()
+        assert launch_run(mut d.s, i)
+        break
+    }
+    assert !d.s.want_open && d.s.orders.len() == 1u64 && d.s.orders[0u64] is .Dictate
+}
+
+test "the island comes out while it listens and goes back at the end, with nothing moving in between" {
+    for sc in [notched(), BIG] {
+        let s = at_rest(sc, 3u64)
+        let small = layout(s).edge.w
+        dictated(mut s, DICTATE_ON)
+        run_for(mut s, 0.0, 0.0, false, 600u64)
+        assert layout(s).edge.w > small + 100.0 && !animating(s)
+        dictated(mut s, DICTATE_LEVEL, 80u64)
+        assert animating(s)
+        run_for(mut s, 0.0, 0.0, false, 600u64)
+        assert resting(s.dictate.voice, 0.8, 0.02) && !animating(s)
+        dictate_words(mut s, "hola")
+        assert s.dictate.words == "hola" && s.orders.is_empty()
+        dictated(mut s, DICTATE_DONE)
+        run_for(mut s, 0.0, 0.0, false, 600u64)
+        assert layout(s).edge.w == small && !s.dictate.shown && !animating(s)
+    }
+}
+
+test "what was said is pasted once, when all of it is there" {
+    let s = at_rest(notched(), 3u64)
+    dictated(mut s, DICTATE_ON)
+    dictated(mut s, DICTATE_WORDS)
+    dictate_words(mut s, "Hola, ¿cómo")
+    assert s.orders.is_empty()
+    dictated(mut s, DICTATE_DONE)
+    assert s.dictate.fresh
+    dictate_words(mut s, "Hola, ¿cómo estás?")
+    assert s.orders.len() == 1u64 && s.orders[0u64] is .Put && s.putting.paste && put_text(s) == "Hola, ¿cómo estás?"
+    dictate_words(mut s, "otra vez")
+    assert s.orders.len() == 1u64
+}
+
+test "what goes wrong is said in words" {
+    for t in [Tongue.English, Tongue.Spanish] {
+        for deed in [DEED_NOT_HEARD, DEED_NO_EAR, DEED_NO_VOICE, DEED_NO_SOUND, DEED_DICTATION_OFF] { assert !deed_words(t, SAID_DEED + deed * 1000u64).is_empty() }
+    }
+}

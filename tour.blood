@@ -47,6 +47,7 @@ pub fn tour_takes(mut s: State, msg: Msg) -> bool {
         .Knock => s.knocked = true
         .Escape => {}
         .WindowKey { .. } => {}
+        .Dictate => {}
         _ => return false
     }
     true

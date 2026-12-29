@@ -1,0 +1,144 @@
+namespace vlad
+
+// Dictation: what is said is written where one was typing. native/dictate.m
+// listens and turns it into words, with the speech recognition of macOS and never
+// off this Mac; here they show in the island as they come, and are pasted at the
+// end as the launcher pastes. Pure but for "feed_dictate".
+
+/// As in native/vlad.h, and what is told with it.
+pub const HEARD_DICTATE: u64 = 44u64
+const DICTATE_ON: u64 = 1u64
+const DICTATE_WORDS: u64 = 2u64
+const DICTATE_LEVEL: u64 = 3u64
+const DICTATE_DONE: u64 = 4u64
+const DICTATE_NONE: u64 = 5u64
+
+// How it can go wrong: see "deed_words".
+const DEED_NOT_HEARD: u64 = 50u64
+const DEED_NO_EAR: u64 = 51u64
+const DEED_NO_VOICE: u64 = 52u64
+const DEED_NO_SOUND: u64 = 53u64
+const DEED_DICTATION_OFF: u64 = 54u64
+
+/// Its shortcut, and Esc while it listens.
+pub const DICTATE_KEY: u32 = 5u32
+pub const DICTATE_ESC: u32 = 6u32
+/// The command that starts it.
+pub const RUN_DICTATE: str = "dictate"
+
+/// The bars of the voice: how wide, how tall, and how much each one moves.
+const VOICE_W: f32 = 3.0
+const VOICE_GAP: f32 = 2.0
+const VOICE_LOW: f32 = 3.0
+const VOICE_HIGH: f32 = 14.0
+const VOICE_PARTS: [f32; 4] = [0.55, 1.0, 0.75, 0.45]
+
+pub struct Dictate {
+    /// It listens, or waits for the last words.
+    on: bool = false
+    /// Esc is taken for it.
+    bound: bool = false
+    /// It is what the island last said, which stays while it goes back in.
+    shown: bool = false
+    /// The words so far.
+    words: str = ""
+    /// They changed, and they are all there.
+    fresh: bool = false
+    done: bool = false
+    /// How loud the voice is, from 0 to 1.
+    loud: f32 = 0.0
+    voice: Spring = Spring {}
+}
+
+/// The shortcut or the command: starts it, or ends it if it is on. The panel
+/// gives the keyboard back to the app the words are for.
+pub fn dictate_pressed(mut s: State) {
+    if s.want_open {
+        drop_keys(mut s)
+        set_open(mut s, false)
+    }
+    s.orders.push(Order.Dictate)
+}
+
+pub fn dictate_heard(mut s: State, how: u64, value: u64) {
+    if how == DICTATE_ON {
+        s.dictate.on = true
+        s.dictate.shown = true
+        s.dictate.words = ""
+        s.dictate.done = false
+        s.dictate.loud = 0.0
+        if s.mode != Mode.Docked { pulse(mut s) }
+    } else if how == DICTATE_WORDS {
+        s.dictate.fresh = true
+    } else if how == DICTATE_LEVEL {
+        s.dictate.loud = clamp01(value.to_f32() / 100.0)
+    } else if how == DICTATE_DONE || how == DICTATE_NONE {
+        s.dictate.on = false
+        s.dictate.loud = 0.0
+        s.dictate.fresh = how == DICTATE_DONE
+        s.dictate.done = how == DICTATE_DONE
+    }
+}
+
+/// Takes in the words, and sends them to be pasted once they are all there. Says
+/// whether there is something new to draw.
+pub fn feed_dictate(mut s: State) -> bool needs { Native } {
+    if !std.mem.replace(mut s.dictate.fresh, false) { return false }
+    let none: Vec<u8> = []
+    let n = Native.dictate_text(mut none.items.slice_mut(0u64, 0u64))
+    let buf = std.Vec.with_capacity<u8>(n)
+    for _i in 0u64..n { buf.push(0u8) }
+    if n == 0u64 || Native.dictate_text(mut buf.items.slice_mut(0u64, n)) != n { return false }
+    dictate_words(mut s, std.text.from_utf8_lossy(buf.view_of()))
+    true
+}
+
+pub fn dictate_words(mut s: State, move words: str) {
+    s.dictate.words = move words
+    if !std.mem.replace(mut s.dictate.done, false) { return }
+    s.putting = Putting { text: s.dictate.words.clone(), paste: true }
+    s.orders.push(Order.Put)
+}
+
+// ---- the island ----
+
+pub fn dictate_step(mut s: State, dt: f32) {
+    if !s.dictate.on && s.glance.x < 0.02 { s.dictate.shown = false }
+    s.dictate.voice = settle(s, s.dictate.voice, s.dictate.loud, 420.0, 34.0, dt)
+}
+
+pub fn dictate_moving(s: State) -> bool { !resting(s.dictate.voice, s.dictate.loud, 0.01) }
+
+/// The end of what was said that fits, from the start of a word.
+fn dictate_tail(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> str {
+    let flat = text.replace("\n", " ")
+    if flat.len() <= 160u64 && v.measure_text(flat, font) <= room { return flat }
+    let from = if flat.len() > 160u64 { flat.floor_char_boundary(flat.len() - 160u64) } else { 0u64 }
+    while from < flat.len() {
+        // Past the next space.
+        while from < flat.len() && flat.byte(from) != 32u8 { from += 1u64 }
+        if from >= flat.len() { break }
+        from += 1u64
+        let tail = "…${flat[from..flat.len()]}"
+        if v.measure_text(tail, font) <= room { return tail }
+    }
+    "…"
+}
+
+/// The voice as four bars, and the last words beside it.
+pub fn dictate_view(s: State, mut v: ui.View<Msg>, x: f32, row: f32, w: f32) {
+    let ink = v.style(ui.Style { bg: .Some(veil(0.95)), corners: .Capsule })
+    let loud = clamp01(s.dictate.voice.x)
+    for i in 0u64..4u64 {
+        let h = VOICE_LOW + (VOICE_HIGH - VOICE_LOW) * loud * VOICE_PARTS[i]
+        v.col("voice${i}-at", place_at(x + i.to_f32() * (VOICE_W + VOICE_GAP), row + (SOURCE - h) / 2.0)) { mut v =>
+            v.col("voice${i}", ui.Box { style: ink, w: .Fixed(VOICE_W), h: .Fixed(h) }) { mut v => v.decorative() }
+        }
+    }
+    let font = ui.Font.sized(12.0, ui.FACE_MEDIUM)
+    let from = 4.0 * (VOICE_W + VOICE_GAP) + 6.0
+    let said = !s.dictate.words.is_empty()
+    let words = if said { dictate_tail(mut v, s.dictate.words, font, w - from) } else { say(s.tongue, "Listening… Esc drops it", "Escuchando… Esc descarta") }
+    line_at(mut v, "words", x + from, row, words, 12.0, ui.FACE_MEDIUM, if said { 0.95 } else { 0.72 }, SOURCE)
+    v.decorative()
+}

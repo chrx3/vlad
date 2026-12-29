@@ -475,6 +475,10 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
             .Circle => {
                 if Native.mac_run(std.bytes.of_str(RUN_CIRCLE)) != 1u64 { complain("could not read the screen") }
             }
+            .Dictate => {
+                if Native.dictate(1u64, if s.tongue == Tongue.Spanish { 1u64 } else { 0u64 }) != 1u64 { complain("could not dictate") }
+            }
+            .DictateDrop => { let _ = Native.dictate(0u64, 0u64) }
             .Send { how, bytes } => {
                 let raw = std.Vec.with_capacity<u8>(bytes)
                 for _i in 0u64..bytes { raw.push(0u8) }
