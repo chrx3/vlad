@@ -204,6 +204,8 @@ pub struct State {
     no_beat: bool = false
     /// The everyday sounds and those asked for this turn: see ring.blood.
     sounds: bool = false
+    /// Enter pastes in the launcher, and ⌘⏎ copies: see paste.blood.
+    enter_pastes: bool = false
     rings: Vec<u64> = []
     /// What images were drawn on with last: see "edit.blood".
     brush: u64 = BRUSH

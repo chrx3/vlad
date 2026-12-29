@@ -508,9 +508,9 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .MacReveal => {
             by_hand(mut s)
             let row = mac_taken(s)
-            // On a row that copies, ⌘⏎ pastes: see paste.blood.
+            // On a row that copies, ⌘⏎ pastes, or copies where Enter pastes: see paste.blood.
             // Of a meeting, ⌘⏎ copies its link.
-            if row != 0u64 && !paste_row(mut s, row) && !meet_copy(mut s, row, mut cmds) { mac_reveal(mut s, row) }
+            if row != 0u64 && !enter_copy(mut s, row) && !paste_row(mut s, row) && !meet_copy(mut s, row, mut cmds) { mac_reveal(mut s, row) }
             refocus(s, mut cmds)
         }
         .MacPath => {

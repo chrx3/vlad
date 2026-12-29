@@ -6,6 +6,8 @@ namespace vlad
 
 /// The action of the list of ⌘K: see actions.blood.
 pub const ACT_PASTE: u64 = 60u64
+/// The one of ⌘⏎ where Enter pastes: copies and closes.
+pub const ACT_ENTER_COPY: u64 = 64u64
 
 /// What "Order.Put" leaves on the clipboard, and whether it is pasted then.
 pub struct Putting {
@@ -15,6 +17,35 @@ pub struct Putting {
     /// The name of a snippet: see snippets.blood.
     snippet: str = ""
     paste: bool = false
+}
+
+// ---- what Enter does ----
+
+/// Whether Enter and ⌘⏎ trade places on that row: chosen in General, for the
+/// rows of the launcher that copy text.
+pub fn enter_swapped(s: State, h: MacHit) -> bool { s.launch && s.enter_pastes && copies_text(h.kind) }
+
+/// Whether Enter pastes it. A note that asks to be deleted is answered first.
+pub fn enter_pastes(s: State, h: MacHit) -> bool { enter_swapped(s, h) && !note_asking(h) }
+
+/// What Enter does with a row, as the foot and the menus say.
+pub fn enter_word(s: State, h: MacHit) -> str { if enter_pastes(s, h) { paste_words(s.tongue, s.front.app) } else { quick_word(s.tongue, h) } }
+
+/// The menu of a right click, with copying at hand where Enter pastes.
+pub fn row_menu(s: State, h: MacHit) -> str {
+    if !enter_swapped(s, h) { return quick_menu(s.tongue, h) }
+    let paste = enter_word(s, h).replace("\t", " ").replace("\n", " ")
+    let copy = say(s.tongue, "Copy", "Copiar")
+    "${ACT_MAC_OPEN}\t${paste}\n${ACT_ENTER_COPY}\t${copy}\n"
+}
+
+/// Where Enter pastes, copies the row and closes, as Enter otherwise would.
+/// False for any other row.
+pub fn enter_copy(mut s: State, key: u64) -> bool {
+    let .Some(i) = mac_hit(s, key) else { return false }
+    if !enter_swapped(s, s.mac.hits[i]) { return false }
+    mac_take(mut s, key)
+    true
 }
 
 /// ⌘⏎: copies what the row copies, closes, and pastes it where one was. False
@@ -49,7 +80,7 @@ pub fn second_act(s: State) -> u64 {
     let kind = if s.actions.over is .Some(over) { over.kind }
         else if mac_hit(s, mac_taken(s)) is .Some(i) { s.mac.hits[i].kind }
         else { MacKind.Command }
-    if copies_text(kind) { ACT_PASTE } else { ACT_MAC_REVEAL }
+    if !copies_text(kind) { ACT_MAC_REVEAL } else if s.launch && s.enter_pastes { ACT_ENTER_COPY } else { ACT_PASTE }
 }
 
 /// What goes on the clipboard for what is not a copy of the history.

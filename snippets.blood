@@ -15,6 +15,13 @@ pub struct Snippets {
     /// The copy being kept and the name given to it: see "Order.Keep".
     clip: u64 = 0u64
     name: str = ""
+    /// The one being written over and its new text, empty when only its name
+    /// changed: see "Order.Keep".
+    edit: str = ""
+    pending: str = ""
+    /// The one just renamed stays among the results of that query.
+    held: str = ""
+    held_for: str = ""
 }
 
 const SNIPPETS_MOST: u64 = 200u64
@@ -28,6 +35,16 @@ pub const ACT_SNIPPET_SAVE: u64 = 61u64
 /// The row that keeps what was written as name.
 pub const ACT_SNIPPET_NAME: u64 = 62u64
 pub const ACT_SNIPPET_DROP: u64 = 63u64
+pub const ACT_SNIPPET_TEXT: u64 = 65u64
+pub const ACT_SNIPPET_RENAME: u64 = 66u64
+/// The rows that keep what was written over one.
+pub const ACT_SNIPPET_KEEP_TEXT: u64 = 67u64
+pub const ACT_SNIPPET_KEEP_NAME: u64 = 68u64
+
+/// What the field of the menu writes over.
+pub const SNIP_NONE: u64 = 0u64
+pub const SNIP_TEXT: u64 = 1u64
+pub const SNIP_NAME: u64 = 2u64
 
 /// "path" of the row that says how one is made; no name of one can be read there.
 const SNIPPET_HELP: str = "fragmento:help"
@@ -195,10 +212,11 @@ pub fn add_snippets(mut s: State, typed: str, mut y: f32) -> Vec<u64> {
     let exact: Option<MacHit> = .None
     let near: Vec<MacHit> = []
     if asked { near.push(help_hit(s)) }
+    if s.query != s.snippets.held_for { s.snippets.held = "" }
     for one in s.snippets.list {
         let name = fold(one.name)
         if name == key { exact = .Some(snippet_hit(one)) }
-        else if asked || name.starts_with(key) { near.push(snippet_hit(one)) }
+        else if asked || name.starts_with(key) || one.name == s.snippets.held { near.push(snippet_hit(one)) }
     }
     if exact is .Some(h) {
         let at = add_own(mut s, h.clone())
@@ -284,9 +302,100 @@ pub fn keep_snippet(mut s: State) -> bool {
     true
 }
 
-/// Does "Order.Keep": the copy, which may be in a file of its own, under its
+// ---- writing over one ----
+
+/// Lines that end in "\n": the field has one line and could not give "\r" back.
+fn snip_lines(text: str) -> str { text.replace("\r\n", "\n") }
+
+/// What the field starts with: the name, or the text on one line, with what it
+/// holds between braces as it is.
+pub fn snip_start(s: State, name: str, what: u64) -> str {
+    let .Some(i) = snippet_at(s.snippets.list, name) else { return "" }
+    if what == SNIP_NAME { s.snippets.list[i].name.clone() } else { note_flat(snip_lines(s.snippets.list[i].text)) }
+}
+
+/// Whether another one than that of the row has the name written.
+fn snip_taken(s: State, own: str) -> bool {
+    let .Some(at) = snippet_at(s.snippets.list, s.actions.text.trim()) else { return false }
+    if snippet_at(s.snippets.list, own) is .Some(mine) { at != mine } else { true }
+}
+
+/// What the row that saves says, none while it cannot be kept.
+pub fn snip_saving(s: State) -> Option<str> {
+    let t = s.tongue
+    let .Some(over) = s.actions.over else { return .None }
+    let typed = s.actions.text.trim().clone()
+    if typed.is_empty() || snippet_at(s.snippets.list, over.path) is .None { return .None }
+    if s.actions.snipping == SNIP_TEXT {
+        if chars_of(s.actions.text) > SNIPPET_LONG { return .None }
+        return .Some(say(t, "Save Text", "Guardar texto"))
+    }
+    if snip_taken(s, over.path) { return .None }
+    .Some(say(t, "Rename to “${typed}”", "Cambiar a “${typed}”"))
+}
+
+/// And what it says under it.
+pub fn snip_edit_note(s: State) -> str {
+    let t = s.tongue
+    let typed = s.actions.text.trim().clone()
+    if s.actions.snipping == SNIP_TEXT {
+        if typed.is_empty() { return say(t, "A snippet can't be empty", "Un fragmento no puede quedar vacío") }
+        return if chars_of(s.actions.text) > SNIPPET_LONG { say(t, "10,000 characters at most", "10.000 caracteres como máximo") } else { "" }
+    }
+    if typed.is_empty() { return say(t, "A snippet needs a name", "Un fragmento necesita un nombre") }
+    let .Some(over) = s.actions.over else { return "" }
+    if snip_taken(s, over.path) { say(t, "“${typed}” is another snippet", "“${typed}” ya es otro fragmento") } else { "" }
+}
+
+/// Takes what was written over the one of the row, and asks for it to be saved.
+/// The key of its row, which a new name changes; none if it cannot be kept.
+pub fn snip_keep(mut s: State) -> Option<u64> {
+    let .Some(over) = s.actions.over else { return .None }
+    if snip_saving(s) is .None { return .None }
+    let .Some(i) = snippet_at(s.snippets.list, over.path) else { return .None }
+    if s.actions.snipping == SNIP_TEXT {
+        s.snippets.edit = over.path.clone()
+        s.snippets.pending = s.actions.text.clone()
+    } else {
+        let name = s.actions.text.trim().clone()
+        s.snippets.list[i] = Snippet { name: name.clone(), text: s.snippets.list[i].text.clone() }
+        s.snippets.edit = name.clone()
+        s.snippets.held = name
+        s.snippets.held_for = s.query.clone()
+    }
+    s.orders.push(Order.Keep)
+    .Some(mac_key("vlad:snippet:${fold(s.snippets.list[i].name)}"))
+}
+
+/// Puts in the new text, with the lines it had when pasted and those outside
+/// what changed, and saves. Its row says if it could not.
+fn snip_obey(mut s: State, home: str) needs { std.sys.Fs, std.sys.Stdio } {
+    let name = std.mem.replace(mut s.snippets.edit, "")
+    let typed = std.mem.replace(mut s.snippets.pending, "")
+    let .Some(i) = snippet_at(s.snippets.list, name) else { return }
+    if !typed.is_empty() {
+        let old = snip_lines(s.snippets.list[i].text)
+        let new = note_restore(typed, last_copied(s, home))
+        // "note_splice" trims: between two marks the blank ends stay.
+        let marked = note_splice("\u{1}${old}\u{1}", "\u{1}${new}\u{1}")
+        s.snippets.list[i].text = marked[1u64..marked.len() - 1u64].clone()
+        // The panel beside the list is laid out again.
+        s.beside.shown.w = 0.0
+        mac_show(mut s)
+    }
+    if !save_snippets(home, s.snippets.list) {
+        std.sys.Stdio.eprintln("vlad: could not save the snippets")
+        s.said = SAID_NOTE_UNSAVED
+    }
+}
+
+/// Does "Order.Keep": what was written over a snippet, or the copy, which may be in a file of its own, under its
 /// name. Its row says how it went.
 pub fn keep_obey(mut s: State, home: str) needs { std.sys.Fs, std.sys.Stdio } {
+    if !s.snippets.edit.is_empty() {
+        snip_obey(mut s, home)
+        return
+    }
     let id = s.snippets.clip
     let name = std.mem.replace(mut s.snippets.name, "")
     s.snippets.clip = 0u64

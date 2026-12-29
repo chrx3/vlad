@@ -607,10 +607,23 @@ checks the ones marked **[test]**; the rest are checked by looking.
   was copied. The clipboard keeps it. ⌘K lists it and the foot says it where it
   fits, both with the name of that app, read as the launcher opens and never
   while drawing. **[test]** (`tools/check_search.m`)
+- What Enter does in the launcher is chosen in General, "Copy" (as it comes) or
+  "Paste". With Paste the two trade places on the rows that copy text: Enter, a
+  click and ⌘ with a number paste, and ⌘⏎ copies and closes. The foot, ⌘K, the
+  menu of a right click and VoiceOver say so: "Paste in Safari" on the button of
+  Enter, the name cut or left out if "Copy ⌘⏎" would not fit. Meetings, files,
+  apps, commands and the history stay as they are, and Enter still answers a
+  note that asks to be deleted. Anything else in the file is Copy. **[test]**
 - A snippet is a text with a name, made with no form: ⌘K on a text copy, and the
   field asks for the name. Typed whole, its name is the first row; by its start
   it goes after the apps. After its name goes the start of its text. "snippet" or
   "fragmento" lists them and says how to make one. It has no favorite nor alias.
+  **[test]**
+- ⌘K edits its text or its name in the field of the menu. The text goes on one
+  line, with what it holds between braces as written; the line breaks and the
+  blank ends outside what changed stay. An empty text or name is not kept, nor a
+  name another snippet has, and the menu says why. The one edited stays chosen
+  and its row says it was saved, even renamed away from what was typed.
   **[test]**
 - `{date}`, `{time}` and `{clipboard}`, or their names in Spanish, are filled in
   when it is used, once: what the clipboard brings stays as it is. **[test]**

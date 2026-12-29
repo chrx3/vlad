@@ -184,8 +184,12 @@ Type and press Enter:
 | `restart`, `shut down`, `log out` | Asks you to press Enter again; any other key cancels |
 | Anything else | Searches it on Google, always the last row |
 
+**Settings → General → Return in the Launcher** chooses what Enter does with what is text (an
+answer, a copy, an emoji, a color, a snippet or a note): **Copy**, as it comes, or **Paste**, and
+then ⌘Enter copies.
+
 **Snippets** are texts of your own found by a name. On a text copy, ⌘K has **Save as
-Snippet…**: type a name and press Enter. Typing `snippet` lists them; ⌘K deletes one. In a
+Snippet…**: type a name and press Enter. Typing `snippet` lists them; ⌘K edits the text or the name of one, or deletes it. In a
 snippet, `{date}`, `{time}` and `{clipboard}` (the text last copied) are filled in when it
 is used; anything else between braces stays. Up to 200, of up to 10,000 characters, kept
 on your Mac only. Nothing expands while you type in other apps: Vlad never listens to the
