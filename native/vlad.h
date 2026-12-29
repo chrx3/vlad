@@ -38,7 +38,9 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
     // The calendar was read, or it changed or the permission did: see meeting.m.
     VLAD_MEETING = 42, VLAD_MEETING_CHANGED = 43,
     // Dictation: one of those below, see dictate.m.
-    VLAD_DICTATE = 44 };
+    VLAD_DICTATE = 44,
+    // The processes were read again: see process.m.
+    VLAD_PROCESS = 47 };
 // It listens, the words changed, how loud it is (0 to 100), the words are ready
 // to be pasted, and it ended with none.
 enum { VLAD_DICTATE_ON = 1, VLAD_DICTATE_WORDS = 2, VLAD_DICTATE_LEVEL = 3, VLAD_DICTATE_DONE = 4, VLAD_DICTATE_NONE = 5,
@@ -59,7 +61,9 @@ enum { VLAD_DEED_VOLUME = 1, VLAD_DEED_MUTED = 2, VLAD_DEED_UNMUTED = 3, VLAD_DE
     // Of quitting apps: see quit.m.
     VLAD_DEED_STILL_OPEN = 40, VLAD_DEED_APP_GONE = 41,
     // Of dictation: see dictate.m.
-    VLAD_DEED_NOT_HEARD = 50, VLAD_DEED_NO_EAR = 51, VLAD_DEED_NO_VOICE = 52, VLAD_DEED_NO_SOUND = 53, VLAD_DEED_NO_MODEL = 54 };
+    VLAD_DEED_NOT_HEARD = 50, VLAD_DEED_NO_EAR = 51, VLAD_DEED_NO_VOICE = 52, VLAD_DEED_NO_SOUND = 53, VLAD_DEED_NO_MODEL = 54,
+    // Of ending a process: see process.m.
+    VLAD_DEED_PROCESS_GONE = 65, VLAD_DEED_PROCESS_STILL = 66 };
 // Out, with its version as one number; none newer; nobody answered; how much of it
 // is here, of 100; it could not be; only by hand, and its page is open; and that
 // this one is the new one.

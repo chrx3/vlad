@@ -46,6 +46,9 @@ clang -fobjc-arc -Inative tools/check_place.m native/*.m -o "$work/place" $frame
 clang -fobjc-arc -Inative tools/check_quit.m native/*.m -o "$work/quit" $frameworks
 mkdir "$work/quitting"
 VLAD_WORK="$work/quitting" "$work/quit"
+# The processes: only children of its own are ever signaled.
+clang -fobjc-arc -Inative tools/check_process.m native/*.m -o "$work/process" $frameworks
+"$work/process"
 # What wakes the timers: once for what is armed, and again after sleep.
 clang -fobjc-arc -Inative tools/check_timer.m native/*.m -o "$work/timer" $frameworks
 "$work/timer"

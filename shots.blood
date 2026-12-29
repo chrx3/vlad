@@ -480,6 +480,7 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, 
     date_shots(dir, t)
     reminder_shots(dir, t)
     meeting_shots(dir, t)
+    process_shots(dir, t)
     beside_shots(dir, t)
     // Web shortcuts: asked for by name, the bare word and a new one.
     for (typed, name) in [("gh vlad", "83-atajo"), ("gh", "84-atajo-palabra"), ("mdn https://developer.mozilla.org/search?q={}", "85-atajo-guardar")] {
@@ -682,6 +683,72 @@ fn meeting_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Std
         settle_all(mut small)
         shot(move small, "${dir}/${name}.png")
     }
+}
+
+/// The launcher with made-up processes read.
+fn process_sample(query: str, t: Tongue, listed: bool = false, port: u64 = 0u64, taken: bool = false, stubborn: bool = false, small: bool = false) -> State needs { Native } {
+    let s = launch_sample("", t)
+    quit_read(mut s, "4210\t1000\tx.paper\tPaper\t/Applications/Paper.app\n")
+    s.procs.on = listed
+    s.query = query.clone()
+    s.mac.asked = mac_wanted(s)
+    let flags = if stubborn { 6u64 } else { 0u64 }
+    let lines = "1\t${port}\t${if taken { 1u64 } else { 0u64 }}\n"
+    let rows: [(u64, u64, u64, u64, str, str, str, str); 7] = [
+        (4102u64, flags, 381u64, 1229u64, "", "", "/opt/homebrew/bin/render", "render")
+        (4210u64, 0u64, 164u64, 640u64, "", "/System/Applications/TextEdit.app", "/Applications/Paper.app/Contents/MacOS/Paper", "Paper")
+        (4101u64, 0u64, 121u64, 96u64, "3000,9229", "", "/opt/homebrew/bin/node", "node")
+        (4104u64, 1u64, 93u64, 310u64, "", "", "/usr/libexec/indexer", "indexer")
+        (4103u64, 0u64, 21u64, 48u64, "6379", "", "/opt/homebrew/bin/redis-server", "redis-server")
+        (4106u64, 0u64, 4u64, 22u64, "5432", "", "/opt/homebrew/bin/postgres", "postgres")
+        (4107u64, 0u64, 0u64, 3u64, "", "", "/usr/local/bin/watcher", "watcher")
+    ]
+    for (pid, how, cpu, mb, ports, app, path, name) in rows { lines.push("${pid}\t1000\t${how}\t${cpu}\t${mb * 1048576u64}\t${ports}\t${app}\t${path}\t${name}\n") }
+    let _ = proc_read(mut s, lines)
+    s.mac.picked = 0u64
+    s.keys.finding = true
+    if small {
+        s.screen.vw = MIN_W + 40.0
+        s.screen.vh = MIN_H + 90.0
+        s.screen.top = s.screen.vh
+        s.screen.center_x = s.screen.vw / 2.0
+        s.screen.notch_w = 180.0
+        s.screen.notch_h = 32.0
+    }
+    rearrange(mut s)
+    for hit in s.mac.hits { await_icon(icon_of(hit), 64u64) }
+    settle_all(mut s)
+    s
+}
+
+/// The command, the list, who listens on a port, asking twice, one that stays
+/// and the menus, and on the smallest island.
+fn process_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    shot(process_sample(say(t, "processes", "procesos"), t), "${dir}/95a-procesos-comando.png")
+    shot(process_sample("", t, true), "${dir}/95b-procesos.png")
+    shot(process_sample("zzz", t, true), "${dir}/95c-procesos-sin-resultados.png")
+    shot(process_sample(say(t, "port 3000", "puerto 3000"), t, false, 3000u64, true), "${dir}/95d-puerto.png")
+    shot(process_sample(say(t, "port 8080", "puerto 8080"), t, false, 8080u64), "${dir}/95e-puerto-libre.png")
+    shot(process_sample(say(t, "port 80", "puerto 80"), t, false, 80u64, true), "${dir}/95f-puerto-ajeno.png")
+    shot(process_sample(say(t, "ports", "puertos"), t), "${dir}/95g-puertos.png")
+    let asked = process_sample("", t, true)
+    let _ = proc_run(mut asked, asked.mac.rows[0u64].hit)
+    settle_all(mut asked)
+    shot(move asked, "${dir}/95h-procesos-pregunta.png")
+    shot(process_sample("", t, true, 0u64, false, true), "${dir}/95i-procesos-sigue.png")
+    for (query, stubborn, name) in [("", false, "95j-procesos-acciones"), ("", true, "95k-procesos-forzar"), ("indexer", false, "95l-procesos-sistema")] {
+        let menu = process_sample(query, t, true, 0u64, false, stubborn)
+        let cmds = ui.Cmds<Msg>.new()
+        let _ = actions_take(mut menu, Msg.Actions, mut cmds)
+        for hit in menu.mac.hits { await_icon(icon_of(hit), 64u64) }
+        settle_all(mut menu)
+        shot(move menu, "${dir}/${name}.png")
+    }
+    shot(process_sample("", t, true, 0u64, false, false, true), "${dir}/95m-procesos-minimo.png")
+    let small = process_sample("", t, true, 0u64, false, false, true)
+    let _ = proc_run(mut small, small.mac.rows[0u64].hit)
+    settle_all(mut small)
+    shot(move small, "${dir}/95n-procesos-minimo-pregunta.png")
 }
 
 /// Days called by a name, on their card.

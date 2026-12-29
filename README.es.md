@@ -177,6 +177,7 @@ comandos. Escribe y aprieta Enter:
 | Buscar en los menús | Muestra los menús de la app de delante; Enter ejecuta uno. Pide Accesibilidad |
 | El nombre de uno de tus atajos de Apple | Lo ejecuta en segundo plano; ⌘K también lo abre en Atajos |
 | `cerrar chrome`, `cerrar`, `cerrar todas` | Pide a la app que se cierre, lista las abiertas o las cierra todas (dos veces). ⌘K fuerza el cierre, preguntando dos veces |
+| `procesos`, `procesos node`, `puerto 3000`, `puertos` | Lista tus procesos por uso del procesador, o dice quién escucha en un puerto. Enter termina uno, preguntando dos veces (a una app del Dock se le pide que se cierre); si a los 5 s sigue, se puede forzar. ⌘K copia su número o su ruta. Lo que es del sistema solo se muestra |
 | Bloquear pantalla, Apagar pantalla, Poner en reposo, Historial de copias, Ajustes de Vlad | Lo ejecuta |
 | Un atajo y palabras: `gh vlad`, `yt lofi` | Las busca en ese sitio |
 | Cualquier otra cosa | **Usar “…” con**, al final de la lista: Google, YouTube, Google Maps, Wikipedia o el Diccionario de tu Mac |
