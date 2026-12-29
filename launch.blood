@@ -136,6 +136,7 @@ pub fn launch_wanted(s: State) -> str {
     // In "My Schedule", the processes and an app to uninstall the field only filters what was read.
     if s.meet.on || s.procs.on || s.uninstall.on { return ONLY_APPS }
     if glyph_asked(s.query) is .Some(_) { return ONLY_APPS }
+    if lesson_asked(s.query) is .Some(_) { return ONLY_APPS }
     if letters_in(s.query.trim()) >= MAC_LETTERS { s.query.trim().clone() } else { ONLY_APPS }
 }
 
@@ -178,6 +179,7 @@ fn deeds(t: Tongue) -> Vec<Deed> {
         Deed { code: RUN_COLOUR, icon: "symbol:eyedropper", english: "Pick a Color", spanish: "Tomar un color", about: say(t, "Copies the color of any point of the screen", "Copia el color de cualquier punto de la pantalla") }
         Deed { code: RUN_NOTES, icon: "symbol:note.text", english: "Notes", spanish: "Notas", about: say(t, "What you have written down", "Lo que has apuntado") }
         Deed { code: RUN_SETTINGS, icon: "symbol:gearshape", english: "Vlad Settings", spanish: "Ajustes de Vlad", about: say(t, "Appearance, language and shortcuts", "Apariencia, idioma y atajos") }
+        Deed { code: RUN_HELP, icon: "symbol:questionmark.circle", english: "Help", spanish: "Ayuda", about: say(t, "All the launcher can do: type ?", "Todo lo que hace el lanzador: escribe ?") }
         Deed { code: RUN_LOCK, icon: "symbol:lock", english: "Lock Screen", spanish: "Bloquear pantalla", about: say(t, "Asks for your password to come back", "Pide tu contraseña para volver") }
         Deed { code: RUN_DARK, icon: "symbol:display", english: "Turn Off Display", spanish: "Apagar pantalla", about: say(t, "Your Mac keeps working", "Tu Mac sigue trabajando") }
         Deed { code: RUN_SLEEP, icon: "symbol:moon", english: "Sleep", spanish: "Poner en reposo", about: say(t, "Your Mac rests until you wake it", "Tu Mac descansa hasta que lo despiertes") }
@@ -372,11 +374,15 @@ pub fn launch_compose(mut s: State) -> f32 {
             let at = add_own(mut s, h.clone())
             put_row(mut s, at, mut y)
         }
+        let help = from
+        for i in from..upto { if s.mac.hits[i].path == RUN_HELP { help = i } }
+        let trying = add_lessons(mut s, help, mut y)
         put_head(mut s, say(t, "Commands", "Comandos"), mut y)
-        for i in from..upto { if !is_starred(s, s.mac.hits[i].key) { put_row(mut s, i, mut y) } }
+        for i in from..upto { if !is_starred(s, s.mac.hits[i].key) && !(trying && i == help) { put_row(mut s, i, mut y) } }
         return y
     }
     if glyph_asked(typed) is .Some(words) { return compose_glyphs(mut s, words, mut y) }
+    if lesson_asked(typed) is .Some(words) { return compose_lessons(mut s, words, mut y) }
     add_deeds(mut s)
     add_system(mut s)
     add_reach(mut s)
@@ -531,12 +537,14 @@ pub fn launch_arrows(mut v: ui.View<Msg>, owned: bool) {
 /// from one day to another.
 pub fn launch_learn(mut s: State, i: u64) {
     let h = s.mac.hits[i]
+    lesson_learn(mut s, h)
     // What was written to make a shortcut is not learned: see quick.blood.
-    if s.launch && !about_quicks(h) && !about_snippets(h) && !about_notes(h) && !about_timers(h) && !about_meeting(h) && !proc_of_it(h) && !about_uninstall(h) && (is_file(h.kind) || h.kind == MacKind.Setting || h.kind == MacKind.Command || h.kind == MacKind.Glyph) { learn_habit(mut s, h.key) }
+    if s.launch && !about_lessons(h) && !about_quicks(h) && !about_snippets(h) && !about_notes(h) && !about_timers(h) && !about_meeting(h) && !proc_of_it(h) && !about_uninstall(h) && (is_file(h.kind) || h.kind == MacKind.Setting || h.kind == MacKind.Command || h.kind == MacKind.Glyph) { learn_habit(mut s, h.key) }
 }
 
 /// Does what a row is for. True when it was one of the launcher's own.
 pub fn launch_run(mut s: State, i: u64) -> bool {
+    if lesson_run(mut s, i) { return true }
     if quick_run(mut s, i) { return true }
     if snippet_run(mut s, i) { return true }
     if note_run(mut s, i) { return true }

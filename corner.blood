@@ -358,7 +358,7 @@ pub fn corner_field(s: State, mut v: ui.View<Msg>, b: Pane) {
             v.row("was", ui.Box { style: was, w: .Fixed(spot.search_w), h: .Fixed(spot.search_h), align: .Center, pad: ui.Insets { left: 40.0, top: 0.0, right: 10.0, bottom: 0.0 } }) { mut v =>
                 v.decorative()
                 if s.query.is_empty() {
-                    let empty = if s.procs.on { say(s.tongue, "Name, PID or port", "Nombre, PID o puerto") } else { say(s.tongue, "Search apps, files and copies", "Busca apps, archivos y copias") }
+                    let empty = if s.procs.on { say(s.tongue, "Name, PID or port", "Nombre, PID o puerto") } else { say(s.tongue, "Search, or type ? to see it all", "Busca, o escribe ? para ver todo") }
                     label(mut v, "t", empty, 17.0, ui.FACE_REGULAR, 0.5)
                 }
                 else { label(mut v, "t", s.query, 17.0, ui.FACE_REGULAR, 1.0) }

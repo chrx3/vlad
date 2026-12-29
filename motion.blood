@@ -215,6 +215,8 @@ pub struct State {
     brush: u64 = BRUSH
     welcome: bool = false
     welcomed: bool = false
+    /// The examples of the launcher that were used: see help.blood.
+    lessons: Vec<str> = []
     /// The tour is on show, over everything: see tour.blood.
     touring: bool = false
     /// Copies stamped up to here were on the clipboard when Vlad started.

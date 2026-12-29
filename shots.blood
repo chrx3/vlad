@@ -469,6 +469,10 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, 
     flat.screen.notch_h = 0.0
     settle_all(mut flat)
     shot(move flat, "${dir}/58-lanzador-sin-notch.png")
+    // All it can do, and those about a word.
+    for (typed, name) in [("?", "53b-lanzador-ayuda"), (say(t, "?window", "?ventana"), "53c-lanzador-ayuda-palabra")] {
+        shot(launch_sample(typed, t), "${dir}/${name}.png")
+    }
     let web = launch_sample(say(t, "how to grow tomatoes", "cómo cultivar tomates"), t)
     shot(move web, "${dir}/59-lanzador-web.png")
     shot(launch_sample("github.com", t), "${dir}/60-lanzador-direccion.png")

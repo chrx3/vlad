@@ -153,7 +153,8 @@ click the search field. Closing gives it back, so ⌘V pastes where you were.
 
 ## The launcher
 
-Option + Space opens the island as a launcher, with your last used apps and the commands.
+Option + Space opens the island as a launcher, with your last used apps, three things to
+try and the commands. Type `?` to see all it can do, by group and with an example of each.
 Type and press Enter:
 
 | What you type | What Enter does |

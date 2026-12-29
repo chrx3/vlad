@@ -36,10 +36,10 @@ test "Command, Shift and F make a favorite, which goes on top and is not repeate
     let Order.Favourites = d.s.orders[0u64] else { assert false; return }
     assert d.s.mac.heads[0u64].text == "Favorites" && row_name(d.s, 0u64) == "Mail" && chosen_name(d.s) == "Mail"
     assert d.s.mac.heads[1u64].text == "Recent Apps" && row_name(d.s, 1u64) == "Safari" && row_name(d.s, 2u64) == "Notes"
-    assert d.s.mac.rows.len() == 15u64
+    assert d.s.mac.rows.len() == 19u64
     // And again takes it out.
     star_key(mut d)
-    assert d.s.favourites.is_empty() && d.s.mac.heads.len() == 2u64 && row_name(d.s, 1u64) == "Mail"
+    assert d.s.favourites.is_empty() && d.s.mac.heads.len() == 3u64 && row_name(d.s, 1u64) == "Mail"
 }
 
 test "a favorite command leaves its place among the commands" {
@@ -48,7 +48,7 @@ test "a favorite command leaves its place among the commands" {
     star_key(mut d)
     press(mut d, ui.KeyIn.Escape)
     launch_answer(mut d.s, MAC_DONE, some_apps())
-    assert row_name(d.s, 0u64) == "Lock Screen" && d.s.mac.rows.len() == 15u64
+    assert row_name(d.s, 0u64) == "Lock Screen" && d.s.mac.rows.len() == 19u64
     let times = 0u64
     for i in 0u64..d.s.mac.rows.len() { if row_name(d.s, i) == "Lock Screen" { times += 1u64 } }
     assert times == 1u64

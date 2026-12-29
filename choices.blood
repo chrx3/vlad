@@ -71,6 +71,7 @@ pub fn restore_choices(mut s: State, p: Prefs) {
     s.brush = brush_from(p)
     s.tone = tone_from(pref(p, "tono") ?? "")
     s.welcomed = pref(p, "bienvenida") is .Some(_)
+    s.lessons = lessons_from(pref(p, "probado") ?? "")
 }
 
 pub fn keep_choices(mut p: Prefs, s: State) {
@@ -90,6 +91,7 @@ pub fn keep_choices(mut p: Prefs, s: State) {
     let tongue = pref(p, "idioma") ?? ""
     if s.tongue != Tongue.English || tongue == "en" || tongue == "es" { set_pref(mut p, "idioma", tongue_code(s.tongue)) }
     if s.welcomed { set_pref(mut p, "bienvenida", "vista") }
+    if !s.lessons.is_empty() || pref(p, "probado") is .Some(_) { set_pref(mut p, "probado", std.text.join(s.lessons, ",")) }
     keep_brush(mut p, s.brush)
     keep_skin(mut p, s.skin)
     keep_tone(mut p, s.tone)

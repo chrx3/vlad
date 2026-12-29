@@ -1,0 +1,186 @@
+namespace vlad
+
+// The examples of the launcher: those it offers empty and those of "?".
+
+/// The examples among the rows, as the code of each.
+fn tried(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in s.mac.rows {
+        let h = s.mac.hits[r.hit]
+        if about_lessons(h) && h.path != LESSON_TOUR { out.push(lesson_of(s, h)) }
+    }
+    out
+}
+
+/// The launcher in a language, with an app to quit, one to uninstall and a
+/// process on a port.
+fn taught(t: Tongue) -> Desk {
+    let d = launched(0u64)
+    d.s.tongue = t
+    quit_read(mut d.s, "7\t1\tcom.apple.TextEdit\tTextEdit\t/System/Applications/TextEdit.app\n")
+    d.s.uninstall.apps = [Removable { name: "Chess", bundle: "org.chess", path: "/Applications/Chess.app" }]
+    rearrange(mut d.s)
+    still(mut d)
+    d
+}
+
+test "the empty launcher offers three examples and the way to all, before the commands" {
+    let d = launched(0u64)
+    assert heads(d.s) == "Recent Apps|Try…|Commands"
+    assert tried(d.s).len() == 3u64
+    assert row_name(d.s, 6u64) == "Help" && d.s.mac.rows.len() == 3u64 + 4u64 + 12u64
+    // The first app stays chosen: Enter does what it always did.
+    assert chosen_name(d.s) == "Safari"
+    // Others the day after, and all of them in turn.
+    let seen: Vec<str> = []
+    for _day in 0u64..4u64 {
+        for code in tried(d.s) { assert !seen.contains(code); seen.push(code.clone()) }
+        d.s.now += DAY
+        rearrange(mut d.s)
+    }
+    assert seen.len() == LESSONS_OFFERED.len()
+}
+
+test "Enter on an example writes it, shows its answer and it is not offered again" {
+    let d = launched(0u64)
+    // The day of the first three.
+    while d.s.now / DAY % 4u64 != 0u64 { d.s.now += DAY }
+    rearrange(mut d.s)
+    let code = tried(d.s)[0u64].clone()
+    for _i in 0u64..3u64 { press(mut d, ui.KeyIn.Down) }
+    let text = chosen_name(d.s)
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.launch && d.s.query == text && d.s.mac.orders.is_empty()
+    assert lesson_of(d.s, d.s.mac.hits[d.s.mac.rows[0u64].hit]) == code
+    press(mut d, ui.KeyIn.Escape)
+    assert d.s.query.is_empty() && tried(d.s).len() == 3u64 && !tried(d.s).contains(code)
+    // It is kept with what was chosen, and offered again when what was learned is
+    // forgotten.
+    let p = Prefs {}
+    keep_choices(mut p, d.s)
+    p.lines.push("probado=${pref(p, "probado") ?? ""},nothing,")
+    let other = closed(0u64, PANEL_W)
+    restore_choices(mut other, p)
+    assert other.lessons == [code.clone()] && d.s.habits.is_empty()
+    forget_habits(mut d.s)
+    rearrange(mut d.s)
+    assert tried(d.s)[0u64] == code
+}
+
+test "what was used by itself is not offered, and it is written down once" {
+    let d = launched(0u64)
+    types(mut d, "12*1.5")
+    press(mut d, ui.KeyIn.Enter)
+    assert lesson_used(d.s, "sum") && !lesson_used(d.s, "units") && d.s.lessons.len() == 1u64
+    let choices = d.s.choices
+    launch_key(mut d)
+    types(mut d, "3+4")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.lessons.len() == 1u64 && d.s.choices == choices
+}
+
+test "with nothing left to try, the commands are as they were and hold the help" {
+    let d = launched(0u64)
+    for code in LESSONS_OFFERED { d.s.lessons.push(code.clone()) }
+    rearrange(mut d.s)
+    assert heads(d.s) == "Recent Apps|Commands" && tried(d.s).is_empty() && d.s.mac.rows.len() == 3u64 + 13u64
+}
+
+test "? lists all of them by group, and with a word those about it" {
+    for (t, groups, word, name) in [
+        (Tongue.English, "Find|Answers|Your Day|Apps and Windows|Your Mac|Screen and Voice|Everything Else", "?volume", "Sound")
+        (Tongue.Spanish, "Encontrar|Respuestas|Tu día|Apps y ventanas|Tu Mac|Pantalla y voz|Todo lo demás", "? volumen", "Sonido")
+    ] {
+        let d = taught(t)
+        types(mut d, "?")
+        assert heads(d.s) == groups && tried(d.s).len() == lessons(d.s).len()
+        assert launch_wanted(d.s) == ONLY_APPS && mac_empty(d.s) is .Some(_)
+        for r in d.s.mac.rows { assert !line_detail(t, d.s.mac.hits[r.hit], HOME_A).is_empty() }
+        press(mut d, ui.KeyIn.Escape)
+        types(mut d, word)
+        assert d.s.mac.rows.len() == 1u64 && row_name(d.s, 0u64) == name
+        // In the words of the other language too, and with none it says so.
+        press(mut d, ui.KeyIn.Escape)
+        types(mut d, "?timers")
+        assert tried(d.s) == ["timer"]
+        types(mut d, "zz")
+        assert d.s.mac.rows.is_empty()
+        let .Some((_title, how)) = mac_empty(d.s) else { assert false; return }
+        assert how.contains("?")
+    }
+}
+
+test "every example gets its answer, in both languages" {
+    for t in [Tongue.English, Tongue.Spanish] {
+        let of = taught(t)
+        let n = lessons(of.s).len()
+        for i in 0u64..n {
+            let d = taught(t)
+            let l = lessons(d.s)[i].clone()
+            types(mut d, l.example)
+            // The system would say how far ahead the places are.
+            if clock_ask(t, l.example) is .Some(ask) { d.s.zones = Zones { asked: clock_key(ask, d.s.now), from: 0i64, to: -180i64 } }
+            launch_answer(mut d.s, MAC_DONE, some_apps())
+            d.s.timers.now = d.s.now
+            remind_known(mut d.s)
+            show_it(mut d)
+            let found = l.code == "find" && row_name(d.s, 0u64) == "Safari"
+            // The ports are read once asked for, by the native side.
+            if l.code == "ports" { found = proc_asked(l.example) is .Some(_) }
+            for at in 0u64..d.s.mac.rows.len() {
+                if at < 3u64 && lesson_of(d.s, d.s.mac.hits[d.s.mac.rows[at].hit]) == l.code { found = true }
+            }
+            if !found { dbg("${l.code}: ${l.example}") }
+            assert found
+        }
+    }
+    // And each one offered is one there is.
+    let d = launched(0u64)
+    for code in LESSONS_OFFERED {
+        let there = false
+        for l in lessons(d.s) { if l.code == code { there = true } }
+        assert there
+    }
+}
+
+test "an example is not a favorite nor learned, and the help is found by its name" {
+    let d = launched(0u64)
+    types(mut d, "?emoji")
+    star_key(mut d)
+    assert d.s.favourites.is_empty()
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.query == ":fire" && d.s.habits.is_empty() && d.s.lessons == ["emoji"]
+    press(mut d, ui.KeyIn.Escape)
+    types(mut d, "help")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    assert chosen_name(d.s) == "Help"
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.query == "?" && d.s.mac.rows.len() > 20u64
+}
+
+test "the last row of ? starts the tour" {
+    let d = launched(0u64)
+    types(mut d, "?")
+    press(mut d, ui.KeyIn.Up)
+    assert chosen_name(d.s) == "Welcome Tour"
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.touring && !d.s.want_open && !d.s.typing
+}
+
+test "the examples have a name to be heard, in both languages" {
+    for (t, words) in [
+        (Tongue.English, ["Example Timers, 10 min pasta, button", "Help Welcome Tour, Every tool, one by one, button"])
+        (Tongue.Spanish, ["Ejemplo Temporizadores, 10 min pasta, button", "Ayuda Bienvenida, Las herramientas, una por una, button"])
+    ] {
+        for i in 0u64..2u64 {
+            let d = taught(t)
+            types(mut d, if i == 0u64 { "?timers" } else { "?tour" })
+            still(mut d)
+            let h = listen(d.s)
+            assert h.mute == 0u64
+            let all = std.text.join(h.said, "|")
+            if !all.contains(words[i]) { dbg(all.clone()) }
+            assert all.contains(words[i])
+        }
+    }
+}

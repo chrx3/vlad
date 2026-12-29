@@ -44,9 +44,9 @@ test "Option and Space open the launcher on the last used apps, and close it" {
     let d = launched(3u64)
     assert d.s.launch && d.s.want_open && d.s.typing && d.s.mosaic.cards.is_empty()
     assert row_name(d.s, 0u64) == "Safari" && row_name(d.s, 1u64) == "Mail" && row_name(d.s, 2u64) == "Notes"
-    // One never used is not recent; the commands come after.
-    assert d.s.mac.heads.len() == 2u64 && d.s.mac.rows.len() == 3u64 + 12u64
-    for i in 3u64..14u64 { assert row_kind(d.s, i) == MacKind.Command }
+    // One never used is not recent; what to try comes after, and then the commands.
+    assert d.s.mac.heads.len() == 3u64 && d.s.mac.rows.len() == 3u64 + 4u64 + 12u64
+    for i in 3u64..19u64 { assert row_kind(d.s, i) == MacKind.Command }
     assert chosen_name(d.s) == "Safari"
     launch_key(mut d)
     assert !d.s.want_open && !d.s.typing
@@ -57,17 +57,21 @@ test "Option and Space open the launcher on the last used apps, and close it" {
     assert d.s.launch && row_name(d.s, 0u64) == "Safari"
 }
 
-test "of the used apps only the five latest show, so that commands are in sight" {
+test "of the used apps only the five latest show, so that what to try is in sight" {
     let d = launched(0u64)
     let lines = ""
     for i in 1u64..=9u64 { lines.push("0\t${20810u64 * DAY + i * 1000u64}\t0\t0\tA${i}\tA${i}\t/Applications/A${i}.app\n") }
     mac_reset(mut d.s)
     launch_answer(mut d.s, MAC_DONE, lines)
     still(mut d)
-    assert d.s.mac.rows.len() == 5u64 + 12u64 && row_name(d.s, 0u64) == "A9" && row_name(d.s, 4u64) == "A5"
+    assert d.s.mac.rows.len() == 5u64 + 4u64 + 12u64 && row_name(d.s, 0u64) == "A9" && row_name(d.s, 4u64) == "A5"
     assert row_kind(d.s, 5u64) == MacKind.Command
-    // At its own size the first two commands are whole in view.
-    assert mac_top(d.s) + d.s.mac.rows[6u64].y + LAUNCH_ROW <= view_h(d.s)
+    // At its own size all there is to try is whole in view, and once tried the
+    // first two commands.
+    assert row_name(d.s, 8u64) == "Help" && mac_top(d.s) + d.s.mac.rows[8u64].y + LAUNCH_ROW <= view_h(d.s)
+    for code in LESSONS_OFFERED { d.s.lessons.push(code.clone()) }
+    rearrange(mut d.s)
+    assert d.s.mac.heads.len() == 2u64 && mac_top(d.s) + d.s.mac.rows[6u64].y + LAUNCH_ROW <= view_h(d.s)
 }
 
 test "the shortcut of the history goes on opening the history" {
@@ -385,8 +389,8 @@ test "it does not close by itself while it is being used, and it has no grips" {
 
 test "every control of the launcher has a name, in both languages" {
     for (t, words) in [
-        (Tongue.English, ["Search apps, files and copies, text field", "App Safari, in Applications, button, selected, selected", "Command Read the Screen, Select any text on the screen, button", "Open the chosen one, button", "Actions for the chosen one, button"])
-        (Tongue.Spanish, ["Busca apps, archivos y copias, text field", "App Safari, en Aplicaciones, button, elegida, selected", "Comando Leer la pantalla, Selecciona cualquier texto de la pantalla, button", "Abrir lo elegido, button", "Acciones de lo elegido, button"])
+        (Tongue.English, ["Search, or type ? to see it all, text field", "App Safari, in Applications, button, selected, selected", "Command Read the Screen, Select any text on the screen, button", "Open the chosen one, button", "Actions for the chosen one, button"])
+        (Tongue.Spanish, ["Busca, o escribe ? para ver todo, text field", "App Safari, en Aplicaciones, button, elegida, selected", "Comando Leer la pantalla, Selecciona cualquier texto de la pantalla, button", "Abrir lo elegido, button", "Acciones de lo elegido, button"])
     ] {
         let d = launched(0u64)
         d.s.tongue = t

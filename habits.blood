@@ -55,6 +55,11 @@ pub fn learn_habit(mut s: State, key: u64) {
 pub fn forget_habits(mut s: State) {
     s.habits.clear()
     s.orders.push(Order.Habits)
+    // And the examples of the launcher are offered again: see help.blood.
+    if !s.lessons.is_empty() {
+        s.lessons.clear()
+        s.choices += 1u64
+    }
 }
 
 /// What a row gains from what was chosen before. With more or fewer letters of

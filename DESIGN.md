@@ -577,8 +577,20 @@ checks the ones marked **[test]**; the rest are checked by looking.
   field goes down first and the buttons leave, and then it widens, never over a
   button nor behind the notch. What the body holds changes while it cannot be
   seen. It can turn back halfway. **[test]**
-- Empty: the five last used apps, few enough for commands to show under them
-  without scrolling, and the commands. Typing: an address, a sum, the best 7, up
+- Empty: the five last used apps, few enough for what follows to show under them
+  without scrolling; **Try…**, and the commands. **[test]**
+- **Try…** holds three examples as they would be typed, others each day and as
+  unlike as they can be, and the way to all of them. Enter writes one in the field and
+  runs nothing: its answer shows. One goes away once it was tried or what it
+  shows was used, and the section with the last. None deletes, quits or asks for
+  permission by being written. Which ones were used is in `ajustes`; forgetting
+  what was learned offers them again. **[test]**
+- `?` lists by group what the launcher can do, each with its example, and
+  `? word` those about it, in either language. The Welcome Tour is its last row.
+  The command Help types it, and the empty field says so. Every example gets its
+  answer in both languages. An example has no favorite nor alias and is not
+  learned. **[test]**
+- Typing: an address, a sum, the best 7, up
   to 4 copies, the rest of the Mac and, always last, **Use “…” with**: Google
   first, then YouTube, Google Maps, Wikipedia and the Dictionary of macOS, which
   needs no network and says so. **[test]**

@@ -1,0 +1,257 @@
+namespace vlad
+
+// What the launcher can do, told by examples. Empty, it offers three to try,
+// others each day, and one is gone once what it shows was used. "?" lists all of
+// them by group, and "? word" those about it. Choosing one writes it in the
+// field: nothing is run by it. What was used is kept in "ajustes", and is offered
+// again when what the launcher learned is forgotten. Pure.
+
+/// The command that types "?".
+const RUN_HELP: str = "help"
+/// What the path of an example starts with, and the row of the welcome tour.
+const LESSON: str = "try:"
+const LESSON_TOUR: str = "try.tour"
+/// How many the empty launcher offers.
+const LESSONS_SHOWN: u64 = 3u64
+const LESSON_GROUPS: u64 = 6u64
+
+// Those the empty launcher offers, in their turn, with those of a group apart.
+const LESSONS_OFFERED: [str; 12] = [
+    "sum", "timer", "emoji", "units", "reminder", "web", "clock", "note", "window", "days", "agenda", "color",
+]
+
+struct Lesson {
+    code: str
+    group: u64
+    icon: str
+    english: str
+    spanish: str
+    /// What it does.
+    about: str
+    /// What to type, in the language in use.
+    example: str
+}
+
+fn lesson_group(t: Tongue, group: u64) -> str {
+    match group {
+        0u64 => say(t, "Find", "Encontrar")
+        1u64 => say(t, "Answers", "Respuestas")
+        2u64 => say(t, "Your Day", "Tu día")
+        3u64 => say(t, "Apps and Windows", "Apps y ventanas")
+        4u64 => say(t, "Your Mac", "Tu Mac")
+        _ => say(t, "Screen and Voice", "Pantalla y voz")
+    }
+}
+
+fn lessons(s: State) -> Vec<Lesson> {
+    let t = s.tongue
+    let out: Vec<Lesson> = [
+        Lesson { code: "find", group: 0u64, icon: "symbol:magnifyingglass", english: "Apps, Files and Settings", spanish: "Apps, archivos y ajustes", about: say(t, "Two or three letters are enough", "Bastan dos o tres letras"), example: "safari" }
+        Lesson { code: "emoji", group: 0u64, icon: "symbol:face.smiling", english: "Emoji and Symbols", spanish: "Emoji y símbolos", about: say(t, "Type : and a word", "Escribe : y una palabra"), example: say(t, ":fire", ":fuego") }
+        Lesson { code: "web", group: 0u64, icon: "symbol:globe", english: "Search a Site", spanish: "Buscar en un sitio", about: say(t, "gh, yt, maps, or your own", "gh, yt, maps o los tuyos"), example: "gh vlad" }
+        Lesson { code: "snippet", group: 0u64, icon: "symbol:text.quote", english: "Snippets", spanish: "Fragmentos", about: say(t, "Your texts, by a name", "Tus textos, por un nombre"), example: say(t, "snippets", "fragmentos") }
+        Lesson { code: "sum", group: 1u64, icon: "symbol:plus.forwardslash.minus", english: "Sums and Percentages", spanish: "Cálculos y porcentajes", about: say(t, "Enter copies the answer", "Enter copia la respuesta"), example: say(t, "20% off 80", "20% de descuento en 80") }
+        Lesson { code: "units", group: 1u64, icon: "symbol:ruler", english: "Units", spanish: "Unidades", about: say(t, "Feet, degrees, data", "Pies, grados, datos"), example: say(t, "1.5 GB in MB", "1,5 GB en MB") }
+        Lesson { code: "clock", group: 1u64, icon: "symbol:clock", english: "World Time", spanish: "Hora mundial", about: say(t, "The time in another city", "La hora en otra ciudad"), example: say(t, "5pm london in santiago", "17:00 Londres en Santiago") }
+        Lesson { code: "days", group: 1u64, icon: "symbol:calendar.badge.clock", english: "Days Until a Date", spanish: "Días para una fecha", about: say(t, "Or since, or between two", "O desde una, o entre dos"), example: say(t, "days until 31 mar", "días para el 31 mar") }
+        Lesson { code: "color", group: 1u64, icon: "symbol:paintpalette", english: "Colors", spanish: "Colores", about: say(t, "HEX, RGB, HSL and SwiftUI", "HEX, RGB, HSL y SwiftUI"), example: "#FF5733" }
+        Lesson { code: "timer", group: 2u64, icon: "symbol:timer", english: "Timers", spanish: "Temporizadores", about: say(t, "The notch counts them down", "El notch lleva la cuenta"), example: "10 min pasta" }
+        Lesson { code: "reminder", group: 2u64, icon: "symbol:bell", english: "Reminders", spanish: "Recordatorios", about: say(t, "Written as you would say it", "Escritos como los dirías"), example: say(t, "remind me to call Ana tomorrow at 9", "recuérdame llamar a Ana mañana a las 9") }
+        Lesson { code: "note", group: 2u64, icon: "symbol:note.text", english: "Notes", spanish: "Notas", about: say(t, "Plain text, on this Mac only", "Texto simple, solo en este Mac"), example: say(t, "note buy bread", "nota comprar pan") }
+        Lesson { code: "agenda", group: 2u64, icon: "symbol:calendar", english: "Meetings", spanish: "Reuniones", about: say(t, "Today and tomorrow", "Hoy y mañana"), example: say(t, "my schedule", "mi agenda") }
+        Lesson { code: "window", group: 3u64, icon: "symbol:rectangle.lefthalf.filled", english: "Move Windows", spanish: "Mover ventanas", about: say(t, "Halves, thirds, the next display", "Mitades, tercios, otra pantalla"), example: say(t, "left half", "mitad izquierda") }
+        Lesson { code: "switch", group: 3u64, icon: "symbol:macwindow.on.rectangle", english: "Open Windows", spanish: "Ventanas abiertas", about: say(t, "Go to any of them", "Ve a cualquiera"), example: say(t, "switch windows", "cambiar de ventana") }
+        Lesson { code: "menus", group: 3u64, icon: "symbol:filemenu.and.selection", english: "Menus", spanish: "Menús", about: say(t, "Those of the app in front", "Los de la app de delante"), example: say(t, "menu items", "buscar en los menús") }
+        Lesson { code: "quit", group: 3u64, icon: "symbol:xmark.circle", english: "Quit Apps", spanish: "Cerrar apps", about: say(t, "One, or all of them", "Una, o todas"), example: say(t, "quit", "cerrar") }
+        Lesson { code: "sound", group: 4u64, icon: "symbol:speaker.wave.2", english: "Sound", spanish: "Sonido", about: say(t, "Volume and microphone", "Volumen y micrófono"), example: say(t, "volume 50", "volumen 50") }
+        Lesson { code: "dark", group: 4u64, icon: "symbol:circle.lefthalf.filled", english: "Light or Dark", spanish: "Claro u oscuro", about: say(t, "All of your Mac", "Todo tu Mac"), example: say(t, "dark mode", "modo oscuro") }
+        Lesson { code: "awake", group: 4u64, icon: "symbol:cup.and.saucer", english: "Keep Awake", spanish: "Mantener despierto", about: say(t, "For a while, or until stopped", "Un rato, o sin límite"), example: say(t, "awake", "despierto") }
+        Lesson { code: "process", group: 4u64, icon: "symbol:cpu", english: "Processes", spanish: "Procesos", about: say(t, "What uses the most", "Lo que más usa"), example: say(t, "processes", "procesos") }
+        Lesson { code: "ports", group: 4u64, icon: "symbol:network", english: "Ports", spanish: "Puertos", about: say(t, "Who is listening", "Quién está escuchando"), example: say(t, "ports", "puertos") }
+        Lesson { code: "shot", group: 5u64, icon: "symbol:camera.viewfinder", english: "Screenshots", spanish: "Capturas", about: say(t, "An area, a window or all of it", "Un área, una ventana o todo"), example: say(t, "screenshot", "capturar") }
+        Lesson { code: "read", group: 5u64, icon: "symbol:doc.text.viewfinder", english: "Text on the Screen", spanish: "Texto de la pantalla", about: say(t, "Select, search and translate", "Selecciona, busca y traduce"), example: say(t, "read the screen", "leer la pantalla") }
+        Lesson { code: "dictate", group: 5u64, icon: "symbol:mic", english: "Dictation", spanish: "Dictado", about: say(t, "You speak and Vlad writes it", "Hablas y Vlad lo escribe"), example: say(t, "dictate", "dictar") }
+    ]
+    // Of an app there is: with another name nothing would answer.
+    if !s.uninstall.apps.is_empty() {
+        let name = s.uninstall.apps[0u64].name.clone()
+        out.push(Lesson {
+            code: "uninstall", group: 3u64, icon: "symbol:trash", english: "Uninstall Apps", spanish: "Desinstalar apps"
+            about: say(t, "With what they left behind", "Con lo que dejaron"), example: say(t, "uninstall ${name}", "desinstalar ${name}")
+        })
+    }
+    out
+}
+
+fn lesson_key(code: str) -> u64 { mac_key("vlad:help:${code}") }
+
+/// One of the examples, or the tour at their end.
+pub fn about_lessons(h: MacHit) -> bool { h.kind == MacKind.Command && (h.path.starts_with(LESSON) || h.path == LESSON_TOUR) }
+
+/// What is looked for among them: what follows "?", empty for all of them.
+pub fn lesson_asked(query: str) -> Option<str> {
+    let t = query.trim()
+    if !t.starts_with("?") { return .None }
+    .Some(t[1u64..t.len()].trim().clone())
+}
+
+// ---- what was used ----
+
+fn lesson_used(s: State, code: str) -> bool {
+    for one in s.lessons { if one == code { return true } }
+    false
+}
+
+fn lesson_offered(code: str) -> bool {
+    for one in LESSONS_OFFERED { if one == code { return true } }
+    false
+}
+
+/// As written in "ajustes": their codes, with commas. Others are left out.
+pub fn lessons_from(text: str) -> Vec<str> { [code.clone() for code in text.split(",") if lesson_offered(code)] }
+
+/// Which of them a row is what comes of, empty if none.
+fn lesson_of(s: State, h: MacHit) -> str {
+    if about_lessons(h) { return if h.path == LESSON_TOUR { "" } else { h.path[LESSON.len()..h.path.len()].clone() } }
+    match h.kind {
+        .Glyph => return "emoji"
+        .Tint => return "color"
+        .Snippet => return "snippet"
+        .Note => return "note"
+        .Running => return "quit"
+        .Window => return "switch"
+        .Item => return "menus"
+        .Web => return if h.key == named_key() { "web" } else { "" }
+        .Sum => {
+            let asked = bare_question(s.query.trim())
+            if clock_ask(s.tongue, asked) is .Some(_) { return "clock" }
+            if converted(s.tongue, with_percent(calc_words(asked))) is .Some(_) { return "units" }
+            return if asked_of_time(s.tongue, asked, when_of(s)) is .Some(_) { "days" } else { "sum" }
+        }
+        .Command => {}
+        _ => return ""
+    }
+    if about_timers(h) { return if h.path.starts_with(REMIND_START) { "reminder" } else { "timer" } }
+    if about_notes(h) || h.path == RUN_NOTES { return "note" }
+    if about_snippets(h) { return "snippet" }
+    if about_meeting(h) || h.path == MEET_AGENDA { return "agenda" }
+    if about_uninstall(h) { return "uninstall" }
+    if proc_of_it(h) { return if proc_ports(s.query.trim()) { "ports" } else { "process" } }
+    if h.path.starts_with("window.") { return "window" }
+    if h.path.starts_with("volume.") || h.path == "mic" { return "sound" }
+    if h.path.starts_with("awake.") { return "awake" }
+    if h.path == RUN_AREA || h.path == RUN_SCREEN { return "shot" }
+    if h.path == RUN_CIRCLE || h.path == RUN_WORDS { return "read" }
+    if h.path == DO_WINDOWS { return "switch" }
+    if h.path == DO_MENUS { return "menus" }
+    if h.path == DO_QUIT_ALL { return "quit" }
+    if h.path == "appearance" { return "dark" }
+    if h.path == RUN_DICTATE { return "dictate" }
+    ""
+}
+
+/// Whether the ports were asked for, and not the processes by name.
+fn proc_ports(typed: str) -> bool {
+    let small = fold(typed)
+    small.starts_with("port") || small.starts_with("puerto")
+}
+
+/// What was used is not offered again. Written down once for each.
+pub fn lesson_learn(mut s: State, h: MacHit) {
+    if !s.launch { return }
+    let code = lesson_of(s, h)
+    if !lesson_offered(code) || lesson_used(s, code) { return }
+    s.lessons.push(code)
+    s.choices += 1u64
+}
+
+// ---- the rows ----
+
+/// The three to try today, empty when all were used.
+fn lessons_today(s: State) -> Vec<Lesson> {
+    let all = lessons(s)
+    let left: Vec<u64> = []
+    for code in LESSONS_OFFERED {
+        if lesson_used(s, code) { continue }
+        for i in 0u64..all.len() { if all[i].code == code { left.push(i) } }
+    }
+    let out: Vec<Lesson> = []
+    let from = s.now / DAY * LESSONS_SHOWN
+    for n in 0u64..left.len() {
+        if n == LESSONS_SHOWN { break }
+        out.push(all[left[(from + n) % left.len()]].clone())
+    }
+    out
+}
+
+/// "Try…" on the empty launcher, with the way to all of them at its end. False
+/// when there is nothing left to try: then that is one more command.
+pub fn add_lessons(mut s: State, help: u64, mut y: f32) -> bool {
+    let t = s.tongue
+    let today = lessons_today(s)
+    if today.is_empty() { return false }
+    put_head(mut s, say(t, "Try…", "Prueba con…"), mut y)
+    for l in today {
+        let at = add_own(mut s, MacHit {
+            key: lesson_key(l.code), kind: MacKind.Command, name: l.example.clone(), path: "${LESSON}${l.code}", icon: l.icon.clone(), about: l.about.clone()
+        })
+        put_row(mut s, at, mut y)
+    }
+    if !is_starred(s, s.mac.hits[help].key) { put_row(mut s, help, mut y) }
+    true
+}
+
+/// "?": all of them by group, or those with every word of "words" in either
+/// language.
+pub fn compose_lessons(mut s: State, words: str, mut y: f32) -> f32 {
+    let t = s.tongue
+    let asked = fold(words)
+    let all = lessons(s)
+    for g in 0u64..LESSON_GROUPS {
+        let headed = false
+        for l in all {
+            if l.group != g || !has_words("${l.english} ${l.spanish} ${l.about} ${l.example}", asked) { continue }
+            if !headed { put_head(mut s, lesson_group(t, g), mut y) }
+            headed = true
+            let name = say(t, l.english, l.spanish)
+            // Where the name is what to type, it says what it does instead.
+            let about = if says_it(name, l.example) { l.about.clone() } else { l.example.clone() }
+            let at = add_own(mut s, MacHit { key: lesson_key(l.code), kind: MacKind.Command, name, path: "${LESSON}${l.code}", icon: l.icon.clone(), about })
+            put_row(mut s, at, mut y)
+        }
+    }
+    let name = say(t, "Welcome Tour", "Bienvenida")
+    if has_words("Welcome Tour Bienvenida help ayuda", asked) {
+        put_head(mut s, say(t, "Everything Else", "Todo lo demás"), mut y)
+        let at = add_own(mut s, MacHit {
+            key: lesson_key("tour"), kind: MacKind.Command, name, path: LESSON_TOUR.clone(), icon: "symbol:sparkles", about: say(t, "Every tool, one by one", "Las herramientas, una por una")
+        })
+        put_row(mut s, at, mut y)
+    }
+    y
+}
+
+// ---- what is done ----
+
+/// Writes the example in the field; the launcher stays open. False for any other
+/// row.
+pub fn lesson_run(mut s: State, i: u64) -> bool {
+    let h = s.mac.hits[i]
+    if h.kind == MacKind.Command && h.path == RUN_HELP {
+        put_query(mut s, "?")
+        return true
+    }
+    if !about_lessons(h) { return false }
+    if h.path == LESSON_TOUR {
+        drop_keys(mut s)
+        tour_on(mut s)
+        return true
+    }
+    let code = lesson_of(s, h)
+    for l in lessons(s) {
+        if l.code != code { continue }
+        put_query(mut s, l.example.clone())
+        return true
+    }
+    true
+}

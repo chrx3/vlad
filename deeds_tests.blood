@@ -57,7 +57,7 @@ test "the new commands are found by words of both languages, and not on an empty
     }
     // Only the ten of always.
     let d = launched(0u64)
-    assert commands_in(d.s).len() == 12u64
+    assert commands_in(d.s).len() == 16u64
     // Names of common apps do not bring them in.
     for typed in ["safari", "chrome", "calc", "xcode", "photos", "informe", "mail"] {
         let e = asked(typed)
@@ -286,7 +286,7 @@ test "a favorite of these shows with nothing typed, and asks there" {
     let d = asked("restart")
     star_key(mut d)
     press(mut d, ui.KeyIn.Escape)
-    assert row_name(d.s, 0u64) == "Restart" && commands_in(d.s).len() == 13u64
+    assert row_name(d.s, 0u64) == "Restart" && commands_in(d.s).len() == 17u64
     press(mut d, ui.KeyIn.Enter)
     assert d.s.want_open && waiting_orders(d.s) == 0u64 && row_name(d.s, 0u64) == "Press Enter again to restart"
 }

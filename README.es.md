@@ -156,8 +156,9 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega donde es
 
 ## El lanzador
 
-Opción + Espacio abre la isla como lanzador, con las últimas apps que usaste y los
-comandos. Escribe y aprieta Enter:
+Opción + Espacio abre la isla como lanzador, con las últimas apps que usaste, tres cosas
+para probar y los comandos. Escribe `?` para ver todo lo que sabe hacer, por grupos y con
+un ejemplo de cada cosa. Escribe y aprieta Enter:
 
 | Lo que escribes | Lo que hace Enter |
 |---|---|

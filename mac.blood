@@ -696,6 +696,7 @@ pub fn mac_empty(s: State) -> Option<(str, str)> {
     if s.launch && s.procs.on { return .Some(proc_empty(s)) }
     if s.launch && s.uninstall.on { return .Some(uninstall_empty(s)) }
     if s.launch && glyph_asked(s.query) is .Some(_) { return .Some((say(s.tongue, "No Emoji or Symbol", "Ningún emoji ni símbolo"), say(s.tongue, "Try another word.", "Prueba con otra palabra."))) }
+    if s.launch && lesson_asked(s.query) is .Some(_) { return .Some((say(s.tongue, "No Example of That", "Ningún ejemplo de eso"), say(s.tongue, "Type only ? to see them all.", "Escribe solo ? para verlos todos."))) }
     // There is always something to do in the launcher, once it has looked.
     if s.launch { return .Some((searching_words(s.tongue), "")) }
     if !mac_showing(s) {
