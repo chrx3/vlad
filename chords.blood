@@ -128,7 +128,7 @@ pub fn chord_about(s: State, which: u64) -> str {
     if s.chords.taken & (1u64 << which) != 0u64 { return say(t, "macOS or another app uses it: choose another.", "Lo usa macOS u otra app: elige otro.") }
     match which {
         CHORD_OPEN => say(t, "The clipboard, with the keyboard.", "El portapapeles, con el teclado.")
-        CHORD_SHOOT => say(t, "Drag, or Space for a window.", "Arrastra, o Espacio para una ventana.")
+        CHORD_SHOOT => say(t, "Click a section, or drag an area.", "Clic en una sección, o arrastra un área.")
         CHORD_READ => say(t, "Select any text you see.", "Selecciona cualquier texto que veas.")
         _ => say(t, "Press it, or hold it while you speak.", "Púlsalo, o mantenlo mientras hablas.")
     }

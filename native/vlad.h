@@ -250,13 +250,30 @@ BOOL vlad_is_aside(NSWindow *window);
 /// The frame around what is chosen, for a layer that counts from the top.
 @interface VladFrame : CALayer
 - (instancetype)initWithScale:(CGFloat)scale;
+/// Without the dark around it: what it is on is only offered.
+@property BOOL light;
 - (void)surround:(NSRect)r within:(NSRect)all dyed:(BOOL)dyed;
 @end
 void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window));
 void vlad_pick_end(void);
 BOOL vlad_picking(void);
+/// For tools/check_parts.m: what is under a point, in the place of this Mac. It
+/// gives the window, its frame and its parts, inside out, from the bottom left.
+void vlad_pick_pretend(NSArray<NSValue *> *(^with)(NSPoint p, uint32_t *window, NSRect *frame));
 /// What can be done, for the foot of a screen of this size.
 NSView *vlad_foot_hint(NSString *said, NSSize all);
+
+// parts.m: the parts of a window, from the top left of the first screen.
+void vlad_parts_at(CGPoint p, uint32_t window, pid_t pid, CGRect frame, void (^then)(CGPoint p, uint32_t window, NSArray<NSValue *> *parts));
+void vlad_parts_end(void);
+NSArray<NSValue *> *vlad_parts_chain(NSArray<NSValue *> *frames, CGRect window, CGPoint p);
+/// Which of them is offered first.
+NSUInteger vlad_parts_first(NSArray<NSValue *> *parts);
+/// Where a picture changes, and the parts that tells at a point of it.
+@interface VladMap : NSObject
+- (instancetype)initWithImage:(CGImageRef)image size:(CGSize)size;
+- (NSArray<NSValue *> *)partsAt:(CGPoint)p;
+@end
 
 // circle.m: "Read the Screen". Asked for again while it is on show, it goes.
 uint64_t vlad_circle(void);

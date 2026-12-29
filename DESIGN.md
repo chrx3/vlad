@@ -1041,6 +1041,16 @@ checks the ones marked **[test]**; the rest are checked by looking.
 
 - An area or a window, all of it, or only the text of an area: three commands of
   the launcher, and ⌃⌥S for the first. The system's own tool takes them.
+- Under the crosshair the section of the window it is on lights up, and a click
+  takes it. The wheel, or ↑ and ↓, go to what holds it, up to the whole window,
+  or to what it holds; how much larger or smaller stays as the pointer moves. What
+  is offered darkens nothing around it: dragging is as ready as ever, and with
+  nothing offered a click does nothing. **[test]** (`tools/check_parts.m`)
+- The app says where its parts are, with Accessibility if it is already allowed: it
+  is never asked for here. Where that says nothing, they are told from a picture
+  of the window, by the lines across it and the air between things. Only places
+  and sizes are read, on this Mac and off the main thread, and nothing of it is
+  kept once the choosing is over.
 - What goes in is chosen with a crosshair on every screen: dragging dyes the
   area with the colour of Appearance, darkens the rest and says its size. Space
   changes to windows, or moves the area while dragging; Esc or a right click

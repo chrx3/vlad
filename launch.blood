@@ -171,7 +171,7 @@ struct Deed {
 fn deeds(t: Tongue) -> Vec<Deed> {
     [
         Deed { code: RUN_COPIES, icon: "symbol:doc.on.clipboard", english: "Clipboard History", spanish: "Historial de copias", about: say(t, "Everything you have copied", "Todo lo que has copiado") }
-        Deed { code: RUN_AREA, icon: "symbol:camera.viewfinder", english: "Take a Screenshot", spanish: "Capturar un área", about: say(t, "Drag over an area, or press Space for a window", "Arrastra, o pulsa Espacio para una ventana") }
+        Deed { code: RUN_AREA, icon: "symbol:camera.viewfinder", english: "Take a Screenshot", spanish: "Capturar un área", about: say(t, "Click a section, or drag over an area", "Clic en una sección, o arrastra un área") }
         Deed { code: RUN_CIRCLE, icon: "symbol:doc.text.viewfinder", english: "Read the Screen", spanish: "Leer la pantalla", about: say(t, "Select any text on the screen", "Selecciona cualquier texto de la pantalla") }
         Deed { code: RUN_DICTATE, icon: "symbol:mic", english: "Dictate", spanish: "Dictar", about: say(t, "Writes what you say where you were typing", "Escribe lo que dices donde estabas escribiendo") }
         Deed { code: RUN_WORDS, icon: "symbol:text.viewfinder", english: "Copy Text from Screen", spanish: "Copiar texto de la pantalla", about: say(t, "Reads the text of an area", "Lee el texto de un área") }

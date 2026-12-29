@@ -110,7 +110,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Oír una gota suave al copiar, abrir o cerrar | Ajustes → General → Sonidos (apagados hasta que los enciendas) |
 | Ver de nuevo la bienvenida | Ajustes → General → Bienvenida; tiene sonido, y M lo silencia |
 | Actualizar | Te avisa el notch: abre el panel y haz clic en **Actualizar**. O en Ajustes → General → Actualizaciones |
-| Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); arrastra, o Espacio para una ventana. Queda unos segundos colgando del notch: arrástrala adonde quieras, o usa los botones de debajo para su texto y sus enlaces |
+| Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); haz clic en la sección que se ilumina (la rueda la agranda o achica), arrastra un área, o Espacio para una ventana. Queda unos segundos colgando del notch: arrástrala adonde quieras, o usa los botones de debajo para su texto y sus enlaces |
 | Dibujar en una imagen | El lápiz de la captura que cuelga del notch, o clic derecho en una tarjeta → Editar |
 | Leer la pantalla | Control + Opción + F (⌃⌥F) y selecciona texto como en una página (doble clic una palabra, triple el párrafo, ⌘A todo), o arrastra desde un hueco para tomar una zona. Después Enter o ⌘C copia, S busca, T traduce, I copia la imagen de la zona y O abre el enlace |
 | Copiar un color como RGB, HSL o SwiftUI | Clic derecho en su tarjeta → Copiar como |

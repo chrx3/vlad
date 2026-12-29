@@ -107,7 +107,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Hear a soft drop when you copy, open or close | Settings → General → Sounds (off until you turn it on) |
 | See the welcome tour again | Settings → General → Welcome Tour; it has sound, and M mutes it |
 | Update | The notch tells you: open the panel and click **Update**. Or Settings → General → Updates |
-| Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); drag, or Space for a window. It hangs from the notch for a few seconds: drag it anywhere, or use the buttons under it for its text and links |
+| Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); click the section that lights up (the wheel makes it larger or smaller), drag an area, or Space for a window. It hangs from the notch for a few seconds: drag it anywhere, or use the buttons under it for its text and links |
 | Draw on an image | The pencil on a screenshot that hangs from the notch, or right click a card and Edit |
 | Read the screen | Control + Option + F (⌃⌥F), then select text as on a page (double click a word, triple a paragraph, ⌘A all), or drag from an empty spot around an area. Then Enter or ⌘C copies, S searches, T translates, I copies the image of the area and O opens the link |
 | Copy a colour as RGB, HSL or SwiftUI | Right click its card → Copy As |

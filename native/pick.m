@@ -1,5 +1,6 @@
-// Choosing what goes in a picture of the screen: an area is dragged and dyes as
-// it grows, or Space and a window. The frame waits around it, on the outside,
+// Choosing what goes in a picture of the screen: the part of a window under the
+// pointer lights up to be clicked (see parts.m), an area is dragged and dyes as it
+// grows, or Space and a window. The frame waits around it, on the outside,
 // until the picture is taken.
 #import "vlad.h"
 #import <QuartzCore/QuartzCore.h>
@@ -85,6 +86,7 @@ BOOL vlad_is_aside(NSWindow *window) { return [window isKindOfClass:VladAside.cl
         each[i].path = path;
         CGPathRelease(path);
     }
+    _shade.hidden = self.light;
     _dye.hidden = !dyed;
     _tag.hidden = !dyed || r.size.width < 2 || r.size.height < 2;
     NSString *said = [NSString stringWithFormat:@"%.0f × %.0f", r.size.width, r.size.height];
@@ -123,6 +125,11 @@ NSView *vlad_foot_hint(NSString *said, NSSize all) {
 static NSMutableArray<VladAside *> *pick_panels;
 static void (^pick_over)(NSRect r, uint32_t window);
 static BOOL pick_windows, pick_dragging, pick_lent, pick_words;
+// How much larger or smaller than what is offered the wheel has asked for.
+static NSInteger pick_more;
+static CGFloat pick_wheel;
+static NSArray<NSValue *> *(^pick_instead)(NSPoint, uint32_t *, NSRect *);
+void vlad_pick_pretend(NSArray<NSValue *> *(^with)(NSPoint, uint32_t *, NSRect *)) { pick_instead = [with copy]; }
 
 static void pick_done(NSRect r, uint32_t window) {
     void (^over)(NSRect, uint32_t) = pick_over;
@@ -135,6 +142,7 @@ BOOL vlad_picking(void) { return pick_panels != nil; }
 void vlad_pick_end(void) {
     if (!pick_panels) return;
     pick_over = nil;
+    vlad_parts_end();
     for (VladAside *p in pick_panels) [p orderOut:nil];
     pick_panels = nil;
     [NSCursor.arrowCursor set];
@@ -143,7 +151,7 @@ void vlad_pick_end(void) {
 }
 
 // The window under a point, and where it is, both from the bottom left.
-static uint32_t pick_window(NSPoint p, NSRect *frame) {
+static uint32_t pick_window(NSPoint p, NSRect *frame, pid_t *pid) {
     NSArray *all = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
     CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame);
     for (NSDictionary *w in all) {
@@ -154,6 +162,7 @@ static uint32_t pick_window(NSPoint p, NSRect *frame) {
         r.origin.y = top - CGRectGetMaxY(r);
         if (!NSPointInRect(p, r)) continue;
         *frame = r;
+        *pid = [w[(id)kCGWindowOwnerPID] intValue];
         return [w[(id)kCGWindowNumber] unsignedIntValue];
     }
     return 0;
@@ -165,6 +174,9 @@ static uint32_t pick_window(NSPoint p, NSRect *frame) {
     BOOL _held;
     uint32_t _window;
     NSRect _around;
+    // What is offered at the pointer, inside out, and which of them.
+    NSArray<NSValue *> *_parts;
+    NSUInteger _part;
     NSView *_hint;
 }
 - (BOOL)isFlipped { return YES; }
@@ -189,9 +201,9 @@ static uint32_t pick_window(NSPoint p, NSRect *frame) {
 - (NSString *)said {
     // For its text, not for a picture: the hint says which of the two it is.
     if (pick_words) return pick_windows ? vlad_say(@"Click a window to copy its text  ·  Space: an area  ·  Esc: cancel", @"Clic en una ventana para copiar su texto  ·  Espacio: un área  ·  Esc: cancelar")
-        : vlad_say(@"Drag over text to copy it  ·  Space: a window  ·  Esc: cancel", @"Arrastra sobre un texto para copiarlo  ·  Espacio: una ventana  ·  Esc: cancelar");
+        : vlad_say(@"Click what lights up, or drag over text  ·  Scroll: more or less  ·  Space: a window  ·  Esc: cancel", @"Clic en lo que se ilumina, o arrastra sobre un texto  ·  Rueda: más o menos  ·  Espacio: una ventana  ·  Esc: cancelar");
     return pick_windows ? vlad_say(@"Click a window  ·  Space: an area  ·  Esc: cancel", @"Clic en una ventana  ·  Espacio: un área  ·  Esc: cancelar")
-        : vlad_say(@"Drag over an area  ·  Space: a window  ·  Esc: cancel", @"Arrastra sobre un área  ·  Espacio: una ventana  ·  Esc: cancelar");
+        : vlad_say(@"Click what lights up, or drag over an area  ·  Scroll: more or less  ·  Space: a window  ·  Esc: cancel", @"Clic en lo que se ilumina, o arrastra un área  ·  Rueda: más o menos  ·  Espacio: una ventana  ·  Esc: cancelar");
 }
 
 // What can be done, at the foot, until something is.
@@ -214,12 +226,14 @@ static uint32_t pick_window(NSPoint p, NSRect *frame) {
 
 - (void)look {
     if (!pick_windows) {
-        if (!pick_dragging) [self clear];
+        if (!pick_dragging) [self offer];
         return;
     }
+    _frame.light = NO;
     NSRect at = NSZeroRect;
+    pid_t pid = 0;
     NSPoint p = NSEvent.mouseLocation;
-    _window = NSPointInRect(p, self.window.frame) ? pick_window(p, &at) : 0;
+    _window = NSPointInRect(p, self.window.frame) ? pick_window(p, &at, &pid) : 0;
     if (!_window) {
         [self clear];
         return;
@@ -227,7 +241,80 @@ static uint32_t pick_window(NSPoint p, NSRect *frame) {
     _around = at;
     [_frame surround:[self convertRect:[self.window convertRectFromScreen:at] fromView:nil] within:self.bounds dyed:YES];
 }
+
+// ---- what is offered ----
+
+static NSRect pick_turned(NSRect r) {
+    r.origin.y = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(r);
+    return r;
+}
+
+// Finds what is under the pointer. What was offered stays until it is known.
+- (void)offer {
+    NSRect at = NSZeroRect;
+    pid_t pid = 0;
+    NSPoint p = NSEvent.mouseLocation;
+    if (!NSPointInRect(p, self.window.frame)) {
+        [self clear];
+        return;
+    }
+    if (pick_instead) {
+        uint32_t window = 0;
+        NSArray<NSValue *> *parts = pick_instead(p, &window, &at);
+        [self offered:parts of:window at:p];
+        return;
+    }
+    uint32_t window = pick_window(p, &at, &pid);
+    if (!window) {
+        [self clear];
+        return;
+    }
+    __weak VladPick *mine = self;
+    CGPoint turned = pick_turned((NSRect){p, NSZeroSize}).origin;
+    vlad_parts_at(turned, window, pid, pick_turned(at), ^(CGPoint q, uint32_t its, NSArray<NSValue *> *parts) {
+        NSMutableArray<NSValue *> *back = [NSMutableArray array];
+        for (NSValue *v in parts) [back addObject:[NSValue valueWithRect:pick_turned(v.rectValue)]];
+        [mine offered:back of:its at:pick_turned((NSRect){NSPointFromCGPoint(q), NSZeroSize}).origin];
+    });
+}
+- (void)offered:(NSArray<NSValue *> *)parts of:(uint32_t)window at:(NSPoint)p {
+    if (!pick_over || pick_windows || pick_dragging || !parts.count || !NSPointInRect(NSEvent.mouseLocation, self.window.frame)) return;
+    // The pointer has gone somewhere else meanwhile: that is on its way.
+    if (!NSPointInRect(NSEvent.mouseLocation, parts.lastObject.rectValue)) return;
+    _parts = parts;
+    _window = window;
+    _around = parts.lastObject.rectValue;
+    NSInteger most = (NSInteger)parts.count - 1;
+    _part = (NSUInteger)MIN(most, MAX(0, (NSInteger)vlad_parts_first(parts) + pick_more));
+    [self light:YES];
+    // It moved on while that was found out.
+    NSPoint now = NSEvent.mouseLocation;
+    if (fabs(now.x - p.x) > 2 || fabs(now.y - p.y) > 2) [self offer];
+}
+// On this screen, and on whole points.
+- (NSRect)part { return NSIntersectionRect(NSIntegralRect([self convertRect:[self.window convertRectFromScreen:_parts[_part].rectValue] fromView:nil]), self.bounds); }
+- (void)light:(BOOL)dyed {
+    _frame.light = YES;
+    [_frame surround:self.part within:self.bounds dyed:dyed];
+}
+// One more, or one less, of what holds what: it stays so as the pointer moves.
+- (void)grow:(NSInteger)by {
+    if (!pick_over || pick_windows || pick_dragging || !_parts.count) return;
+    _part = (NSUInteger)MIN((NSInteger)_parts.count - 1, MAX(0, (NSInteger)_part + by));
+    pick_more = (NSInteger)_part - (NSInteger)vlad_parts_first(_parts);
+    [self light:YES];
+}
+- (void)scrollWheel:(NSEvent *)e {
+    if (e.momentumPhase != NSEventPhaseNone) return;
+    if (e.phase == NSEventPhaseBegan) pick_wheel = 0;
+    pick_wheel += e.scrollingDeltaY;
+    CGFloat step = e.hasPreciseScrollingDeltas ? 30 : 1;
+    if (fabs(pick_wheel) < step) return;
+    [self grow:pick_wheel > 0 ? 1 : -1];
+    pick_wheel = 0;
+}
 - (void)clear {
+    _parts = nil;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _frame.hidden = YES;
@@ -262,6 +349,10 @@ static uint32_t pick_window(NSPoint p, NSRect *frame) {
     // With Space held it moves whole.
     if (_held) _from.x += p.x - _to.x, _from.y += p.y - _to.y;
     _to = p;
+    // Until it is more than a slip of the hand, what was offered stays.
+    if (_parts && NSWidth(self.chosen) < 4 && NSHeight(self.chosen) < 4) return;
+    _parts = nil;
+    _frame.light = NO;
     [_frame surround:self.chosen within:self.bounds dyed:YES];
 }
 - (void)mouseUp:(NSEvent *)e {
@@ -276,7 +367,14 @@ static uint32_t pick_window(NSPoint p, NSRect *frame) {
     if (!pick_dragging) return;
     pick_dragging = NO;
     NSRect r = self.chosen;
-    // A click, or a slip of the hand: nothing was chosen yet.
+    // A click takes what is offered: a window whole, as it is; a part, as it is seen.
+    if (_parts && NSPointInRect(NSEvent.mouseLocation, _parts[_part].rectValue)) {
+        [self light:NO];
+        if (_part + 1 == _parts.count) pick_done(_around, _window);
+        else pick_done([self global:self.part], 0);
+        return;
+    }
+    // Or, with nothing there, nothing was chosen yet.
     if (r.size.width < 4 || r.size.height < 4) {
         [self clear];
         [self hint];
@@ -289,6 +387,8 @@ static uint32_t pick_window(NSPoint p, NSRect *frame) {
 - (void)keyDown:(NSEvent *)e {
     if (e.keyCode == 53) {
         pick_done(NSZeroRect, 0);
+    } else if (e.keyCode == 126 || e.keyCode == 125) {
+        [self grow:e.keyCode == 126 ? 1 : -1];
     } else if (e.keyCode == 49) {
         if (pick_dragging) {
             _held = YES;
@@ -298,6 +398,7 @@ static uint32_t pick_window(NSPoint p, NSRect *frame) {
                 VladPick *view = (VladPick *)p.contentView;
                 view.accessibilityLabel = view.said;
                 [view hint];
+                [view clear];
                 [view look];
                 [p invalidateCursorRectsForView:view];
             }
@@ -317,6 +418,8 @@ void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window)) {
     pick_over = over;
     pick_words = words;
     pick_windows = pick_dragging = NO;
+    pick_more = 0;
+    pick_wheel = 0;
     pick_panels = [NSMutableArray array];
     pick_lent = vlad_panel().isKeyWindow;
     vlad_allow_cursor();
@@ -338,6 +441,7 @@ void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window)) {
     [first makeKeyWindow];
     [first makeFirstResponder:first.contentView];
     [(VladPick *)first.contentView point];
+    [(VladPick *)first.contentView look];
     // The panel gives the keyboard back as it closes, and Esc is needed here.
     __weak VladAside *mine = first;
     for (NSNumber *t in @[@0.25, @0.6]) {

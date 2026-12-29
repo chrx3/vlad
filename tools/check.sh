@@ -42,6 +42,9 @@ clang -fobjc-arc -Inative tools/check_recipe.m native/*.m -o "$work/recipe" $fra
 # Moving windows: the arithmetic, and only windows of its own.
 clang -fobjc-arc -Inative tools/check_place.m native/*.m -o "$work/place" $frameworks
 "$work/place"
+# The parts of a window, for a picture of one: one drawn there, and no picture.
+clang -fobjc-arc -Inative tools/check_parts.m native/*.m -o "$work/parts" $frameworks -framework Metal
+"$work/parts"
 # Quitting apps: made up ones, and two tiny ones of its own.
 clang -fobjc-arc -Inative tools/check_quit.m native/*.m -o "$work/quit" $frameworks
 mkdir "$work/quitting"
