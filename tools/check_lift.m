@@ -209,6 +209,19 @@ static void frozen(CGImageRef page) {
                 [view mouseUp:on_view(view, NSEventTypeLeftMouseUp, at)];
                 vlad_circle_end();
                 expect(!vlad_lift_current(), @"and closing it leaves nothing looked for");
+                // Another desktop while it is dragged: the window it came from stays.
+                view = vlad_circle_unseen(page, size, 0);
+                until(150, ^{ return [[view valueForKey:@"done"] boolValue]; });
+                vlad_lift_carry(YES);
+                [view mouseDown:on_view(view, NSEventTypeLeftMouseDown, at)];
+                until(20, ^{ return (BOOL)(vlad_lift_stage() != nil); });
+                send_event(on_view(view, NSEventTypeLeftMouseDragged, NSMakePoint(at.x + 30, at.y)));
+                expect(vlad_lift_carrying() && view.window.alphaValue == 0, @"dragged out, the frozen screen gets out of sight");
+                vlad_circle_end();
+                expect(vlad_lift_carrying() && vlad_lift_current() && view.window.contentView == view, @"closed with it in the hand, its window waits");
+                vlad_lift_drop();
+                expect(!vlad_lift_carrying() && !vlad_lift_current() && !view.window, @"and goes when it is let go");
+                vlad_lift_carry(NO);
             }
         }
     }
@@ -244,6 +257,23 @@ static void hanging(CGImageRef image) {
     expect(until(30, ^{ return (BOOL)(vlad_lift_current() == nil); }) && [[it valueForKey:@"leaving"] boolValue], @"its sticker copied, it goes in");
     of.contentView = nil;
     vlad_catch_off();
+
+    // Another picture taken while something of it is dragged.
+    it = vlad_catch_unseen(image, NSMakeRect(200, 200, 640, 480), size, notch, VLAD_NOTCH);
+    for (int i = 0; i < 4; i++) vlad_catch_pass(it, 1, NO, size);
+    vlad_catch_file(vlad_catch_hang(it), [[[NSBitmapImageRep alloc] initWithCGImage:image] representationUsingType:NSBitmapImageFileTypePNG properties:@{}], 8);
+    it.frame = of.contentLayoutRect;
+    of.contentView = it;
+    [it setValue:of forKey:@"shelf"];
+    vlad_lift_carry(YES);
+    [it mouseDown:on_view(it, NSEventTypeLeftMouseDown, at)];
+    until(20, ^{ return (BOOL)(vlad_lift_stage() != nil); });
+    send_event(on_view(it, NSEventTypeLeftMouseDragged, NSMakePoint(at.x + 30, at.y)));
+    vlad_catch_off();
+    expect(vlad_lift_carrying() && of.contentView == it && of.alphaValue == 0, @"taken away with something of it in the hand, its window waits unseen");
+    vlad_lift_drop();
+    expect(!vlad_lift_carrying() && !vlad_lift_current() && of.contentView != it, @"and goes when it is let go");
+    vlad_lift_carry(NO);
 }
 
 // ---- pictures, to be looked at ----

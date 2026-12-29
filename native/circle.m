@@ -1269,7 +1269,9 @@ NSString *vlad_circle_opened(void) {
 // All goes, and the keyboard is back at once where it was: only the sight of it
 // takes a moment to go.
 void vlad_circle_end(void) {
-    if (!circle_panels) return;
+    // Another desktop, with something of it in the hand: it is out of sight
+    // already, and goes when that is let go.
+    if (!circle_panels || vlad_lift_carrying()) return;
     circle_turn++;
     NSMutableArray<VladAside *> *gone = circle_panels;
     if (circle_card) [gone addObject:circle_card];
@@ -1372,6 +1374,8 @@ static void circle_alone(NSArray *panels, CFTimeInterval began, void (^then)(voi
 
 uint64_t vlad_circle(void) {
     if (circle_panels) {
+        // Nothing can be in the hand with the button up.
+        if (vlad_lift_carrying() && !(NSEvent.pressedMouseButtons & 1)) vlad_lift_drop();
         vlad_circle_end();
         return 1;
     }

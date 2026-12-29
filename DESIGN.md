@@ -1364,6 +1364,9 @@ picture that hangs from the notch (§15) and the frozen screen (§19).
 - What hangs from the notch waits while something of it is up, and goes in once
   that is copied, searched, saved or dragged; put back, it hangs again. The
   frozen screen goes then too, and gets out of the way of a drag. **[test]**
+- While it is dragged, the window it came from stays, out of sight, whatever
+  else happens: another desktop, full screen or another picture. macOS ends the
+  drag through it; closed before, the picture was left on the screen. **[test]**
 - Nothing of it stays in memory once it is put back. **[test]**
 
 ## 21. Dictation

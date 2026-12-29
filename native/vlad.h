@@ -533,6 +533,10 @@ void vlad_lift_press_in(CGImageRef image, NSString *file, NSView *view, NSRect s
 /// Without holding, for who cannot: the largest subject comes away with its card.
 void vlad_lift_show(CGImageRef image, NSString *file, NSRect shown, CGFloat radius, NSWindow *over, void (^said)(VladLiftSaid));
 void vlad_lift_end(void);
+/// What came away is being dragged. macOS lets go of it through the window it came
+/// from: closed meanwhile, the picture would stay on the screen for good. So
+/// "vlad_lift_end" does nothing until then, and the window has to stay, unseen.
+BOOL vlad_lift_carrying(void);
 /// The card of what came away has the keyboard.
 BOOL vlad_lifting(void);
 /// For the preview of the history: see "vlad_lift_zone" in lift.m.
@@ -549,6 +553,10 @@ NSRect vlad_lift_subject(void);
 NSString *vlad_lift_opened(void);
 NSString *vlad_lift_toasted(void);
 NSPasteboardItem *vlad_lift_carried(void);
+/// From here on a drag lasts until "vlad_lift_drop", which is also for one that
+/// macOS never said was over.
+void vlad_lift_carry(BOOL lasts);
+void vlad_lift_drop(void);
 
 @class AVAudioPCMBuffer;
 // dictate.m: 0 drops the dictation, 1 starts or ends it; and the words so far.

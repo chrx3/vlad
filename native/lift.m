@@ -33,7 +33,7 @@ enum { LIFT_COPY = 1, LIFT_SEARCH, LIFT_SAVE };
 
 static int lift_calm = -1, lift_solid = -1, lift_strong = -1;
 // For the checks: nothing is put on screen, dragged or opened.
-static BOOL lift_unseen;
+static BOOL lift_unseen, lift_lasts;
 static NSString *lift_opened, *lift_toasted;
 static NSPasteboardItem *lift_carried;
 
@@ -1151,8 +1151,9 @@ static _Atomic long lift_turn;
     [_stage leave];
     NSView *root = _over.contentView;
     if (lift_unseen || !root) {
+        if (lift_lasts) lift_dragging = self;
         if (_said) _said(VLAD_LIFT_DRAGGED);
-        [self end];
+        if (!lift_lasts) [self end];
         return;
     }
     NSImage *picture = [[NSImage alloc] initWithCGImage:(__bridge CGImageRef)_subject.cut size:on.size];
@@ -1172,9 +1173,11 @@ static _Atomic long lift_turn;
     if (_panelDrag) [vlad_drag_source() draggingSession:session movedToPoint:point];
 }
 - (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)operation {
+    __attribute__((objc_precise_lifetime, unused)) VladLift *me = self;
+    // First of all: who waited for it can close now.
+    lift_dragging = nil;
     [self end];
     if (_panelDrag) [vlad_drag_source() draggingSession:session endedAtPoint:point operation:operation];
-    lift_dragging = nil;
 }
 
 // The card goes, and whoever had the keyboard gets it back: not if it went to
@@ -1265,7 +1268,8 @@ void vlad_lift_show(CGImageRef image, NSString *file, NSRect shown, CGFloat radi
     [one press];
 }
 
-void vlad_lift_end(void) { [lift_now end]; }
+void vlad_lift_end(void) { if (!lift_dragging) [lift_now end]; }
+BOOL vlad_lift_carrying(void) { return lift_dragging != nil; }
 
 BOOL vlad_lifting(void) { return lift_now && lift_now->_card != nil; }
 
@@ -1342,3 +1346,8 @@ NSString *vlad_lift_opened(void) { return lift_opened; }
 NSString *vlad_lift_toasted(void) { return lift_toasted; }
 NSWindow *vlad_lift_notice(void) { return lift_notice; }
 NSPasteboardItem *vlad_lift_carried(void) { return lift_carried; }
+void vlad_lift_carry(BOOL lasts) { lift_lasts = lasts; }
+void vlad_lift_drop(void) {
+    NSDraggingSession *none = nil;
+    [lift_dragging draggingSession:none endedAtPoint:NSZeroPoint operation:NSDragOperationNone];
+}

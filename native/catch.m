@@ -70,7 +70,7 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     VladMore *_more;
     uint64_t _one;
     // A subject of it is up, and it has left, by hand or to the clipboard.
-    BOOL _lifted, _lent;
+    BOOL _lifted, _lent, _off;
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
@@ -436,7 +436,7 @@ static VladCatch *catch_now;
             _airLayer = nil;
         }
     }
-    if (_leaving && !_dragging && ([self still] || _clock - _left > 1.6)) {
+    if (_leaving && !self.inHand && ([self still] || _clock - _left > 1.6)) {
         [self gone];
         return;
     }
@@ -557,7 +557,11 @@ static VladCatch *catch_now;
     if (!_over && !_editing && (_stays -= dt) <= 0) [self leave];
 }
 
+// It, or something that came out of it.
+- (BOOL)inHand { return _dragging || (_lifted && vlad_lift_carrying()); }
+
 - (void)gone {
+    _off = YES;
     // Its own windows and timers are all that may be holding it.
     VladCatch *me = self;
     [_link invalidate];
@@ -569,12 +573,16 @@ static VladCatch *catch_now;
     [_more removeFromSuperview];
     _more = nil;
     [_air orderOut:nil];
-    [_shelf orderOut:nil];
     _air = nil;
     _airLayer = nil;
     // The window holds this view, and this view the window: let go of it, or
-    // every picture stays in memory. While dragged, the drag ends first.
-    if (!_dragging) {
+    // every picture stays in memory. While dragged, the drag ends first, and
+    // until then its window is only out of sight.
+    if (self.inHand) {
+        _shelf.alphaValue = 0;
+        _shelf.ignoresMouseEvents = YES;
+    } else {
+        [_shelf orderOut:nil];
         _shelf.contentView = nil;
         _shelf = nil;
     }
@@ -654,6 +662,8 @@ static VladCatch *catch_now;
         _lent = YES;
     } else if (said == VLAD_LIFT_DONE) {
         _lifted = NO;
+        // Taken away while in the hand.
+        if (_off) return [self gone];
         _stays = STAYS;
         _close.hidden = _pencil.hidden = !_over || _leaving;
         if (_lent) [self leave];
