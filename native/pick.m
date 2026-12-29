@@ -72,7 +72,10 @@ BOOL vlad_is_aside(NSWindow *window) { return [window isKindOfClass:VladAside.cl
 - (void)surround:(NSRect)r within:(NSRect)all dyed:(BOOL)dyed {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    self.hidden = NO;
+    // All of a screen has no outside: its line goes inside, with nothing dyed, and
+    // leaves before the picture.
+    BOOL whole = self.light && NSContainsRect(r, all);
+    self.hidden = whole && !dyed;
     CGMutablePathRef out = CGPathCreateMutable();
     CGPathAddRect(out, NULL, all);
     CGPathAddRect(out, NULL, r);
@@ -82,12 +85,12 @@ BOOL vlad_is_aside(NSWindow *window) { return [window isKindOfClass:VladAside.cl
     CAShapeLayer *each[] = {_dye, _line, _dark};
     CGFloat grow[] = {0, 1, 2.5};
     for (int i = 0; i < 3; i++) {
-        CGPathRef path = CGPathCreateWithRect(CGRectInset(r, -grow[i], -grow[i]), NULL);
+        CGPathRef path = CGPathCreateWithRect(whole ? CGRectInset(all, grow[i], grow[i]) : CGRectInset(r, -grow[i], -grow[i]), NULL);
         each[i].path = path;
         CGPathRelease(path);
     }
     _shade.hidden = self.light;
-    _dye.hidden = !dyed;
+    _dye.hidden = !dyed || whole;
     _tag.hidden = !dyed || self.quiet || r.size.width < 2 || r.size.height < 2;
     NSString *said = [NSString stringWithFormat:@"%.0f × %.0f", r.size.width, r.size.height];
     _size.string = said;
@@ -208,9 +211,10 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
     BOOL _held;
     uint32_t _window;
     NSRect _around;
-    // What is offered at the pointer, inside out, and which of them.
+    // What is offered at the pointer, inside out, and which of them. The last one is
+    // the screen, and the one before the window, if there is one.
     NSArray<NSValue *> *_parts;
-    NSUInteger _part;
+    NSUInteger _part, _first;
     NSView *_hint;
 }
 - (VladFrame *)frameOf { return _frame; }
@@ -294,7 +298,7 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
     }
     uint32_t window = pick_window(p, &at, &pid);
     if (!window) {
-        [self clear];
+        [self offered:@[] of:0 at:p];
         return;
     }
     __weak VladPick *mine = self;
@@ -306,14 +310,15 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
     });
 }
 - (void)offered:(NSArray<NSValue *> *)parts of:(uint32_t)window at:(NSPoint)p {
-    if (!pick_over || pick_windows || pick_dragging || !parts.count || !NSPointInRect(NSEvent.mouseLocation, self.window.frame)) return;
+    if (!pick_over || pick_windows || pick_dragging || !NSPointInRect(NSEvent.mouseLocation, self.window.frame)) return;
     // The pointer has gone somewhere else meanwhile: that is on its way.
-    if (!NSPointInRect(NSEvent.mouseLocation, parts.lastObject.rectValue)) return;
-    _parts = parts;
+    if (parts.count && !NSPointInRect(NSEvent.mouseLocation, parts.lastObject.rectValue)) return;
+    NSRect screen = self.window.frame;
+    _parts = parts.count && NSEqualRects(parts.lastObject.rectValue, screen) ? parts : [parts arrayByAddingObject:[NSValue valueWithRect:screen]];
     _window = window;
-    _around = parts.lastObject.rectValue;
-    NSInteger most = (NSInteger)parts.count - 1;
-    _part = (NSUInteger)MIN(most, MAX(0, (NSInteger)vlad_parts_first(parts) + pick_more));
+    _around = parts.count ? parts.lastObject.rectValue : NSZeroRect;
+    _first = vlad_parts_first(parts);
+    _part = (NSUInteger)MIN((NSInteger)_parts.count - 1, MAX(0, (NSInteger)_first + pick_more));
     [self light:YES];
     // It moved on while that was found out.
     NSPoint now = NSEvent.mouseLocation;
@@ -326,7 +331,7 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
 - (void)grow:(NSInteger)by {
     if (!pick_over || pick_windows || pick_dragging || !_parts.count) return;
     _part = (NSUInteger)MIN((NSInteger)_parts.count - 1, MAX(0, (NSInteger)_part + by));
-    pick_more = (NSInteger)_part - (NSInteger)vlad_parts_first(_parts);
+    pick_more = (NSInteger)_part - (NSInteger)_first;
     [self light:YES];
 }
 - (void)scrollWheel:(NSEvent *)e {
@@ -397,10 +402,11 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
     if (!pick_dragging) return;
     pick_dragging = NO;
     NSRect r = self.chosen;
-    // A click takes what is offered: a window whole, as it is; a part, as it is seen.
+    // A click takes what is offered: a window whole, as it is; a part, or the
+    // screen, as it is seen.
     if (_parts && NSPointInRect(NSEvent.mouseLocation, _parts[_part].rectValue)) {
         [self light:NO];
-        if (_part + 1 == _parts.count) pick_done(_around, _window);
+        if (_window && NSEqualRects(_parts[_part].rectValue, _around)) pick_done(_around, _window);
         else pick_done(self.part, 0);
         return;
     }
