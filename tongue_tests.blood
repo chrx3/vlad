@@ -769,6 +769,48 @@ fn meeting_screens(mut out: Vec<str>, t: Tongue) {
     out.push(head.clone())
 }
 
+/// Uninstalling: the row that offers it, the list in each of its states and what
+/// is said at the end. The app is made up.
+fn uninstall_screens(mut out: Vec<str>, t: Tongue) {
+    let plan = "A\t/Users/ana/Uno.app\t3000000\t0\nR\t/Users/ana/Library/Caches/com.x.uno\t1000\t0\nR\t/Users/ana/Library/Containers/com.x.uno\t0\t5\nR\t/Users/ana/Library/Logs/Uno\t1000\t2\n"
+    for (head, armed) in [("", false), ("1\t1\t0\t0\t/Users/ana\t\n", false), ("1\t1\t0\t0\t/Users/ana\tContainers\n", true), ("1\t1\t1\t1\t/Users/ana\t\n", false), ("1\t0\t0\t0\t/Users/ana\t\n", false)] {
+        let s = open_at(t, plain_clips())
+        launch_on(mut s)
+        s.turn = Spring { x: 1.0 }
+        assert uninstall_apps_read(mut s, "1\ncom.x.uno\tUno\t/Users/ana/Uno.app\n")
+        s.query = say(t, "uninstall uno", "desinstalar uno")
+        launch_answer(mut s, MAC_DONE, "")
+        s.size.w = Spring { x: LAUNCH_W }
+        s.size.h = Spring { x: LAUNCH_H }
+        written(mut out, s)
+        let .Some(at) = mac_hit(s, mac_taken(s)) else { assert false; return }
+        out.push(quick_word(t, s.mac.hits[at]))
+        out.push(quick_kind(t, s.mac.hits[at]))
+        assert uninstall_run(mut s, at)
+        written(mut out, s)
+        let (empty, more) = uninstall_empty(s)
+        out.push(empty.clone())
+        out.push(more.clone())
+        if !head.is_empty() { assert uninstall_plan_read(mut s, "${head}${plan}") }
+        if armed { deed_arm(mut s, mac_key("vlad:uninstall:go")) }
+        written(mut out, s)
+        for h in s.mac.hits {
+            if !about_uninstall(h) { continue }
+            out.push(mac_spoken(t, h, s.mac.home, s.now))
+            out.push(quick_menu(t, h))
+        }
+        let (empty, more) = uninstall_empty(s)
+        out.push(empty.clone())
+        out.push(more.clone())
+    }
+    for code in [60000u64, 60001u64, 60003u64, 61000u64, 62000u64, 63000u64] {
+        let s = State { tongue: t }
+        s.uninstall.gone = "Uno"
+        out.push(uninstall_said(s, SAID_DEED + code))
+        out.push(said_words(t, SAID_DEED + code))
+    }
+}
+
 fn everything(t: Tongue) -> Vec<str> needs { Native } {
     let out: Vec<str> = []
     history_screens(mut out, t)
@@ -783,6 +825,7 @@ fn everything(t: Tongue) -> Vec<str> needs { Native } {
     update_screens(mut out, t)
     timer_screens(mut out, t)
     meeting_screens(mut out, t)
+    uninstall_screens(mut out, t)
     out
 }
 

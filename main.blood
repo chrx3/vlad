@@ -106,6 +106,13 @@ extern service Native {
     fn meeting_take(mut out: [u8]) -> u64 = "vlad_meeting_take";
     fn meeting_forget() -> u64 = "vlad_meeting_forget";
     fn meeting_do(what: u64, text: [u8]) -> u64 = "vlad_meeting_do";
+    // Uninstalling an app: see uninstall.blood.
+    fn uninstall_apps() -> u64 = "vlad_uninstall_apps";
+    fn uninstall_scan(path: [u8]) -> u64 = "vlad_uninstall_scan";
+    fn uninstall_take(what: u64, mut out: [u8]) -> u64 = "vlad_uninstall_take";
+    fn uninstall_open(path: [u8]) -> u64 = "vlad_uninstall_open";
+    fn uninstall_forget() -> u64 = "vlad_uninstall_forget";
+    fn uninstall_move(text: [u8]) -> u64 = "vlad_uninstall_move";
     // The open apps, and quitting one: see quit.blood.
     fn running(mut out: [u8]) -> u64 = "vlad_running";
     fn quit_app(how: u64, who: [u8]) -> u64 = "vlad_quit_app";
@@ -414,6 +421,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
         if feed_meetings(mut s) { r.invalidate(ui.app.MAIN) }
         if feed_dictate(mut s) { r.invalidate(ui.app.MAIN) }
         if feed_quit(mut s) { r.invalidate(ui.app.MAIN) }
+        if feed_uninstall(mut s) { r.invalidate(ui.app.MAIN) }
         if feed_front(mut s) { r.invalidate(ui.app.MAIN) }
         // To Blood this is what losing the window is: it cancels the press.
         if s.let_go {

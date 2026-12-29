@@ -1,0 +1,537 @@
+namespace vlad
+
+// Uninstalling an app from the launcher: "uninstall" or "desinstalar" and a
+// name, or ⌘K on an app. Choosing one deletes nothing: it lists the app and what
+// it left in ~/Library, and moving all of it to the Trash takes two choices.
+// native/uninstall.m decides what may go, reads it away from the main thread and
+// moves it. All of it is pure but "feed_uninstall".
+
+/// As in native/vlad.h: the apps were listed, and what one left was read.
+pub const HEARD_UNINSTALL_APPS: u64 = 45u64
+pub const HEARD_UNINSTALL: u64 = 46u64
+// Of the list of actions.
+pub const ACT_UNINSTALL: u64 = 71u64
+// How it ended: "VLAD_DEED_UNINSTALL…" in native/vlad.h.
+pub const DEED_UNINSTALLED: u64 = 60u64
+const DEED_UNINSTALL_OPEN: u64 = 61u64
+const DEED_UNINSTALL_STAYED: u64 = 62u64
+const DEED_UNINSTALL_CHANGED: u64 = 63u64
+// What "vlad_uninstall_take" is asked for, and the flags of a thing.
+const TAKE_APPS: u64 = 1u64
+const TAKE_PLAN: u64 = 2u64
+const PIECE_DATA: u64 = 1u64
+const PIECE_BY_NAME: u64 = 2u64
+const PIECE_PARTIAL: u64 = 4u64
+
+const UNINSTALL_SHOWN: u64 = 5u64
+const UNINSTALL_MOST: u64 = 500u64
+
+// What the path of their rows says Enter does.
+const UN_OFFER: str = "uninstall.offer"
+const UN_GO: str = "uninstall.go"
+const UN_APP: str = "uninstall.app"
+const UN_PIECE: str = "uninstall.piece"
+const UN_OFF: str = "uninstall.off"
+
+/// An app that may be uninstalled.
+pub struct Removable {
+    bundle: str
+    name: str
+    path: str
+}
+
+/// Something the app left.
+pub struct Leftover {
+    path: str
+    bytes: u64
+    flags: u64
+    /// Taken out of the list: it stays where it is.
+    off: bool
+}
+
+pub enum UninstallOrder {
+    Scan { path: str }
+    Move { text: str }
+}
+
+pub struct Uninstall {
+    /// The launcher opened; the apps, or what one left, have arrived; an app
+    /// opened or closed.
+    ask: bool = false
+    fresh: bool = false
+    news: bool = false
+    recheck: bool = false
+    /// The native side holds something, to be let go of.
+    held: bool = false
+    apps: Vec<Removable> = []
+    /// The list is that of one app: the row it came from, what had been typed
+    /// and whether the keys were for the results.
+    on: bool = false
+    over: u64 = 0u64
+    typed: str = ""
+    finding: bool = false
+    bundle: str = ""
+    name: str = ""
+    path: str = ""
+    home: str = ""
+    /// What was read of it.
+    read: bool = false
+    allowed: bool = false
+    open: bool = false
+    shared: bool = false
+    denied: str = ""
+    bytes: u64 = 0u64
+    partial: bool = false
+    left: Vec<Leftover> = []
+    moving: bool = false
+    done: str = ""
+    /// The name of the last one moved, which is told after all is let go.
+    gone: str = ""
+    orders: Vec<UninstallOrder> = []
+}
+
+// ---- what is typed ----
+
+/// What follows "uninstall" or "desinstalar"; none with nothing after it.
+pub fn uninstall_asked(typed: str) -> Option<str> {
+    let small = fold(typed.trim())
+    for verb in ["uninstall ", "desinstalar "] {
+        if small.starts_with(verb) { return .Some(small[verb.len()..small.len()].clone()) }
+    }
+    .None
+}
+
+// ---- the rows that offer it ----
+
+fn uninstall_offer_key(path: str) -> u64 { mac_key("vlad:uninstall:offer:${path}") }
+
+pub fn about_uninstall(h: MacHit) -> bool { h.kind == MacKind.Command && h.path.starts_with("uninstall.") }
+
+/// One of the list of an app: what it says goes under its name if need be.
+pub fn uninstall_listed(h: MacHit) -> bool { about_uninstall(h) && h.path != UN_OFFER }
+
+/// Those for what was typed, to go on top.
+pub fn add_uninstall(mut s: State, typed: str) -> Vec<u64> {
+    let t = s.tongue
+    let out: Vec<u64> = []
+    let .Some(rest) = uninstall_asked(typed) else { return out }
+    let words = mac_words(rest)
+    if words.is_empty() { return out }
+    let keys: Vec<u64> = []
+    for i in 0u64..s.uninstall.apps.len() {
+        // Never by loose letters.
+        let tier = app_tier(s.uninstall.apps[i].name, words)
+        if tier > TIER_LOOSE { keys.push(tier * 1000u64 + (999u64 - i)) }
+    }
+    keys.sort()
+    let most = if keys.len() < UNINSTALL_SHOWN { keys.len() } else { UNINSTALL_SHOWN }
+    for n in 0u64..most {
+        let i = 999u64 - keys[keys.len() - 1u64 - n] % 1000u64
+        let name = s.uninstall.apps[i].name.clone()
+        let path = s.uninstall.apps[i].path.clone()
+        out.push(add_own(mut s, MacHit {
+            key: uninstall_offer_key(path), kind: MacKind.Command, name: say(t, "Uninstall ${name}", "Desinstalar ${name}")
+            path: UN_OFFER.clone(), icon: path, about: say(t, "You see the list first", "Antes verás la lista")
+        }))
+    }
+    out
+}
+
+/// The app at that place, if it may be uninstalled.
+pub fn uninstall_app_at(s: State, path: str) -> Option<u64> {
+    for i in 0u64..s.uninstall.apps.len() { if s.uninstall.apps[i].path == path { return .Some(i) } }
+    .None
+}
+
+// ---- the list of one app ----
+
+fn uninstall_show(mut s: State, at: u64, over: u64) {
+    let a = s.uninstall.apps[at]
+    let bundle = a.bundle.clone()
+    let name = a.name.clone()
+    let path = a.path.clone()
+    s.uninstall.bundle = move bundle
+    s.uninstall.name = move name
+    s.uninstall.path = path.clone()
+    s.uninstall.on = true
+    s.uninstall.over = over
+    s.uninstall.finding = s.keys.finding
+    s.uninstall.typed = s.query.clone()
+    s.uninstall.read = false
+    s.uninstall.open = false
+    s.uninstall.left = []
+    s.uninstall.moving = false
+    s.uninstall.done = ""
+    s.uninstall.held = true
+    s.uninstall.orders.push(.Scan { path: move path })
+    s.deeds.armed = 0u64
+    uninstall_again(mut s, "", 0u64)
+}
+
+/// The list changed under the field, which now reads "typed", with "key" chosen
+/// or the first.
+fn uninstall_again(mut s: State, move typed: str, key: u64) {
+    s.query = move typed
+    s.mac.picked = key
+    s.keys.finding = key == 0u64 || s.uninstall.finding
+    s.scroll_goal = 0.0
+    mac_show(mut s)
+}
+
+/// Back to the launcher, with the row it came from chosen.
+pub fn uninstall_back(mut s: State) {
+    s.uninstall.on = false
+    let typed = s.uninstall.typed.clone()
+    uninstall_again(mut s, move typed, s.uninstall.over)
+}
+
+fn uninstall_go_key() -> u64 { mac_key("vlad:uninstall:go") }
+fn uninstall_app_key(path: str) -> u64 { mac_key("vlad:uninstall:app:${path}") }
+/// With its state: its icon changes, and it is read out again.
+fn uninstall_piece_key(l: Leftover) -> u64 { mac_key("vlad:uninstall:piece:${l.off}:${l.path}") }
+
+/// As it is written: "~" for the home.
+pub fn uninstall_place(path: str, home: str) -> str {
+    if !home.is_empty() && path.starts_with("${home}/") { return "~${path[home.len()..path.len()]}" }
+    path.clone()
+}
+
+/// "340 MB", or what is known of it.
+pub fn uninstall_size(t: Tongue, bytes: u64, partial: bool) -> str {
+    let size = size_name(t, bytes)
+    if !partial { return size }
+    if bytes == 0u64 { return say(t, "size unknown", "sin medir") }
+    say(t, "over ${size}", "más de ${size}")
+}
+
+/// What is chosen to go: how many, what they take and whether that is all of it.
+pub fn uninstall_total(s: State) -> (u64, u64, bool) {
+    let n = 1u64
+    let bytes = s.uninstall.bytes
+    let partial = s.uninstall.partial
+    for l in s.uninstall.left {
+        if l.off { continue }
+        n += 1u64
+        bytes += l.bytes
+        if l.flags & PIECE_PARTIAL != 0u64 { partial = true }
+    }
+    (n, bytes, partial)
+}
+
+fn uninstall_is_open(s: State) -> bool { s.uninstall.open || quit_running(s, s.uninstall.path) is .Some(_) }
+
+fn leftover_about(t: Tongue, l: Leftover) -> str {
+    let out = if l.off { say(t, "Stays · ", "Se queda · ") } else { "" }
+    out.push(uninstall_size(t, l.bytes, l.flags & PIECE_PARTIAL != 0u64))
+    if l.flags & PIECE_BY_NAME != 0u64 { out.push(say(t, " · by its name", " · por su nombre")) }
+    if l.flags & PIECE_DATA != 0u64 { out.push(say(t, " · May hold your data", " · Puede tener tus datos")) }
+    out
+}
+
+/// Whether the words in the field are all in it.
+fn uninstall_holds(text: str, words: Vec<str>) -> bool {
+    for word in words { if !folded_contains(text, word) { return false } }
+    true
+}
+
+pub fn uninstall_compose(mut s: State) -> f32 {
+    if !s.uninstall.read || !s.uninstall.allowed || s.uninstall.moving || !s.uninstall.done.is_empty() { return 0.0 }
+    let t = s.tongue
+    let y: f32 = 4.0
+    let query = fold(s.query.trim())
+    let words = query.split(" ")
+    let (n, bytes, partial) = uninstall_total(s)
+    let size = uninstall_size(t, bytes, partial)
+    let name = s.uninstall.name.clone()
+    // What cannot all be seen is not moved: filtering takes this row away.
+    if query.is_empty() {
+        put_head(mut s, "${name} · ${size}", mut y)
+        let items = if n == 1u64 { say(t, "1 item", "1 elemento") } else { say(t, "${n} items", "${n} elementos") }
+        let all = n == s.uninstall.left.len() + 1u64
+        let go = if all { say(t, "Move All to the Trash", "Mover todo a la Papelera") } else { say(t, "Move to the Trash", "Mover a la Papelera") }
+        let open = uninstall_is_open(s)
+        let at = add_own(mut s, MacHit {
+            key: uninstall_go_key(), kind: MacKind.Command
+            name: if open { say(t, "Close it first", "Ciérrala antes") } else { "${go} · ${items}, ${size}" }
+            path: UN_GO.clone(), icon: if open { "symbol:exclamationmark.circle" } else { "symbol:trash" }
+            about: if open { say(t, "${name} is open", "${name} está abierta") } else { say(t, "Asks twice", "Pide confirmar") }
+        })
+        put_row(mut s, at, mut y)
+    }
+    let place = uninstall_place(s.uninstall.path, s.uninstall.home)
+    if uninstall_holds(place, words) {
+        let path = s.uninstall.path.clone()
+        let about = uninstall_size(t, s.uninstall.bytes, s.uninstall.partial)
+        let at = add_own(mut s, MacHit {
+            key: uninstall_app_key(path), kind: MacKind.Command, name: move place, path: UN_APP.clone(), icon: path, about
+        })
+        put_row(mut s, at, mut y)
+    }
+    for i in 0u64..s.uninstall.left.len() {
+        let l = s.uninstall.left[i]
+        let place = uninstall_place(l.path, s.uninstall.home)
+        if !uninstall_holds(place, words) { continue }
+        let key = uninstall_piece_key(l)
+        let about = leftover_about(t, l)
+        let off = l.off
+        let at = add_own(mut s, MacHit {
+            key, kind: MacKind.Command, name: move place, path: if off { UN_OFF.clone() } else { UN_PIECE.clone() }
+            icon: if off { "symbol:circle" } else { "symbol:checkmark.circle" }, about
+        })
+        put_row(mut s, at, mut y)
+    }
+    // Why there is less than there might be.
+    let note = if !s.uninstall.denied.is_empty() { say(t, "macOS didn't let Vlad read: ${s.uninstall.denied}", "macOS no dejó leer: ${s.uninstall.denied}") }
+        else if s.uninstall.shared { say(t, "Another app shares its identifier: what it left stays.", "Otra app comparte su identificador: sus restos se quedan.") }
+        else if s.uninstall.left.is_empty() { say(t, "Nothing else of it was found.", "No se encontró nada más suyo.") }
+        else { "" }
+    if !note.is_empty() && query.is_empty() {
+        s.mac.note = move note
+        s.mac.note_y = y
+        y += MAC_LINE
+    }
+    deed_ask(mut s)
+    if y > 4.0 { y } else { 0.0 }
+}
+
+/// What the middle says when the list has no row.
+pub fn uninstall_empty(s: State) -> (str, str) {
+    let t = s.tongue
+    let name = s.uninstall.name
+    if !s.uninstall.done.is_empty() { (s.uninstall.done.clone(), "") }
+    else if s.uninstall.moving { (say(t, "Moving to the Trash…", "Moviendo a la Papelera…"), "") }
+    else if !s.uninstall.read { (say(t, "Reading what ${name} left…", "Leyendo lo que dejó ${name}…"), "") }
+    else if !s.uninstall.allowed { (say(t, "Vlad Can't Uninstall It", "Vlad no puede desinstalarla"), say(t, "It may have moved or changed.", "Puede que se haya movido o cambiado.")) }
+    else { (say(t, "No Such File", "Ningún archivo así"), say(t, "Try another word.", "Prueba con otra palabra.")) }
+}
+
+// ---- what is done ----
+
+/// The armed row says what a second choice does: see "deed_ask".
+pub fn uninstall_asking(mut s: State, i: u64) -> bool {
+    let h = s.mac.hits[i]
+    if h.kind != MacKind.Command || h.path != UN_GO { return false }
+    let t = s.tongue
+    s.mac.hits[i].name = say(t, "Press Enter again to move to the Trash", "Enter otra vez para mover a la Papelera")
+    s.mac.hits[i].about = say(t, "Any other key cancels", "Cualquier otra tecla lo cancela")
+    true
+}
+
+/// What is sent to be moved: the app and what was left chosen.
+pub fn uninstall_sent(s: State) -> str {
+    let out = "${s.uninstall.bundle}\t${s.uninstall.path}"
+    for l in s.uninstall.left { if !l.off { out.push("\n${l.path}") } }
+    out
+}
+
+/// Before a row runs: true if it was one of these.
+pub fn uninstall_run(mut s: State, i: u64) -> bool {
+    let h = s.mac.hits[i].clone()
+    if !about_uninstall(h) { return false }
+    if s.deeds.armed != h.key { s.deeds.armed = 0u64 }
+    if h.path == UN_OFFER {
+        for a in 0u64..s.uninstall.apps.len() {
+            if uninstall_offer_key(s.uninstall.apps[a].path) == h.key { uninstall_show(mut s, a, h.key); break }
+        }
+        return true
+    }
+    if !s.uninstall.on { return true }
+    if h.path == UN_PIECE || h.path == UN_OFF {
+        for n in 0u64..s.uninstall.left.len() {
+            if uninstall_piece_key(s.uninstall.left[n]) != h.key { continue }
+            s.uninstall.left[n].off = !s.uninstall.left[n].off
+            s.mac.picked = uninstall_piece_key(s.uninstall.left[n])
+            s.keys.finding = false
+            break
+        }
+        mac_show(mut s)
+        return true
+    }
+    if h.path != UN_GO || uninstall_is_open(s) || s.uninstall.moving { return true }
+    if s.deeds.armed != h.key {
+        deed_arm(mut s, h.key)
+        return true
+    }
+    if !s.deeds.sure { return true }
+    s.deeds.armed = 0u64
+    s.deeds.ran = h.key
+    s.uninstall.gone = s.uninstall.name.clone()
+    let text = uninstall_sent(s)
+    s.uninstall.orders.push(.Move { text: move text })
+    s.uninstall.moving = true
+    // A floating drop has no notch to tell it in: the launcher stays.
+    if s.mode == Mode.Floating && !s.lent {
+        mac_show(mut s)
+        return true
+    }
+    drop_keys(mut s)
+    set_open(mut s, false)
+    true
+}
+
+/// "Uninstall…" on the row of an app.
+pub fn uninstall_act(mut s: State, h: MacHit) {
+    let .Some(at) = uninstall_app_at(s, h.path) else { return }
+    uninstall_show(mut s, at, h.key)
+}
+
+// ---- what a row says ----
+
+pub fn uninstall_verb(t: Tongue, h: MacHit) -> str {
+    if h.path == UN_OFFER { say(t, "Uninstall", "Desinstalar") }
+    else if h.path == UN_GO && h.icon == "symbol:trash" { say(t, "Move", "Mover") }
+    else if h.path == UN_GO { say(t, "Not Yet", "Aún no") }
+    else if h.path == UN_PIECE { say(t, "Leave Out", "Quitar") }
+    else if h.path == UN_OFF { say(t, "Include", "Incluir") }
+    else { say(t, "Included", "Incluida") }
+}
+
+pub fn uninstall_kind(t: Tongue, h: MacHit) -> str { if h.path == UN_OFFER { say(t, "Uninstall", "Desinstalar") } else { say(t, "Trash", "Papelera") } }
+
+/// A row of the list says whether it goes.
+pub fn uninstall_spoken(t: Tongue, h: MacHit) -> str {
+    let state = if h.path == UN_PIECE || h.path == UN_APP { say(t, "Goes to the Trash", "Va a la Papelera") }
+        else if h.path == UN_OFF { say(t, "Left out", "Fuera de la lista") } else { "" }
+    if state.is_empty() { "${h.name}, ${h.about}" } else { "${state}, ${h.name}, ${h.about}" }
+}
+
+// ---- how it went ----
+
+/// "n" is how many things could not be moved. With no name, it speaks of the app.
+fn uninstall_words(t: Tongue, what: u64, n: u64, name: str) -> str {
+    // Blood draws no emoji.
+    let en = if name.is_empty() || has_emoji(name) { "The app" } else { name }
+    let es = if name.is_empty() || has_emoji(name) { "La app" } else { name }
+    if what == DEED_UNINSTALL_OPEN { return say(t, "${en} is open: close it first", "${es} está abierta: ciérrala antes") }
+    if what == DEED_UNINSTALL_STAYED { return say(t, "${en} couldn't be moved", "No se pudo mover ${es}") }
+    if what == DEED_UNINSTALL_CHANGED { return say(t, "${en} changed: nothing was moved", "${es} cambió: no se movió nada") }
+    if n == 0u64 { return say(t, "${en} is in the Trash", "${es} está en la Papelera") }
+    if n == 1u64 { return say(t, "${en} is in the Trash, 1 item stayed", "${es} está en la Papelera, 1 no se movió") }
+    say(t, "${en} is in the Trash, ${n} items stayed", "${es} está en la Papelera, ${n} no se movieron")
+}
+
+fn about_uninstalled(what: u64) -> bool { what >= DEED_UNINSTALLED && what <= DEED_UNINSTALL_CHANGED }
+
+/// What the notch says, which names the app.
+pub fn uninstall_said(s: State, said: u64) -> str {
+    if said >= SAID_DEED && about_uninstalled((said - SAID_DEED) / 1000u64) {
+        let a = said - SAID_DEED
+        return uninstall_words(s.tongue, a / 1000u64, a % 1000u64, s.uninstall.gone)
+    }
+    said_words(s.tongue, said)
+}
+
+pub fn uninstall_heard_words(t: Tongue, what: u64, n: u64) -> Option<str> {
+    if about_uninstalled(what) { .Some(uninstall_words(t, what, n, "")) } else { .None }
+}
+
+/// News of one, after "deed_heard" took it: its app is offered no more, and a
+/// list still open says it.
+pub fn uninstall_told(mut s: State, what: u64, n: u64) {
+    if !about_uninstalled(what) || !s.uninstall.on || !s.uninstall.moving { return }
+    s.uninstall.done = uninstall_words(s.tongue, what, n, s.uninstall.gone)
+    s.uninstall.moving = false
+    mac_show(mut s)
+}
+
+// ---- what is read ----
+
+/// Takes in the apps that may be uninstalled.
+pub fn uninstall_apps_read(mut s: State, text: str) -> bool {
+    let lines = text.split("\n")
+    if lines.is_empty() || lines[0u64] != "1" { return false }
+    let apps: Vec<Removable> = []
+    for i in 1u64..lines.len() {
+        let f = lines[i].split("\t")
+        if f.len() != 3u64 || f[1u64].is_empty() || apps.len() == UNINSTALL_MOST { continue }
+        apps.push(Removable { bundle: f[0u64].clone(), name: f[1u64].clone(), path: f[2u64].clone() })
+    }
+    s.uninstall.apps = move apps
+    if s.launch { mac_show(mut s) }
+    true
+}
+
+/// Takes in what one app left; that of another, read late, is not taken.
+pub fn uninstall_plan_read(mut s: State, text: str) -> bool {
+    let lines = text.split("\n")
+    if !s.uninstall.on || lines.len() < 2u64 { return false }
+    let head = lines[0u64].split("\t")
+    if head.len() != 6u64 || head[0u64] != "1" { return false }
+    let app = lines[1u64].split("\t")
+    if app.len() != 4u64 || app[0u64] != "A" || app[1u64] != s.uninstall.path { return false }
+    let left: Vec<Leftover> = []
+    for i in 2u64..lines.len() {
+        let f = lines[i].split("\t")
+        if f.len() != 4u64 || f[0u64] != "R" || f[1u64].is_empty() { continue }
+        let flags = number(f[3u64])
+        // What is only of its name is not chosen until asked.
+        left.push(Leftover { path: f[1u64].clone(), bytes: number(f[2u64]), flags, off: flags & PIECE_BY_NAME != 0u64 })
+    }
+    s.uninstall.allowed = head[1u64] == "1"
+    s.uninstall.open = head[2u64] == "1"
+    s.uninstall.shared = head[3u64] == "1"
+    s.uninstall.home = head[4u64].clone()
+    s.uninstall.denied = head[5u64].clone()
+    s.uninstall.bytes = number(app[2u64])
+    s.uninstall.partial = number(app[3u64]) & PIECE_PARTIAL != 0u64
+    s.uninstall.left = move left
+    s.uninstall.read = true
+    mac_show(mut s)
+    true
+}
+
+/// Lets go of what was read, as the launcher closes.
+pub fn uninstall_drop(mut s: State) {
+    s.uninstall.apps = []
+    s.uninstall.left = []
+    s.uninstall.on = false
+    s.uninstall.read = false
+    s.uninstall.moving = false
+    s.uninstall.done = ""
+    s.uninstall.held = false
+}
+
+fn uninstall_taken(what: u64) -> str needs { Native } {
+    let none: Vec<u8> = []
+    let n = Native.uninstall_take(what, mut none.items.slice_mut(0u64, 0u64))
+    if n == 0u64 { return "" }
+    let buf = std.Vec.with_capacity<u8>(n)
+    for _i in 0u64..n { buf.push(0u8) }
+    if Native.uninstall_take(what, mut buf.items.slice_mut(0u64, n)) != n { return "" }
+    std.text.from_utf8_lossy(buf.view_of())
+}
+
+/// Does what was asked, and reads while the launcher is open. Says whether there
+/// is something new to draw.
+pub fn feed_uninstall(mut s: State) -> bool needs { Native } {
+    for order in std.mem.replace(mut s.uninstall.orders, []) {
+        match order {
+            .Scan { path } => { let _ = Native.uninstall_scan(std.bytes.of_str(path)) }
+            .Move { text } => { let _ = Native.uninstall_move(std.bytes.of_str(text)) }
+        }
+    }
+    if !s.want_open || !s.launch {
+        if s.uninstall.held {
+            let _ = Native.uninstall_forget()
+            uninstall_drop(mut s)
+        }
+        return false
+    }
+    let new = false
+    if std.mem.replace(mut s.uninstall.ask, false) {
+        s.uninstall.held = true
+        let _ = Native.uninstall_apps()
+    }
+    if std.mem.replace(mut s.uninstall.fresh, false) { new = uninstall_apps_read(mut s, uninstall_taken(TAKE_APPS)) }
+    if std.mem.replace(mut s.uninstall.news, false) { new = uninstall_plan_read(mut s, uninstall_taken(TAKE_PLAN)) || new }
+    if std.mem.replace(mut s.uninstall.recheck, false) && s.uninstall.on && s.uninstall.read {
+        let open = Native.uninstall_open(std.bytes.of_str(s.uninstall.path)) == 1u64
+        if open != s.uninstall.open {
+            s.uninstall.open = open
+            s.deeds.armed = 0u64
+        }
+        mac_show(mut s)
+        new = true
+    }
+    new
+}

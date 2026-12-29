@@ -479,6 +479,7 @@ fn launch_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Fs, 
     date_shots(dir, t)
     reminder_shots(dir, t)
     meeting_shots(dir, t)
+    uninstall_shots(dir, t)
     beside_shots(dir, t)
     // Web shortcuts: asked for by name, the bare word and a new one.
     for (typed, name) in [("gh vlad", "83-atajo"), ("gh", "84-atajo-palabra"), ("mdn https://developer.mozilla.org/search?q={}", "85-atajo-guardar")] {
@@ -623,6 +624,76 @@ fn reach_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio
     }
 }
 
+/// The launcher over a made-up app that may be uninstalled, and what it left.
+fn uninstall_sample(t: Tongue, small: bool, listed: bool, open: bool = false) -> State needs { Native } {
+    let s = launch_sample("", t)
+    let app = "/System/Applications/Chess.app"
+    assert uninstall_apps_read(mut s, "1\ncom.example.chess\tChess\t${app}\n")
+    s.query = say(t, "uninstall chess", "desinstalar chess")
+    if small {
+        s.screen = Screen { notch_w: 185.0, notch_h: 32.0, vw: MIN_W, vh: MIN_H, center_x: MIN_W / 2.0, top: MIN_H }
+        snap_size(mut s)
+    }
+    s.mac.picked = 0u64
+    s.keys.finding = true
+    rearrange(mut s)
+    if listed && mac_hit(s, mac_taken(s)) is .Some(i) {
+        assert uninstall_run(mut s, i)
+        let lib = "/Users/ana/Library"
+        let lines = "1\t1\t${if open { 1u64 } else { 0u64 }}\t0\t/Users/ana\t\nA\t${app}\t318000000\t0\n"
+        for (path, bytes, flags) in [("Application Support/com.example.chess", 46000000u64, 1u64), ("Caches/com.example.chess", 12400000u64, 0u64)
+            ("Containers/com.example.chess", 2100000u64, 1u64), ("Preferences/com.example.chess.plist", 4000u64, 0u64)
+            ("Saved Application State/com.example.chess.savedState", 80000u64, 0u64), ("Logs/Chess", 900000u64, 2u64)] {
+            lines.push("R\t${lib}/${path}\t${bytes}\t${flags}\n")
+        }
+        assert uninstall_plan_read(mut s, lines)
+    }
+    for hit in s.mac.hits { await_icon(icon_of(hit), 64u64) }
+    settle_all(mut s)
+    s
+}
+
+/// What is offered, the list, one thing out of it, the second question, an open
+/// app, the smallest island, the menu of an app and what the notch says.
+fn uninstall_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Stdio } {
+    shot(uninstall_sample(t, false, false), "${dir}/89a-desinstalar.png")
+    shot(uninstall_sample(t, false, true), "${dir}/89b-desinstalar-lista.png")
+    for (name, armed, small) in [("89c-desinstalar-quitado", false, false), ("89d-desinstalar-confirmar", true, false), ("89f-desinstalar-minimo", false, true)] {
+        let s = uninstall_sample(t, small, true)
+        if armed { deed_arm(mut s, mac_key("vlad:uninstall:go")) }
+        else if !small {
+            // The fourth row is taken out, and stays chosen.
+            let i = s.mac.rows[3u64].hit
+            assert uninstall_run(mut s, i)
+        }
+        for hit in s.mac.hits { await_icon(icon_of(hit), 64u64) }
+        settle_all(mut s)
+        shot(move s, "${dir}/${name}.png")
+    }
+    shot(uninstall_sample(t, false, true, true), "${dir}/89e-desinstalar-abierta.png")
+    let menu = launch_sample("", t)
+    assert uninstall_apps_read(mut menu, "1\ncom.example.chess\tChess\t/System/Applications/Notes.app\n")
+    rearrange(mut menu)
+    for i in 0u64..menu.mac.rows.len() {
+        if menu.mac.hits[menu.mac.rows[i].hit].path == "/System/Applications/Notes.app" { menu.mac.picked = menu.mac.hits[menu.mac.rows[i].hit].key }
+    }
+    menu.keys.finding = false
+    let cmds = ui.Cmds<Msg>.new()
+    let _ = actions_take(mut menu, Msg.Actions, mut cmds)
+    // Filtered, to have it in sight with its group.
+    let _ = actions_take(mut menu, Msg.Query("al"), mut cmds)
+    for hit in menu.mac.hits { await_icon(icon_of(hit), 64u64) }
+    settle_all(mut menu)
+    shot(move menu, "${dir}/89g-desinstalar-menu.png")
+    let told = sized(PANEL_W, PANEL_H, t)
+    set_open(mut told, false)
+    settle_all(mut told)
+    told.uninstall.gone = "Chess"
+    tell(mut told, Word.Done { said: SAID_DEED + 60000u64 })
+    told.glance = Spring { x: 1.0 }
+    shot(move told, "${dir}/89h-desinstalar-aviso.png")
+}
+
 /// The launcher with made-up events read, at 10:00.
 fn meeting_sample(query: str, t: Tongue, access: u64 = MEET_ALLOWED, listed: bool = false, going: bool = false) -> State needs { Native } {
     let s = launch_sample("", t)
@@ -666,6 +737,8 @@ fn meeting_shots(dir: str, t: Tongue) needs { ui.WindowHost, Native, std.sys.Std
     let menu = meeting_sample("", t)
     let cmds = ui.Cmds<Msg>.new()
     let _ = actions_take(mut menu, Msg.Actions, mut cmds)
+    // Filtered, to have it in sight with its group.
+    let _ = actions_take(mut menu, Msg.Query("al"), mut cmds)
     for hit in menu.mac.hits { await_icon(icon_of(hit), 64u64) }
     settle_all(mut menu)
     shot(move menu, "${dir}/88g-reunion-acciones.png")

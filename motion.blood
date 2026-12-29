@@ -142,6 +142,7 @@ pub struct State {
     /// What is being dictated: see dictate.blood.
     dictate: Dictate = Dictate {}
     quit: Quit = Quit {}
+    uninstall: Uninstall = Uninstall {}
     /// Those set from the launcher: see timers.blood.
     timers: Timers = Timers {}
     /// The images being worked on: see polish.blood.

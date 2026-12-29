@@ -33,7 +33,7 @@ pub const CORNER_ENDS: u64 = 2u64
 
 pub fn corner_group(code: u64) -> u64 {
     if code == ACT_MAC_STAR || code == ACT_MAC_UP || code == ACT_MAC_DOWN || code == ACT_MAC_ALIAS || code == ACT_MAC_UNALIAS || code == ACT_NOTE_PIN { CORNER_KEEPS }
-    else if code == ACT_QUIT || code == ACT_QUIT_FORCE || code == ACT_SNIPPET_DROP || code == ACT_NOTE_DROP || code == ACT_QUICK_DELETE { CORNER_ENDS }
+    else if code == ACT_QUIT || code == ACT_QUIT_FORCE || code == ACT_UNINSTALL || code == ACT_SNIPPET_DROP || code == ACT_NOTE_DROP || code == ACT_QUICK_DELETE { CORNER_ENDS }
     else { CORNER_DOES }
 }
 

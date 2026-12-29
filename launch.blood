@@ -63,6 +63,8 @@ pub fn launch_on(mut s: State) {
     s.recipes.ask = true
     s.meet.ask = true
     s.meet.on = false
+    s.uninstall.ask = true
+    s.uninstall.on = false
     s.front = Front { ask: true }
     s.keys.picked = 0u64
     s.scroll_goal = 0.0
@@ -83,6 +85,7 @@ pub fn launch_off(mut s: State) {
     if !s.launch { return }
     s.launch = false
     s.meet.on = false
+    s.uninstall.on = false
     s.actions = Actions {}
     reach_leave(mut s)
     s.query = ""
@@ -129,7 +132,7 @@ pub fn foot_of(s: State) -> f32 { whole(LAUNCH_FOOT * turn_down(s)) }
 pub fn launch_wanted(s: State) -> str {
     // After ":" only emoji are looked for, and those are Vlad's own.
     // In "My Schedule" the field only filters what was read.
-    if s.meet.on { return ONLY_APPS }
+    if s.meet.on || s.uninstall.on { return ONLY_APPS }
     if glyph_asked(s.query) is .Some(_) { return ONLY_APPS }
     if letters_in(s.query.trim()) >= MAC_LETTERS { s.query.trim().clone() } else { ONLY_APPS }
 }
@@ -338,6 +341,7 @@ pub fn launch_compose(mut s: State) -> f32 {
     // The windows and the menus of other apps take their place.
     if s.reached.on { return reach_compose(mut s) }
     if s.meet.on { return meet_compose(mut s) }
+    if s.uninstall.on { return uninstall_compose(mut s) }
     let t = s.tongue
     let typed = s.query.trim().clone()
     let y: f32 = 4.0
@@ -378,6 +382,7 @@ pub fn launch_compose(mut s: State) -> f32 {
     add_agenda(mut s, typed)
     let quitting = add_quitting(mut s, typed)
     let later = logging_out(typed)
+    let removing = add_uninstall(mut s, typed)
     let whole_alias = add_aliased(mut s, fold(typed))
     let order: Vec<u64> = []
     for i in mac_order(s) {
@@ -390,6 +395,7 @@ pub fn launch_compose(mut s: State) -> f32 {
     if whole_alias is .Some(at) { put_row(mut s, at, mut y) }
     // Those to quit lead, but not while logging out is being typed.
     if !later { for at in quitting { put_row(mut s, at, mut y) } }
+    for at in removing { put_row(mut s, at, mut y) }
     let near = add_snippets(mut s, typed, mut y)
     quick_first(mut s, typed, mut order, mut y)
     note_first(mut s, typed, mut order, mut y)
@@ -424,7 +430,7 @@ pub fn launch_compose(mut s: State) -> f32 {
     }
     cards_add_day(mut s, typed, mut y)
     quick_web(mut s, typed, mut y)
-    let waiting = order.is_empty() && quitting.is_empty() && whole_alias is .None && !launch_settled(s)
+    let waiting = order.is_empty() && quitting.is_empty() && removing.is_empty() && whole_alias is .None && !launch_settled(s)
     if s.mac.state == MAC_OFF || waiting {
         s.mac.note = if waiting { searching_words(t) } else { mac_note(s, 1u64) }
         s.mac.note_y = y
@@ -519,7 +525,7 @@ pub fn launch_arrows(mut v: ui.View<Msg>, owned: bool) {
 pub fn launch_learn(mut s: State, i: u64) {
     let h = s.mac.hits[i]
     // What was written to make a shortcut is not learned: see quick.blood.
-    if s.launch && !about_quicks(h) && !about_snippets(h) && !about_notes(h) && !about_timers(h) && !about_meeting(h) && (is_file(h.kind) || h.kind == MacKind.Setting || h.kind == MacKind.Command || h.kind == MacKind.Glyph) { learn_habit(mut s, h.key) }
+    if s.launch && !about_quicks(h) && !about_snippets(h) && !about_notes(h) && !about_timers(h) && !about_meeting(h) && !about_uninstall(h) && (is_file(h.kind) || h.kind == MacKind.Setting || h.kind == MacKind.Command || h.kind == MacKind.Glyph) { learn_habit(mut s, h.key) }
 }
 
 /// Does what a row is for. True when it was one of the launcher's own.
@@ -529,6 +535,7 @@ pub fn launch_run(mut s: State, i: u64) -> bool {
     if note_run(mut s, i) { return true }
     if timer_run(mut s, i) { return true }
     if meet_run(mut s, i) { return true }
+    if uninstall_run(mut s, i) { return true }
     if deed_holds(mut s, i) { return true }
     if quit_run(mut s, i) { return true }
     if reach_run(mut s, i) { return true }

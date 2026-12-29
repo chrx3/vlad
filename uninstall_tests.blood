@@ -1,0 +1,233 @@
+namespace vlad
+
+// Uninstalling through the real path of events, with made up apps. The disk is
+// never read nor touched here: see tools/check_uninstall.m.
+
+const UN_FOO: str = "/Applications/Foo.app"
+const UN_HOME: str = "/Users/ana"
+
+fn un_apps() -> str {
+    "1\ncom.acme.foo\tFoo\t${UN_FOO}\ncom.other.foopro\tFoo Pro\t/Applications/Foo Pro.app\ncom.acme.notes\tNotes\t/Applications/Notes.app\n"
+}
+
+fn un_lines() -> str {
+    "0\t0\t0\t0\tFoo\tFoo\t${UN_FOO}\n0\t0\t0\t0\tSafari\tSafari\t/Applications/Safari.app\n"
+}
+
+/// The launcher with the apps listed and "text" typed.
+fn un_typed(text: str, t: Tongue = Tongue.English) -> Desk {
+    let d = launched(0u64)
+    d.s.tongue = t
+    assert uninstall_apps_read(mut d.s, un_apps())
+    types(mut d, text)
+    launch_answer(mut d.s, MAC_DONE, un_lines())
+    show_it(mut d)
+    d
+}
+
+fn un_plan(open: u64 = 0u64, shared: u64 = 0u64, denied: str = "", left: bool = true) -> str {
+    let out = "1\t1\t${open}\t${shared}\t${UN_HOME}\t${denied}\nA\t${UN_FOO}\t300000000\t0\n"
+    if left {
+        out.push("R\t${UN_HOME}/Library/Application Support/com.acme.foo\t40000000\t1\n")
+        out.push("R\t${UN_HOME}/Library/Caches/com.acme.foo\t2000000\t0\n")
+        out.push("R\t${UN_HOME}/Library/Logs/Foo\t1000\t2\n")
+    }
+    out
+}
+
+/// The list of Foo, read.
+fn un_listed(t: Tongue = Tongue.English, plan: str = "") -> Desk {
+    let d = un_typed(say(t, "uninstall foo", "desinstalar foo"), t)
+    press(mut d, ui.KeyIn.Enter)
+    assert uninstall_plan_read(mut d.s, if plan.is_empty() { un_plan() } else { plan.clone() })
+    show_it(mut d)
+    d
+}
+
+fn un_names(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0u64..s.mac.rows.len() { out.push(row_name(s, i)) }
+    out
+}
+
+fn un_row(s: State, i: u64) -> MacHit { s.mac.hits[s.mac.rows[i].hit].clone() }
+
+fn un_moves(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    for o in s.uninstall.orders { if o is .Move { text } { out.push(text.clone()) } }
+    out
+}
+
+fn un_sure(mut d: Desk) {
+    send_msg(mut d, Msg.Deed(DeedMsg.Sure { ask: d.s.deeds.asks }))
+}
+
+fn send_msg(mut d: Desk, move msg: Msg) {
+    let cmds = ui.Cmds<Msg>.new()
+    update(mut d.s, move msg, mut cmds)
+    show_it(mut d)
+}
+
+test "uninstall and desinstalar offer the apps that answer, on top, up to 5" {
+    for (t, typed, first) in [(Tongue.English, "uninstall foo", "Uninstall Foo"), (Tongue.Spanish, "desinstalar foo", "Desinstalar Foo"), (Tongue.Spanish, "Desinstalar FÓO", "Desinstalar Foo")] {
+        let d = un_typed(typed, t)
+        assert row_name(d.s, 0u64) == first && chosen_name(d.s) == first
+        assert row_name(d.s, 1u64) == say(t, "Uninstall Foo Pro", "Desinstalar Foo Pro")
+    }
+    let d = un_typed("uninstall foo pro")
+    assert row_name(d.s, 0u64) == "Uninstall Foo Pro" && !un_names(d.s).contains("Uninstall Foo")
+    let many = "1\n"
+    for i in 0u64..9u64 { many.push("com.x.p${i}\tPaper ${i}\t/Applications/Paper ${i}.app\n") }
+    assert uninstall_apps_read(mut d.s, many)
+    types(mut d, "")
+    d.s.query = "uninstall paper"
+    mac_show(mut d.s)
+    let offered = 0u64
+    for name in un_names(d.s) { if name.starts_with("Uninstall ") { offered += 1u64 } }
+    assert offered == 5u64
+}
+
+test "nothing else brings it: the verb alone, part of a name by loose letters or other words" {
+    for typed in ["uninstall", "desinstalar", "uninstall ", "foo", "uninstallfoo", "install foo", "uninstall oof", "uninstall zzz", "desinstalar ofo", "quit foo"] {
+        let d = un_typed(typed)
+        for name in un_names(d.s) { assert !name.starts_with("Uninstall ") }
+    }
+    // The empty launcher is as it was.
+    let d = launched(0u64)
+    let before = un_names(d.s)
+    assert uninstall_apps_read(mut d.s, un_apps())
+    assert un_names(d.s) == before
+}
+
+test "Enter only opens the list and reads, and nothing is learned" {
+    let d = un_typed("uninstall foo")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.uninstall.on && d.s.query.is_empty()
+    assert d.s.uninstall.orders.len() == 1u64 && un_moves(d.s).is_empty()
+    let .Scan { path } = d.s.uninstall.orders[0u64] else { assert false; return }
+    assert path == UN_FOO
+    assert d.s.habits.len() == 0u64 && d.s.mac.rows.is_empty()
+    let (head, _more) = uninstall_empty(d.s)
+    assert head == "Reading what Foo left…"
+    // What one left, read late for another, is not taken.
+    assert !uninstall_plan_read(mut d.s, "1\t1\t0\t0\t${UN_HOME}\t\nA\t/Applications/Notes.app\t1\t0\n")
+}
+
+test "the list says the app, what it left and the total, and what is only of its name stays" {
+    let d = un_listed()
+    assert un_names(d.s) == ["Move to the Trash · 3 items, 342.0 MB", UN_FOO, "~/Library/Application Support/com.acme.foo", "~/Library/Caches/com.acme.foo", "~/Library/Logs/Foo"]
+    assert d.s.mac.heads[0u64].text == "Foo · 342.0 MB"
+    assert un_row(d.s, 2u64).about == "40.0 MB · May hold your data"
+    assert un_row(d.s, 4u64).about == "Stays · 1 KB · by its name" && un_row(d.s, 4u64).icon == "symbol:circle"
+    assert chosen_name(d.s) == "Move to the Trash · 3 items, 342.0 MB"
+    let s = un_listed(Tongue.Spanish)
+    assert row_name(s.s, 0u64) == "Mover a la Papelera · 3 elementos, 342,0 MB"
+    assert un_row(s.s, 2u64).about == "40,0 MB · Puede tener tus datos"
+}
+
+test "Enter on a thing takes it out of the list or puts it back, and it is said" {
+    let d = un_listed()
+    for _i in 0u64..2u64 { press(mut d, ui.KeyIn.Down) }
+    assert mac_spoken(Tongue.English, un_row(d.s, 2u64), "", 0u64) == "Goes to the Trash, ~/Library/Application Support/com.acme.foo, 40.0 MB · May hold your data"
+    press(mut d, ui.KeyIn.Enter)
+    assert chosen_name(d.s) == "~/Library/Application Support/com.acme.foo"
+    assert mac_spoken(Tongue.English, un_row(d.s, 2u64), "", 0u64).starts_with("Left out, ")
+    assert row_name(d.s, 0u64) == "Move to the Trash · 2 items, 302.0 MB"
+    press(mut d, ui.KeyIn.Enter)
+    assert row_name(d.s, 0u64) == "Move to the Trash · 3 items, 342.0 MB"
+    // With all of them it says so.
+    for _i in 0u64..2u64 { press(mut d, ui.KeyIn.Down) }
+    press(mut d, ui.KeyIn.Enter)
+    assert row_name(d.s, 0u64) == "Move All to the Trash · 4 items, 342.0 MB"
+    assert d.s.want_open && un_moves(d.s).is_empty()
+}
+
+test "moving asks twice, not at once, and sends only what is chosen" {
+    let d = un_listed()
+    press(mut d, ui.KeyIn.Enter)
+    assert row_name(d.s, 0u64) == "Press Enter again to move to the Trash" && un_moves(d.s).is_empty()
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && un_moves(d.s).is_empty()
+    un_sure(mut d)
+    press(mut d, ui.KeyIn.Enter)
+    assert !d.s.want_open
+    assert un_moves(d.s) == ["com.acme.foo\t${UN_FOO}\n${UN_HOME}/Library/Application Support/com.acme.foo\n${UN_HOME}/Library/Caches/com.acme.foo"]
+}
+
+test "another key takes the question back, and Escape goes back one step" {
+    let d = un_listed()
+    press(mut d, ui.KeyIn.Enter)
+    press(mut d, ui.KeyIn.Down)
+    assert d.s.deeds.armed == 0u64
+    press(mut d, ui.KeyIn.Up)
+    press(mut d, ui.KeyIn.Enter)
+    press(mut d, ui.KeyIn.Escape)
+    assert d.s.deeds.armed == 0u64 && d.s.uninstall.on
+    press(mut d, ui.KeyIn.Escape)
+    assert !d.s.uninstall.on && d.s.want_open && d.s.query == "uninstall foo"
+    assert chosen_name(d.s) == "Uninstall Foo" && un_moves(d.s).is_empty()
+}
+
+test "an open app is not moved" {
+    let d = un_listed(Tongue.Spanish, un_plan(1u64))
+    assert row_name(d.s, 0u64) == "Ciérrala antes" && un_row(d.s, 0u64).about == "Foo está abierta"
+    press(mut d, ui.KeyIn.Enter)
+    un_sure(mut d)
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && un_moves(d.s).is_empty() && d.s.deeds.armed == 0u64
+}
+
+test "what is filtered cannot be moved, and why there is less is said" {
+    let d = un_listed()
+    types(mut d, "caches")
+    assert un_names(d.s) == ["~/Library/Caches/com.acme.foo"]
+    types(mut d, "zz")
+    assert d.s.mac.rows.is_empty()
+    assert un_listed(Tongue.English, un_plan(0u64, 0u64, "Containers")).s.mac.note == "macOS didn't let Vlad read: Containers"
+    assert un_listed(Tongue.English, un_plan(0u64, 1u64, "", false)).s.mac.note.starts_with("Another app shares")
+    assert un_listed(Tongue.English, un_plan(0u64, 0u64, "", false)).s.mac.note == "Nothing else of it was found."
+}
+
+test "an app that may not go lists nothing" {
+    let d = un_typed("uninstall foo")
+    press(mut d, ui.KeyIn.Enter)
+    assert uninstall_plan_read(mut d.s, "1\t0\t0\t0\t${UN_HOME}\t\nA\t${UN_FOO}\t0\t0\n")
+    let (head, _more) = uninstall_empty(d.s)
+    assert d.s.mac.rows.is_empty() && head == "Vlad Can't Uninstall It"
+}
+
+test "the menu of an app that may go has Uninstall, with what ends something" {
+    let d = un_typed("foo")
+    assert row_name(d.s, 0u64) == "Foo"
+    command_k(mut d)
+    let last = d.s.actions.rows[d.s.actions.rows.len() - 1u64]
+    assert d.s.mac.hits[last.hit].name == "Uninstall…" && corner_group(ACT_UNINSTALL) == CORNER_ENDS
+    types(mut d, "unins")
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.uninstall.on && un_moves(d.s).is_empty()
+    press(mut d, ui.KeyIn.Escape)
+    assert chosen_name(d.s) == "Foo"
+    // Not one that was not listed, as those of Apple.
+    let other = un_typed("safari")
+    for a in actions_of(other.s, un_row(other.s, 0u64)) { assert a.code != ACT_UNINSTALL }
+}
+
+test "the notch names the app, and counts what stayed" {
+    for (code, t, said) in [
+        (60000u64, Tongue.English, "Foo is in the Trash"), (60000u64, Tongue.Spanish, "Foo está en la Papelera")
+        (60002u64, Tongue.English, "Foo is in the Trash, 2 items stayed"), (60001u64, Tongue.Spanish, "Foo está en la Papelera, 1 no se movió")
+        (61000u64, Tongue.Spanish, "Foo está abierta: ciérrala antes"), (62000u64, Tongue.English, "Foo couldn't be moved")
+        (63000u64, Tongue.English, "Foo changed: nothing was moved")
+    ] {
+        let d = un_listed(t)
+        press(mut d, ui.KeyIn.Enter)
+        un_sure(mut d)
+        press(mut d, ui.KeyIn.Enter)
+        // All is let go on closing: the name stays for this.
+        uninstall_drop(mut d.s)
+        let cmds = ui.Cmds<Msg>.new()
+        deed_heard(mut d.s, code, 0u64, mut cmds)
+        let .Done { said: told } = d.s.word else { assert false; return }
+        assert uninstall_said(d.s, told) == said
+    }
+}

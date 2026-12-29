@@ -627,8 +627,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   run. While there are results to come the web is never chosen by itself: Enter
   cannot send a file name out by surprise. The one exception is a shortcut's word
   with words after it, which names its site. **[test]**
-- Commands are a closed list. None deletes anything. **[test]**
-  (`tools/check_search.m`)
+- Commands are a closed list. Nothing is deleted: uninstalling an app only moves
+  it to the Trash, after showing the list and asking twice (see Uninstalling
+  apps). **[test]** (`tools/check_search.m`, `tools/check_uninstall.m`)
 - Sound, microphone, appearance, hidden files, disks, Trash, screen saver, other
   apps, keeping awake and turning off show only once something is typed, found by
   words of both languages. The empty launcher stays as it was. **[test]**
@@ -933,6 +934,41 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - An app is the one that was read: same process, start and bundle, or nothing is
   done and it is said to be closed. **[test]** (`tools/check_quit.m`) These rows
   are not learned, favorites nor aliases, except "Quit All Apps". **[test]**
+
+### Uninstalling apps
+
+- "uninstall" or "desinstalar" and a name bring, on top, "Uninstall …" for the
+  apps that answer it, up to 5, never by loose letters; the verb alone brings
+  nothing. ⌘K on an app has it too, last, with what ends something. **[test]**
+- Enter deletes nothing: it turns the list into that app, in the same island as
+  "My Schedule", with Esc to go back. The total on top; "Move All to the Trash"
+  with how many and how much; then the app and what it left, each with its path,
+  its size and, in Application Support, Containers and Group Containers, "May
+  hold your data". While the field filters it, the row that moves is not there.
+  **[test]**
+- Enter on a thing takes it out of the list or puts it back: its icon, its words
+  and what VoiceOver says change. The app itself always goes. **[test]**
+- Moving asks twice, in its row, like restarting. An open app, or one with
+  anything of it running, says "Close it first" and does nothing. **[test]**
+- Only apps in `/Applications` and `~/Applications`, or a folder right inside.
+  Never one of Apple, Vlad, a link, one of the system or one whose identifier is
+  not a plain one of two words or more. **[test]** (`tools/check_uninstall.m`)
+- What it left is looked for only in Application Support, Caches, Preferences,
+  Logs, Containers, Group Containers, Saved Application State, HTTPStorages,
+  WebKit, Application Scripts and LaunchAgents of `~/Library`, and only what is
+  named exactly as its bundle (with `.plist`, `.savedState` or `.binarycookies`);
+  a group, only the bundle itself or after "group." or the team. In Application
+  Support, Caches and Logs also what has exactly its name, of four letters or
+  more, if no other app could claim it: those come left out, and say "by its
+  name". Links are never followed. With another app of the same bundle, nothing
+  it left is offered. **[test]** (`tools/check_uninstall.m`)
+- It is read and measured only once asked for, off the main thread, for 6 s at
+  most ("over 12 MB" past that), and let go on closing. A folder macOS will not
+  let be read is said. **[test]** (`tools/check_uninstall.m`)
+- Before moving, everything is looked at again. The app goes first: if it cannot,
+  nothing goes. All of it goes to the Trash, with no password and nothing ever
+  deleted or emptied; what cannot be moved stays and is counted. The notch says
+  "Foo is in the Trash". **[test]** (`tools/check_uninstall.m`)
 
 ## 15. Pictures of the screen
 

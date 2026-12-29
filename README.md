@@ -173,6 +173,7 @@ Type and press Enter:
 | Search Menu Items | Lists the menus of the app in front; Enter runs one. Asks for Accessibility |
 | The name of one of your Apple Shortcuts | Runs it in the background; ⌘K also opens it in Shortcuts |
 | `quit chrome`, `quit`, `quit all` | Asks the app to quit, lists the open ones, or quits them all (twice). ⌘K forces one, asking twice |
+| `uninstall foo` | Lists the app and what it left, with sizes, and moves what you keep in the list to the Trash (twice). Also in ⌘K on an app |
 | Lock Screen, Turn Off Display, Sleep, Clipboard History, Vlad Settings | Runs it |
 | A shortcut and words: `gh vlad`, `yt lofi` | Searches them on that site |
 | Anything else | **Use “…” with**, at the end of the list: Google, YouTube, Google Maps, Wikipedia or the Dictionary of your Mac |

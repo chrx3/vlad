@@ -52,6 +52,10 @@ clang -fobjc-arc -Inative tools/check_timer.m native/*.m -o "$work/timer" $frame
 # The calendar: events and a permission of its own, never those of this Mac.
 clang -fobjc-arc -Inative tools/check_meeting.m native/*.m -o "$work/meeting" $frameworks
 "$work/meeting"
+# Uninstalling: a home, apps and a Trash of its own, never those of this Mac.
+clang -fobjc-arc -Inative tools/check_uninstall.m native/*.m -o "$work/uninstall" $frameworks
+mkdir "$work/uninstalling"
+VLAD_WORK="$work/uninstalling" "$work/uninstall"
 # Dictation: how the words are put together. It never listens.
 clang -fobjc-arc -Inative tools/check_dictate.m native/*.m -o "$work/dictate" $frameworks
 "$work/dictate"

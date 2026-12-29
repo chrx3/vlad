@@ -176,6 +176,7 @@ comandos. Escribe y aprieta Enter:
 | Buscar en los menús | Muestra los menús de la app de delante; Enter ejecuta uno. Pide Accesibilidad |
 | El nombre de uno de tus atajos de Apple | Lo ejecuta en segundo plano; ⌘K también lo abre en Atajos |
 | `cerrar chrome`, `cerrar`, `cerrar todas` | Pide a la app que se cierre, lista las abiertas o las cierra todas (dos veces). ⌘K fuerza el cierre, preguntando dos veces |
+| `desinstalar foo` | Lista la app y sus restos, con su tamaño, y mueve a la Papelera lo que dejes en la lista (dos veces). También en ⌘K sobre una app |
 | Bloquear pantalla, Apagar pantalla, Poner en reposo, Historial de copias, Ajustes de Vlad | Lo ejecuta |
 | Un atajo y palabras: `gh vlad`, `yt lofi` | Las busca en ese sitio |
 | Cualquier otra cosa | **Usar “…” con**, al final de la lista: Google, YouTube, Google Maps, Wikipedia o el Diccionario de tu Mac |
