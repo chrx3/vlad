@@ -282,7 +282,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             set_open(mut s, false)
             s.orders.push(Order.Circle)
         }
-        .Dictate => dictate_pressed(mut s)
+        .Dictate => dictate_pressed(mut s, true)
         .DictateDrop => if s.dictate.on { s.orders.push(Order.DictateDrop) }
         .Launcher => if s.want_open && s.launch {
             set_open(mut s, false)
@@ -997,14 +997,10 @@ pub fn old_words(t: Tongue, count: u64, bytes: u64, asking: bool) -> str {
     else { say(t, "${count} images, using ${size_name(t, bytes)}.", "Hay ${count} y ocupan ${size_name(t, bytes)}.") }
 }
 
-/// The main shortcuts: what to do, and what it does.
+/// The shortcuts besides those of chords.blood: what to do, and what it does.
 pub fn shortcuts(t: Tongue, hotkey: u64 = 0u64) -> Vec<(str, str)> {
     let launcher = if hotkey == HOTKEY_NONE { "—" } else { hotkey_name(t, hotkey) }
     [
-        ("⌃⌥V", say(t, "Control + Option + V: open and close", "Control + Opción + V: abre y cierra"))
-        ("⌃⌥S", say(t, "Control + Option + S: take a screenshot", "Control + Opción + S: captura la pantalla"))
-        ("⌃⌥F", say(t, "Control + Option + F: read the screen", "Control + Opción + F: lee la pantalla"))
-        ("⌃⌥M", say(t, "Control + Option + M: dictate; press or hold", "Control + Opción + M: dicta; pulsa o mantén"))
         (launcher, say(t, "Launcher: apps, files, sums and more", "Lanzador: apps, archivos, cálculos y más"))
         (say(t, "Type", "Escribir"), say(t, "Search right away", "Busca al instante"))
         (say(t, "Arrows, Return", "Flechas y Enter"), say(t, "Choose a card and copy it", "Eligen una tarjeta y la copian"))
@@ -1023,7 +1019,7 @@ pub fn shortcuts(t: Tongue, hotkey: u64 = 0u64) -> Vec<(str, str)> {
 fn clips_view(s: State, mut v: ui.View<Msg>, b: Pane) {
     let head = head_of(s)
     if s.welcome {
-        welcome(s.tongue, mut v, b, b.h - head)
+        welcome(s.tongue, chord_sign(s.tongue, chord_of(s, CHORD_OPEN)), mut v, b, b.h - head)
         return
     }
     // The history gives way while the preview grows over it.

@@ -259,12 +259,19 @@ static void dictate_allowed(uint64_t mine, BOOL spanish) {
 
 // ---- what Blood asks for ----
 
+// The shortcut that started it: what is held, as vlad_hotkey_used reads it, and
+// its key, that only counts where nothing is held with it.
+static uint64_t with, on_key;
+
 static BOOL dictate_held(void) {
-    CGEventFlags both = kCGEventFlagMaskControl | kCGEventFlagMaskAlternate;
-    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & both) == both;
+    if (!with) return CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, (CGKeyCode)on_key);
+    CGEventFlags all = (with & 1 ? kCGEventFlagMaskControl : 0) | (with & 2 ? kCGEventFlagMaskAlternate : 0)
+        | (with & 4 ? kCGEventFlagMaskShift : 0) | (with & 8 ? kCGEventFlagMaskCommand : 0);
+    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & all) == all;
 }
 
-// Held to talk: it ends when ⌃⌥ are let go. Released early, it was only a press.
+// Held to talk: it ends when the shortcut is let go. Released early, it was only
+// a press.
 static void dictate_hold(uint64_t mine, double since) {
     if (mine != turn || ending) return;
     if (!dictate_held()) {
@@ -275,7 +282,8 @@ static void dictate_hold(uint64_t mine, double since) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.04 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ dictate_hold(mine, since); });
 }
 
-// 0 drops it, 1 starts or ends it. 0 if it cannot be: outside the app macOS ends
+// 0 drops it, 1 starts or ends it: with its shortcut, what is held from the bit
+// 8 and the key from the bit 16. 0 if it cannot be: outside the app macOS ends
 // a process that asks for the microphone.
 uint64_t vlad_dictate(uint64_t what, uint64_t spanish) {
     @autoreleasepool {
@@ -290,7 +298,9 @@ uint64_t vlad_dictate(uint64_t what, uint64_t spanish) {
         on = YES;
         closed = live = @"";
         loaded = -1;
-        dictate_hold(mine, NSProcessInfo.processInfo.systemUptime);
+        with = what >> 8 & 15;
+        on_key = what >> 16;
+        if (what > 1) dictate_hold(mine, NSProcessInfo.processInfo.systemUptime);
         dictate_allowed(mine, spanish != 0);
         return 1;
     }

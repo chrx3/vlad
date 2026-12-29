@@ -105,10 +105,10 @@ pub fn step_names(t: Tongue) -> [str; 3] {
 }
 
 /// And what each one says.
-pub fn step_words(t: Tongue) -> [str; 3] {
+pub fn step_words(t: Tongue, open: str = "⌃⌥V") -> [str; 3] {
     [
         say(t, "Text or an image: it shows up here by itself.", "Un texto o una imagen: aparece aquí solo.")
-        say(t, "Press Control + Option + V in any app.", "Con Control + Opción + V, desde cualquier app.")
+        if open.is_empty() { say(t, "Choose a shortcut in Settings.", "Elige un atajo en Ajustes.") } else { say(t, "Press ${open} in any app.", "Con ${open}, desde cualquier app.") }
         say(t, "Pull a card to take it out, or the top to detach me.", "Una tarjeta para sacarla; desde arriba, para despegarme.")
     ]
 }
@@ -117,7 +117,7 @@ const WELCOME_W: f32 = 360.0
 const WELCOME_ROW: f32 = 46.0
 
 /// Shown once, the first time Vlad runs.
-fn welcome(t: Tongue, mut v: ui.View<Msg>, b: Pane, room: f32) {
+fn welcome(t: Tongue, open: str, mut v: ui.View<Msg>, b: Pane, room: f32) {
     let w = if WELCOME_W > b.w - 40.0 { b.w - 40.0 } else { WELCOME_W }
     let x = whole((b.w - w) / 2.0)
     let tall = 22.0 + 16.0 + 3.0 * WELCOME_ROW + 10.0 + 32.0
@@ -132,7 +132,7 @@ fn welcome(t: Tongue, mut v: ui.View<Msg>, b: Pane, room: f32) {
             v.col("title", ui.Box { w: .Fixed(b.w), h: .Fixed(22.0) }) { mut v => v.text_box("t", say(t, "Hi, I'm Vlad", "Hola, soy Vlad"), .Fill, .Hug, title) }
         }
         let names = step_names(t)
-        let about = step_words(t)
+        let about = step_words(t, open)
         for i in 0u64..3u64 {
             let y = top + 38.0 + i.to_f32() * WELCOME_ROW
             v.col("n${i}-at", place_at(x, y + 6.0)) { mut v =>

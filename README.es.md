@@ -106,6 +106,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Abrir o cerrar el portapapeles | Control + Opción + V (⌃⌥V) |
 | Ver la última copia sin abrir | Deja el puntero sobre la isla acoplada |
 | Esconder la isla hasta que la necesites | Ajustes → Apariencia → Píldora flotante; sale al acercar el puntero |
+| Cambiar un atajo | Ajustes → Atajos: haz clic en él y pulsa el nuevo. Esc lo deja como estaba y Borrar lo quita |
 | Oír una gota suave al copiar, abrir o cerrar | Ajustes → General → Sonidos (apagados hasta que los enciendas) |
 | Ver de nuevo la bienvenida | Ajustes → General → Bienvenida; tiene sonido, y M lo silencia |
 | Actualizar | Te avisa el notch: abre el panel y haz clic en **Actualizar**. O en Ajustes → General → Actualizaciones |

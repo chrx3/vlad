@@ -1,0 +1,228 @@
+namespace vlad
+
+// The shortcuts that answer in any app: opening the history, taking a
+// screenshot, reading the screen and dictating. Each one is chosen by pressing it
+// in the settings, or none. Pure; main.blood registers them. That of the launcher
+// is in hotkey.blood.
+
+pub const CHORDS: u64 = 4u64
+pub const CHORD_OPEN: u64 = 0u64
+pub const CHORD_SHOOT: u64 = 1u64
+pub const CHORD_READ: u64 = 2u64
+pub const CHORD_DICTATE: u64 = 3u64
+
+/// What the settings tell when a shortcut is taken off.
+pub const CHORD_NONE: u64 = 0xFFFFu64
+
+@derive(std.Eq)
+pub struct Chord {
+    /// The key code, CHORD_NONE without a shortcut.
+    key: u64 = CHORD_NONE
+    /// 1 Control, 2 Option, 4 Shift and 8 Command.
+    bits: u64 = 0u64
+    /// What the key writes, to name it: a code says only where it is.
+    ch: u64 = 0u64
+}
+
+pub struct Chords {
+    /// Empty while they are as they came.
+    list: Vec<Chord> = []
+    /// They have to be registered again.
+    stale: bool = false
+    /// One is being chosen in the settings: none answers meanwhile.
+    choosing: bool = false
+    /// A bit for each that another app or macOS has.
+    taken: u64 = 0u64
+    /// Why the last one pressed was not kept, and for which.
+    refused: Option<(u64, str)> = .None
+}
+
+/// The number each one is registered with.
+pub fn chord_id(which: u64) -> u32 {
+    match which {
+        CHORD_OPEN => 1u32
+        CHORD_SHOOT => 3u32
+        CHORD_READ => 4u32
+        _ => DICTATE_KEY
+    }
+}
+
+/// As they come: Control, Option and a letter.
+pub fn chord_came(which: u64) -> Chord {
+    match which {
+        CHORD_OPEN => Chord { key: 9u64, bits: 3u64, ch: 86u64 }
+        CHORD_SHOOT => Chord { key: 1u64, bits: 3u64, ch: 83u64 }
+        CHORD_READ => Chord { key: 3u64, bits: 3u64, ch: 70u64 }
+        _ => Chord { key: 46u64, bits: 3u64, ch: 77u64 }
+    }
+}
+
+pub fn chord_of(s: State, which: u64) -> Chord { if which < s.chords.list.len() { s.chords.list[which] } else { chord_came(which) } }
+
+pub fn chord_set(c: Chord) -> bool { c.key != CHORD_NONE }
+
+pub fn chord_mods(c: Chord) -> ui.Mods {
+    ui.Mods { ctrl: c.bits & 1u64 != 0u64, opt: c.bits & 2u64 != 0u64, shift: c.bits & 4u64 != 0u64, cmd: c.bits & 8u64 != 0u64 }
+}
+
+/// F1 to F20, 0 for the rest.
+fn chord_function(key: u64) -> u64 {
+    let all = [122u64, 120u64, 99u64, 118u64, 96u64, 97u64, 98u64, 100u64, 101u64, 109u64, 103u64, 111u64, 105u64, 107u64, 113u64, 106u64, 64u64, 79u64, 80u64, 90u64]
+    for i in 0u64..all.len() { if all[i] == key { return i + 1u64 } }
+    0u64
+}
+
+/// The key by itself, as macOS writes it in its menus.
+fn chord_key(t: Tongue, c: Chord) -> str {
+    let f = chord_function(c.key)
+    if f != 0u64 { return "F${f}" }
+    match c.key {
+        49u64 => say(t, "Space", "Espacio")
+        36u64 => "⏎"
+        48u64 => "⇥"
+        51u64 => "⌫"
+        117u64 => "⌦"
+        115u64 => "↖"
+        119u64 => "↘"
+        116u64 => "⇞"
+        121u64 => "⇟"
+        123u64 => "←"
+        124u64 => "→"
+        125u64 => "↓"
+        126u64 => "↑"
+        _ => {
+            if c.ch <= 32u64 || c.ch > 0xFFFFu64 { return "#${c.key}" }
+            let out = ""
+            std.text.push_scalar(mut out, c.ch.to_u32())
+            out
+        }
+    }
+}
+
+/// As it is read: "⌃⌥V". Empty without one.
+pub fn chord_sign(t: Tongue, c: Chord) -> str {
+    if !chord_set(c) { return "" }
+    let out = ""
+    if c.bits & 1u64 != 0u64 { out.push("⌃") }
+    if c.bits & 2u64 != 0u64 { out.push("⌥") }
+    if c.bits & 4u64 != 0u64 { out.push("⇧") }
+    if c.bits & 8u64 != 0u64 { out.push("⌘") }
+    out.push(chord_key(t, c))
+    out
+}
+
+/// What each one does.
+pub fn chord_does(t: Tongue, which: u64) -> str {
+    match which {
+        CHORD_OPEN => say(t, "Open and Close", "Abrir y cerrar")
+        CHORD_SHOOT => say(t, "Take a Screenshot", "Capturar la pantalla")
+        CHORD_READ => say(t, "Read the Screen", "Leer la pantalla")
+        _ => say(t, "Dictate", "Dictar")
+    }
+}
+
+/// And what is said under it: why it does not answer, if it does not.
+pub fn chord_about(s: State, which: u64) -> str {
+    let t = s.tongue
+    if s.chords.refused is .Some((at, why)) { if at == which { return why.clone() } }
+    if s.chords.taken & (1u64 << which) != 0u64 { return say(t, "macOS or another app uses it: choose another.", "Lo usa macOS u otra app: elige otro.") }
+    match which {
+        CHORD_OPEN => say(t, "The clipboard, with the keyboard.", "El portapapeles, con el teclado.")
+        CHORD_SHOOT => say(t, "Drag, or Space for a window.", "Arrastra, o Espacio para una ventana.")
+        CHORD_READ => say(t, "Select any text you see.", "Selecciona cualquier texto que veas.")
+        _ => say(t, "Press it, or hold it while you speak.", "Púlsalo, o mantenlo mientras hablas.")
+    }
+}
+
+/// Why a shortcut cannot be that one, none if it can. One key with a single
+/// modifier is what apps use, or writes a character: "⌥2" is "@" in Spanish.
+fn chord_refused(s: State, which: u64, c: Chord) -> Option<str> {
+    let t = s.tongue
+    let many = 0u64
+    for i in 0u64..4u64 { if c.bits & (1u64 << i) != 0u64 { many += 1u64 } }
+    if chord_function(c.key) == 0u64 && (many < 2u64 || c.bits == 6u64) {
+        return .Some(say(t, "Use two or more of ⌃ ⌥ ⌘, or an F key.", "Usa dos o más de ⌃ ⌥ ⌘, o una tecla F."))
+    }
+    let owner = ""
+    for i in 0u64..CHORDS {
+        let other = chord_of(s, i)
+        if i != which && chord_set(other) && other.key == c.key && other.bits == c.bits { owner = chord_does(t, i) }
+    }
+    if s.hotkey != HOTKEY_NONE && c.key == 49u64 && c.bits == hotkey_bits(s.hotkey) { owner = say(t, "Launcher", "Lanzador") }
+    if s.window_keys.on && c.bits == WINDOW_KEY_BITS {
+        for one in window_keys() { if one.key.to_u64() == c.key { owner = say(t, "Move Windows", "Mover ventanas") } }
+    }
+    if owner.is_empty() { return .None }
+    .Some(say(t, "${chord_sign(t, c)} is already “${owner}”.", "${chord_sign(t, c)} ya es «${owner}»."))
+}
+
+/// What the settings tell: the key, what was held from the bit 16 and what the
+/// key writes from the bit 24.
+pub fn chord_pressed(mut s: State, which: u64, value: u64) {
+    if which >= CHORDS { return }
+    s.chords.refused = .None
+    let c = if value == CHORD_NONE { Chord {} } else { Chord { key: value & 0xFFFFu64, bits: (value >> 16u64) & 15u64, ch: value >> 24u64 } }
+    if chord_set(c) {
+        if chord_refused(s, which, c) is .Some(why) {
+            s.chords.refused = .Some((which, why.clone()))
+            return
+        }
+    }
+    let all: Vec<Chord> = [chord_of(s, i) for i in 0u64..CHORDS]
+    all[which] = c
+    chords_wear(mut s, move all)
+}
+
+fn chords_wear(mut s: State, move all: Vec<Chord>) {
+    s.chords.list = move all
+    s.chords.stale = true
+    s.choices += 1u64
+}
+
+pub fn chords_changed(s: State) -> bool {
+    for i in 0u64..CHORDS { if chord_of(s, i) != chord_came(i) { return true } }
+    false
+}
+
+pub fn chords_reset(mut s: State) {
+    s.chords.refused = .None
+    if chords_changed(s) { chords_wear(mut s, []) }
+}
+
+/// While one is being chosen the others let go of the keyboard, or what is
+/// pressed would do its thing instead of being heard.
+pub fn chords_choosing(mut s: State, on: bool) {
+    if s.chords.choosing == on { return }
+    s.chords.choosing = on
+    s.chords.stale = true
+    if on { s.chords.refused = .None }
+}
+
+// ---- in "ajustes" ----
+
+fn chord_name(which: u64) -> str {
+    match which {
+        CHORD_OPEN => "atajo.abrir"
+        CHORD_SHOOT => "atajo.capturar"
+        CHORD_READ => "atajo.leer"
+        _ => "atajo.dictar"
+    }
+}
+
+fn chord_from(code: str, came: Chord) -> Chord {
+    if code == "ninguno" { return Chord {} }
+    let f = code.split(".")
+    if f.len() != 3u64 { return came }
+    let c = Chord { key: number(f[0u64]), bits: number(f[1u64]), ch: number(f[2u64]) }
+    if c.key > 127u64 || c.bits > 15u64 || (c.bits == 0u64 && chord_function(c.key) == 0u64) { came } else { c }
+}
+
+pub fn chords_from(p: Prefs) -> Vec<Chord> { [chord_from(pref(p, chord_name(i)) ?? "", chord_came(i)) for i in 0u64..CHORDS] }
+
+pub fn keep_chords(mut p: Prefs, s: State) {
+    for i in 0u64..CHORDS {
+        let c = chord_of(s, i)
+        if c == chord_came(i) && pref(p, chord_name(i)) is .None { continue }
+        set_pref(mut p, chord_name(i), if chord_set(c) { "${c.key}.${c.bits}.${c.ch}" } else { "ninguno" })
+    }
+}

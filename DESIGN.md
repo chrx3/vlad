@@ -278,6 +278,16 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - "Motion" changes the speed and the bounce; Reduce Motion rules over it.
   **[test]**
 
+- The shortcuts that answer in any app are changed in Shortcuts by pressing the
+  new one: a click on it, and it waits. Esc leaves it as it was, Delete takes it
+  off, and a click elsewhere gives up. Meanwhile none of Vlad's answers, so that
+  pressing one is heard and not obeyed. **[test]** (`tools/check_sheet.m`)
+- It has to hold two or more of ⌃ ⌥ ⇧ ⌘, and not only ⌥⇧, or be an F key: the rest
+  belong to apps or write characters. One that Vlad already has is not taken, and
+  one of macOS or another app is; either way its row says so. **[test]**
+- What names a shortcut reads the one chosen: the hub, the welcome and the
+  settings. Held to talk also follows it. **[test]**
+
 ## 7. Notices
 
 - With the panel closed, a saved copy makes the edge peek out halfway and lets
@@ -1259,7 +1269,7 @@ picture that hangs from the notch (§15) and the frozen screen (§19).
 ## 21. Dictation
 
 - ⌃⌥M or its command. The shortcut starts it and ends it; held for half a second
-  or more, it ends when ⌃⌥ are let go. The panel closes first. **[test]**
+  or more, it ends when it is let go. The panel closes first. **[test]**
 - While it listens the island stays out, as when it tells something: four bars
   that follow the voice and the last words, cut at their start. With no voice
   nothing moves, and the bars settle as everything does. **[test]**

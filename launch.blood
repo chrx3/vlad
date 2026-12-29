@@ -538,7 +538,7 @@ pub fn launch_run(mut s: State, i: u64) -> bool {
         let code = s.mac.hits[i].path.clone()
         // What could not be done with a window is said on its row.
         if code.starts_with("window.") { s.deeds.ran = s.mac.hits[i].key }
-        if code == RUN_DICTATE { dictate_pressed(mut s); return true }
+        if code == RUN_DICTATE { dictate_pressed(mut s, false); return true }
         if code != RUN_COPIES && code != RUN_SETTINGS { return false }
         launch_off(mut s)
         if code == RUN_SETTINGS && !s.settings { show_settings(mut s) }

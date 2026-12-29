@@ -55,7 +55,10 @@ static NSString *const SHEET =
     @"group\tApps que no se guardan\n"
     @"button\t100\tQuitar\tQuitar Llavero de la oficina central de Santiago\tLlavero de la oficina central de Santiago\t\n"
     @"page\tAtajos\ngroup\t\n"
-    @"key\t⌃⌥V\tControl + Opción + V: abre y cierra\n"
+    @"chord\t30\t⌃⌥V\tAbrir y cerrar\tEl portapapeles, con el teclado.\n"
+    @"chord\t31\t⌃⌥⇧⌘Espacio\tCapturar la pantalla\tLo usa macOS u otra app: elige otro.\n"
+    @"chord\t33\t\tDictar\t⌃⌥⇧⌘Espacio ya es «Capturar la pantalla».\n"
+    @"action\t34\t1\tVolver al original\ngroup\t\n"
     @"key\t⌃⌥←→↑↓\tMueve la ventana; también con ⏎ C U I J K D G T N ⌫\n"
     @"key\tArrastrar\tSaca una tarjeta; desde arriba, despega\n";
 
@@ -90,7 +93,10 @@ static NSString *const SHEET_EN =
     @"group\tIgnored Apps\n"
     @"button\t100\tRemove\tRemove Head Office Keychain of San Francisco\tHead Office Keychain of San Francisco\t\n"
     @"page\tShortcuts\ngroup\t\n"
-    @"key\t⌃⌥V\tControl + Option + V: open and close\n"
+    @"chord\t30\t⌃⌥V\tOpen and Close\tThe clipboard, with the keyboard.\n"
+    @"chord\t31\t⌃⌥⇧⌘Space\tTake a Screenshot\tmacOS or another app uses it: choose another.\n"
+    @"chord\t33\t\tDictate\t⌃⌥⇧⌘Space is already “Take a Screenshot”.\n"
+    @"action\t34\t1\tRestore Defaults\ngroup\t\n"
     @"key\t⌃⌥←→↑↓\tMove the window; also with ⏎ C U I J K D G T N ⌫\n"
     @"key\tDrag\tTake a card out; from the top, detach\n";
 
@@ -281,6 +287,35 @@ static void choices(void) {
     expect(named(window, @"Otro color…") != nil, "another colour has its button");
     NSView *back = named(window, @"Volver al original");
     expect(!back.isAccessibilityEnabled && ![back accessibilityPerformPress], "with nothing chosen there is nothing to undo");
+}
+
+// A shortcut is chosen by pressing it.
+static void chords(void) {
+    NSWindow *window = vlad_sheet_unseen(SHEET, 3, 0);
+    NSView *open = named(window, @"Abrir y cerrar"), *dictate = named(window, @"Dictar");
+    expect([open.accessibilityValue isEqualToString:@"⌃⌥V"] && [dictate.accessibilityValue isEqualToString:@"Ninguno"], "a shortcut says which one it is, or none");
+    last_heard();
+    press_key(open, 49);
+    expect([heard() isEqualToString:@"35:1"] && !heard().length, "pressed, it waits, and the others let go of the keyboard");
+    [open keyDown:key(1, NSEventModifierFlagControl | NSEventModifierFlagOption, @"s")];
+    // 1 | 3 << 16, and what the key writes, which a made up event may not say.
+    NSString *told = heard();
+    expect([told hasPrefix:@"30:"] && (([told substringFromIndex:3].longLongValue & 0xFFFFFF) == (1 | 3 << 16))
+        && [heard() isEqualToString:@"35:0"], "what is pressed is told, and it stops waiting");
+    press_key(open, 49);
+    press_key(open, 53);
+    expect([heard() isEqualToString:@"35:1"] && [heard() isEqualToString:@"35:0"] && !heard().length, "Escape leaves it as it was, and the window open");
+    press_key(open, 49);
+    press_key(open, 51);
+    expect([heard() isEqualToString:@"35:1"] && [heard() isEqualToString:@"30:65535"] && [heard() isEqualToString:@"35:0"], "Delete takes it off");
+    press_key(open, 49);
+    [open accessibilityPerformPress];
+    expect([last_heard() isEqualToString:@"35:0"], "pressing it again gives up");
+    press_key(open, 49);
+    press_key(dictate, 49);
+    expect([heard() isEqualToString:@"35:1"] && [heard() isEqualToString:@"35:0"] && [heard() isEqualToString:@"35:1"] && !heard().length, "only one waits at a time");
+    [window makeFirstResponder:open];
+    expect([last_heard() isEqualToString:@"35:0"], "going elsewhere gives up too");
 }
 
 static void closing(void) {
@@ -618,6 +653,7 @@ int main(void) {
         switches();
         sliders();
         choices();
+        chords();
         closing();
         layout();
         tongues();

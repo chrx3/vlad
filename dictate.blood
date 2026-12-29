@@ -37,6 +37,8 @@ const VOICE_PARTS: [f32; 4] = [0.55, 1.0, 0.75, 0.45]
 pub struct Dictate {
     /// It listens, or waits for the last words.
     on: bool = false
+    /// Started with its shortcut, that can be held to talk.
+    by_keys: bool = false
     /// Esc is taken for it.
     bound: bool = false
     /// It is what the island last said, which stays while it goes back in.
@@ -55,12 +57,20 @@ pub struct Dictate {
 
 /// The shortcut or the command: starts it, or ends it if it is on. The panel
 /// gives the keyboard back to the app the words are for.
-pub fn dictate_pressed(mut s: State) {
+pub fn dictate_pressed(mut s: State, by_keys: bool) {
+    s.dictate.by_keys = by_keys
     if s.want_open {
         drop_keys(mut s)
         set_open(mut s, false)
     }
     s.orders.push(Order.Dictate)
+}
+
+/// What starts it: 1, and with its shortcut what is held from the bit 8 and the
+/// key from the bit 16.
+pub fn dictate_ask(s: State) -> u64 {
+    let c = chord_of(s, CHORD_DICTATE)
+    if s.dictate.by_keys && chord_set(c) { 1u64 | (c.bits << 8u64) | (c.key << 16u64) } else { 1u64 }
 }
 
 pub fn dictate_heard(mut s: State, how: u64, value: u64) {

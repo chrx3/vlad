@@ -12,7 +12,7 @@
 #import "sheet.h"
 
 // The news the window makes by itself: see SHEET_* in settings.blood.
-enum { SHEET_CLOSE = 0, SHEET_CUSTOM = 11, SHEET_SETTLED = 19 };
+enum { SHEET_CLOSE = 0, SHEET_CUSTOM = 11, SHEET_SETTLED = 19, SHEET_CHOOSING = 35 };
 // Controls that are only of this side.
 enum { OWN_TABS = -1, OWN_CLOSE = -2, OWN_OTHER = -3 };
 
@@ -635,6 +635,103 @@ static const CGFloat DOT = 22, CELL = 31;
 - (BOOL)accessibilityPerformPress { return [self press]; }
 @end
 
+// ---- a shortcut, chosen by pressing it ----
+
+// What Blood reads as none: CHORD_NONE in chords.blood.
+static const uint64_t NO_CHORD = 0xFFFF;
+
+@interface VladChord : VladButton
+@property BOOL listens;
+@property(strong) id monitor;
+- (void)stop;
+@end
+
+static __weak VladChord *vlad_listening;
+
+@implementation VladChord
+- (void)listen {
+    [vlad_listening stop];
+    vlad_listening = self;
+    self.listens = YES;
+    self.needsDisplay = YES;
+    [self.window makeFirstResponder:self];
+    // Before the window takes ⌘W and the like for itself.
+    __weak VladChord *me = self;
+    self.monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *e) {
+        if (!me.listens || e.window != me.window) return e;
+        [me take:e];
+        return nil;
+    }];
+    vlad_tell(VLAD_SHEET, SHEET_CHOOSING, 1);
+    NSAccessibilityPostNotificationWithUserInfo(self, NSAccessibilityAnnouncementRequestedNotification,
+        @{NSAccessibilityAnnouncementKey: vlad_say(@"Press the new shortcut. Escape leaves it as it was, Delete takes it off.",
+            @"Pulsa el atajo nuevo. Escape lo deja como estaba, Borrar lo quita."), NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh)});
+}
+- (void)stop {
+    if (!self.listens) return;
+    self.listens = NO;
+    if (self.monitor) [NSEvent removeMonitor:self.monitor];
+    self.monitor = nil;
+    vlad_listening = nil;
+    self.needsDisplay = YES;
+    vlad_tell(VLAD_SHEET, SHEET_CHOOSING, 0);
+}
+- (void)take:(NSEvent *)e {
+    NSEventModifierFlags f = e.modifierFlags;
+    uint64_t with = (f & NSEventModifierFlagControl ? 1 : 0) | (f & NSEventModifierFlagOption ? 2 : 0)
+        | (f & NSEventModifierFlagShift ? 4 : 0) | (f & NSEventModifierFlagCommand ? 8 : 0);
+    if (e.ARepeat) return;
+    if (!with && e.keyCode == 48) {
+        // Tab goes on, as in the rest of the window.
+        [self stop];
+        [self.window selectNextKeyView:self];
+        return;
+    }
+    if (with || e.keyCode != 53) {
+        uint64_t value = NO_CHORD;
+        if (with || (e.keyCode != 51 && e.keyCode != 117)) {
+            NSString *plain = [e charactersByApplyingModifiers:0] ?: @"";
+            NSString *one = plain.length ? [plain substringToIndex:1].uppercaseString : @"";
+            value = e.keyCode | with << 16 | (uint64_t)(one.length ? [one characterAtIndex:0] : 0) << 24;
+        }
+        vlad_tell(VLAD_SHEET, self.ident, value);
+    }
+    [self stop];
+}
+- (BOOL)press {
+    if (self.listens) [self stop];
+    else [self listen];
+    return YES;
+}
+- (void)keyDown:(NSEvent *)e {
+    if (self.listens) [self take:e];
+    else [super keyDown:e];
+}
+- (BOOL)resignFirstResponder {
+    [self stop];
+    return [super resignFirstResponder];
+}
+- (void)viewDidMoveToWindow {
+    [super viewDidMoveToWindow];
+    if (!self.window) [self stop];
+}
+- (void)drawRect:(NSRect)dirty {
+    NSString *kept = self.title;
+    if (self.listens) self.title = vlad_say(@"Press it…", @"Púlsalo…");
+    else if (!kept.length) self.title = vlad_say(@"None", @"Ninguno");
+    self.marked = self.listens;
+    [super drawRect:dirty];
+    if (self.listens) {
+        NSBezierPath *edge = vlad_capsule(NSInsetRect(self.bounds, 1, 1));
+        edge.lineWidth = 1.5;
+        [vlad_white(0.92) setStroke];
+        [edge stroke];
+    }
+    self.title = kept;
+}
+- (id)accessibilityValue { return self.title.length ? self.title : vlad_say(@"None", @"Ninguno"); }
+@end
+
 // ---- the colour of one's own ----
 
 @interface VladPicker : NSObject
@@ -1031,6 +1128,19 @@ static NSComparisonResult vlad_reading(__kindof NSView *a, __kindof NSView *b, v
             NSInteger ident = one.ident;
             one.fire = ^{ vlad_tell(VLAD_SHEET, ident, 0); };
             y += tall;
+        } else if ([kind isEqualToString:@"chord"] && f.count >= 5) {
+            CGFloat room = text - 116;
+            NSTextField *title = [self write:f[3] at:NSMakePoint(x, y + 9) size:13 weight:NSFontWeightMedium alpha:1 width:room];
+            NSTextField *about = [self write:f[4] at:NSMakePoint(x, y + 11 + title.frame.size.height) size:12
+                weight:NSFontWeightRegular alpha:0.72 width:room];
+            CGFloat tall = MAX(52, 20 + title.frame.size.height + about.frame.size.height);
+            VladChord *one = [self control:f[1].integerValue kind:VladChord.class
+                frame:NSMakeRect(x + text - 104, y + floor(tall / 2) - 14, 104, 28) into:used];
+            one.dot = -1;
+            one.title = f[2];
+            one.name = f[3];
+            one.about = f[4];
+            y += tall;
         } else if ([kind isEqualToString:@"note"] && f.count >= 3) {
             NSTextField *title = [self write:f[1] at:NSMakePoint(x, y + 9) size:13 weight:NSFontWeightMedium alpha:1 width:text];
             NSTextField *about = [self write:f[2] at:NSMakePoint(x, y + 11 + title.frame.size.height) size:12
@@ -1089,6 +1199,11 @@ static NSComparisonResult vlad_reading(__kindof NSView *a, __kindof NSView *b, v
     return [super performKeyEquivalent:e];
 }
 - (void)cancelOperation:(id)sender { vlad_sheet_close(); }
+// Gone to another app: what is typed there is not a shortcut.
+- (void)resignKeyWindow {
+    [super resignKeyWindow];
+    [vlad_listening stop];
+}
 - (void)keyDown:(NSEvent *)e {
     if (e.keyCode == 53) vlad_sheet_close();
     else [super keyDown:e];
@@ -1121,6 +1236,7 @@ static VladSheet *vlad_sheet_new(CGFloat tall, BOOL picture) {
 }
 
 static void vlad_sheet_hide(void) {
+    [vlad_listening stop];
     vlad_put_away_colours();
     // Nothing keeps drawing behind a closed window.
     VladContent *content = (VladContent *)vlad_window.contentView;

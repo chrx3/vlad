@@ -36,7 +36,7 @@ test "dictating is a command of the launcher and a shortcut of the settings, in 
         for d in deeds(t) { if d.code == RUN_DICTATE { found = say(t, d.english, d.spanish) == name } }
         assert found
         let listed = false
-        for (key, _does) in shortcuts(t) { if key == "⌃⌥M" { listed = true } }
+        if chord_sign(t, chord_of(State {}, CHORD_DICTATE)) == "⌃⌥M" { listed = true }
         assert listed
     }
 }

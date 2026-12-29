@@ -1,0 +1,102 @@
+namespace vlad
+
+fn chord_sheet(t: Tongue = Tongue.English) -> State { State { mode: Mode.Docked, settings: true, tongue: t } }
+
+/// Why the last one was not kept, if it was for that one.
+fn chord_why(s: State, which: u64) -> str {
+    if s.chords.refused is .Some((at, why)) { if at == which { return why.clone() } }
+    ""
+}
+
+/// ⌃⇧⌘5 takes a screenshot, F5 dictates and nothing reads the screen.
+fn chord_shown(s: State) {
+    let text = sheet_text(s)
+    assert text.contains("chord\t31\t⌃⇧⌘5\t") && text.contains("chord\t33\tF5\t") && text.contains("chord\t32\t\t") && text.contains("chord\t30\t⌃⌥V\t")
+    assert text.contains("action\t34\t1\t")
+    assert tiles(s)[3u64].hint == "⌃⇧⌘5" && !tiles(s)[4u64].hint.is_empty() && !tiles(s)[4u64].hint.contains("⌥")
+}
+
+fn chord_value(key: u64, bits: u64, ch: u64) -> u64 { key | (bits << 16u64) | (ch << 24u64) }
+
+test "the shortcuts come as they always were, and none is written down" {
+    let s = chord_sheet()
+    let signs: Vec<str> = [chord_sign(s.tongue, chord_of(s, i)) for i in 0u64..CHORDS]
+    assert signs == ["⌃⌥V", "⌃⌥S", "⌃⌥F", "⌃⌥M"]
+    assert [chord_id(i) for i in 0u64..CHORDS] == [1u32, 3u32, 4u32, DICTATE_KEY]
+    let p = Prefs {}
+    keep_choices(mut p, s)
+    for i in 0u64..CHORDS { assert pref(p, chord_name(i)) is .None }
+    assert sheet_text(s).contains("chord\t30\t⌃⌥V\tOpen and Close\t") && sheet_text(s).contains("action\t34\t0\t")
+}
+
+test "one is changed by pressing it, written, read back and shown everywhere" {
+    let s = chord_sheet(Tongue.Spanish)
+    touch(mut s, SHEET_CHORD + CHORD_SHOOT, chord_value(23u64, 13u64, 53u64))
+    touch(mut s, SHEET_CHORD + CHORD_DICTATE, chord_value(96u64, 0u64, 0u64))
+    touch(mut s, SHEET_CHORD + CHORD_READ, CHORD_NONE)
+    assert s.chords.stale && s.choices == 3u64
+    let p = Prefs {}
+    keep_choices(mut p, s)
+    let back = chord_sheet(Tongue.Spanish)
+    restore_choices(mut back, p)
+    back.tongue = Tongue.Spanish
+    chord_shown(s)
+    chord_shown(back)
+    touch(mut s, SHEET_CHORDS_RESET, 0u64)
+    assert !chords_changed(s)
+    keep_choices(mut p, s)
+    restore_choices(mut back, p)
+    assert !chords_changed(back)
+}
+
+test "a shortcut that is taken here, or that apps use, is not kept and says why" {
+    let s = chord_sheet()
+    touch(mut s, SHEET_CHORD, chord_value(1u64, 3u64, 83u64))
+    assert chord_why(s, 0u64).contains("Take a Screenshot") && sheet_text(s).contains(chord_why(s, 0u64))
+    // ⌘C, ⌥2, ⇧A, a letter alone and ⌥⇧K.
+    for (key, bits) in [(8u64, 8u64), (19u64, 2u64), (0u64, 4u64), (0u64, 0u64), (40u64, 6u64)] {
+        touch(mut s, SHEET_CHORD, chord_value(key, bits, 67u64))
+        assert chord_why(s, 0u64).contains("two or more")
+    }
+    // That of the launcher, and those of the windows only while they are on.
+    s.hotkey = 2u64
+    touch(mut s, SHEET_CHORD, chord_value(49u64, 3u64, 32u64))
+    assert chord_why(s, 0u64).contains("Launcher")
+    s.window_keys.on = true
+    touch(mut s, SHEET_CHORD, chord_value(8u64, 3u64, 67u64))
+    assert chord_why(s, 0u64).contains("Move Windows")
+    assert !chords_changed(s) && s.choices == 0u64
+    s.window_keys.on = false
+    touch(mut s, SHEET_CHORD, chord_value(8u64, 3u64, 67u64))
+    assert s.chords.refused is .None && chord_sign(s.tongue, chord_of(s, 0u64)) == "⌃⌥C"
+    // Its own again is not a clash.
+    touch(mut s, SHEET_CHORD, chord_value(8u64, 3u64, 67u64))
+    assert s.chords.refused is .None
+    s.chords.taken = 1u64
+    assert sheet_text(s).contains("another app uses it")
+}
+
+test "while one is chosen the rest let go of the keyboard, also if the window closes" {
+    let s = chord_sheet()
+    touch(mut s, SHEET_CHOOSING, 1u64)
+    assert s.chords.choosing && s.chords.stale
+    s.chords.stale = false
+    touch(mut s, SHEET_CHOOSING, 0u64)
+    assert !s.chords.choosing && s.chords.stale
+    touch(mut s, SHEET_CHOOSING, 1u64)
+    touch(mut s, SHEET_CLOSE, 0u64)
+    assert !s.chords.choosing && s.chords.stale
+}
+
+test "what is not a shortcut in the file is the one it came with" {
+    for bad in ["", "x", "9.3", "9.0.86", "900.3.86", "9.99.86"] { assert chord_from(bad, chord_came(1u64)) == chord_came(1u64) }
+    assert !chord_set(chord_from("ninguno", chord_came(1u64))) && chord_from("96.0.0", chord_came(1u64)).key == 96u64
+}
+
+test "held to talk follows the shortcut, and the command is never held" {
+    let s = State { mode: Mode.Docked }
+    dictate_pressed(mut s, true)
+    assert dictate_ask(s) == 1u64 | (3u64 << 8u64) | (46u64 << 16u64)
+    dictate_pressed(mut s, false)
+    assert dictate_ask(s) == 1u64
+}

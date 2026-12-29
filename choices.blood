@@ -65,6 +65,7 @@ pub fn restore_choices(mut s: State, p: Prefs) {
     s.reading.off = (pref(p, "leer") ?? "") == "no"
     s.window_keys.on = (pref(p, "teclas_ventanas") ?? "") == "si"
     s.hotkey = hotkey_from(pref(p, "lanzador") ?? "")
+    s.chords.list = chords_from(p)
     s.newer.off = (pref(p, "novedades") ?? "") == "no"
     s.newer.told = pref(p, "avisada") ?? ""
     s.brush = brush_from(p)
@@ -85,6 +86,7 @@ pub fn keep_choices(mut p: Prefs, s: State) {
     if !s.newer.told.is_empty() { set_pref(mut p, "avisada", s.newer.told) }
     if s.window_keys.on || pref(p, "teclas_ventanas") is .Some(_) { set_pref(mut p, "teclas_ventanas", if s.window_keys.on { "si" } else { "no" }) }
     if s.hotkey != 0u64 || pref(p, "lanzador") is .Some(_) { set_pref(mut p, "lanzador", hotkey_code(s.hotkey)) }
+    keep_chords(mut p, s)
     let tongue = pref(p, "idioma") ?? ""
     if s.tongue != Tongue.English || tongue == "en" || tongue == "es" { set_pref(mut p, "idioma", tongue_code(s.tongue)) }
     if s.welcomed { set_pref(mut p, "bienvenida", "vista") }

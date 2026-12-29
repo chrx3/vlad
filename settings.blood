@@ -38,6 +38,11 @@ pub const SHEET_UPDATE: u64 = 23u64
 pub const SHEET_WINDOW_KEYS: u64 = 24u64
 /// What Enter does in the launcher: see paste.blood.
 pub const SHEET_ENTER: u64 = 25u64
+/// One of the four of chords.blood is SHEET_CHORD + i.
+pub const SHEET_CHORD: u64 = 30u64
+pub const SHEET_CHORDS_RESET: u64 = 34u64
+/// One is being pressed, or not any more.
+pub const SHEET_CHOOSING: u64 = 35u64
 /// "Remove" of the i-th ignored app is SHEET_APP + i.
 pub const SHEET_APP: u64 = 100u64
 
@@ -166,14 +171,16 @@ fn history_page(s: State, mut out: str) {
     }
 }
 
-fn keys_page(t: Tongue, hotkey: u64, windows: bool, mut out: str) {
+fn keys_page(s: State, mut out: str) {
+    let t = s.tongue
     row(mut out, ["page", say(t, "Shortcuts", "Atajos")])
+    row(mut out, ["group", say(t, "In Any App: Click One to Change It", "En cualquier app: haz clic en uno para cambiarlo")])
+    for i in 0u64..CHORDS { row(mut out, ["chord", "${SHEET_CHORD + i}", chord_sign(t, chord_of(s, i)), chord_does(t, i), chord_about(s, i)]) }
+    row(mut out, ["action", "${SHEET_CHORDS_RESET}", flag(chords_changed(s)), say(t, "Restore Defaults", "Volver al original")])
     row(mut out, ["group", ""])
-    for (key, does) in shortcuts(t, hotkey) {
-        row(mut out, ["key", key.clone(), does.clone()])
-        if windows && key == "⌃⌥F" {
-            row(mut out, ["key", "⌃⌥←→↑↓", say(t, "Move the window; also with ⏎ C U I J K D G T N ⌫", "Mueve la ventana; también con ⏎ C U I J K D G T N ⌫")])
-        }
+    for (key, does) in shortcuts(t, s.hotkey) { row(mut out, ["key", key.clone(), does.clone()]) }
+    if s.window_keys.on {
+        row(mut out, ["key", "⌃⌥←→↑↓", say(t, "Move the window; also with ⏎ C U I J K D G T N ⌫", "Mueve la ventana; también con ⏎ C U I J K D G T N ⌫")])
     }
 }
 
@@ -186,7 +193,7 @@ pub fn sheet_text(s: State) -> str {
     general_page(s, mut out)
     look_page(s, mut out)
     history_page(s, mut out)
-    keys_page(s.tongue, s.hotkey, s.window_keys.on, mut out)
+    keys_page(s, mut out)
     out
 }
 
@@ -207,6 +214,8 @@ pub fn sheet_said(mut s: State, id: u64, value: u64, mut cmds: ui.Cmds<Msg>) {
     if id == SHEET_CLOSE {
         update(mut s, Msg.Settings, mut cmds)
         s.choices += 1u64
+        chords_choosing(mut s, false)
+        s.chords.refused = .None
         if s.settings_keys && s.want_open {
             take_keys(mut s)
             cmds.focus(search_id())
@@ -243,6 +252,12 @@ pub fn sheet_said(mut s: State, id: u64, value: u64, mut cmds: ui.Cmds<Msg>) {
             s.enter_pastes = value == 1u64
             s.choices += 1u64
         }
+    } else if id >= SHEET_CHORD && id < SHEET_CHORD + CHORDS {
+        chord_pressed(mut s, id - SHEET_CHORD, value)
+    } else if id == SHEET_CHORDS_RESET {
+        chords_reset(mut s)
+    } else if id == SHEET_CHOOSING {
+        chords_choosing(mut s, value == 1u64)
     } else if id == SHEET_WINDOW_KEYS {
         switch_window_keys(mut s)
     } else if id == SHEET_FORGET {
