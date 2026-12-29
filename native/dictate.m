@@ -197,9 +197,118 @@ NSFileHandle *vlad_dictate_ear(NSString *path, BOOL spanish, NSTask **opened, vo
     return in.fileHandleForWriting;
 }
 
+// The rate the ear was told, 0 before; and how many times in a row the microphone
+// has been opened again.
+static uint32_t ear_rate;
+static int tries;
+static const int TRIES = 8;
+static const double AGAIN = 0.25, STEADY = 2.0;
+
+// For tools/check_dictate.m, which never opens the microphone: "open" says whether
+// it could be, and "path" is the ear.
+static BOOL (^instead)(void);
+static NSString *instead_ear;
+void vlad_dictate_pretend(NSString *path, BOOL (^open)(void)) {
+    instead_ear = [path copy];
+    instead = [open copy];
+}
+
+// One channel at a rate, taken to another one. "by" goes from the one to the other
+// and keeps what is between two pieces.
+NSData *vlad_dictate_at(AVAudioConverter *by, NSData *sound) {
+    AVAudioFrameCount count = (AVAudioFrameCount)(sound.length / sizeof(float));
+    AVAudioPCMBuffer *in = count ? [[AVAudioPCMBuffer alloc] initWithPCMFormat:by.inputFormat frameCapacity:count] : nil;
+    AVAudioPCMBuffer *out = in ? [[AVAudioPCMBuffer alloc] initWithPCMFormat:by.outputFormat
+        frameCapacity:(AVAudioFrameCount)(count * by.outputFormat.sampleRate / by.inputFormat.sampleRate) + 1024] : nil;
+    if (!out) return [NSData data];
+    in.frameLength = count;
+    memcpy(in.floatChannelData[0], sound.bytes, count * sizeof(float));
+    __block BOOL fed = NO;
+    AVAudioConverterOutputStatus how = [by convertToBuffer:out error:nil withInputFromBlock:^AVAudioBuffer *(AVAudioPacketCount wanted, AVAudioConverterInputStatus *state) {
+        *state = fed ? AVAudioConverterInputStatus_NoDataNow : AVAudioConverterInputStatus_HaveData;
+        if (fed) return nil;
+        fed = YES;
+        return in;
+    }];
+    return how == AVAudioConverterOutputStatus_Error ? [NSData data] : vlad_dictate_sound(out);
+}
+
+// Opens the microphone there is, for the ear that is already listening.
+static BOOL dictate_microphone(uint64_t mine) {
+    if (instead) return instead();
+    engine = [AVAudioEngine new];
+    AVAudioInputNode *input = engine.inputNode;
+    AVAudioFormat *format = [input outputFormatForBus:0];
+    if (format.sampleRate <= 0 || !format.channelCount) {
+        engine = nil;
+        return NO;
+    }
+    // The tap runs on a thread of the sound: it only touches what is its own.
+    NSFileHandle *to = into;
+    uint32_t rate = (uint32_t)format.sampleRate;
+    AVAudioConverter *by = nil;
+    if (!ear_rate) {
+        ear_rate = rate;
+        dispatch_async(dictate_line(), ^{ [to writeData:[NSData dataWithBytes:&rate length:4] error:nil]; });
+    } else if (ear_rate != rate) {
+        // The ear was told another one, and goes on with it.
+        by = [[AVAudioConverter alloc] initFromFormat:[[AVAudioFormat alloc] initStandardFormatWithSampleRate:rate channels:1]
+            toFormat:[[AVAudioFormat alloc] initStandardFormatWithSampleRate:ear_rate channels:1]];
+        if (!by) {
+            engine = nil;
+            return NO;
+        }
+    }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations" // The new one is only in macOS 27.
+    [input installTapOnBus:0 bufferSize:2048 format:format block:^(AVAudioPCMBuffer *buffer, AVAudioTime *when) {
+        NSData *sound = vlad_dictate_sound(buffer);
+        dispatch_async(dictate_line(), ^{ [to writeData:by ? vlad_dictate_at(by, sound) : sound error:nil]; });
+        uint64_t level = dictate_level(buffer);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (mine == turn && !ending) dictate_tell(VLAD_DICTATE_LEVEL, level);
+        });
+    }];
+#pragma clang diagnostic pop
+    [engine prepare];
+    if ([engine startAndReturnError:nil]) return YES;
+    dictate_quiet();
+    return NO;
+}
+
+static void dictate_again(uint64_t mine);
+static void dictate_open(uint64_t mine) {
+    if (!dictate_microphone(mine)) {
+        dictate_again(mine);
+        return;
+    }
+    // Once it lasts, the next change starts from none.
+    int now = tries;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(STEADY * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (mine == turn && now == tries) tries = 0; });
+}
+
+// In a moment, once the change is over. With none that opens, what was said so far
+// is kept.
+static void dictate_again(uint64_t mine) {
+    if (++tries > TRIES) {
+        if (dictate_words().length) dictate_finish();
+        else dictate_over(YES, VLAD_DEED_NO_SOUND);
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(AGAIN * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (mine == turn && on && !ending) dictate_open(mine); });
+}
+
+// The microphone is another one, or works another way: headphones over Bluetooth
+// go from music to a call just as it opens, and that stops it. It is opened again.
+void vlad_dictate_changed(void) {
+    if (!on || ending || !ear) return;
+    dictate_quiet();
+    dictate_again(turn);
+}
+
 static void dictate_listen(BOOL spanish) {
     uint64_t mine = turn;
-    NSString *path = [NSBundle.mainBundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"vlad-ear"];
+    NSString *path = instead_ear ?: [NSBundle.mainBundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"vlad-ear"];
     NSTask *opened = nil;
     into = vlad_dictate_ear(path, spanish, &opened, ^(NSDictionary *told) {
         if (told) dictate_heard(mine, told);
@@ -210,43 +319,17 @@ static void dictate_listen(BOOL spanish) {
         return;
     }
     ear = opened;
-    engine = [AVAudioEngine new];
-    AVAudioInputNode *input = engine.inputNode;
-    AVAudioFormat *format = [input outputFormatForBus:0];
-    if (format.sampleRate <= 0 || !format.channelCount) {
-        engine = nil;
-        dictate_over(YES, VLAD_DEED_NO_SOUND);
-        return;
-    }
-    // The tap runs on a thread of the sound: it only touches what is its own.
-    NSFileHandle *to = into;
-    uint32_t rate = (uint32_t)format.sampleRate;
-    dispatch_async(dictate_line(), ^{ [to writeData:[NSData dataWithBytes:&rate length:4] error:nil]; });
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations" // The new one is only in macOS 27.
-    [input installTapOnBus:0 bufferSize:2048 format:format block:^(AVAudioPCMBuffer *buffer, AVAudioTime *when) {
-        NSData *sound = vlad_dictate_sound(buffer);
-        dispatch_async(dictate_line(), ^{ [to writeData:sound error:nil]; });
-        uint64_t level = dictate_level(buffer);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (mine == turn && !ending) dictate_tell(VLAD_DICTATE_LEVEL, level);
-        });
-    }];
-#pragma clang diagnostic pop
-    [engine prepare];
-    if (![engine startAndReturnError:nil]) {
-        dictate_over(YES, VLAD_DEED_NO_SOUND);
-        return;
-    }
-    spoke = NSProcessInfo.processInfo.systemUptime;
-    dictate_watch(mine);
-    // Another microphone, or none: what was said so far is kept.
+    ear_rate = 0;
+    tries = 0;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         [NSNotificationCenter.defaultCenter addObserverForName:AVAudioEngineConfigurationChangeNotification object:nil
-            queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { if (note.object == engine) dictate_finish(); }];
+            queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { if (note.object == engine) vlad_dictate_changed(); }];
     });
+    spoke = NSProcessInfo.processInfo.systemUptime;
+    dictate_watch(mine);
     dictate_tell(VLAD_DICTATE_ON, 0);
+    dictate_open(mine);
 }
 
 // ---- the permission ----
@@ -256,6 +339,10 @@ BOOL vlad_dictate_asks(void) { return [AVCaptureDevice authorizationStatusForMed
 // Asks for the microphone if it has not been asked for, and then listens.
 static void dictate_allowed(uint64_t mine, BOOL spanish) {
     if (mine != turn || !on) return;
+    if (instead) {
+        dictate_listen(spanish);
+        return;
+    }
     AVAuthorizationStatus ear = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
     if (ear == AVAuthorizationStatusNotDetermined) {
         [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL yes) {
@@ -308,7 +395,7 @@ uint64_t vlad_dictate(uint64_t what, uint64_t spanish) {
             return 1;
         }
         if (!what) return 1;
-        if (!NSBundle.mainBundle.infoDictionary[@"NSMicrophoneUsageDescription"]) return 0;
+        if (!instead && !NSBundle.mainBundle.infoDictionary[@"NSMicrophoneUsageDescription"]) return 0;
         uint64_t mine = ++turn;
         on = YES;
         closed = live = @"";

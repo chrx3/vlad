@@ -577,7 +577,7 @@ NSPasteboardItem *vlad_lift_carried(void);
 void vlad_lift_carry(BOOL lasts);
 void vlad_lift_drop(void);
 
-@class AVAudioPCMBuffer;
+@class AVAudioPCMBuffer, AVAudioConverter;
 // dictate.m: 0 drops the dictation, 1 starts or ends it; and the words so far.
 // The rest is for tools/check_dictate.m.
 uint64_t vlad_dictate(uint64_t what, uint64_t spanish);
@@ -589,6 +589,12 @@ void vlad_dictate_to(void (^heard)(uint64_t how, uint64_t value));
 BOOL vlad_dictate_asks(void);
 NSFileHandle *vlad_dictate_ear(NSString *path, BOOL spanish, NSTask **opened, void (^line)(NSDictionary *told));
 NSData *vlad_dictate_sound(AVAudioPCMBuffer *buffer);
+/// One channel of sound, at another rate.
+NSData *vlad_dictate_at(AVAudioConverter *by, NSData *sound);
+/// The microphone changed under a dictation.
+void vlad_dictate_changed(void);
+/// For tools/check_dictate.m: an ear, and what opens in the place of the microphone.
+void vlad_dictate_pretend(NSString *path, BOOL (^open)(void));
 
 // meeting.m: the calendar. "do" 1 asks for it, 2 opens where it is allowed and 3
 // shows an event. The rest is for tools/check_meeting.m.

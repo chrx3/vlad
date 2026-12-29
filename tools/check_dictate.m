@@ -69,6 +69,66 @@ static NSData *spoken(NSString *text, NSString *voice) {
     return all;
 }
 
+static void pump(double seconds) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; }
+
+// Headphones that change as they open, a microphone that goes and comes back, and
+// one that does not.
+static void changes(void) {
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"vlad-ear-%d.sh", getpid()]];
+    [@"#!/bin/sh\ncat >/dev/null\necho '{\"done\": true}'\n" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions: @0700} ofItemAtPath:path error:nil];
+    __block int opened = 0, begun = 0, ended = 0;
+    __block uint64_t why = 0;
+    __block BOOL opens = YES;
+    vlad_dictate_pretend(path, ^BOOL { opened++; return opens; });
+    vlad_dictate_to(^(uint64_t how, uint64_t value) {
+        if (how == VLAD_DICTATE_ON) begun++;
+        if (how == VLAD_DICTATE_DONE || how == VLAD_DICTATE_NONE) ended++;
+        if (how == VLAD_DICTATE_NONE) why = value;
+    });
+    check(vlad_dictate(1, 1) == 1 && opened == 1 && begun == 1, @"it starts to listen");
+    vlad_dictate_changed();
+    pump(0.6);
+    check(opened == 2 && begun == 1 && !ended, @"headphones that change as they open are opened again, and it goes on");
+    opens = NO;
+    vlad_dictate_changed();
+    pump(0.7);
+    check(opened >= 4 && !ended, @"while there is no microphone it waits for one");
+    opens = YES;
+    pump(0.4);
+    int now = opened;
+    pump(0.6);
+    check(opened == now && !ended, @"and the one that comes back is opened once");
+    vlad_dictate(1, 1);
+    pump(1);
+    check(ended == 1, @"and it ends when asked to");
+    opens = NO;
+    opened = 0, ended = 0;
+    vlad_dictate(1, 1);
+    pump(3);
+    check(ended == 1 && opened > 1 && opened < 12 && why == VLAD_DEED_NO_SOUND, @"with none at all it gives up, and says it is the microphone");
+    vlad_dictate_pretend(nil, nil);
+    vlad_dictate_to(nil);
+    [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+}
+
+// A tone of a second, in pieces, from the rate of a call to that of music.
+static void rates(void) {
+    AVAudioConverter *by = [[AVAudioConverter alloc] initFromFormat:[[AVAudioFormat alloc] initStandardFormatWithSampleRate:16000 channels:1]
+        toFormat:[[AVAudioFormat alloc] initStandardFormatWithSampleRate:44100 channels:1]];
+    NSMutableData *all = [NSMutableData data];
+    for (int piece = 0; piece < 10; piece++) {
+        float some[1600];
+        for (int i = 0; i < 1600; i++) some[i] = sinf((piece * 1600 + i) * 2 * (float)M_PI * 440 / 16000);
+        [all appendData:vlad_dictate_at(by, [NSData dataWithBytes:some length:sizeof some])];
+    }
+    const float *to = all.bytes;
+    int count = (int)(all.length / 4), crossed = 0;
+    for (int i = 1; i < count; i++) crossed += to[i - 1] < 0 && to[i] >= 0;
+    check(abs(count - 44100) < 1000 && abs(crossed - 440) < 12, @"at another rate the sound is the same, and nothing is lost between pieces");
+    check(vlad_dictate_at(by, [NSData data]).length == 0, @"and of nothing comes nothing");
+}
+
 int main(void) {
     @autoreleasepool {
         AVAudioFormat *two = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:48000 channels:2 interleaved:YES];
@@ -80,6 +140,8 @@ int main(void) {
 
         check(vlad_dictate(0, 0) == 1 && vlad_dictate_text(NULL, 0) == 0, @"dropping what never started does nothing");
         check(vlad_dictate(1, 1) == 0, @"outside the app it does not ask for the microphone");
+        changes();
+        rates();
         NSTask *none = nil;
         check(!vlad_dictate_ear(@"/nowhere/vlad-ear", YES, &none, ^(NSDictionary *line) {}), @"with no ear it says so");
 
