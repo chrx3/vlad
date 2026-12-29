@@ -119,6 +119,21 @@ static void words(void) {
     check([text hasPrefix:@"Noticias del domingo\nLa primera columna"], "as a text, each line is on its own");
     CGImageRelease(page);
 
+    // Neither of them: noticed, with the interface in either language.
+    for (NSArray<NSString *> *one in @[@[@"隐私与安全性设置", @"会议将于明天上午九点开始"], @[@"プライバシーの設定", @"会議は明日の午前九時に始まります"],
+             @[@"개인정보 보호 및 보안", @"오늘은 날씨가 좋아서"], @[@"Настройки", @"Встреча начнётся завтра"], @[@"Configurações", @"A reunião começará amanhã"]]) {
+        page = draw(700, 200, ^(CGContextRef c) {
+            (void)c;
+            put(one[0], 40, 30, 600, 30);
+            put(one[1], 40, 100, 600, 30);
+        });
+        for (int spanish = 0; spanish < 2; spanish++) {
+            NSString *said = vlad_text_of(vlad_words_in(page, spanish, NULL));
+            check([said containsString:one[0]], [NSString stringWithFormat:@"other languages are read: %@", one[0]].UTF8String);
+        }
+        CGImageRelease(page);
+    }
+
     page = draw(400, 300, ^(CGContextRef c) { (void)c; });
     check(vlad_words_in(page, NO, NULL).count == 0 && vlad_words_in(page, NO, NULL), "a blank image has no text, and is no failure");
     check(vlad_codes_in(page).count == 0, "nor codes");

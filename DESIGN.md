@@ -200,8 +200,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   brings it down, another one takes its place. **[test]** (`tools/check_read.m`)
 - The system misses text in images of more than some 1,400 pixels a side: they
   are read in pieces that share a border. **[test]** (`tools/check_read.m`)
-- Spanish and English are both read, the language of the interface first: it
-  gets fewer letters wrong than letting the system guess.
+- Spanish and English are read first, that of the interface before the other,
+  and the system notices the rest: other languages in our letters, Russian,
+  Chinese, Japanese, Korean and Arabic. **[test]** (`tools/check_read.m`)
 - The model is readied after opening Vlad even with nothing to read, or whoever
   first asked for a text would wait for it.
 - **A code never opens by itself.** The menu of the image offers "Open Link" only

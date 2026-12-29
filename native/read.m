@@ -41,9 +41,12 @@ static NSArray<VladReadLine *> *read_piece(CGImageRef image, CGRect piece, BOOL 
     if (!cut) return nil;
     VNRecognizeTextRequest *read = [[VNRecognizeTextRequest alloc] init];
     read.recognitionLevel = rough ? VNRequestTextRecognitionLevelFast : VNRequestTextRecognitionLevelAccurate;
-    // Both are read; the first one wins where they disagree. Measured against
-    // letting the system guess, which does as with English first.
+    // Both are read, and with them the rest of those written in our letters or in
+    // Russian; the first one wins where they disagree. Chinese, Japanese, Korean
+    // and Arabic have to be noticed. Measured: noticing them leaves these two as
+    // they were, and takes no longer.
     read.recognitionLanguages = spanish ? @[@"es-ES", @"en-US"] : @[@"en-US", @"es-ES"];
+    read.automaticallyDetectsLanguage = !rough;
     read.usesLanguageCorrection = YES;
     BOOL done = [[[VNImageRequestHandler alloc] initWithCGImage:cut options:@{}] performRequests:@[read] error:nil];
     CGImageRelease(cut);
