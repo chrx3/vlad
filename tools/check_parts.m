@@ -218,6 +218,18 @@ static void choosing(void) {
     v = start();
     press(v, 53);
     check(times == 1 && NSIsEmptyRect(got), "and Esc gives up");
+    there = YES;
+    v = start();
+    [v.window resignKeyWindow];
+    NSPanel *other = [[VladAside alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)];
+    ((VladAside *)other).keys = YES;
+    [other makeKeyAndOrderFront:nil];
+    BOOL lost = !v.window.isKeyWindow;
+    [NSWorkspace.sharedWorkspace.notificationCenter postNotificationName:NSWorkspaceDidActivateApplicationNotification object:nil];
+    check(lost && v.window.isKeyWindow && !times, "another app in front does not take Esc away");
+    [other orderOut:nil];
+    [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification object:NSApp];
+    check(times == 1 && NSIsEmptyRect(got), "and with other screens it gives up, not to be left over them");
     vlad_pick_end();
     vlad_pick_pretend(nil);
     check(!vlad_picking(), "nothing is left on the screen");

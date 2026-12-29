@@ -1055,7 +1055,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - What goes in is chosen with a crosshair on every screen: dragging dyes the
   area with the colour of Appearance, darkens the rest and says its size. Space
   changes to windows, or moves the area while dragging; Esc or a right click
-  give up. It goes from one screen to another, and so does what lights up; one of
+  give up, also with another app come to the front, and so does a change of
+  screens. It goes from one screen to another, and so does what lights up; one of
   them says its size. **[test]** The frame goes on the outside and the dye leaves before the picture
   is taken: neither is ever in it.
 - Taken, it flies to the notch of its screen, or to the middle of the top edge.

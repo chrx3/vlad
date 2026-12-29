@@ -91,7 +91,7 @@ BOOL vlad_is_aside(NSWindow *window) { return [window isKindOfClass:VladAside.cl
     }
     _shade.hidden = self.light;
     _dye.hidden = !dyed || whole;
-    _tag.hidden = !dyed || self.quiet || r.size.width < 2 || r.size.height < 2;
+    _tag.hidden = !dyed || self.quiet || !NSIntersectsRect(r, all) || r.size.width < 2 || r.size.height < 2;
     NSString *said = [NSString stringWithFormat:@"%.0f × %.0f", r.size.width, r.size.height];
     _size.string = said;
     CGFloat w = ceil([said sizeWithAttributes:@{NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:11 weight:NSFontWeightMedium]}].width) + 18;
@@ -129,6 +129,7 @@ NSView *vlad_foot_hint(NSString *said, NSSize all) {
 @end
 
 static NSMutableArray<VladAside *> *pick_panels;
+static NSArray *pick_watch;
 static void (^pick_over)(NSRect r, uint32_t window);
 static BOOL pick_windows, pick_dragging, pick_lent, pick_words;
 // How much larger or smaller than what is offered the wheel has asked for.
@@ -149,6 +150,11 @@ void vlad_pick_end(void) {
     if (!pick_panels) return;
     pick_over = nil;
     vlad_parts_end();
+    for (id one in pick_watch) {
+        [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:one];
+        [NSNotificationCenter.defaultCenter removeObserver:one];
+    }
+    pick_watch = nil;
     for (VladAside *p in pick_panels) [p orderOut:nil];
     pick_panels = nil;
     [NSCursor.arrowCursor set];
@@ -445,6 +451,28 @@ static void pick_show(NSRect r, BOOL light, BOOL dyed) {
 - (void)keyUp:(NSEvent *)e { if (e.keyCode == 49) _held = NO; }
 @end
 
+// What changes while one chooses. Another app that comes to the front takes the
+// keyboard, and Esc is needed here; and what was offered may not be there.
+static void pick_back(void) {
+    if (!pick_over) return;
+    for (VladAside *p in pick_panels) {
+        if (!NSPointInRect(NSEvent.mouseLocation, p.frame)) continue;
+        if (!p.isKeyWindow) [p makeKeyWindow];
+        if (!pick_dragging) [(VladPick *)p.contentView look];
+    }
+}
+static NSArray *pick_watching(void) {
+    NSNotificationCenter *space = NSWorkspace.sharedWorkspace.notificationCenter;
+    void (^back)(NSNotification *) = ^(NSNotification *note) { pick_back(); };
+    return @[
+        [space addObserverForName:NSWorkspaceDidActivateApplicationNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:back],
+        [space addObserverForName:NSWorkspaceActiveSpaceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:back],
+        // The screens are others: these panels no longer cover them.
+        [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:NSOperationQueue.mainQueue
+            usingBlock:^(NSNotification *note) { pick_done(NSZeroRect, 0); }],
+    ];
+}
+
 // Shows the crosshair in every screen. "over" gets what was chosen, from the
 // bottom left, and the number of the window if it is one; nothing if given up.
 // What was chosen stays framed until "vlad_pick_end". "words" if it is for the
@@ -474,6 +502,7 @@ void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window)) {
         [p orderFrontRegardless];
         if (!first || NSPointInRect(NSEvent.mouseLocation, s.frame)) first = p;
     }
+    pick_watch = pick_watching();
     [first makeKeyWindow];
     [first makeFirstResponder:first.contentView];
     [(VladPick *)first.contentView point];
