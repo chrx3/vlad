@@ -1077,7 +1077,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - A video that plays in it, or a page that changes, is not taken for scrolling:
   only what follows a turn of the wheel or a drag counts, and the pieces are joined
   by the rows that follow from end to end. None is cut through a video that is all
-  in sight. **[test]**
+  in sight. However small what was chosen, all the height of the window tells how
+  far it went, and only what was in the part goes in. **[test]**
 - It ends with that button, ↩ or the shortcut, and what is seen at that moment is in
   it; Esc gives up. By itself, only at 16,000 pixels, where the window or the Space
   goes, or forgotten for three minutes. The window is taken by itself: nothing over

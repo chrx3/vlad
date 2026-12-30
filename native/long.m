@@ -30,7 +30,8 @@ enum { TALLEST = 16000 };
 enum { CORNERS = 64, CALM = 24 };
 
 @implementation VladJoin {
-    size_t _w, _h, _zone;
+    size_t _w, _h, _zone, _height, _above, _below;
+    NSInteger _at, _low;
     BOOL _up;
     uint8_t *_was;
     NSMutableArray *_strips;
@@ -44,14 +45,17 @@ enum { CORNERS = 64, CALM = 24 };
 }
 - (void)dealloc { free(_was); }
 - (size_t)width { return _w; }
-- (size_t)seen { return _h; }
+- (size_t)seen { return _h - _above - _below; }
+- (size_t)tall { return _height - _above - _below; }
+- (NSInteger)top { return _low + (NSInteger)_above; }
 - (NSArray *)strips { return _strips; }
 - (NSArray<NSNumber *> *)tops { return _tops; }
-- (BOOL)full { return _height >= TALLEST; }
+- (BOOL)full { return self.tall >= TALLEST; }
+- (NSInteger)at { return _at - _low; }
 // What there is right now, to be looked at while more is joined.
 - (VladJoin *)now {
     VladJoin *one = [VladJoin new];
-    one->_w = _w, one->_h = _h, one->_at = _at, one->_top = _top, one->_height = _height;
+    one->_w = _w, one->_h = _h, one->_at = _at, one->_low = _low, one->_height = _height, one->_above = _above, one->_below = _below;
     one->_strips = [_strips mutableCopy], one->_tops = [_tops mutableCopy];
     return one;
 }
@@ -175,6 +179,30 @@ static NSInteger join_shift(const uint8_t *was, const uint8_t *now, size_t from,
     return best >= many ? -(NSInteger)(best - many) : (NSInteger)best;
 }
 
+// Where what scrolls begins, from the top, or ends, from the foot: past the rows that
+// are where they were, though the rest went.
+static size_t join_bar(const uint8_t *was, const uint8_t *now, size_t first, size_t last, NSInteger by, const uint8_t *counts, int way) {
+    int all = 0, sum = 0, most = ROWS / 2;
+    for (int i = 0; i < PARTS; i++) all += counts[i];
+    size_t from = way > 0 ? first : last, end = from;
+    for (size_t k = 0; k <= last - first; k++) {
+        size_t y = way > 0 ? first + k : last - k;
+        const uint8_t *row = now + y * PARTS;
+        if (!y || all - join_alike(row, row - PARTS, counts) < OF_A_ROW) continue;
+        // Either where it was before, or where what was here is now.
+        NSInteger before = (NSInteger)y + by, after = (NSInteger)y - by, low = (NSInteger)first, high = (NSInteger)last;
+        BOOL told = before >= low && before <= high, tells = after >= low && after <= high;
+        if (!told && !tells) continue;
+        const uint8_t *here = was + y * PARTS;
+        BOOL went = (told && join_alike(was + before * PARTS, row, counts) >= all * MOST_PARTS)
+            || (tells && join_alike(now + after * PARTS, here, counts) >= all * MOST_PARTS);
+        BOOL stays = join_alike(here, row, counts) >= all * MOST_PARTS;
+        sum += stays - went;
+        if (sum > most) most = sum, end = way > 0 ? MIN(y + 1, last) : MAX(y - 1, first);
+    }
+    return end;
+}
+
 // Takes the next one. Says how many rows are new, 0 if none, and -1 if it does not
 // follow from the one before, which stays the last.
 - (NSInteger)add:(CGImageRef)image {
@@ -184,6 +212,7 @@ static NSInteger join_shift(const uint8_t *was, const uint8_t *now, size_t from,
     if (!now) return -1;
     if (!_was) {
         _w = w, _h = h, _was = now, _height = h, _at = 0;
+        _above = (size_t)round(h * _over), _below = (size_t)round(h * _under);
         [_strips addObject:(__bridge id)image];
         [_tops addObject:@0];
         return (NSInteger)h;
@@ -215,10 +244,13 @@ static NSInteger join_shift(const uint8_t *was, const uint8_t *now, size_t from,
         return zone < (_zone ? _zone : h) * MOVES ? 0 : -1;
     }
     _zone = MAX(_zone, zone);
+    // A bar may have something that moves in it, and yet it stays.
+    first = join_bar(_was, now, first, last, by, counts, 1), last = join_bar(_was, now, first, last, by, counts, -1);
+    zone = last + 1 - first;
     size_t down = by > 0 ? (size_t)by : 0, up = by < 0 ? (size_t)-by : 0;
     // Where it had already been there is nothing new.
     _at += (NSInteger)down - (NSInteger)up;
-    NSInteger low = _top + (NSInteger)_height, past = up ? _top - _at : _at + (NSInteger)h - low;
+    NSInteger low = _low + (NSInteger)_height, past = up ? _low - _at : _at + (NSInteger)h - low;
     if (past <= 0) {
         free(_was);
         _was = now;
@@ -247,7 +279,7 @@ static NSInteger join_shift(const uint8_t *was, const uint8_t *now, size_t from,
     if (!part) return -1;
     [_strips addObject:(__bridge_transfer id)part];
     [_tops addObject:up ? @(_at) : @(low - (NSInteger)(foot + again))];
-    if (up) _top = _at;
+    if (up) _low = _at;
     _height += fresh;
     _up = up > 0;
     return (NSInteger)fresh;
@@ -255,9 +287,9 @@ static NSInteger join_shift(const uint8_t *was, const uint8_t *now, size_t from,
 
 - (CGImageRef)image {
     if (!_w) return NULL;
-    size_t tall = MIN(_height, (size_t)TALLEST);
+    size_t tall = MIN(self.tall, (size_t)TALLEST);
     // What does not fit is of what came last.
-    CGFloat top = _top + (_up ? (CGFloat)(_height - tall) : 0);
+    CGFloat top = self.top + (_up ? (CGFloat)(self.tall - tall) : 0);
     CGImageRef first = (__bridge CGImageRef)_strips.firstObject;
     CGColorSpaceRef colours = CGImageGetColorSpace(first);
     if (!colours || CGColorSpaceGetModel(colours) != kCGColorSpaceModelRGB) colours = NSColorSpace.sRGBColorSpace.CGColorSpace;
@@ -295,7 +327,9 @@ static const double PATIENCE = 180;
 
 static VladAside *long_panel, *long_button;
 static VladJoin *long_join;
-static NSRect long_part, long_window_at;
+// What was chosen, and what is looked at to tell how far it went: all there is over
+// and under it in the window.
+static NSRect long_part, long_band, long_window_at;
 static uint32_t long_window;
 static int long_lost, long_blind;
 // The pictures by their number: the next one, the one to be joined, those that came
@@ -352,7 +386,7 @@ static dispatch_queue_t long_line(void) {
         [self addSubview:_hint];
     }
     if (!join.width) return;
-    CGFloat k = SIDE / join.width, high = join.height * k, most = NSHeight(self.bounds) * 0.6;
+    CGFloat k = SIDE / join.width, high = join.tall * k, most = NSHeight(self.bounds) * 0.6;
     [CATransaction begin];
     [CATransaction setDisableActions:!_page];
     [CATransaction setAnimationDuration:0.2];
@@ -373,7 +407,7 @@ static dispatch_queue_t long_line(void) {
     }
     _shelf.bounds = CGRectMake(0, 0, SIDE, MIN(high, most));
     // What is on the screen is in it, whichever way it grows.
-    CGFloat over = MAX(0, MIN(high - most, (join.at - join.top + join.seen / 2.0) * k - most / 2));
+    CGFloat over = MAX(0, MIN(high - most, (join.at + join.seen / 2.0) * k - most / 2));
     _page.position = CGPointMake(0, -join.top * k - over);
     [CATransaction commit];
     [CATransaction begin];
@@ -465,7 +499,8 @@ static void long_joined(uint64_t mine, uint64_t number, NSInteger fresh, CGImage
     if (mine != long_turn || !long_over) return;
     long_under--;
     if (!long_first && image) {
-        long_first = CGImageRetain(image);
+        CGFloat h = CGImageGetHeight(image);
+        long_first = CGImageCreateWithImageInRect(image, CGRectMake(0, round(h * long_join.over), CGImageGetWidth(image), join.seen));
         long_scale = CGImageGetWidth(image) / NSWidth(long_part);
     }
     if (fresh > 0) long_moved = long_fresh = CACurrentMediaTime();
@@ -476,7 +511,7 @@ static void long_joined(uint64_t mine, uint64_t number, NSInteger fresh, CGImage
         long_finish(YES);
         return;
     }
-    [(VladLongView *)long_panel.contentView show:join tall:join.height / MAX(long_scale, 1) lost:long_lost >= LOST];
+    [(VladLongView *)long_panel.contentView show:join tall:join.tall / MAX(long_scale, 1) lost:long_lost >= LOST];
 }
 
 // They are joined in the order they were asked for, whichever comes first.
@@ -508,7 +543,7 @@ static BOOL long_scrolling(void) {
 
 static uint64_t long_take(void) {
     uint64_t mine = long_turn, number = ++long_asked;
-    NSRect part = long_part, window = long_window_at;
+    NSRect part = long_band, window = long_window_at;
     BOOL scrolled = long_scrolling();
     void (^get)(CGImageRef (^)(void)) = ^(CGImageRef (^from)(void)) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -561,9 +596,10 @@ BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloa
     pid_t pid = 0;
     long_window = long_instead ? 1 : vlad_window_at(NSMakePoint(NSMidX(r), NSMidY(r)), &frame, &pid);
     r = NSIntersectionRect(r, frame);
-    if (!long_window || NSWidth(r) < 40 || NSHeight(r) < 80) return NO;
+    if (!long_window || NSWidth(r) < 40 || NSHeight(r) < 40) return NO;
     long_turn++;
     long_part = r, long_window_at = frame;
+    long_band = NSMakeRect(NSMinX(r), NSMinY(frame), NSWidth(r), NSHeight(frame));
     long_lost = long_blind = long_under = 0;
     long_asked = long_last = 0, long_due = 1;
     long_came = [NSMutableDictionary dictionary];
@@ -571,6 +607,8 @@ BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloa
     long_touched = 0;
     long_moved = long_fresh = CACurrentMediaTime();
     long_join = [VladJoin new];
+    long_join.over = (NSMaxY(frame) - NSMaxY(r)) / NSHeight(frame);
+    long_join.under = (NSMinY(r) - NSMinY(frame)) / NSHeight(frame);
     long_over = [over copy];
     if (!long_instead) {
         NSScreen *on = NSScreen.mainScreen;

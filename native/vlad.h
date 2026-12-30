@@ -291,9 +291,12 @@ BOOL vlad_parts_stays(CGRect lit, CGRect now, CGPoint p);
 
 // long.m: a picture longer than the screen, of something that scrolls.
 @interface VladJoin : NSObject
-@property (readonly) size_t width, height;
-/// How tall each one is, the row the last one is at, and the first one there is:
-/// they count from the one it began with, and over it they are negative.
+/// How much of each one, over and under what goes in the picture, only tells where it
+/// is: from 0 to 1.
+@property CGFloat over, under;
+@property (readonly) size_t width, tall;
+/// How tall what goes in is each time, how far down of what there is the last one
+/// is, and which row what there is begins at: as "tops", it counts from the first one.
 @property (readonly) size_t seen;
 @property (readonly) NSInteger at, top;
 - (VladJoin *)now;

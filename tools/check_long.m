@@ -142,13 +142,13 @@ static void joins(void) {
     NSData *all = pixels(round);
     CGImageRelease(round);
     int holes = 0;
-    for (size_t y = 40; y + 40 < join.height; y++) holes += ((const uint8_t *)all.bytes)[y * W * 4 + 3] != 255 || ((const uint8_t *)all.bytes)[(y * W + W - 1) * 4 + 3] != 255;
+    for (size_t y = 40; y + 40 < join.tall; y++) holes += ((const uint8_t *)all.bytes)[y * W * 4 + 3] != 255 || ((const uint8_t *)all.bytes)[(y * W + W - 1) * 4 + 3] != 255;
     if (holes) printf("     %d rows with a hole\n", holes);
-    check(join.height == H + 1500 && !holes, "the round corners of the window are not left where the pieces meet");
+    check(join.tall == H + 1500 && !holes, "the round corners of the window are not left where the pieces meet");
 
     join = [VladJoin new];
     check(add(join, 0, YES, YES) == H && add(join, 0, YES, YES) == 0 && add(join, 1, YES, YES) == 1, "still, there is nothing new");
-    check(add(join, 2000, YES, YES) == -1 && join.height == H + 1, "what does not follow is not joined");
+    check(add(join, 2000, YES, YES) == -1 && join.tall == H + 1, "what does not follow is not joined");
     BOOL follows = YES;
     for (CGFloat at = 151; at < 1700; at += 150) follows = follows && add(join, at, YES, YES) == 150;
     check(follows, "and it goes on from the last one, though a bar moves and a cursor blinks");
@@ -171,8 +171,8 @@ static void joins(void) {
     }
     CGContextRelease(big);
     double took = CACurrentMediaTime() - began;
-    if (took > 0.5 || large.height != 2720) printf("     %.2f s, %zu\n", took, large.height);
-    check(took < 0.5 && large.height == 2720, "a sharp screen takes less than half a second");
+    if (took > 0.5 || large.tall != 2720) printf("     %.2f s, %zu\n", took, large.tall);
+    check(took < 0.5 && large.tall == 2720, "a sharp screen takes less than half a second");
 }
 
 // The same page with videos that play in it, each time at another moment: noise that
@@ -226,9 +226,9 @@ static void plays(void) {
         }
         size_t tall = (size_t)(H + high - low);
         CGImageRef got = [join image];
-        BOOL right = got && join.height == tall;
+        BOOL right = got && join.tall == tall;
         // Now and then one is not told, and the next one is.
-        if (lost > 5 || !right) printf("     %d do not follow, %zu tall, not %zu\n", lost, join.height, tall);
+        if (lost > 5 || !right) printf("     %d do not follow, %zu tall, not %zu\n", lost, join.tall, tall);
         int wrong = 0, torn = 0;
         if (right) {
             CGContextRef c = paper(W, tall);
@@ -253,8 +253,8 @@ static void plays(void) {
         VladJoin *join = [VladJoin new];
         int lost = 0;
         for (int i = 0; i < 20; i++) lost += add_playing(join, 700, climbs) < 0;
-        if (lost || join.height != H) printf("     %d do not follow, %zu tall\n", lost, join.height);
-        check(!lost && join.height == H, climbs ? "nor one whose picture goes up by itself" : "one that plays while the page is still adds nothing, and is not going too fast");
+        if (lost || join.tall != H) printf("     %d do not follow, %zu tall\n", lost, join.tall);
+        check(!lost && join.tall == H, climbs ? "nor one whose picture goes up by itself" : "one that plays while the page is still adds nothing, and is not going too fast");
     }
 }
 
@@ -329,11 +329,53 @@ static void goes(void) {
     vlad_long_pretend(nil);
 }
 
+// A small part of a window: all of the window tells how far it went, and only what
+// was in that part goes in. In the bar on top something turns, as in that of a browser.
+static void small(void) {
+    enum { OVER = 200, TALL = 100 };
+    VladJoin *join = [VladJoin new];
+    join.over = (CGFloat)OVER / H, join.under = (CGFloat)(H - OVER - TALL) / H;
+    int lost = 0;
+    // Up, down and up again.
+    for (int i = 0; i <= 22; i++) {
+        CGImageRef still = playing(i < 7 ? 1000 - i * 50 : i < 21 ? 700 + (i - 6) * 50 : 1400 - (i - 20) * 50, NO);
+        CGContextRef c = CGBitmapContextCreate(NULL, W, H, 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        CGContextDrawImage(c, CGRectMake(0, 0, W, H), still);
+        fill(c, i % 2 ? 0 : 0.6, 300, H - 25, 60, 20);
+        CGImageRelease(still);
+        still = CGBitmapContextCreateImage(c);
+        CGContextRelease(c);
+        lost += [join add:still] < 0;
+        CGImageRelease(still);
+    }
+    CGImageRef got = [join image];
+    size_t tall = got ? CGImageGetHeight(got) : 0;
+    int wrong = 0;
+    if (tall == 700 + TALL) {
+        CGContextRef c = paper(W, tall);
+        page(c, HEAD - 700 - OVER);
+        CGImageRef want = CGBitmapContextCreateImage(c);
+        CGContextRelease(c);
+        NSData *a = pixels(got), *b = pixels(want);
+        CGImageRelease(want);
+        for (size_t row = 0; row < tall; row++) {
+            CGFloat y = row + 700 + OVER - HEAD;
+            BOOL film = NO;
+            for (int f = 0; f < FILMS; f++) film = film || (y >= films[f] && y < films[f] + FILM);
+            wrong += !film && memcmp((const char *)a.bytes + row * W * 4, (const char *)b.bytes + row * W * 4, W * 4);
+        }
+    }
+    CGImageRelease(got);
+    if (lost > 5 || wrong || tall != 700 + TALL) printf("     %d do not follow, %zu tall, %d rows are others\n", lost, tall, wrong);
+    check(lost <= 5 && !wrong && tall == 700 + TALL && join.seen == TALL, "of a small part of a window, only what was in it goes in, and all the window tells where it is");
+}
+
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         joins();
         plays();
+        small();
         goes();
         printf("%s\n", failed ? "long: failed" : "long: all ok");
     }
