@@ -29,9 +29,10 @@ test "it is a command of the launcher and a shortcut of the settings, in both la
         let found = 0u64
         for d in deeds(t) {
             if d.code == RUN_CIRCLE { assert say(t, d.english, d.spanish) == name; found += 1u64 }
+            if d.code == RUN_TRANSLATE { assert say(t, d.english, d.spanish) == say(t, "Translate the Screen", "Traducir la pantalla"); found += 1u64 }
             if d.code == RUN_COLOUR { assert say(t, d.english, d.spanish) == colour; found += 1u64 }
         }
-        assert found == 2u64
+        assert found == 3u64
         let listed = false
         if chord_sign(t, chord_of(State {}, CHORD_READ)) == "⌃⌥F" { listed = true }
         assert listed

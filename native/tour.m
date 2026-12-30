@@ -551,7 +551,7 @@ static void paint_answer(VladTourPane *pane, NSRect r, NSString *words) {
     CGFloat g = pane.unit * 1.2, side = 14 * g, gap = 8 * g, w = (NSWidth(r) - 2 * side - gap) / 2, h = 34 * g;
     [words drawAtPoint:NSMakePoint(side + 4 * g, 14 * g) withAttributes:tour_look(13 * g, NSFontWeightRegular, NSColor.whiteColor)];
     NSArray *all = @[@[@"doc.on.doc", vlad_say(@"Copy", @"Copiar"), @"⏎"], @[@"magnifyingglass", vlad_say(@"Search the Web", @"Buscar en la web"), @"S"],
-        @[@"translate", vlad_say(@"Translate on the Web", @"Traducir en la web"), @"T"]];
+        @[@"translate", vlad_say(@"Translate", @"Traducir"), @"T"]];
     for (int i = 0; i < 3; i++) {
         // The last one alone on its row, across.
         NSRect c = NSMakeRect(side + (i % 2) * (w + gap), 42 * g + (i / 2) * (h + gap), i < 2 ? w : NSWidth(r) - 2 * side, h);

@@ -141,7 +141,7 @@ fn lesson_of(s: State, h: MacHit) -> str {
     if h.path.starts_with("volume.") || h.path == "mic" { return "sound" }
     if h.path.starts_with("awake.") { return "awake" }
     if h.path == RUN_AREA || h.path == RUN_SCREEN { return "shot" }
-    if h.path == RUN_CIRCLE || h.path == RUN_WORDS { return "read" }
+    if h.path == RUN_CIRCLE || h.path == RUN_WORDS || h.path == RUN_TRANSLATE { return "read" }
     if h.path == DO_WINDOWS { return "switch" }
     if h.path == DO_MENUS { return "menus" }
     if h.path == DO_QUIT_ALL { return "quit" }

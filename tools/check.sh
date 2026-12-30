@@ -77,7 +77,8 @@ mkdir "$work/lifted"
 VLAD_HOME="$work/lifted/history" VLAD_WORK="$work/lifted" VLAD_BOARD="vlad-check-lift-$$" "$work/lift"
 # With VLAD_SHOTS set, reading the screen also draws PNGs into that folder.
 clang -fobjc-arc -Inative tools/check_circle.m native/*.m -o "$work/check_circle" $frameworks
-VLAD_HOME="$work/circle" VLAD_BOARD="vlad-circle-$$" "$work/check_circle"
+swiftc -parse-as-library -O -target arm64-apple-macos26.0 native/translate.swift -o "$work/vlad-tongue"
+VLAD_TONGUE="$work/vlad-tongue" VLAD_HOME="$work/circle" VLAD_BOARD="vlad-circle-$$" "$work/check_circle"
 # Small apps of its own in that folder: nothing is asked of the network.
 clang -fobjc-arc -Inative tools/check_update.m native/*.m -o "$work/check_update" $frameworks -framework Metal
 mkdir "$work/update"

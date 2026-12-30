@@ -284,6 +284,7 @@ BOOL vlad_parts_stays(CGRect lit, CGRect now, CGPoint p);
 
 // circle.m: "Read the Screen". Asked for again while it is on show, it goes.
 uint64_t vlad_circle(void);
+uint64_t vlad_circle_translate(void);
 void vlad_circle_end(void);
 /// A word, or a code, of a picture: what it says and where, from the top left.
 /// Those of a line as it was read share its number.
@@ -330,6 +331,27 @@ BOOL vlad_reads_as(NSString *text, BOOL spanish);
 @end
 /// The text of words that were taken, as it is copied.
 NSString *vlad_page_text(NSArray<VladSpot *> *words);
+
+// translate.m: what is put into another language at once, where it is, and how it
+// looks: its rows, the size of its letters and from one row to the next. "room" is
+// how wide it may get.
+@interface VladPhrase : NSObject
+@property (copy) NSString *text, *other;
+@property NSRect at;
+@property (copy) NSArray<VladSpot *> *words;
+@property NSInteger rows;
+@property CGFloat size, pitch, room;
+@property NSColor *paper, *ink;
+@end
+NSArray<VladPhrase *> *vlad_pieces(NSArray<VladSpot *> *words);
+void vlad_piece_look(VladPhrase *one, CGImageRef still, NSSize size);
+CGFloat vlad_piece_fit(VladPhrase *one, NSRect *place);
+CALayer *vlad_piece_layer(VladPhrase *one, CGFloat scale);
+/// The program that knows the other languages, and what it is asked: see
+/// translate.swift.
+NSString *vlad_translate_tongue(void);
+NSTask *vlad_translate(NSString *tongue, NSArray<NSString *> *texts, BOOL spanish, void (^line)(NSDictionary *told));
+void vlad_translate_pretend(NSTask *(^with)(NSArray<NSString *> *texts, void (^line)(NSDictionary *told)));
 
 // shot_more.m: what can be done with what a picture of the screen holds, under it
 // as it hangs. Nil if it holds no text and no code. Its buttons send "copyText",

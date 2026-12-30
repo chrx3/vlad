@@ -28,7 +28,7 @@ test "the empty launcher offers three examples and the way to all, before the co
     let d = launched(0u64)
     assert heads(d.s) == "Recent Apps|Try…|Commands"
     assert tried(d.s).len() == 3u64
-    assert row_name(d.s, 6u64) == "Help" && d.s.mac.rows.len() == 3u64 + 4u64 + 12u64
+    assert row_name(d.s, 6u64) == "Help" && d.s.mac.rows.len() == 3u64 + 4u64 + 13u64
     // The first app stays chosen: Enter does what it always did.
     assert chosen_name(d.s) == "Safari"
     // Others the day after, and all of them in turn.
@@ -83,7 +83,7 @@ test "with nothing left to try, the commands are as they were and hold the help"
     let d = launched(0u64)
     for code in LESSONS_OFFERED { d.s.lessons.push(code.clone()) }
     rearrange(mut d.s)
-    assert heads(d.s) == "Recent Apps|Commands" && tried(d.s).is_empty() && d.s.mac.rows.len() == 3u64 + 13u64
+    assert heads(d.s) == "Recent Apps|Commands" && tried(d.s).is_empty() && d.s.mac.rows.len() == 3u64 + 14u64
 }
 
 test "? lists all of them by group, and with a word those about it" {

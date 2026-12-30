@@ -1090,7 +1090,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   after its time as the others do.
 - Once it hangs it is read, away from the main thread, and under it, inside the
   same black, come those that apply of Copy Text, Search, Translate and Open
-  Link, or Copy Code and Open Link for a code, with where it goes in sight. With
+  Link, or Copy Code and Open Link for a code, with where it goes in sight. Translate
+  here goes to the web, and says so. With
   nothing to say it hangs as before. The picture does not move for them, and
   they give it as long again to be used. **[test]**
 - Neither the flight nor anything about the picture changes. The buttons rise in
@@ -1339,8 +1340,23 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - What is most likely wanted has the colour: Open Link, or Copy, or Copy Image
   where there is no text. Each has a key of one letter, and Return and ⌘C copy.
   **[test]**
-- Only the text leaves the Mac, and only with Search, as in the launcher, or
-  Translate, whose button says that it goes to the web. The picture never does:
+- Translate (T, or its command) puts the text into another language **in its
+  place**: on the colour it was on, with the colour of its letters, their size and
+  the air between rows. With nothing selected it is all of the screen, which then
+  gets its own light back. A sentence goes whole though it takes several rows, and
+  each item of a list or a menu by itself. What is longer takes the free air at its
+  right or gets smaller, and never goes over the edge of a button. **[test]**
+- It goes to the language of the interface, and what is in it stays; where hardly
+  anything is in another, all of it goes to the other of the two. The translator is
+  the one of macOS, **on this Mac**, in a program of its own that leaves with the
+  screen (`native/translate.swift`). It takes some 0.3 s for a few words and 1 s for
+  a paragraph, so what is by the pointer goes first and each comes as soon as it is
+  ready; what is to come breathes in the colour of Appearance.
+- T again shows the original, and back, with nothing asked again. What is selected
+  over a translation is the translation. Where the Mac does not know a language, or
+  has not downloaded it, the foot says so and W takes it to the web. **[test]**
+- Only the text leaves the Mac, and only with Search, as in the launcher, or with
+  that W. The picture never does:
   the reader gets it in a file only this user can read, gone as soon as it is
   read. A text that is still being read cannot be sent. **[test]**
 - White words over the card have 4.5 to 1 on a white page, whatever the glass

@@ -25,8 +25,10 @@ fi
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp build/vlad "$app/Contents/MacOS/Vlad"
-# The ear of dictation, apart: it is the only thing in Swift (see the file).
+# The ear of dictation, apart: only Swift reaches it (see the file).
 swiftc -parse-as-library -O -target arm64-apple-macos26.0 native/dictate.swift -o "$app/Contents/MacOS/vlad-ear"
+# And the tongue of "Read the Screen", for the same reason.
+swiftc -parse-as-library -O -target arm64-apple-macos26.0 native/translate.swift -o "$app/Contents/MacOS/vlad-tongue"
 cp tools/Vlad.icns "$app/Contents/Resources/Vlad.icns"
 cp -R sounds "$app/Contents/Resources/sounds"
 cp LICENSE-UNICODE "$app/Contents/Resources/LICENSE-UNICODE"
@@ -81,6 +83,7 @@ cat > "$app/Contents/Resources/es.lproj/InfoPlist.strings" <<STRINGS
 STRINGS
 
 codesign --force --sign "${VLAD_SIGN:--}" --identifier com.chrsx3.vlad.ear "$app/Contents/MacOS/vlad-ear"
+codesign --force --sign "${VLAD_SIGN:--}" --identifier com.chrsx3.vlad.tongue "$app/Contents/MacOS/vlad-tongue"
 codesign --force --sign "${VLAD_SIGN:--}" "$app"
 
 plutil -lint "$app/Contents/Info.plist" "$app/Contents/Resources/en.lproj/InfoPlist.strings" \

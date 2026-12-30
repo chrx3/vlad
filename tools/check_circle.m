@@ -472,7 +472,7 @@ static void selecting(void) {
     for (VladSpot *one in view.chosen) around = NSUnionRect(around, one.at);
     NSRect at = [view convertRect:[view.window convertRectFromScreen:vlad_circle_card().frame] fromView:nil];
     expect(vlad_circle_card() && NSContainsRect(view.bounds, at) && !NSIntersectsRect(at, around), "the card comes beside it and does not cover it");
-    expect([written().string isEqualToString:taken()] && button(@"Copy").leads && button(@"Search the Web") && button(@"Translate on the Web") && !button(@"Copy Image") && !button(@"Open Link"),
+    expect([written().string isEqualToString:taken()] && button(@"Copy").leads && button(@"Search the Web") && button(@"Translate") && !button(@"Copy Image") && !button(@"Open Link"),
         "with its text, and what can be done with it");
     heard(VLAD_SHOT, &a, &b);
     take();
@@ -512,18 +512,122 @@ static void selecting(void) {
     NSString *paragraph = taken();
     type(@"s", 1, 0);
     expect(over() && heard(VLAD_CIRCLE, &a, &b) && a == VLAD_CIRCLE_SEARCH && [sent(b) isEqualToString:paragraph] && !sent(b), "S hands over the text to be searched, once");
-    begin(light);
-    clicks(over_word(@"smallest"), 3, 0);
-    type(@"t", 17, 0);
-    expect(over() && heard(VLAD_CIRCLE, &a, &b) && a == VLAD_CIRCLE_BACK && [sent(b) isEqualToString:paragraph], "T, to be translated: in the language of the interface, to the other");
-    vlad_tongue(1);
-    begin(light);
-    clicks(over_word(@"smallest"), 3, 0);
-    [button(@"Traducir en la web") performClick:nil];
-    expect(over() && heard(VLAD_CIRCLE, &a, &b) && a == VLAD_CIRCLE_TRANSLATE, "and in another one, to that of the interface");
-    vlad_tongue(0);
     take();
     expect(!kept_count && !vlad_circle_opened(), "neither copies anything nor opens anything here");
+}
+
+// ---- in another language ----
+
+// Rows of a page as "lines" makes them: a sentence over two, a list and a number.
+static void piecing(void) {
+    VladPage *one = page_of(@[lines(@[@"the smallest bat of", @"all weighs less than", @"a coin"], 100, 100), lines(@[@"• first thing", @"• second thing that is long", @"• third"], 100, 200), line(@"42.7", 500, 100)]);
+    NSArray<VladPhrase *> *all = vlad_pieces(one.words);
+    NSString *said = [[all valueForKey:@"text"] componentsJoinedByString:@"/"];
+    if (all.count != 4) printf("     %s\n", said.UTF8String);
+    expect([said isEqualToString:@"the smallest bat of all weighs less than a coin/• first thing/• second thing that is long/• third"], "a sentence is one over its rows, each item of a list is its own, and a number is left");
+    expect(all[0].rows == 3 && fabs(all[0].pitch - 18) < 0.1 && NSEqualRects(all[0].at, NSMakeRect(100, 100, 154, 50)), "it knows its place and how far apart its rows are");
+    VladPage *menu = page_of(@[lines(@[@"New", @"Open the recent files", @"Quit"], 100, 100), lines(@[@"the exam-", @"ple goes"], 400, 100)]);
+    expect([[[vlad_pieces(menu.words) valueForKey:@"text"] componentsJoinedByString:@"/"] isEqualToString:@"New/Open the recent files/Quit/the example goes"], "what ended with room to go on is apart, and a word cut in two is one");
+
+    // White on a blue button of 100, in a grey page.
+    CGContextRef to = CGBitmapContextCreate(NULL, 800, 200, 8, 0, NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextSetRGBFillColor(to, 0.9, 0.9, 0.9, 1);
+    CGContextFillRect(to, CGRectMake(0, 0, 800, 200));
+    CGContextSetRGBFillColor(to, 0, 0.2, 0.8, 1);
+    CGContextFillRect(to, CGRectMake(80, 80, 200, 60));
+    CGContextSetRGBFillColor(to, 1, 1, 1, 1);
+    for (int i = 0; i < 5; i++) CGContextFillRect(to, CGRectMake(100 + i * 16, 100, 8, 20));
+    CGImageRef still = CGBitmapContextCreateImage(to);
+    CGContextRelease(to);
+    VladPhrase *button = [VladPhrase new];
+    button.at = NSMakeRect(50, 39, 40, 12), button.rows = 1, button.size = 10;
+    vlad_piece_look(button, still, NSMakeSize(400, 100));
+    expect(fabs(button.paper.blueComponent - 0.8) < 0.02 && button.paper.redComponent < 0.02 && button.ink.redComponent > 0.95, "it has the colour it is on and that of its letters");
+    expect(button.room > 70 && button.room < 90, "and grows up to the edge of its button, not over it");
+    button.other = @"Un botón con mucho más que decir";
+    NSRect place;
+    CGFloat size = vlad_piece_fit(button, &place);
+    expect(size < 10 && size >= 6 && NSWidth(place) <= button.room, "what does not fit goes smaller, and never out of it");
+    CGImageRelease(still);
+}
+
+static NSString *foot(void) {
+    for (NSView *one in view.subviews) for (NSView *in in one.subviews) if ([in isKindOfClass:NSTextField.class]) return ((NSTextField *)in).stringValue;
+    return @"";
+}
+static CGFloat shown(NSString *key) { return ((CALayer *)[view valueForKey:key]).opacity; }
+
+static void translating(void) {
+    uint64_t a = 0, b = 0;
+    __block NSArray<NSString *> *asked;
+    __block void (^tell)(NSDictionary *);
+    __block int times = 0;
+    vlad_translate_pretend(^NSTask *(NSArray<NSString *> *texts, void (^line)(NSDictionary *)) { asked = texts, tell = line, times++; return nil; });
+    while (heard(VLAD_CIRCLE, &a, &b)) {}
+    begin(light);
+    clicks(over_word(@"smallest"), 3, 0);
+    NSString *paragraph = taken();
+    [button(@"Translate") performClick:nil];
+    expect(times == 1 && asked.count == 1 && [asked[0] hasPrefix:@"The smallest bat"] && ![asked[0] containsString:@"\n"] && !over() && !vlad_circle_card(), "Translate asks for what is selected, and all stays");
+    tell(@{@"from": @"en", @"to": @"es"});
+    tell(@{@"at": @0, @"text": @"El murciélago más pequeño"});
+    tell(@{@"done": @YES});
+    expect([foot() containsString:@"English"] && shown(@"_other") == 1 && shown(@"_dim") == 1, "its words take the place of those there were, and it says from what");
+    NSPoint first = over_word(@"smallest");
+    click(first.x, first.y), clicks(first, 2, 0);
+    expect([written().string isEqualToString:@"El murciélago más pequeño"] && button(@"See the Original"), "selected, it is what is read now");
+    type(@"t", 17, 0);
+    expect(shown(@"_other") == 0 && times == 1, "T again shows the original, and asks for nothing");
+    clicks(over_word(@"smallest"), 3, 0);
+    expect([written().string isEqualToString:paragraph], "whose words are the ones selected then");
+    type(@"t", 17, 0);
+    expect(shown(@"_other") == 1 && times == 1, "and back");
+    click(700, 650);
+    type(@"t", 17, 0);
+    expect(times == 2 && asked.count == 2 && ![asked containsObject:paragraph] && shown(@"_dim") == 0 && shown(@"_marks") == 0, "with nothing selected it is all of the screen, in its own light, but what was already");
+    tell(@{@"error": @"missing", @"tongue": @"fr"});
+    tell(@{@"done": @YES});
+    expect([foot() containsString:@"French"] && [foot() containsString:@"W"], "where the Mac does not know the language it says so, and offers the web");
+    expect(!heard(VLAD_CIRCLE, &a, &b), "and until then nothing has left the Mac");
+    type(@"w", 13, 0);
+    expect(over() && heard(VLAD_CIRCLE, &a, &b) && a == VLAD_CIRCLE_BACK && sent(b).length, "where only W sends it");
+    begin(light);
+    type(@"t", 17, 0);
+    void (^late)(NSDictionary *) = tell;
+    vlad_circle_end();
+    late(@{@"at": @0, @"text": @"tarde"});
+    expect(over() && !heard(VLAD_CIRCLE, &a, &b), "and what comes once it is closed is for nobody");
+    take();
+    expect(!kept_count && !vlad_circle_opened(), "none of it copies nor opens anything");
+    vlad_translate_pretend(nil);
+
+    NSString *tongue = NSProcessInfo.processInfo.environment[@"VLAD_TONGUE"];
+    if (!tongue) {
+        printf("--   VLAD_TONGUE is not set: the languages were not checked\n");
+        return;
+    }
+    __block NSMutableDictionary<NSNumber *, NSString *> *got = [NSMutableDictionary dictionary];
+    __block NSString *from, *wrong;
+    __block BOOL ended = NO;
+    NSTask *(^ask)(NSArray *, BOOL) = ^NSTask *(NSArray *texts, BOOL spanish) {
+        [got removeAllObjects];
+        from = wrong = nil, ended = NO;
+        NSTask *task = vlad_translate(tongue, texts, spanish, ^(NSDictionary *told) {
+            if (!told) ended = YES;
+            if (told[@"at"]) got[told[@"at"]] = [told[@"text"] lowercaseString];
+            from = told[@"from"] ?: from, wrong = told[@"error"] ?: wrong;
+        });
+        wait_for(60, ^BOOL { return ended; });
+        return task;
+    };
+    ask(@[@"You have three unread messages from your sister.", @"Nos vemos mañana en la oficina.", @"Cancel"], YES);
+    if ([wrong isEqualToString:@"missing"]) {
+        printf("--   English and Spanish are not on this Mac: left out\n");
+        return;
+    }
+    expect(ended && [from isEqualToString:@"en"] && [got[@0] containsString:@"mensajes"] && [got[@2] hasPrefix:@"cancel"] && !got[@1], "in Spanish, what is in English is put into it, and what was in it stays");
+    ask(@[@"Nos vemos mañana en la oficina."], YES);
+    expect(ended && [from isEqualToString:@"es"] && [got[@0] containsString:@"tomorrow"], "and if all of it was, it goes to English");
 }
 
 static void linking(void) {
@@ -576,7 +680,7 @@ static void areas(void) {
     begin(light);
     drag(NSMakePoint(90, 130), NSMakePoint(700, 260));
     expect([taken() hasPrefix:@"The smallest bat"] && [taken() hasSuffix:@"hedges."] && vlad_circle_card(), "a drag from outside any word takes what is inside its rectangle");
-    expect(button(@"Copy").leads && button(@"Search the Web") && button(@"Translate on the Web") && button(@"Copy Image"), "and offers the picture of it as well");
+    expect(button(@"Copy").leads && button(@"Search the Web") && button(@"Translate") && button(@"Copy Image"), "and offers the picture of it as well");
     drag(NSMakePoint(PICTURE.origin.x, PICTURE.origin.y), NSMakePoint(NSMaxX(PICTURE), NSMaxY(PICTURE)));
     expect(!written() && [noted() isEqualToString:@"There's no text in there"] && button(@"Copy Image").leads && !button(@"Copy") && !button(@"Search the Web"), "where there is no text it says so, and offers the picture");
     take();
@@ -654,7 +758,7 @@ static void voices(void) {
         expect(view.accessibilityLabel.length > 20 && [view.window.title isEqualToString:spanish ? @"Leer la pantalla" : @"Read the Screen"], spanish ? "in Spanish too" : "what can be done is said aloud");
         NSPoint link = over_word(@"https://vlad.example/bats");
         drag(NSMakePoint(link.x - 250, link.y - 8), NSMakePoint(link.x + 150, link.y + 8));
-        NSArray *want = spanish ? @[@"Abrir enlace, vlad.example", @"Copiar", @"Buscar en la web", @"Traducir en la web", @"Copiar imagen"] : @[@"Open Link, vlad.example", @"Copy", @"Search the Web", @"Translate on the Web", @"Copy Image"];
+        NSArray *want = spanish ? @[@"Abrir enlace, vlad.example", @"Copiar", @"Buscar en la web", @"Traducir", @"Copiar imagen"] : @[@"Open Link, vlad.example", @"Copy", @"Search the Web", @"Translate", @"Copy Image"];
         NSMutableArray *got = [NSMutableArray array];
         BOOL whole = YES, drawn = YES, keyed = YES;
         for (NSView *one in vlad_circle_card().contentView.subviews) {
@@ -1172,6 +1276,17 @@ static void pictures(NSString *folder) {
             picture(folder, called(@"code"));
             drag(NSMakePoint(80, 320), NSMakePoint(600, 620));
             picture(folder, called(@"area"));
+            NSString *tongue = NSProcessInfo.processInfo.environment[@"VLAD_TONGUE"];
+            if (!tongue || !spanish) continue;
+            __block BOOL done = NO;
+            vlad_translate_pretend(^NSTask *(NSArray<NSString *> *texts, void (^line)(NSDictionary *)) {
+                vlad_translate_pretend(nil);
+                return vlad_translate(tongue, texts, YES, ^(NSDictionary *told) { line(told); done = done || !told; });
+            });
+            begin(still);
+            type(@"t", 17, 0);
+            wait_for(60, ^BOOL { return done; });
+            picture(folder, called(@"translated"));
         }
         begin(mail);
         drag(over_word(@"thanks"), over_word(@"figures"));
@@ -1217,6 +1332,8 @@ int main(void) {
         columns();
         by_the_pointer();
         selecting();
+        piecing();
+        translating();
         linking();
         areas();
         hurrying();

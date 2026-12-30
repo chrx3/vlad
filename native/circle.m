@@ -2,8 +2,9 @@
 // line of light goes over it, and then its text is selected as on a page, with a
 // card beside what is selected that says what can be done with it. The picture
 // is taken before there is anything of Vlad's on the screen: what is seen is what
-// is read. Nothing leaves the Mac but the text, and only on Search or Translate:
-// see circle.blood. Its words are put in order in page.m.
+// is read. It is put into another language in its place, also on this Mac (see
+// translate.m). Nothing leaves it but the text, and only on Search, or on the web
+// where the Mac does not know the language: see circle.blood. Its words are put in order in page.m.
 #import "vlad.h"
 #import <NaturalLanguage/NaturalLanguage.h>
 #import <QuartzCore/QuartzCore.h>
@@ -334,6 +335,8 @@ enum { DO_COPY = 1, DO_SEARCH, DO_TRANSLATE, DO_IMAGE, DO_OPEN };
 @property (nonatomic, readonly) VladCardState state;
 /// What it is about is a rectangle of the screen, and can be copied as a picture.
 @property BOOL area;
+/// What it is about is in another language already: the button takes it back.
+@property BOOL back;
 @property (weak) VladCircle *from;
 /// What is selected of its text, or all of it.
 @property (readonly) NSString *chosen;
@@ -359,6 +362,9 @@ enum { DO_COPY = 1, DO_SEARCH, DO_TRANSLATE, DO_IMAGE, DO_OPEN };
 - (void)put_away;
 - (void)all;
 - (void)does:(NSInteger)what;
+/// Into another language in its place, what is selected or all of it; and back.
+- (void)translate;
+- (void)translate_soon;
 @end
 
 static NSMutableArray<VladAside *> *circle_panels;
@@ -366,6 +372,8 @@ static VladCircleCard *circle_card;
 // What comes late for one that is over finds another number.
 static _Atomic NSInteger circle_turn;
 static NSString *circle_sent;
+// What is being put into another language: it stops if all this goes.
+static NSMutableArray<NSTask *> *circle_tasks;
 static NSWindow *circle_before;
 static NSArray *circle_watch;
 // How many screens have no picture yet.
@@ -464,7 +472,7 @@ static NSHashTable<VladCircle *> *circle_later;
         [self button:DO_OPEN symbol:@"safari" words:vlad_say(@"Open Link", @"Abrir enlace") cap:@"O"],
         [self button:DO_COPY symbol:@"doc.on.doc" words:vlad_say(@"Copy", @"Copiar") cap:@"⏎"],
         [self button:DO_SEARCH symbol:@"magnifyingglass" words:vlad_say(@"Search the Web", @"Buscar en la web") cap:@"S"],
-        [self button:DO_TRANSLATE symbol:@"translate" words:vlad_say(@"Translate on the Web", @"Traducir en la web") cap:@"T"],
+        [self button:DO_TRANSLATE symbol:@"translate" words:vlad_say(@"Translate", @"Traducir") cap:@"T"],
         [self button:DO_IMAGE symbol:@"photo" words:vlad_say(@"Copy Image", @"Copiar imagen") cap:@"I"],
     ];
     self.contentView = _root;
@@ -510,6 +518,10 @@ static NSHashTable<VladCircle *> *circle_later;
         one.leads = opens || (lone ? image : one.tag == DO_COPY && !link);
         if (opens) one.after = link ? vlad_host_of(link) : nil;
         if (image) one.cap = lone ? @"⏎" : @"I";
+        if (one.tag == DO_TRANSLATE) {
+            one.words = self.back ? vlad_say(@"See the Original", @"Ver el original") : vlad_say(@"Translate", @"Traducir");
+            one.symbol = self.back ? @"arrow.uturn.backward" : @"translate";
+        }
         one.needsDisplay = YES;
         if (one.hidden) continue;
         if (opens || lone) {
@@ -638,6 +650,13 @@ static CGPathRef circle_boxes(NSArray<NSValue *> *places, CGFloat wider, CGFloat
     CFTimeInterval _began;
     // What is by the pointer is lit as soon as it is read.
     BOOL _soon;
+    // What there is in another language, what is on its way, and whether it shows.
+    NSMutableArray<VladPhrase *> *_pieces;
+    NSMutableDictionary<NSNumber *, CALayer *> *_coming;
+    CALayer *_other;
+    BOOL _shows, _whole, _wants, _back;
+    int _asked;
+    NSString *_tongue, *_refused;
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -656,7 +675,10 @@ static CGPathRef circle_boxes(NSArray<NSValue *> *places, CGFloat wider, CGFloat
     _dyed = [CAShapeLayer layer];
     _frame = [CAShapeLayer layer];
     _light = [CALayer layer];
-    for (CALayer *l in @[_picture, _dim, _marks, _dyed, _frame, _light]) {
+    _other = [CALayer layer];
+    _pieces = [NSMutableArray array];
+    _coming = [NSMutableDictionary dictionary];
+    for (CALayer *l in @[_picture, _dim, _marks, _other, _dyed, _frame, _light]) {
         l.frame = self.bounds;
         l.contentsScale = scale;
         l.contentsGravity = kCAGravityResize;
@@ -677,14 +699,14 @@ static CGPathRef circle_boxes(NSArray<NSValue *> *places, CGFloat wider, CGFloat
         options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingCursorUpdate | NSTrackingActiveAlways | NSTrackingInVisibleRect owner:self userInfo:nil]];
     self.accessibilityElement = YES;
     self.accessibilityRole = NSAccessibilityGroupRole;
-    self.accessibilityLabel = vlad_say(@"Read the Screen. Command A selects all its text, Escape closes", @"Leer la pantalla. Comando A selecciona todo su texto, Escape cierra");
+    self.accessibilityLabel = vlad_say(@"Read the Screen. Command A selects all its text, T translates it, Escape closes", @"Leer la pantalla. Comando A selecciona todo su texto, T lo traduce, Escape cierra");
     return self;
 }
 - (void)dealloc { CGImageRelease(_still); }
 
 - (NSString *)said {
-    return vlad_say(@"Drag over the text to select it  ·  Elsewhere, for an area  ·  Hold on something to lift it  ·  Esc: close",
-        @"Arrastra sobre el texto para seleccionarlo  ·  Fuera de él, un área  ·  Mantén presionado algo para recortarlo  ·  Esc: cerrar");
+    return vlad_say(@"Drag over the text to select it  ·  T: translate  ·  Elsewhere, for an area  ·  Hold on something to lift it  ·  Esc: close",
+        @"Arrastra sobre el texto para seleccionarlo  ·  T: traducir  ·  Fuera de él, un área  ·  Mantén presionado algo para recortarlo  ·  Esc: cerrar");
 }
 - (void)hint:(NSString *)said {
     [self unhint];
@@ -880,6 +902,10 @@ static dispatch_queue_t circle_line(void) {
     }
     if (!_read) return;
     [self end_sweep];
+    if (_wants) {
+        _wants = NO;
+        [self translate];
+    }
     if (circle_first == self) {
         for (VladCircle *one in circle_later.allObjects) [one read];
         [circle_later removeAllObjects];
@@ -997,6 +1023,16 @@ static dispatch_queue_t circle_line(void) {
         case SEL_AREA: _chosen = [[_page within:_area] arrayByAddingObjectsFromArray:[_page codesWithin:_area]]; break;
         case SEL_CODE: _chosen = @[_from]; break;
     }
+    // Of what is in another language, each piece goes whole: its words are others.
+    if (_shows && _sel != SEL_NONE) {
+        NSMutableArray<VladSpot *> *all = [NSMutableArray arrayWithArray:_chosen];
+        for (VladPhrase *one in _pieces) {
+            if (!one.other || ![one.words firstObjectCommonWithArray:_chosen]) continue;
+            for (VladSpot *word in one.words) if (![all containsObject:word]) [all addObject:word];
+        }
+        [all sortUsingComparator:^(VladSpot *a, VladSpot *b) { return [@([self->_page.words indexOfObjectIdenticalTo:a]) compare:@([self->_page.words indexOfObjectIdenticalTo:b])]; }];
+        _chosen = all;
+    }
     _around = _sel == SEL_AREA ? _area : NSZeroRect;
     if (_sel != SEL_AREA) for (VladSpot *one in _chosen) _around = NSUnionRect(_around, one.at);
     CGPathRef boxes = circle_boxes(circle_runs(_chosen), 3, 2, 4);
@@ -1017,14 +1053,16 @@ static dispatch_queue_t circle_line(void) {
         _told = nil;
         return;
     }
-    NSString *said = vlad_page_text(_chosen);
+    BOOL back = NO;
+    NSString *said = [self saying:&back];
     NSURL *link;
     for (VladSpot *one in _chosen) if (!link) link = one.link;
     if (!link) link = vlad_link_in(said);
     VladCardState state = said.length ? CARD_TEXT : !_read ? CARD_READING : _failed ? CARD_UNREADABLE : CARD_NOTHING;
-    NSString *told = [NSString stringWithFormat:@"%d %@ %@", state, said, link.absoluteString];
+    NSString *told = [NSString stringWithFormat:@"%d %d %@ %@", state, back, said, link.absoluteString];
     if (circle_card && [told isEqualToString:_told]) return;
     _told = told;
+    _back = back;
     [self show:state text:said link:link];
     if (state != CARD_READING) return;
     NSInteger turn = circle_turn;
@@ -1073,6 +1111,8 @@ static dispatch_queue_t circle_line(void) {
     NSString *key = e.charactersIgnoringModifiers.lowercaseString;
     if (e.keyCode == 53 || (held && ([key isEqualToString:@"w"] || [key isEqualToString:@"q"] || [key isEqualToString:@"."]))) vlad_circle_end();
     else if (held && [key isEqualToString:@"a"]) [self all];
+    else if (!held && ([key isEqualToString:@"t"] || e.keyCode == 17)) [self translate];
+    else if (!held && _refused && ([key isEqualToString:@"w"] || e.keyCode == 13)) [self to_the_web];
 }
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
     // Neither ⌘W nor ⌘Q are for what is behind.
@@ -1186,6 +1226,7 @@ static dispatch_queue_t circle_line(void) {
     BOOL fresh = !card;
     if (fresh) circle_card = card = [[VladCircleCard alloc] initFrom:self];
     card.area = _sel == SEL_AREA;
+    card.back = _back;
     [card show:state text:text link:link];
     // Copied as soon as it was read: it is over.
     if (circle_card != card) return;
@@ -1247,6 +1288,10 @@ static dispatch_queue_t circle_line(void) {
         return;
     }
     if (what == DO_OPEN ? !link : !text.length) return;
+    if (what == DO_TRANSLATE) {
+        [self translate];
+        return;
+    }
     vlad_circle_end();
     if (what == DO_OPEN) {
         vlad_circle_open(link);
@@ -1254,8 +1299,193 @@ static dispatch_queue_t circle_line(void) {
         vlad_keep_text(text, vlad_changes());
         vlad_tell(VLAD_SHOT, VLAD_SHOT_DONE, 0);
     } else {
-        vlad_circle_send(text, what == DO_TRANSLATE);
+        vlad_circle_send(text, NO);
     }
+}
+
+// ---- in another language ----
+
+// What is selected, as it is read now. "back" if some of it is in another language.
+- (NSString *)saying:(BOOL *)back {
+    if (!_shows) return vlad_page_text(_chosen);
+    NSMutableArray<VladSpot *> *plain = [NSMutableArray array];
+    NSMutableString *all = [NSMutableString string];
+    VladPhrase *last = nil;
+    void (^flush)(void) = ^{
+        if (plain.count) [all appendFormat:@"%@%@", all.length ? @"\n" : @"", vlad_page_text(plain)];
+        [plain removeAllObjects];
+    };
+    for (VladSpot *word in _chosen) {
+        VladPhrase *in = nil;
+        for (VladPhrase *one in _pieces) if (one.other && [one.words indexOfObjectIdenticalTo:word] != NSNotFound) in = one;
+        if (!in) [plain addObject:word];
+        else if (in != last) flush(), [all appendFormat:@"%@%@", all.length ? @"\n" : @"", in.other], *back = YES;
+        last = in;
+    }
+    flush();
+    return all;
+}
+
+// What of the screen shows: that of the other language, or that there was.
+- (void)turn:(BOOL)shows {
+    _shows = shows;
+    [self in:0.22 do:^{
+        self->_other.opacity = shows ? 1 : 0;
+        // All of it is read as the page it is, with its own light.
+        BOOL page = shows && self->_whole;
+        self->_dim.opacity = page ? 0 : 1;
+        self->_marks.opacity = page ? 0 : 1;
+    }];
+}
+
+- (void)tell_tongue {
+    if (circle_card) return;
+    NSString *of = _tongue ? [[NSLocale localeWithLocaleIdentifier:vlad_in_spanish() ? @"es" : @"en"] localizedStringForLanguageCode:_tongue] : nil;
+    if (_refused) {
+        [self hint:[NSString stringWithFormat:vlad_say(@"This Mac can't translate %@  ·  W: on the web  ·  Esc: close", @"Este Mac no puede traducir %@  ·  W: en la web  ·  Esc: cerrar"), of ?: vlad_say(@"this", @"esto")]];
+    } else if (_asked) {
+        [self hint:vlad_say(@"Translating on this Mac…  ·  Esc: close", @"Traduciendo en este Mac…  ·  Esc: cerrar")];
+    } else if (!_shows) {
+        [self hint:vlad_say(@"The original  ·  T: translated  ·  Esc: close", @"El original  ·  T: traducido  ·  Esc: cerrar")];
+    } else {
+        [self hint:of ? [NSString stringWithFormat:vlad_say(@"Translated from %@ on this Mac  ·  T: the original  ·  ⌘A: select all  ·  Esc: close", @"Traducido del %@ en este Mac  ·  T: el original  ·  ⌘A: seleccionar todo  ·  Esc: cerrar"), of]
+            : vlad_say(@"Nothing here to translate  ·  Esc: close", @"Aquí no hay nada que traducir  ·  Esc: cerrar")];
+    }
+}
+
+- (void)to_the_web {
+    NSString *text = _refused;
+    vlad_circle_end();
+    vlad_circle_send(text, YES);
+}
+
+- (void)translate {
+    if (!circle_panels || !_still) return;
+    if (!_read) {
+        _wants = YES;
+        [self hint:vlad_say(@"Translating as soon as it is read…  ·  Esc: close", @"Se traduce apenas termine de leer…  ·  Esc: cerrar")];
+        return;
+    }
+    NSArray<VladSpot *> *chosen = _chosen;
+    BOOL all = !chosen.count;
+    NSMutableArray<VladPhrase *> *fresh = [NSMutableArray array];
+    for (VladPhrase *one in vlad_pieces(_page.words)) {
+        if (!all && ![one.words firstObjectCommonWithArray:chosen]) continue;
+        BOOL had = NO;
+        for (VladPhrase *other in _pieces) had = had || other.words.firstObject == one.words.firstObject;
+        if (!had) [fresh addObject:one];
+    }
+    [circle_card orderOut:nil];
+    circle_card = nil;
+    _told = nil;
+    [self put_away];
+    if (!circle_unseen) [self.window makeKeyWindow];
+    // It is all there: seen, or taken back.
+    if (!fresh.count) {
+        [self turn:_pieces.count ? !_shows : NO];
+        [self tell_tongue];
+        return;
+    }
+    _whole = _whole || all;
+    _refused = nil;
+    [self turn:YES];
+    // What is by the pointer goes first.
+    NSPoint from = circle_unseen ? NSMakePoint(0, MAX(0, self.near)) : [self convertPoint:[self.window convertPointFromScreen:NSEvent.mouseLocation] fromView:nil];
+    double (^off)(VladPhrase *) = ^double(VladPhrase *one) {
+        return hypot(MAX(0, MAX(NSMinX(one.at) - from.x, from.x - NSMaxX(one.at))) / 3, MAX(0, MAX(NSMinY(one.at) - from.y, from.y - NSMaxY(one.at))));
+    };
+    [fresh sortWithOptions:NSSortStable usingComparator:^(VladPhrase *a, VladPhrase *b) { return [@(off(a)) compare:@(off(b))]; }];
+    [_pieces addObjectsFromArray:fresh];
+    for (VladPhrase *one in fresh) [self wait_for:one];
+    _asked++;
+    [self tell_tongue];
+    __weak VladCircle *me = self;
+    NSInteger turn = circle_turn;
+    __block BOOL over = NO;
+    NSTask *task = vlad_translate(vlad_translate_tongue(), [fresh valueForKey:@"text"], vlad_in_spanish(), ^(NSDictionary *told) {
+        VladCircle *it = me;
+        if (!it || over || turn != circle_turn) return;
+        NSNumber *at = [told isKindOfClass:NSDictionary.class] ? told[@"at"] : nil;
+        if (told[@"from"]) it->_tongue = told[@"from"];
+        if (at && at.unsignedIntegerValue < fresh.count && [told[@"text"] isKindOfClass:NSString.class]) [it put:fresh[at.unsignedIntegerValue] as:told[@"text"]];
+        if (told[@"error"]) {
+            if (told[@"tongue"]) it->_tongue = told[@"tongue"];
+            it->_refused = [[fresh valueForKey:@"text"] componentsJoinedByString:@"\n"];
+        }
+        if (told && !told[@"done"]) return;
+        over = YES;
+        [it came:fresh];
+    });
+    if (task) [circle_tasks addObject:task];
+    else if (!over && !circle_unseen) {
+        _refused = [[fresh valueForKey:@"text"] componentsJoinedByString:@"\n"];
+        [self came:fresh];
+    }
+}
+
+- (void)translate_soon { _wants = YES; }
+
+// It is on its way: a light in the colour of Appearance over it, that breathes.
+- (void)wait_for:(VladPhrase *)one {
+    CALayer *veil = [CALayer layer];
+    [self in:0 do:^{
+        veil.frame = NSInsetRect(one.at, -3, -2);
+        veil.cornerRadius = 4;
+        veil.backgroundColor = circle_ink(circle_sharp() ? 0.45 : 0.28).CGColor;
+        [self->_other addSublayer:veil];
+    }];
+    if (!circle_still()) {
+        CABasicAnimation *breathes = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        breathes.fromValue = @1;
+        breathes.toValue = @0.35;
+        breathes.duration = 0.7;
+        breathes.autoreverses = YES;
+        breathes.repeatCount = HUGE_VALF;
+        breathes.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [veil addAnimation:breathes forKey:@"breathes"];
+    }
+    _coming[@((uintptr_t)one)] = veil;
+}
+- (void)no_longer:(VladPhrase *)one {
+    CALayer *veil = _coming[@((uintptr_t)one)];
+    [_coming removeObjectForKey:@((uintptr_t)one)];
+    [veil removeAllAnimations];
+    [self in:0.2 do:^{ veil.opacity = 0; }];
+    circle_after(0.25, ^{ [veil removeFromSuperlayer]; });
+}
+
+- (void)put:(VladPhrase *)one as:(NSString *)text {
+    if (one.other || !text.length) return;
+    one.other = text;
+    vlad_piece_look(one, _still, self.bounds.size);
+    CALayer *layer = vlad_piece_layer(one, _scale);
+    [self in:0 do:^{ [self->_other addSublayer:layer]; }];
+    if (!circle_still()) {
+        CABasicAnimation *comes = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        comes.fromValue = @0;
+        comes.duration = 0.2;
+        [layer addAnimation:comes forKey:@"comes"];
+    }
+    [self no_longer:one];
+}
+
+// All there was to come has. What did not was in the right language already.
+- (void)came:(NSArray<VladPhrase *> *)fresh {
+    _asked--;
+    BOOL some = NO;
+    for (VladPhrase *one in fresh) if (!one.other) [self no_longer:one];
+    for (VladPhrase *one in _pieces) some = some || one.other;
+    if (_refused) [_pieces filterUsingPredicate:[NSPredicate predicateWithFormat:@"other != nil"]];
+    if (!some) {
+        _tongue = _refused ? _tongue : nil;
+        _whole = NO;
+        [self turn:NO];
+        _shows = !_refused;
+    }
+    [self tell_tongue];
+    if (circle_unseen) return;
+    NSAccessibilityPostNotificationWithUserInfo(self.window, NSAccessibilityAnnouncementRequestedNotification,
+        @{NSAccessibilityAnnouncementKey: some ? vlad_say(@"Translated", @"Traducido") : vlad_say(@"Not translated", @"Sin traducir"), NSAccessibilityPriorityKey: @(NSAccessibilityPriorityMedium)});
 }
 @end
 
@@ -1298,6 +1528,8 @@ void vlad_circle_end(void) {
     // already, and goes when that is let go.
     if (!circle_panels || vlad_lift_carrying()) return;
     circle_turn++;
+    for (NSTask *one in circle_tasks) if (one.running) [one terminate];
+    circle_tasks = nil;
     NSMutableArray<VladAside *> *gone = circle_panels;
     if (circle_card) [gone addObject:circle_card];
     circle_panels = nil;
@@ -1397,6 +1629,14 @@ static void circle_alone(NSArray *panels, CFTimeInterval began, void (^then)(voi
     circle_after(0.05, ^{ if (panels == circle_panels) then(); });
 }
 
+// The same, all of it in another language as soon as it is read.
+uint64_t vlad_circle_translate(void) {
+    if (circle_panels) return 0;
+    uint64_t opened = vlad_circle();
+    [circle_first translate_soon];
+    return opened;
+}
+
 uint64_t vlad_circle(void) {
     if (circle_panels) {
         // Nothing can be in the hand with the button up.
@@ -1430,6 +1670,7 @@ uint64_t vlad_circle(void) {
     first.near = NSMaxY(first.window.frame) - NSEvent.mouseLocation.y;
     circle_first = first;
     circle_later = [NSHashTable weakObjectsHashTable];
+    circle_tasks = [NSMutableArray array];
     NSArray *mine = circle_panels;
     // The island gives the keyboard back as it closes, and Esc is needed here.
     for (NSNumber *t in @[@0.25, @0.6]) {
@@ -1468,6 +1709,7 @@ NSView *vlad_circle_unseen(CGImageRef still, NSSize size, CGFloat top) {
     vlad_circle_end();
     circle_unseen = YES;
     circle_panels = [NSMutableArray array];
+    circle_tasks = [NSMutableArray array];
     VladCircle *view = circle_on((NSRect){NSZeroPoint, size}, 2, top);
     if (still) [view showStill:still];
     return view;

@@ -3,7 +3,7 @@ namespace vlad
 // Read the screen: the addresses the text that was selected goes to. Reading,
 // selecting and the card are in native/circle.m, and the buttons under a picture
 // of the screen in native/shot_more.m. Only this text leaves the Mac, never the
-// picture, and only when Search or Translate is pressed.
+// picture, and only when Search is pressed, or Translate on the Web.
 
 /// What was asked for, as in native/vlad.h. BACK translates what is already in
 /// the language of the interface into the other one.
@@ -54,8 +54,8 @@ fn ends_sentence(line: str) -> bool {
 /// Everything in one line, as it would be typed.
 fn in_a_line(text: str) -> str { unwrapped(text).replace("\n", " ").replace("\t", " ") }
 
-/// The page that translates a text. The system can do it on the Mac, but only for
-/// apps in Swift, so the button says that this goes to the web.
+/// The page that translates a text: for what hangs from the notch, and where the Mac
+/// does not know the language (see native/translate.swift).
 pub fn translate_address(text: str, to: Tongue) -> str {
     let code = say(to, "en", "es")
     "https://translate.google.com/?sl=auto&tl=${code}&op=translate&text=${web_escaped(kept_to(unwrapped(text), TRANSLATE_MOST))}"
