@@ -45,6 +45,9 @@ clang -fobjc-arc -Inative tools/check_place.m native/*.m -o "$work/place" $frame
 # The parts of a window, for a picture of one: one drawn there, and no picture.
 clang -fobjc-arc -Inative tools/check_parts.m native/*.m -o "$work/parts" $frameworks -framework Metal
 "$work/parts"
+# A page longer than the screen, made there: nothing is taken nor scrolled here.
+clang -fobjc-arc -Inative tools/check_long.m native/*.m -o "$work/long" $frameworks -framework Metal
+VLAD_HOME="$work/longer" VLAD_BOARD="vlad-check-long-$$" "$work/long"
 # Quitting apps: made up ones, and two tiny ones of its own.
 clang -fobjc-arc -Inative tools/check_quit.m native/*.m -o "$work/quit" $frameworks
 mkdir "$work/quitting"

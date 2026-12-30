@@ -130,7 +130,7 @@ test "the shortcut and the launcher take pictures, and the panel is left as it w
     send(mut s, Msg.Shoot)
     assert s.orders.len() == 1u64 && s.orders[0u64] is .Shoot && !s.want_open
     let names = [d.code.clone() for d in deeds(Tongue.English)]
-    for code in [RUN_AREA, RUN_WORDS, RUN_SCREEN] { assert names.contains(code) }
+    for code in [RUN_AREA, RUN_LONG, RUN_WORDS, RUN_SCREEN] { assert names.contains(code) }
 }
 
 test "the camera of the panel closes it and takes the picture, and never lands on another control" {

@@ -199,7 +199,9 @@ static void turning(void) {
     check(fabs(breadth(v) - small) <= 1, "what holds it does not blink as one goes over it");
     vlad_sheet_pretend(1, -1);
     side = 100;
+    NSPoint was = NSEvent.mouseLocation;
     move(v);
+    if (fabs(breadth(v) - 100) > 1) printf("     %.1f wide, the pointer from %.0f,%.0f to %.0f,%.0f, on it %d\n", breadth(v), was.x, was.y, NSEvent.mouseLocation.x, NSEvent.mouseLocation.y, under() == v);
     check(fabs(breadth(v) - 100) <= 1, "with Reduce Motion it is simply there");
     vlad_sheet_pretend(-1, -1);
     vlad_pick_end();
@@ -221,7 +223,10 @@ static void choosing(void) {
     for (NSScreen *s in NSScreen.screens) if (NSPointInRect(NSEvent.mouseLocation, s.frame)) all = s.frame;
     BOOL (^near)(CGFloat) = ^BOOL(CGFloat side) {
         NSPoint p = NSEvent.mouseLocation;
-        NSRect want = NSIntersectionRect(NSMakeRect(p.x - side / 2, p.y - side / 2, side, side), all);
+        // One by the edge of a screen goes on in the next one.
+        NSRect every = NSZeroRect;
+        for (NSScreen *s in NSScreen.screens) every = NSUnionRect(every, s.frame);
+        NSRect want = NSIntersectionRect(NSMakeRect(p.x - side / 2, p.y - side / 2, side, side), every);
         return fabs(NSWidth(want) - NSWidth(got)) <= 2 && fabs(NSHeight(want) - NSHeight(got)) <= 2;
     };
     NSView *v = start();
@@ -256,6 +261,12 @@ static void choosing(void) {
     [v mouseDragged:mouse(NSEventTypeLeftMouseDragged, v, dx, dy)];
     [v mouseUp:mouse(NSEventTypeLeftMouseUp, v, dx, dy)];
     check(times == 1 && !got_window && fabs(NSWidth(got) - 90) <= 1 && fabs(NSHeight(got) - 60) <= 1, "dragging takes the area dragged, as ever");
+    check(!vlad_picked_long(), "and only what is seen of it");
+    v = start();
+    [v mouseDown:mouse(NSEventTypeLeftMouseDown, v, 0, 0)];
+    NSPoint where = [v.window convertPointFromScreen:NSEvent.mouseLocation];
+    [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:where modifierFlags:NSEventModifierFlagShift timestamp:0 windowNumber:v.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
+    check(times == 1 && vlad_picked_long(), "with Shift, all it scrolls");
     // From one screen into the next one, wherever it is.
     NSScreen *next = nil;
     for (NSScreen *s in NSScreen.screens) if (!NSEqualRects(s.frame, all) && !next) next = s;

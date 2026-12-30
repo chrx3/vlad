@@ -89,7 +89,7 @@ test "an ordinary query and an empty field show nothing of processes" {
     }
     let d = launched(0u64)
     proc_heard(mut d, proc_some())
-    assert proc_names(d.s).is_empty() && d.s.mac.rows.len() == 3u64 + 4u64 + 13u64 && proc_wanted(d.s) is .None
+    assert proc_names(d.s).is_empty() && d.s.mac.rows.len() == 3u64 + 4u64 + 14u64 && proc_wanted(d.s) is .None
     types(mut d, "safari")
     assert proc_wanted(d.s) is .None
 }

@@ -27,6 +27,7 @@ pub const RUN_DARK: str = "dark"
 /// Pictures of the screen, as in native/shot.m.
 pub const RUN_AREA: str = "area"
 pub const RUN_WORDS: str = "words"
+pub const RUN_LONG: str = "long"
 pub const RUN_SCREEN: str = "screen"
 /// As in native/circle.m and native/colour.m.
 pub const RUN_CIRCLE: str = "circle"
@@ -173,6 +174,7 @@ fn deeds(t: Tongue) -> Vec<Deed> {
     [
         Deed { code: RUN_COPIES, icon: "symbol:doc.on.clipboard", english: "Clipboard History", spanish: "Historial de copias", about: say(t, "Everything you have copied", "Todo lo que has copiado") }
         Deed { code: RUN_AREA, icon: "symbol:camera.viewfinder", english: "Take a Screenshot", spanish: "Capturar un área", about: say(t, "Click a section, or drag over an area", "Clic en una sección, o arrastra un área") }
+        Deed { code: RUN_LONG, icon: "symbol:arrow.down.doc", english: "Scrolling Screenshot", spanish: "Captura con desplazamiento", about: say(t, "All of a page, to its end", "Una página entera, hasta el final") }
         Deed { code: RUN_CIRCLE, icon: "symbol:doc.text.viewfinder", english: "Read the Screen", spanish: "Leer la pantalla", about: say(t, "Select any text on the screen", "Selecciona cualquier texto de la pantalla") }
         Deed { code: RUN_TRANSLATE, icon: "symbol:translate", english: "Translate the Screen", spanish: "Traducir la pantalla", about: say(t, "In its place, on this Mac", "En su sitio, en este Mac") }
         Deed { code: RUN_DICTATE, icon: "symbol:mic", english: "Dictate", spanish: "Dictar", about: say(t, "Writes what you say where you were typing", "Escribe lo que dices donde estabas escribiendo") }

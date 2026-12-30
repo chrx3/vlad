@@ -1039,8 +1039,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 
 ## 15. Pictures of the screen
 
-- An area or a window, all of it, or only the text of an area: three commands of
-  the launcher, and ⌃⌥S for the first. The system's own tool takes them.
+- An area or a window, all of it, what scrolls or only the text of an area: four
+  commands of the launcher, and ⌃⌥S for the first. The system's own tool takes them.
 - Under the crosshair the section of the window it is on lights up, and a click
   takes it. The wheel, or ↑ and ↓, go to what holds it, up to the whole window and
   then the screen, or to what it holds; where there is no window it is the screen.
@@ -1065,6 +1065,15 @@ checks the ones marked **[test]**; the rest are checked by looking.
   screens. It goes from one screen to another, and so does what lights up; one of
   them says its size. **[test]** The frame goes on the outside and the dye leaves before the picture
   is taken: neither is ever in it.
+- What scrolls is taken whole, to its end, with ⇧ and the click or the drag, or with
+  its command. It scrolls by itself if Accessibility is allowed, never asked for
+  here, and only with the pointer on it; if not, or besides, by hand. The pieces are
+  joined by what they look like, to the pixel; what stays still, as a bar on top or
+  at the foot, is there once. **[test]** (`tools/check_long.m`)
+- Meanwhile what there is shows small beside it, with how tall it is, and presses go
+  to the app behind. It ends by itself where nothing new comes, at 16,000 pixels, or
+  with ↩ or the shortcut; Esc gives up. The window is taken by itself: nothing over
+  it is in the picture. What flies is what was seen first. **[test]**
 - Taken, it flies to the notch of its screen, or to the middle of the top edge.
   The black comes out to meet it, runs into it and holds it, with only its lower
   edge in the colour of Vlad.

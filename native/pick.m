@@ -148,6 +148,8 @@ NSView *vlad_foot_hint(NSString *said, NSSize all) {
 static NSMutableArray<VladAside *> *pick_panels;
 static NSArray *pick_watch;
 static void (^pick_over)(NSRect r, uint32_t window);
+// "pick_tall": of what scrolls, all of it; "pick_shift" is for this time only.
+static BOOL pick_tall, pick_shift;
 static BOOL pick_windows, pick_dragging, pick_lent, pick_words;
 // How much larger or smaller than what is offered the wheel has asked for.
 static NSInteger pick_more;
@@ -174,6 +176,8 @@ static void pick_done(NSRect r, uint32_t window) {
 }
 
 BOOL vlad_picking(void) { return pick_panels != nil; }
+BOOL vlad_picked_long(void) { return pick_tall || pick_shift; }
+void vlad_pick_through(void) { for (VladAside *p in pick_panels) p.ignoresMouseEvents = YES; }
 
 void vlad_pick_end(void) {
     if (!pick_panels) return;
@@ -193,7 +197,7 @@ void vlad_pick_end(void) {
 }
 
 // The window under a point, and where it is, both from the bottom left.
-static uint32_t pick_window(NSPoint p, NSRect *frame, pid_t *pid) {
+uint32_t vlad_window_at(NSPoint p, NSRect *frame, pid_t *pid) {
     NSArray *all = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
     CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame);
     for (NSDictionary *w in all) {
@@ -305,6 +309,7 @@ static const CGFloat PICK_GRIP = 9;
     VladFrame *_frame;
     // What waits, until it is taken or something else is offered.
     void (^_waits)(void);
+    NSUInteger _waited;
     // From the bottom left of all the screens: what is dragged goes across them.
     NSPoint _from, _to;
     BOOL _held;
@@ -340,8 +345,10 @@ static const CGFloat PICK_GRIP = 9;
     // For its text, not for a picture: the hint says which of the two it is.
     if (pick_words) return pick_windows ? vlad_say(@"Click a window to copy its text  ·  Space: an area  ·  Esc: cancel", @"Clic en una ventana para copiar su texto  ·  Espacio: un área  ·  Esc: cancelar")
         : vlad_say(@"Click what lights up, or drag over text  ·  Scroll: more or less  ·  Space: a window  ·  Esc: cancel", @"Clic en lo que se ilumina, o arrastra sobre un texto  ·  Rueda: más o menos  ·  Espacio: una ventana  ·  Esc: cancelar");
+    if (pick_tall) return pick_windows ? vlad_say(@"Click a window to take all it scrolls  ·  Space: an area  ·  Esc: cancel", @"Clic en una ventana para tomar todo lo que se desplaza  ·  Espacio: un área  ·  Esc: cancelar")
+        : vlad_say(@"Click what scrolls, or drag over it: all of it is taken  ·  Scroll: more or less  ·  Esc: cancel", @"Clic en lo que se desplaza, o arrastra sobre ello: se toma entero  ·  Rueda: más o menos  ·  Esc: cancelar");
     return pick_windows ? vlad_say(@"Click a window  ·  Space: an area  ·  Esc: cancel", @"Clic en una ventana  ·  Espacio: un área  ·  Esc: cancelar")
-        : vlad_say(@"Click what lights up, or drag over an area  ·  Scroll: more or less  ·  Space: a window  ·  Esc: cancel", @"Clic en lo que se ilumina, o arrastra un área  ·  Rueda: más o menos  ·  Espacio: una ventana  ·  Esc: cancelar");
+        : vlad_say(@"Click what lights up, or drag over an area  ·  Scroll: more or less  ·  With ⇧: all it scrolls  ·  Space: a window  ·  Esc: cancel", @"Clic en lo que se ilumina, o arrastra un área  ·  Rueda: más o menos  ·  Con ⇧: todo lo que se desplaza  ·  Espacio: una ventana  ·  Esc: cancelar");
 }
 
 // What can be done, at the foot, until something is.
@@ -369,7 +376,7 @@ static const CGFloat PICK_GRIP = 9;
     NSRect at = NSZeroRect;
     pid_t pid = 0;
     NSPoint p = NSEvent.mouseLocation;
-    _window = NSPointInRect(p, self.window.frame) ? pick_window(p, &at, &pid) : 0;
+    _window = NSPointInRect(p, self.window.frame) ? vlad_window_at(p, &at, &pid) : 0;
     if (!_window) {
         [self clear];
         return;
@@ -395,7 +402,7 @@ static const CGFloat PICK_GRIP = 9;
         [self offered:parts of:window at:p];
         return;
     }
-    uint32_t window = pick_window(p, &at, &pid);
+    uint32_t window = vlad_window_at(p, &at, &pid);
     if (!window) {
         [self offered:@[] of:0 at:p];
         return;
@@ -434,7 +441,10 @@ static const CGFloat PICK_GRIP = 9;
         // Only the first one starts to count: the pointer goes on moving meanwhile.
         BOOL counts = _waits != nil;
         _waits = take;
-        if (!counts) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PICK_WAIT * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [mine waited]; });
+        if (!counts) {
+            NSUInteger one = ++_waited;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PICK_WAIT * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [mine waited:one]; });
+        }
     } else {
         take();
     }
@@ -442,8 +452,8 @@ static const CGFloat PICK_GRIP = 9;
     NSPoint now = NSEvent.mouseLocation;
     if (fabs(now.x - p.x) > 2 || fabs(now.y - p.y) > 2) [self offer];
 }
-- (void)waited {
-    if (_waits && pick_over && !pick_windows && !pick_dragging) _waits();
+- (void)waited:(NSUInteger)one {
+    if (one == _waited && _waits && pick_over && !pick_windows && !pick_dragging) _waits();
 }
 // On whole points, and on the screens there are.
 - (NSRect)cut:(NSRect)r { return NSIntersectionRect(NSIntegralRect(r), pick_all()); }
@@ -525,6 +535,7 @@ static const CGFloat PICK_GRIP = 9;
 }
 - (void)mouseUp:(NSEvent *)e {
     if (!pick_over) return;
+    pick_shift = !pick_words && (e.modifierFlags & NSEventModifierFlagShift);
     if (pick_windows) {
         if (!_window) return;
         pick_show(_around, NO, NO);
@@ -599,6 +610,8 @@ static NSArray *pick_watching(void) {
     ];
 }
 
+static BOOL pick_all_of_it;
+
 // Shows the crosshair in every screen. "over" gets what was chosen, from the
 // bottom left, and the number of the window if it is one; nothing if given up.
 // What was chosen stays framed until "vlad_pick_end". "words" if it is for the
@@ -607,7 +620,8 @@ void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window)) {
     vlad_pick_end();
     pick_over = over;
     pick_words = words;
-    pick_windows = pick_dragging = NO;
+    pick_windows = pick_dragging = pick_shift = NO;
+    pick_tall = pick_all_of_it;
     pick_more = 0;
     pick_wheel = 0;
     pick_panels = [NSMutableArray array];
@@ -640,4 +654,10 @@ void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window)) {
             if (pick_over && mine && [pick_panels containsObject:mine] && !vlad_is_aside(NSApp.keyWindow)) [mine makeKeyWindow];
         });
     }
+}
+
+void vlad_pick_long(void (^over)(NSRect r, uint32_t window)) {
+    pick_all_of_it = YES;
+    vlad_pick(NO, over);
+    pick_all_of_it = NO;
 }

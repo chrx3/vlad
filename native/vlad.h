@@ -263,6 +263,13 @@ BOOL vlad_is_aside(NSWindow *window);
 void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window));
 void vlad_pick_end(void);
 BOOL vlad_picking(void);
+/// To be taken as far down as it goes: asked for from the start, or with Shift.
+void vlad_pick_long(void (^over)(NSRect r, uint32_t window));
+BOOL vlad_picked_long(void);
+/// What was chosen stays framed, and all presses go to what is behind.
+void vlad_pick_through(void);
+/// The window of an app under a point, and where it is, both from the bottom left.
+uint32_t vlad_window_at(NSPoint p, NSRect *frame, pid_t *pid);
 /// For tools/check_parts.m: what is under a point, in the place of this Mac. It
 /// gives the window, its frame and its parts, inside out, from the bottom left.
 void vlad_pick_pretend(NSArray<NSValue *> *(^with)(NSPoint p, uint32_t *window, NSRect *frame));
@@ -281,6 +288,21 @@ BOOL vlad_parts_stays(CGRect lit, CGRect now, CGPoint p);
 - (instancetype)initWithImage:(CGImageRef)image size:(CGSize)size;
 - (NSArray<NSValue *> *)partsAt:(CGPoint)p;
 @end
+
+// long.m: a picture longer than the screen, of something that scrolls.
+@interface VladJoin : NSObject
+@property (readonly) size_t width, height;
+/// What was new each time, and at which row it goes: a later one covers what is under.
+@property (readonly) NSArray *strips;
+@property (readonly) NSArray<NSNumber *> *tops;
+@property (readonly) BOOL full;
+- (NSInteger)add:(CGImageRef)image;
+- (CGImageRef)image CF_RETURNS_RETAINED;
+@end
+BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloat scale));
+void vlad_long_end(BOOL keep);
+BOOL vlad_long_on(void);
+void vlad_long_pretend(CGImageRef (^take)(void), void (^scroll)(CGFloat by));
 
 // circle.m: "Read the Screen". Asked for again while it is on show, it goes.
 uint64_t vlad_circle(void);

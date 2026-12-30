@@ -131,10 +131,39 @@ static void shot_take(NSString *what, NSRect r, uint32_t window, NSInteger asked
     });
 }
 
+// As far down as it goes. What flies is what was seen first, and what is copied, all.
+static BOOL shot_long(NSRect r) {
+    vlad_pick_through();
+    return vlad_long(r, ^(CGImageRef whole, CGImageRef first, CGFloat scale) {
+        shot_busy = NO;
+        if (!whole) {
+            vlad_pick_end();
+            return;
+        }
+        uint64_t one = vlad_catch(first, r, YES);
+        shot_said(one ? VLAD_SHOT_HELD : VLAD_SHOT_DONE);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ if (!shot_busy) vlad_pick_end(); });
+        CGImageRetain(whole);
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSData *png = vlad_picture_png(whole, 72 * scale);
+            CGImageRelease(whole);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (png) vlad_catch_file(one, png, vlad_keep_shot(png));
+                else shot_said(VLAD_SHOT_FAILED);
+            });
+        });
+    });
+}
+
 // One at a time. 0 if it is not one of them or there is one under way.
 uint64_t vlad_shoot(NSString *what) {
-    BOOL whole = [what isEqualToString:@"screen"];
-    if (shot_busy || (!whole && ![what isEqualToString:@"area"] && ![what isEqualToString:@"words"])) return 0;
+    BOOL whole = [what isEqualToString:@"screen"], tall = [what isEqualToString:@"long"];
+    // The shortcut ends a long one, as it does others.
+    if (vlad_long_on()) {
+        vlad_long_end(YES);
+        return 1;
+    }
+    if (shot_busy || (!whole && !tall && ![what isEqualToString:@"area"] && ![what isEqualToString:@"words"])) return 0;
     if (!vlad_sees_screen()) {
         vlad_ask_screen();
         shot_said(VLAD_SHOT_NOT_ALLOWED);
@@ -160,14 +189,16 @@ uint64_t vlad_shoot(NSString *what) {
         take(frame, 0);
         return 1;
     }
-    vlad_pick([what isEqualToString:@"words"], ^(NSRect r, uint32_t window) {
-        // Given up: it says nothing.
+    void (^chosen)(NSRect, uint32_t) = ^(NSRect r, uint32_t window) {
+        // Given up: it says nothing. Where no window is there is nothing to scroll.
         if (!NSIsEmptyRect(r)) {
-            take(r, window);
+            if (!vlad_picked_long() || !shot_long(r)) take(r, window);
             return;
         }
         shot_busy = NO;
         vlad_pick_end();
-    });
+    };
+    if (tall) vlad_pick_long(chosen);
+    else vlad_pick([what isEqualToString:@"words"], chosen);
     return 1;
 }
