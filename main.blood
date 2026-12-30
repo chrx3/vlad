@@ -152,13 +152,13 @@ fn screen_at(x: f32, y: f32, want_notch: u64, fallback: Screen) -> Screen needs 
 }
 
 fn read_input(mut s: State) -> Input needs { Native } {
-    let p: [f32; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    let p: [f32; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     let _ = Native.pointer(mut p)
     let px = p[0u64]
     let py = p[1u64]
     s.calm = p[3u64] > 0.5
     s.plain = p[4u64] > 0.5
-    Input { px, py, down: p[2u64] > 0.5, screen: screen_at(px, py, 0u64, s.screen) }
+    Input { px, py, down: p[2u64] > 0.5, screen: screen_at(px, py, 0u64, s.screen), covered: p[5u64] > 0.5 }
 }
 
 fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {

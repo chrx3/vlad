@@ -1097,6 +1097,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   as a copy, a click opens the panel and its ✕ sends it in. Dropped somewhere,
   it is gone; let go of where nobody takes it, it hangs again. It gives way to
   the panel and to the next picture. **[test]**
+- There is one island: the pointer on what hangs is not on the closed island behind
+  it, which neither swells nor says the last copy until that goes. **[test]**
 - Beside the ✕ there is a pencil, which opens it in the editor (§18). While it is
   open those 6 s do not count, and then they start again. **[test]**
 - The camera at the top of the panel does the same as ⌃⌥S. Beside a notch it is

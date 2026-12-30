@@ -22,6 +22,8 @@ enum { MORE_WIDE = 234, MORE_TALL = 78, MORE_AIR = 6 };
 static const double STAYS = 6;
 // The pill, as in liquid.blood.
 enum { PILL_W = 70, PILL_H = 30, PILL_GAP = 6 };
+// Half of the closed island, with its shoulders and the air where it feels the pointer.
+enum { COVERS = 104 };
 
 static NSData *catch_png;
 static uint64_t catch_stamp, catch_last;
@@ -533,6 +535,14 @@ static VladCatch *catch_now;
     return NSMakeRect(_cx - NSMinX(shelf) - self.blackW, _top, self.blackW * 2, self.blackH - _top);
 }
 
+// Where the closed island is behind it, up to the top of the screen, from which a
+// pill is called. A small one does not hide all of the island.
+- (BOOL)covers:(NSPoint)p {
+    CGFloat half = MAX(self.blackW, COVERS);
+    NSRect all = _shelf.frame;
+    return _shelf && fabs(p.x - NSMidX(all)) <= half && p.y <= NSMaxY(all) && p.y >= NSMaxY(all) - self.blackH;
+}
+
 // Only what is seen of it takes the pointer.
 - (void)aim {
     if (_leaving || _dragging || _lifted) return;
@@ -761,6 +771,8 @@ void vlad_catch_file(uint64_t one, NSData *png, uint64_t stamp) {
     catch_stamp = stamp;
     [catch_now filed];
 }
+
+BOOL vlad_catch_over(NSPoint p) { return !vlad_is_open() && [catch_now covers:p]; }
 
 // Out of sight at once, as when another picture is about to be taken.
 void vlad_catch_off(void) { [catch_now gone]; }

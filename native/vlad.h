@@ -445,6 +445,9 @@ uint64_t vlad_catch(CGImageRef image, NSRect from, BOOL held);
 void vlad_catch_file(uint64_t one, NSData *png, uint64_t stamp);
 /// The most pixels it takes to fly, on its longest side.
 enum { VLAD_FLIES = 3000 };
+/// Whether a point of the screen is on the one that hangs, and so not on the closed
+/// island behind it.
+BOOL vlad_catch_over(NSPoint p);
 void vlad_catch_off(void);
 void vlad_catch_ready(void);
 id vlad_catch_unseen(CGImageRef image, NSRect from, NSSize screen, NSSize notch, VladRest rest);

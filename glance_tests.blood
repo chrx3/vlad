@@ -125,6 +125,20 @@ test "a picture that hangs from the notch is not told twice, and a click on it o
     assert s.want_open
 }
 
+test "under a picture that hangs the island neither swells nor tells, and does once it goes" {
+    let s = at_rest(notched(), 5u64)
+    let io = Input { px: s.screen.center_x, py: s.screen.top - 5.0, down: false, screen: s.screen, covered: true }
+    for _i in 0u64..200u64 { step(mut s, io, 0.0083) }
+    assert !s.hover && s.swell.x == 0.0 && s.glance.x == 0.0 && !animating(s)
+    io.covered = false
+    for _i in 0u64..200u64 { step(mut s, io, 0.0083) }
+    assert s.hover && s.swell.x > 0.9 && s.glance.x > 0.9
+    // One that comes while it is out sends it back in.
+    io.covered = true
+    for _i in 0u64..300u64 { step(mut s, io, 0.0083) }
+    assert !s.hover && s.swell.x < 0.02 && s.glance.x < 0.02
+}
+
 test "the shortcut and the launcher take pictures, and the panel is left as it was" {
     let s = at_rest(notched(), 5u64)
     send(mut s, Msg.Shoot)

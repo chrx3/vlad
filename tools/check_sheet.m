@@ -836,7 +836,14 @@ static void catching(void) {
         [it showOn:NSScreen.mainScreen calm:YES stays:6];
         held = it.window;
         unseen = held && !held.visible;
+        NSRect all = held.frame;
+        NSPoint top = NSMakePoint(NSMidX(all), NSMaxY(all) - 1);
+        BOOL before = vlad_catch_over(top);
+        vlad_catch_hang(it);
+        expect(!before && vlad_catch_over(top) && vlad_catch_over(NSMakePoint(top.x + 100, top.y)) && !vlad_catch_over(NSMakePoint(top.x + 200, top.y))
+            && !vlad_catch_over(NSMakePoint(top.x, NSMinY(all))), "while it hangs the island behind it is out of reach, and only there");
         [it gone];
+        expect(!vlad_catch_over(top), "and is back in reach once it goes");
         gone = it;
     }
     expect(unseen && !gone && !held, "once gone, neither it nor its window stays in memory");

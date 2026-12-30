@@ -9,10 +9,11 @@
 
 #import "vlad.h"
 
-// out: pointer x, pointer y, left button held (1 or 0), and whether the system
-// asks for less motion and less transparency.
+// out: pointer x, pointer y, left button held (1 or 0), whether the system asks
+// for less motion and less transparency, and whether a picture of the screen that
+// hangs is between the pointer and the island.
 uint64_t vlad_pointer(float *out, size_t cap) {
-    if (!out || cap < 5) return 0;
+    if (!out || cap < 6) return 0;
     @autoreleasepool {
         NSPoint p = [NSEvent mouseLocation];
         out[0] = (float)p.x;
@@ -21,6 +22,7 @@ uint64_t vlad_pointer(float *out, size_t cap) {
         NSWorkspace *space = [NSWorkspace sharedWorkspace];
         out[3] = space.accessibilityDisplayShouldReduceMotion;
         out[4] = space.accessibilityDisplayShouldReduceTransparency;
+        out[5] = vlad_catch_over(p);
     }
     return 1;
 }
@@ -191,10 +193,11 @@ static BOOL vlad_elsewhere(NSPoint p) {
 }
 
 // Tells Blood once each time the pointer comes: its still window may hear of no
-// movement at all, under the notch or behind the menu bar.
+// movement at all, under the notch or behind the menu bar. On a picture that
+// hangs it has not come yet: it does once that goes.
 static void vlad_greet(NSPoint p, BOOL inside) {
     static uint64_t was;
-    uint64_t now = inside ? 1 : vlad_elsewhere(p) ? 2 : 0;
+    uint64_t now = vlad_catch_over(p) ? 0 : inside ? 1 : vlad_elsewhere(p) ? 2 : 0;
     if (now && now != was) vlad_tell(VLAD_NEAR, now, 0);
     was = now;
 }

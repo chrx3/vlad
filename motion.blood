@@ -369,6 +369,8 @@ pub struct Input {
     down: bool
     /// The screen under the pointer.
     screen: Screen
+    /// A picture of the screen hangs over the island there: see native/catch.m.
+    covered: bool = false
 }
 
 pub const DROP: f32 = 64.0
@@ -1091,7 +1093,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     if s.want_open { turn_step(mut s, dt) }
     resize_step(mut s, io, dt)
 
-    s.hover = pointer_over(s, io.px, io.py)
+    s.hover = !io.covered && pointer_over(s, io.px, io.py)
     s.linger = if called(s) { most(s.linger, LINGER) } else { most(s.linger - real_dt, 0.0) }
     // A panel on its way to the middle only passes under the pointer.
     if s.hover && s.want_open && (on_edge(s) || s.open.x > 0.9) { s.visited = true }
