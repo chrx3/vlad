@@ -1066,14 +1066,18 @@ checks the ones marked **[test]**; the rest are checked by looking.
   them says its size. **[test]** The frame goes on the outside and the dye leaves before the picture
   is taken: neither is ever in it.
 - What scrolls is taken with ⇧, held as the click or the drag starts or ends, or with
-  its command. **One scrolls it, never Vlad**, as far and as fast as one likes. The
-  pieces are joined by what they look like, to the pixel; what stays still, as a bar
-  on top or at the foot, is there once. Going back up adds nothing. **[test]**
+  its command. **One scrolls it, never Vlad**, up or down from where it
+  began, as far and as fast as one likes. The pieces are joined by what they look like, to the pixel; what stays still, as a bar
+  on top or at the foot, is there once. Where one had already been adds nothing. **[test]**
   (`tools/check_long.m`)
 - Meanwhile what there is shows small beside it, under a button that ends it, and
   the foot says how tall it is. Presses go to the app behind. Neither stopping nor
-  going too fast ends it: where a piece does not follow, the foot asks to go back up
+  going too fast ends it: where a piece does not follow, the foot asks to go back
   a little, and it goes on from there. **[test]**
+- A video that plays in it, or a page that changes, is not taken for scrolling:
+  only what follows a turn of the wheel or a drag counts, and the pieces are joined
+  by the rows that follow from end to end. None is cut through a video that is all
+  in sight. **[test]**
 - It ends with that button, ↩ or the shortcut, and what is seen at that moment is in
   it; Esc gives up. By itself, only at 16,000 pixels, where the window or the Space
   goes, or forgotten for three minutes. The window is taken by itself: nothing over

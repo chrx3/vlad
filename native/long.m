@@ -1,5 +1,6 @@
 // A picture longer than the screen: a part of a window is taken again and again
-// while one scrolls it, and each time only what is new goes under what there was.
+// while one scrolls it, and each time only what is new goes under what there was, or
+// over it.
 // Where one follows the other is told by what they look like, so it does not matter
 // by how much. What stays still, as a bar on top or at the foot, is
 // there once. The window is taken by itself: what is over it is not in the picture.
@@ -13,15 +14,24 @@
 // Each row is told by how light it is along this many parts of it, and two are the
 // same if nearly all of them are: a bar or a cursor that moves does not count.
 enum { PARTS = 64, SAME = 3 };
-static const double MOST_PARTS = 0.9, MOST_ROWS = 0.92;
+static const double MOST_PARTS = 0.9;
+// How far it went is told by the edges there are, as those of letters: nearly all of
+// them follow. With a video playing in it they do not, but there are rows that do from
+// end to end, twice as many as any other way. Then this much of it has to be there
+// still.
+static const double MOST_EDGES = 0.9, MOST_LINES = 0.8, BY_FAR = 2, STAYS = 0.25;
+enum { EDGES = 60, OF_A_ROW = 6, ROWS = 8, LOOKED = 240 };
+// What changes in less of it than this is something in it that moves by itself.
+static const double MOVES = 0.6, MOVES_FIRST = 0.4;
 // No taller than what the Mac draws in one piece.
 enum { TALLEST = 16000 };
 // So much of what was there is put again: the round corners of the window, at the
-// foot of the one before, go under it.
-enum { CORNERS = 64 };
+// foot or the top of the one before, go under it.
+enum { CORNERS = 64, CALM = 24 };
 
 @implementation VladJoin {
-    size_t _w, _h, _at;
+    size_t _w, _h, _zone;
+    BOOL _up;
     uint8_t *_was;
     NSMutableArray *_strips;
     NSMutableArray<NSNumber *> *_tops;
@@ -34,9 +44,17 @@ enum { CORNERS = 64 };
 }
 - (void)dealloc { free(_was); }
 - (size_t)width { return _w; }
+- (size_t)seen { return _h; }
 - (NSArray *)strips { return _strips; }
 - (NSArray<NSNumber *> *)tops { return _tops; }
 - (BOOL)full { return _height >= TALLEST; }
+// What there is right now, to be looked at while more is joined.
+- (VladJoin *)now {
+    VladJoin *one = [VladJoin new];
+    one->_w = _w, one->_h = _h, one->_at = _at, one->_top = _top, one->_height = _height;
+    one->_strips = [_strips mutableCopy], one->_tops = [_tops mutableCopy];
+    return one;
+}
 
 static uint8_t *join_rows(CGImageRef image, size_t w, size_t h) {
     uint8_t *px = calloc(w * h, 1), *rows = calloc(h, PARTS);
@@ -66,33 +84,95 @@ static int join_alike(const uint8_t *a, const uint8_t *b, const uint8_t *counts)
     return same;
 }
 
-// By how many rows "b" is further down than "a", between two rows of both; 0 if it
-// cannot be told.
-static size_t join_shift(const uint8_t *a, const uint8_t *b, size_t from, size_t to, const uint8_t *counts) {
-    int all = 0;
-    for (int i = 0; i < PARTS; i++) all += counts[i];
-    int need = MAX(1, (int)ceil(all * MOST_PARTS));
-    size_t zone = to - from, least = MAX((size_t)24, zone / 10), best = 0;
-    if (!all || zone <= least) return 0;
-    // Only rows that say something: plain ones are like any other.
-    uint8_t *says = calloc(zone, 1);
-    for (size_t y = 1; y < zone; y++) says[y] = join_alike(b + (from + y) * PARTS, b + (from + y - 1) * PARTS, counts) < all;
-    double most = MOST_ROWS;
-    for (size_t d = 1; d + least <= zone; d++) {
-        size_t rows = zone - d, said = 0, fits = 0, wrong = 0;
-        // Past this many that do not, it is not this one.
-        size_t allowed = (size_t)(rows * (1 - MOST_ROWS));
-        for (size_t y = 0; y < rows && wrong <= allowed; y++) {
-            BOOL same = join_alike(a + (from + y + d) * PARTS, b + (from + y) * PARTS, counts) >= need;
-            wrong += !same;
-            if (says[y]) said++, fits += same;
-        }
-        if (wrong > allowed || said < 6) continue;
-        double how = (double)fits / said;
-        if (how > most) most = how, best = d;
+// Where a part of a row is not as the one over it, in those that count.
+static uint8_t *join_edges(const uint8_t *rows, size_t from, size_t to, const uint8_t *counts) {
+    uint8_t *edges = calloc(to, PARTS);
+    for (size_t y = from + 1; edges && y < to; y++) for (int i = 0; i < PARTS; i++)
+        edges[y * PARTS + i] = (abs(rows[y * PARTS + i] - rows[(y - 1) * PARTS + i]) > SAME) & counts[i];
+    return edges;
+}
+
+typedef struct { const uint8_t *rows, *edges; } JoinSide;
+// Of the edges of some rows and others, how many there are, how many are the same, and
+// how many of the rows with some have them from end to end.
+typedef struct { int all, same, lines, rows; } JoinFit;
+static inline void join_row(JoinSide a, size_t ya, JoinSide b, size_t yb, JoinFit *fit) {
+    const uint8_t *p = a.rows + ya * PARTS, *q = b.rows + yb * PARTS, *e = a.edges + ya * PARTS, *f = b.edges + yb * PARTS;
+    int all = 0, same = 0;
+    for (int i = 0; i < PARTS; i++) {
+        uint8_t edge = e[i] | f[i];
+        all += edge;
+        same += edge & (abs(p[i] - q[i]) <= SAME) & (abs(p[i - PARTS] - q[i - PARTS]) <= SAME);
     }
-    free(says);
-    return best;
+    fit->all += all, fit->same += same;
+    fit->lines += all >= OF_A_ROW;
+    fit->rows += all >= OF_A_ROW && same >= all * MOST_PARTS;
+}
+
+// The rows with edges, or some of them if they are many.
+static size_t join_rows_with(JoinSide of, size_t from, size_t to, size_t *rows) {
+    size_t n = 0;
+    for (size_t y = from + 1; y < to; y++) {
+        int edges = 0;
+        for (int i = 0; i < PARTS; i++) edges += of.edges[y * PARTS + i];
+        if (edges > 1) rows[n++] = y;
+    }
+    if (n <= LOOKED) return n;
+    for (size_t i = 0; i < LOOKED; i++) rows[i] = rows[i * n / LOOKED];
+    return LOOKED;
+}
+
+// With "b" so many rows further down than "a": in all the rows, or in these of "b".
+static JoinFit join_fit(JoinSide a, JoinSide b, size_t from, size_t to, size_t d, const size_t *rows, size_t n) {
+    JoinFit fit = {0};
+    if (rows) for (size_t i = 0; i < n && rows[i] + d < to; i++) join_row(a, rows[i] + d, b, rows[i], &fit);
+    else for (size_t y = from + 1; y + d < to; y++) join_row(a, y + d, b, y, &fit);
+    return fit;
+}
+
+// By how many rows "b" is further down than "a", between two rows of both, or further
+// up if it is negative; 0 if it cannot be told. "sure" if nearly all of it follows.
+static NSInteger join_shift(const uint8_t *was, const uint8_t *now, size_t from, size_t to, const uint8_t *counts, BOOL *sure) {
+    size_t zone = to - from, least = MAX((size_t)24, zone / 10);
+    *sure = NO;
+    if (zone <= least) return 0;
+    JoinSide a = {was, join_edges(was, from, to, counts)}, b = {now, join_edges(now, from, to, counts)};
+    size_t many = zone - least + 1, best = 0;
+    // First those that go down, and then those that go up.
+    JoinFit *fits = calloc(many * 2, sizeof *fits);
+    size_t *looked = calloc(zone * 2, sizeof *looked);
+    if (a.edges && b.edges && fits && looked) {
+        size_t *of_a = looked + zone, in_b = join_rows_with(b, from, to, looked), in_a = join_rows_with(a, from, to, of_a);
+        // Some of the rows tell which ones may be, and all of them which one it is.
+        double top = 0, most = 0;
+        for (size_t k = 0; k < many * 2; k++) {
+            BOOL up = k >= many;
+            size_t d = up ? k - many : k;
+            if (!d) continue;
+            fits[k] = up ? join_fit(b, a, from, to, d, of_a, in_a) : join_fit(a, b, from, to, d, looked, in_b);
+            if (fits[k].all >= EDGES / 4) top = MAX(top, (double)fits[k].same / fits[k].all);
+        }
+        for (size_t k = 0; k < many * 2 && top >= MOST_EDGES * 0.8; k++) {
+            BOOL up = k >= many;
+            if (fits[k].all < EDGES / 4 || (double)fits[k].same / fits[k].all < top * 0.8) continue;
+            JoinFit fit = join_fit(up ? b : a, up ? a : b, from, to, up ? k - many : k, NULL, 0);
+            // Nor may whole rows be others, though the rest is the same: two videos alike.
+            double how = fit.all < EDGES || fit.rows < fit.lines * MOST_LINES ? 0 : (double)fit.same / fit.all;
+            if (how >= MOST_EDGES && how > most) most = how, best = k;
+        }
+        *sure = best > 0;
+        if (!best) {
+            for (size_t k = 1; k < many * 2; k++) if (fits[k].rows > fits[best].rows) best = k;
+            int other = 0;
+            for (size_t k = 0; k < many * 2; k++) if (k + 3 < best || k > best + 3) other = MAX(other, fits[k].rows);
+            size_t d = best >= many ? best - many : best;
+            BOOL up = best >= many;
+            if (fits[best].rows < ROWS / 2 || fits[best].rows < other * BY_FAR || zone - d < zone * STAYS
+                || join_fit(up ? b : a, up ? a : b, from, to, d, NULL, 0).rows < ROWS) best = 0;
+        }
+    }
+    free((void *)a.edges), free((void *)b.edges), free(fits), free(looked);
+    return best >= many ? -(NSInteger)(best - many) : (NSInteger)best;
 }
 
 // Takes the next one. Says how many rows are new, 0 if none, and -1 if it does not
@@ -109,8 +189,7 @@ static size_t join_shift(const uint8_t *a, const uint8_t *b, size_t from, size_t
         return (NSInteger)h;
     }
     // What changed: from which row to which, and which of its parts.
-    uint8_t every[PARTS], counts[PARTS] = {0};
-    memset(every, 1, sizeof every);
+    uint8_t counts[PARTS] = {0};
     size_t first = h, last = 0, changed = 0, each[PARTS] = {0};
     for (size_t y = 0; y < h; y++) {
         const uint8_t *a = _was + y * PARTS, *b = now + y * PARTS;
@@ -125,34 +204,60 @@ static size_t join_shift(const uint8_t *a, const uint8_t *b, size_t from, size_t
         return 0;
     }
     for (int i = 0; i < PARTS; i++) counts[i] = each[i] * 50 >= changed;
-    size_t down = join_shift(_was, now, first, last + 1, counts), up = down ? 0 : join_shift(now, _was, first, last + 1, counts);
-    if (!down && !up) {
+    BOOL sure = NO;
+    size_t zone = last + 1 - first;
+    NSInteger by = zone < _zone * MOVES ? 0 : join_shift(_was, now, first, last + 1, counts, &sure);
+    // In a video something may go up or down by itself.
+    if (!sure && !_zone && zone < h * MOVES_FIRST) by = 0;
+    if (!by) {
         free(now);
-        return -1;
+        // It went too far, or only a video goes on in it.
+        return zone < (_zone ? _zone : h) * MOVES ? 0 : -1;
     }
-    free(_was);
-    _was = now;
-    // Back up there is nothing new, nor until it is past where it had got to.
-    if (up) {
-        _at = _at > up ? _at - up : 0;
+    _zone = MAX(_zone, zone);
+    size_t down = by > 0 ? (size_t)by : 0, up = by < 0 ? (size_t)-by : 0;
+    // Where it had already been there is nothing new.
+    _at += (NSInteger)down - (NSInteger)up;
+    NSInteger low = _top + (NSInteger)_height, past = up ? _top - _at : _at + (NSInteger)h - low;
+    if (past <= 0) {
+        free(_was);
+        _was = now;
         return 0;
     }
-    _at += down;
-    if (_at + h <= _height) return 0;
-    size_t fresh = _at + h - _height, foot = h - (last + 1);
-    // What stays at the foot goes down with it: it covers where it was.
-    size_t again = MIN((size_t)CORNERS, last + 1 - first > fresh ? last + 1 - first - fresh : 0);
-    CGImageRef part = CGImageCreateWithImageInRect(image, CGRectMake(0, h - foot - fresh - again, w, foot + fresh + again));
+    // What stays at the foot goes down with it, or up what stays on top: it covers
+    // where it was.
+    size_t fresh = (size_t)past, foot = h - (last + 1);
+    size_t left = zone > fresh ? zone - fresh : 0, again = MIN((size_t)CORNERS, left);
+    // Nor is it cut through what changed meanwhile, as a video: it goes whole, as it
+    // is now.
+    size_t calm = 0, over = again;
+    int all = 0;
+    for (int i = 0; i < PARTS; i++) all += counts[i];
+    for (size_t k = again; k < left && calm < CALM; k++) {
+        size_t y = up ? first + fresh + k : last - fresh - k, before = up ? y - up : y + down;
+        BOOL alike = before >= first && before <= last && join_alike(_was + before * PARTS, now + y * PARTS, counts) >= all * MOST_PARTS;
+        calm = alike ? calm + 1 : 0;
+        if (!alike) over = k + 1;
+    }
+    // One that is not all in sight cannot.
+    if (calm >= CALM) again = over;
+    free(_was);
+    _was = now;
+    CGImageRef part = CGImageCreateWithImageInRect(image, up ? CGRectMake(0, 0, w, first + fresh + again) : CGRectMake(0, h - foot - fresh - again, w, foot + fresh + again));
     if (!part) return -1;
     [_strips addObject:(__bridge_transfer id)part];
-    [_tops addObject:@(_height - foot - again)];
+    [_tops addObject:up ? @(_at) : @(low - (NSInteger)(foot + again))];
+    if (up) _top = _at;
     _height += fresh;
+    _up = up > 0;
     return (NSInteger)fresh;
 }
 
 - (CGImageRef)image {
     if (!_w) return NULL;
     size_t tall = MIN(_height, (size_t)TALLEST);
+    // What does not fit is of what came last.
+    CGFloat top = _top + (_up ? (CGFloat)(_height - tall) : 0);
     CGImageRef first = (__bridge CGImageRef)_strips.firstObject;
     CGColorSpaceRef colours = CGImageGetColorSpace(first);
     if (!colours || CGColorSpaceGetModel(colours) != kCGColorSpaceModelRGB) colours = NSColorSpace.sRGBColorSpace.CGColorSpace;
@@ -161,7 +266,7 @@ static size_t join_shift(const uint8_t *a, const uint8_t *b, size_t from, size_t
     for (NSUInteger i = 0; i < _strips.count; i++) {
         CGImageRef one = (__bridge CGImageRef)_strips[i];
         CGFloat h = CGImageGetHeight(one);
-        CGRect r = CGRectMake(0, (CGFloat)tall - _tops[i].doubleValue - h, _w, h);
+        CGRect r = CGRectMake(0, (CGFloat)tall - (_tops[i].doubleValue - top) - h, _w, h);
         CGContextClearRect(to, r);
         CGContextDrawImage(to, r, one);
     }
@@ -179,6 +284,9 @@ static const CGFloat SIDE = 120, DONE = 30;
 // next, the same with nothing moving, and how long it goes on as if it were.
 enum { AT_ONCE = 3, LOST = 3, BLIND = 5 };
 static const double SOON = 0.03, LATER = 0.3, MOVING = 1;
+// So long after the last turn of the wheel, what changes was not scrolled: it is a
+// video, or the page itself.
+static const double GLIDES = 1.5;
 // Forgotten, it ends by itself with what there is.
 static const double PATIENCE = 180;
 
@@ -195,7 +303,7 @@ static int long_lost, long_blind;
 static uint64_t long_asked, long_due, long_last;
 static int long_under;
 static NSMutableDictionary<NSNumber *, id> *long_came;
-static CFTimeInterval long_moved, long_fresh;
+static CFTimeInterval long_moved, long_fresh, long_touched;
 static uint64_t long_turn;
 static id long_wheel;
 static NSArray *long_watch;
@@ -235,8 +343,8 @@ static dispatch_queue_t long_line(void) {
 
 // What there is so far, small, beside what is being taken; and how tall it is.
 - (void)show:(VladJoin *)join tall:(CGFloat)tall lost:(BOOL)lost {
-    NSString *said = lost ? vlad_say(@"That was too fast: scroll back up a little  ·  ↩: done  ·  Esc: cancel", @"Eso fue muy rápido: vuelve un poco hacia arriba  ·  ↩: listo  ·  Esc: cancelar")
-        : [NSString stringWithFormat:vlad_say(@"Scroll down to where you want  ·  %.0f points  ·  ↩: done  ·  Esc: cancel", @"Desplázate hasta donde quieras  ·  %.0f puntos  ·  ↩: listo  ·  Esc: cancelar"), tall];
+    NSString *said = lost ? vlad_say(@"That was too fast: scroll back a little  ·  ↩: done  ·  Esc: cancel", @"Eso fue muy rápido: vuelve un poco atrás  ·  ↩: listo  ·  Esc: cancelar")
+        : [NSString stringWithFormat:vlad_say(@"Scroll up or down to where you want  ·  %.0f points  ·  ↩: done  ·  Esc: cancel", @"Desplázate arriba o abajo, hasta donde quieras  ·  %.0f puntos  ·  ↩: listo  ·  Esc: cancelar"), tall];
     if (![said isEqualToString:_said]) {
         _said = said;
         [_hint removeFromSuperview];
@@ -264,8 +372,9 @@ static dispatch_queue_t long_line(void) {
         [self.layer addSublayer:_shelf];
     }
     _shelf.bounds = CGRectMake(0, 0, SIDE, MIN(high, most));
-    // The last of it is what is seen.
-    _page.position = CGPointMake(0, MIN(0, most - high));
+    // What is on the screen is in it, whichever way it grows.
+    CGFloat over = MAX(0, MIN(high - most, (join.at - join.top + join.seen / 2.0) * k - most / 2));
+    _page.position = CGPointMake(0, -join.top * k - over);
     [CATransaction commit];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -352,7 +461,7 @@ static CGImageRef long_cut(NSString *file, NSRect part, NSRect window) CF_RETURN
     return cut;
 }
 
-static void long_joined(uint64_t mine, uint64_t number, NSInteger fresh, CGImageRef image) {
+static void long_joined(uint64_t mine, uint64_t number, NSInteger fresh, CGImageRef image, VladJoin *join) {
     if (mine != long_turn || !long_over) return;
     long_under--;
     if (!long_first && image) {
@@ -363,39 +472,49 @@ static void long_joined(uint64_t mine, uint64_t number, NSInteger fresh, CGImage
     long_blind = image ? 0 : long_blind + 1;
     if (image) long_lost = fresh < 0 ? long_lost + 1 : 0;
     // The window may be gone, and then what there was is what there is.
-    if (!long_first || long_join.full || long_blind >= BLIND || (long_last && number >= long_last) || CACurrentMediaTime() - long_fresh > PATIENCE) {
+    if (!long_first || join.full || long_blind >= BLIND || (long_last && number >= long_last) || CACurrentMediaTime() - long_fresh > PATIENCE) {
         long_finish(YES);
         return;
     }
-    [(VladLongView *)long_panel.contentView show:long_join tall:long_join.height / MAX(long_scale, 1) lost:long_lost >= LOST];
+    [(VladLongView *)long_panel.contentView show:join tall:join.height / MAX(long_scale, 1) lost:long_lost >= LOST];
 }
 
 // They are joined in the order they were asked for, whichever comes first.
-static void long_arrived(uint64_t mine, uint64_t number, CGImageRef image) {
+static void long_arrived(uint64_t mine, uint64_t number, CGImageRef image, BOOL scrolled) {
     if (mine != long_turn || !long_over) return;
-    long_came[@(number)] = image ? (__bridge id)image : NSNull.null;
-    for (id one; (one = long_came[@(long_due)]); long_due++) {
+    long_came[@(number)] = @[image ? (__bridge id)image : NSNull.null, @(scrolled || number == 1)];
+    for (NSArray *came; (came = long_came[@(long_due)]); long_due++) {
+        id one = came[0];
+        BOOL counts = [came[1] boolValue];
         [long_came removeObjectForKey:@(long_due)];
         uint64_t its = long_due;
         VladJoin *join = long_join;
         dispatch_async(long_line(), ^{
             @autoreleasepool {
                 CGImageRef it = one == NSNull.null ? NULL : (__bridge CGImageRef)one;
-                NSInteger fresh = it ? [join add:it] : -1;
-                dispatch_async(dispatch_get_main_queue(), ^{ long_joined(mine, its, fresh, one == NSNull.null ? NULL : (__bridge CGImageRef)one); });
+                NSInteger fresh = !it ? -1 : counts ? [join add:it] : 0;
+                VladJoin *now = join.now;
+                dispatch_async(dispatch_get_main_queue(), ^{ long_joined(mine, its, fresh, one == NSNull.null ? NULL : (__bridge CGImageRef)one, now); });
             }
         });
     }
 }
 
+// Told by the wheel itself, and by how long the Mac says it has been still.
+static BOOL long_scrolling(void) {
+    return long_instead || CACurrentMediaTime() - long_touched < GLIDES
+        || CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGEventScrollWheel) < GLIDES;
+}
+
 static uint64_t long_take(void) {
     uint64_t mine = long_turn, number = ++long_asked;
     NSRect part = long_part, window = long_window_at;
+    BOOL scrolled = long_scrolling();
     void (^get)(CGImageRef (^)(void)) = ^(CGImageRef (^from)(void)) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             CGImageRef image = from();
             dispatch_async(dispatch_get_main_queue(), ^{
-                long_arrived(mine, number, image);
+                long_arrived(mine, number, image, scrolled);
                 CGImageRelease(image);
             });
         });
@@ -414,10 +533,10 @@ static void long_next(uint64_t mine) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((moves ? SOON : LATER) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ long_next(mine); });
 }
 
-// The wheel turned: what waited for it does not wait any longer.
+// The wheel turned, or the bar at its side was dragged: what waited for it does not wait any longer.
 static void long_turned(void) {
     BOOL still = CACurrentMediaTime() - long_moved >= MOVING;
-    long_moved = CACurrentMediaTime();
+    long_moved = long_touched = CACurrentMediaTime();
     if (still && long_under < AT_ONCE) long_take();
 }
 
@@ -449,6 +568,7 @@ BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloa
     long_asked = long_last = 0, long_due = 1;
     long_came = [NSMutableDictionary dictionary];
     long_scale = 1;
+    long_touched = 0;
     long_moved = long_fresh = CACurrentMediaTime();
     long_join = [VladJoin new];
     long_over = [over copy];
@@ -475,7 +595,7 @@ BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloa
         button.fire = ^{ vlad_long_end(YES); };
         long_button.contentView = button;
         [long_button orderFrontRegardless];
-        long_wheel = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskScrollWheel handler:^(NSEvent *e) { long_turned(); }];
+        long_wheel = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskScrollWheel | NSEventMaskLeftMouseDragged handler:^(NSEvent *e) { long_turned(); }];
         NSNotificationCenter *space = NSWorkspace.sharedWorkspace.notificationCenter;
         void (^done)(NSNotification *) = ^(NSNotification *note) { long_finish(YES); };
         long_watch = @[

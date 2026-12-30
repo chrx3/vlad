@@ -57,11 +57,13 @@ static CGImageRef seen(CGFloat at, BOOL bars, BOOL extras) CF_RETURNS_RETAINED {
         fill(c, 0.5, W - 8, top + at * 0.18, 6, 60);
         if ((int)at % 2) fill(c, 0, 300, 200, 2, 14);
     }
-    // Those of a window, at its foot, are not of the page.
+    // Those of a window are not of the page.
     for (int i = 0; corners && i < 40; i++) {
         CGFloat in = 40 - sqrt(1600 - i * i);
         CGContextClearRect(c, CGRectMake(0, H - 40 + i, in, 1));
         CGContextClearRect(c, CGRectMake(W - in, H - 40 + i, in, 1));
+        CGContextClearRect(c, CGRectMake(0, 39 - i, in, 1));
+        CGContextClearRect(c, CGRectMake(W - in, 39 - i, in, 1));
     }
     CGImageRef image = CGBitmapContextCreateImage(c);
     CGContextRelease(c);
@@ -83,6 +85,7 @@ static NSData *pixels(CGImageRef image) {
     return all;
 }
 // Whether what was joined is the page down to there, with its bars once.
+static CGFloat from;
 static BOOL whole(CGImageRef got, CGFloat down, BOOL bars) {
     size_t tall = (size_t)(H + down);
     if (!got || CGImageGetWidth(got) != W || CGImageGetHeight(got) != tall) {
@@ -90,7 +93,7 @@ static BOOL whole(CGImageRef got, CGFloat down, BOOL bars) {
         return NO;
     }
     CGContextRef c = paper(W, tall);
-    page(c, bars ? HEAD : 0);
+    page(c, (bars ? HEAD : 0) - from);
     if (bars) {
         fill(c, 0.8, 0, 0, W, HEAD);
         fill(c, 0.2, 20, 14, 120, 12);
@@ -111,12 +114,13 @@ static BOOL whole(CGImageRef got, CGFloat down, BOOL bars) {
 static BOOL joined(NSArray<NSNumber *> *stops, BOOL bars) {
     VladJoin *join = [VladJoin new];
     CGFloat most = 0;
+    from = LONG;
     for (NSNumber *at in stops) {
         if (add(join, at.doubleValue, bars, NO) < 0) printf("     %d does not follow\n", at.intValue);
-        most = MAX(most, at.doubleValue);
+        most = MAX(most, at.doubleValue), from = MIN(from, at.doubleValue);
     }
     CGImageRef got = [join image];
-    BOOL ok = whole(got, most, bars);
+    BOOL ok = whole(got, most - from, bars);
     CGImageRelease(got);
     return ok;
 }
@@ -126,16 +130,19 @@ static void joins(void) {
     check(joined(@[@0, @180, @360, @540, @720, @900, @1080, @1260, @1440, @1620, @1800, @1980], YES), "a bar on top and one at the foot are there once, past plain paper and rows that repeat");
     check(joined(@[@0, @3, @10, @11, @140, @500], YES), "it does not matter by how much");
     check(joined(@[@0, @200, @200, @100, @40, @300, @500], YES), "nor going back up, which adds nothing");
+    check(joined(@[@1000, @850, @700, @500, @300], YES) && joined(@[@900, @700, @500, @300, @100, @0], NO), "it grows upwards too");
+    check(joined(@[@1000, @800, @600, @800, @1000, @1200, @1500, @1300, @1000, @700, @400, @300], YES), "and both ways, back and forth, with its bars once");
 
     VladJoin *join = [VladJoin new];
     corners = YES;
-    for (int at = 0; at <= 1500; at += 150) add(join, at, NO, NO);
+    for (int at = 600; at <= 1500; at += 150) add(join, at, NO, NO);
+    for (int at = 1500; at >= 0; at -= 150) add(join, at, NO, NO);
     corners = NO;
     CGImageRef round = [join image];
     NSData *all = pixels(round);
     CGImageRelease(round);
     int holes = 0;
-    for (size_t y = 0; y + 40 < join.height; y++) holes += ((const uint8_t *)all.bytes)[y * W * 4 + 3] != 255 || ((const uint8_t *)all.bytes)[(y * W + W - 1) * 4 + 3] != 255;
+    for (size_t y = 40; y + 40 < join.height; y++) holes += ((const uint8_t *)all.bytes)[y * W * 4 + 3] != 255 || ((const uint8_t *)all.bytes)[(y * W + W - 1) * 4 + 3] != 255;
     if (holes) printf("     %d rows with a hole\n", holes);
     check(join.height == H + 1500 && !holes, "the round corners of the window are not left where the pieces meet");
 
@@ -166,6 +173,89 @@ static void joins(void) {
     double took = CACurrentMediaTime() - began;
     if (took > 0.5 || large.height != 2720) printf("     %.2f s, %zu\n", took, large.height);
     check(took < 0.5 && large.height == 2720, "a sharp screen takes less than half a second");
+}
+
+// The same page with videos that play in it, each time at another moment: noise that
+// moves, or that goes up as a camera would. Their left edge tells the moment.
+enum { FILM = 260, FILMS = 3 };
+static const int films[FILMS] = {150, 760, 1500};
+static int moment;
+static CGFloat any(unsigned a, unsigned b, unsigned c) {
+    unsigned n = a * 374761393u + b * 668265263u + c * 2246822519u;
+    n = (n ^ (n >> 13)) * 1274126177u;
+    n = (n ^ (n >> 15)) * 2654435761u;
+    return ((n ^ (n >> 16)) % 1000) / 1000.0;
+}
+static CGImageRef playing(CGFloat at, BOOL climbs) CF_RETURNS_RETAINED {
+    CGImageRef still = seen(at, YES, NO);
+    CGContextRef c = paper(W, H);
+    CGContextSaveGState(c);
+    CGContextTranslateCTM(c, 0, H);
+    CGContextScaleCTM(c, 1, -1);
+    CGContextDrawImage(c, CGRectMake(0, 0, W, H), still);
+    CGContextRestoreGState(c);
+    CGImageRelease(still);
+    CGContextClipToRect(c, CGRectMake(0, HEAD, W, H - HEAD - FOOT));
+    moment++;
+    for (int f = 0; f < FILMS; f++) for (int y = 0; y < FILM; y += 10) for (int x = 0; x < 560; x += 20) {
+        CGFloat grey = 0.2 + 0.6 * (climbs ? any(x, y / 10 + moment, 0) : any(x, y, moment * 8 + f));
+        if (climbs) grey += 0.08 * any(x, y, moment);
+        fill(c, x ? grey : (moment % 100) / 100.0, 40 + x, HEAD - at + films[f] + y, 20, 10);
+    }
+    CGImageRef image = CGBitmapContextCreateImage(c);
+    CGContextRelease(c);
+    return image;
+}
+static NSInteger add_playing(VladJoin *to, CGFloat at, BOOL climbs) {
+    CGImageRef one = playing(at, climbs);
+    NSInteger fresh = [to add:one];
+    CGImageRelease(one);
+    return fresh;
+}
+// All that is not a video is the page, and each video is of one moment, whole.
+static void plays(void) {
+    for (int way = 0; way < 3; way++) {
+        VladJoin *join = [VladJoin new];
+        int lost = 0;
+        CGFloat low = LONG, high = 0;
+        // Down, up, and first up and then down.
+        for (int i = 0; i <= 36; i++) {
+            CGFloat at = way == 0 ? i * 50 : way == 1 ? 1800 - i * 50 : i < 13 ? 600 - i * 50 : (i - 12) * 75;
+            low = MIN(low, at), high = MAX(high, at);
+            lost += add_playing(join, at, NO) < 0;
+        }
+        size_t tall = (size_t)(H + high - low);
+        CGImageRef got = [join image];
+        BOOL right = got && join.height == tall;
+        // Now and then one is not told, and the next one is.
+        if (lost > 5 || !right) printf("     %d do not follow, %zu tall, not %zu\n", lost, join.height, tall);
+        int wrong = 0, torn = 0;
+        if (right) {
+            CGContextRef c = paper(W, tall);
+            page(c, HEAD - low);
+            CGImageRef want = CGBitmapContextCreateImage(c);
+            CGContextRelease(c);
+            NSData *a = pixels(got), *b = pixels(want);
+            CGImageRelease(want);
+            const uint8_t *x = a.bytes, *y = b.bytes;
+            for (size_t row = HEAD; row < tall - FOOT; row++) {
+                int film = -1;
+                for (int f = 0; f < FILMS; f++) if (row + low >= HEAD + films[f] && row + low < HEAD + films[f] + FILM) film = f;
+                if (film < 0) wrong += memcmp(x + row * W * 4, y + row * W * 4, W * 4) != 0;
+                else if (row > HEAD && row + low > HEAD + films[film]) torn += x[(row * W + 50) * 4] != x[((row - 1) * W + 50) * 4];
+            }
+        }
+        CGImageRelease(got);
+        if (wrong || torn) printf("     %d rows are others, and a video is cut %d times\n", wrong, torn);
+        check(right && lost <= 5 && !wrong && !torn, way == 0 ? "with videos playing in it, it is joined the same, and each video is whole" : way == 1 ? "upwards too" : "and both ways");
+    }
+    for (int climbs = 0; climbs < 2; climbs++) {
+        VladJoin *join = [VladJoin new];
+        int lost = 0;
+        for (int i = 0; i < 20; i++) lost += add_playing(join, 700, climbs) < 0;
+        if (lost || join.height != H) printf("     %d do not follow, %zu tall\n", lost, join.height);
+        check(!lost && join.height == H, climbs ? "nor one whose picture goes up by itself" : "one that plays while the page is still adds nothing, and is not going too fast");
+    }
 }
 
 static void pump(double most, BOOL (^done)(void)) {
@@ -206,6 +296,7 @@ static void goes(void) {
 
     at = 0, over = NO, slow = 1;
     vlad_long(part, got);
+    pump(0.2, ^BOOL { return NO; });
     for (int i = 0; i < 40; i++) { at += 25; pump(0.02, ^BOOL { return NO; }); }
     vlad_long_end(YES);
     pump(5, ^BOOL { return over; });
@@ -224,7 +315,7 @@ static void goes(void) {
     vlad_long_end(YES);
     pump(5, ^BOOL { return over; });
     if (tall != H + 1300) printf("     %zu tall\n", tall);
-    check(waits && tall == H + 1300, "too fast to be joined it does not end, and back up a little it goes on");
+    check(waits && tall == H + 1300, "too fast to be joined it does not end, and back a little it goes on");
 
     at = 0, over = NO, times = 0;
     vlad_long(part, got);
@@ -242,6 +333,7 @@ int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         joins();
+        plays();
         goes();
         printf("%s\n", failed ? "long: failed" : "long: all ok");
     }
