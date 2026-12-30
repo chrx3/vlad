@@ -247,7 +247,50 @@ uint64_t vlad_translate_get(NSString *from, NSString *to) {
     getting.executableURL = [NSURL fileURLWithPath:vlad_translate_tongue()];
     getting.arguments = @[vlad_in_spanish() ? @"es" : @"en", @"get", from, to];
     getting.standardOutput = getting.standardError = NSFileHandle.fileHandleWithNullDevice;
+    // Downloaded or not, what the settings say of them may have changed.
+    getting.terminationHandler = ^(NSTask *it) { dispatch_async(dispatch_get_main_queue(), ^{ vlad_tongues(0); }); };
     return [getting launchAndReturnError:nil];
+}
+
+static NSString *tongues_program;
+static BOOL tongues_offered;
+void vlad_tongues_pretend(NSString *program) {
+    tongues_program = program;
+    tongues_offered = NO;
+}
+
+BOOL vlad_tongues_offer(void) {
+    BOOL first = !tongues_offered;
+    tongues_offered = YES;
+    if (first) vlad_tell(VLAD_TONGUES, VLAD_TONGUES_OFFERED, 0);
+    return first;
+}
+
+uint64_t vlad_tongues(uint64_t want) {
+    if (want == 1) return vlad_translate_get(@"en", @"es");
+    if (want == 2) {
+        tongues_offered = YES;
+        return 1;
+    }
+    NSTask *task = [NSTask new];
+    NSPipe *out = [NSPipe pipe];
+    task.executableURL = [NSURL fileURLWithPath:tongues_program ?: vlad_translate_tongue()];
+    task.arguments = @[@"en", @"ready", @"en", @"es"];
+    task.standardOutput = out;
+    task.standardError = NSFileHandle.fileHandleWithNullDevice;
+    // It does not even open where macOS is older than it.
+    if (![task launchAndReturnError:nil]) {
+        vlad_tell(VLAD_TONGUES, VLAD_TONGUES_OLD, 0);
+        return 0;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSData *said = [out.fileHandleForReading readDataToEndOfFileAndReturnError:nil];
+        NSDictionary *told = said.length ? [NSJSONSerialization JSONObjectWithData:said options:0 error:nil] : nil;
+        NSString *how = [told isKindOfClass:NSDictionary.class] ? told[@"ready"] : nil;
+        uint64_t is = [how isEqual:@"here"] ? VLAD_TONGUES_HERE : [how isEqual:@"there"] ? VLAD_TONGUES_THERE : VLAD_TONGUES_OLD;
+        dispatch_async(dispatch_get_main_queue(), ^{ vlad_tell(VLAD_TONGUES, is, 0); });
+    });
+    return 1;
 }
 
 NSString *vlad_translate_tongue(void) {

@@ -288,6 +288,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         improve_heard(mut s, a, b, mut cmds)
     } else if what == HEARD_UPDATE {
         update_heard(mut s, a, b)
+    } else if what == HEARD_TONGUES {
+        faster_heard(mut s, a)
     } else if what == HEARD_LEAVE {
         cmds.quit()
     } else if what == HEARD_REACH {

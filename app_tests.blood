@@ -353,9 +353,10 @@ test "being opened again shows the panel, and never closes it" {
 test "the settings look again at whether it opens at login" {
     let s = State {}
     send(mut s, Msg.Settings)
-    assert s.orders.len() == 1u64 && s.orders[0u64] is .AskLogin
+    // And at the quicker translator: see faster_tests.blood.
+    assert s.orders.len() == 2u64 && s.orders[0u64] is .AskLogin
     send(mut s, Msg.Settings)
-    assert s.orders.len() == 1u64
+    assert s.orders.len() == 2u64
 }
 
 /// Center and top of the open panel, and its bottom with the filters, on screen.

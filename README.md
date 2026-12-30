@@ -112,7 +112,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Take a screenshot longer than the screen | ⌃⌥S and Shift + click a section, or drag with Shift. Scroll it yourself, up or down, and click **Done** or press Enter |
 | Read the screen | Control + Option + F (⌃⌥F), then select text as on a page (double click a word, triple a paragraph, ⌘A all), or drag from an empty spot around an area. Then Enter or ⌘C copies, S searches, T translates, I copies the image of the area and O opens the link |
 | Translate the screen in its place | ⌃⌥F and then T: with nothing selected, all of it. It is translated on your Mac; T again shows the original |
-| Translate faster | D while it translates, or type `faster translation` in the launcher: macOS asks to download its quick languages (macOS 26.4 or later) |
+| Translate faster | D while it translates, Settings › General › Faster Translation, or type `faster translation` in the launcher: macOS asks to download its quick languages (macOS 26.4 or later) |
 | Copy a colour as RGB, HSL or SwiftUI | Right click its card → Copy As |
 | Go back to the start | The four squares at the top, or Esc |
 | Open or close the launcher | Option + Space (⌥Space) |

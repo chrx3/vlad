@@ -1,0 +1,42 @@
+namespace vlad
+
+// The quicker translator of macOS in the settings, and that it is offered once.
+
+fn wants(s: State) -> str {
+    let out = ""
+    for order in s.orders { if order is .Tongues { want } { out.push("${want};") } }
+    out
+}
+
+test "the settings look at how the quicker translator stands, and its button asks for it" {
+    let s = five()
+    send(mut s, Msg.Settings)
+    assert wants(s) == "0;" && sheet_text(s).contains("note\tFaster Translation\tLooking…\n")
+    send(mut s, Msg.Heard { what: HEARD_TONGUES, a: TONGUES_THERE, b: 0u64 })
+    assert sheet_text(s).contains("button\t26\tDownload\tDownload the faster translation\tFaster Translation\t")
+    s.orders.clear()
+    touch(mut s, SHEET_FASTER, 0u64)
+    assert wants(s) == "1;"
+    send(mut s, Msg.Heard { what: HEARD_TONGUES, a: TONGUES_HERE, b: 0u64 })
+    assert sheet_text(s).contains("note\tFaster Translation\tEnglish and Spanish are on this Mac.")
+    s.tongue = Tongue.Spanish
+    send(mut s, Msg.Heard { what: HEARD_TONGUES, a: TONGUES_OLD, b: 0u64 })
+    assert sheet_text(s).contains("note\tTraducción más rápida\tNecesita macOS 26.4 o posterior.")
+    // What it does not know changes nothing.
+    send(mut s, Msg.Heard { what: HEARD_TONGUES, a: 9u64, b: 0u64 })
+    assert s.faster.now == TONGUES_OLD
+}
+
+test "that it was offered over the screen is written down, once" {
+    let s = State {}
+    let p = parse_prefs("")
+    keep_choices(mut p, s)
+    assert pref(p, "traductor") is .None
+    send(mut s, Msg.Heard { what: HEARD_TONGUES, a: TONGUES_OFFERED, b: 0u64 })
+    send(mut s, Msg.Heard { what: HEARD_TONGUES, a: TONGUES_OFFERED, b: 0u64 })
+    assert s.choices == 1u64 && s.faster.now == 0u64
+    keep_choices(mut p, s)
+    let back = State {}
+    restore_choices(mut back, parse_prefs(prefs_text(p)))
+    assert back.faster.offered
+}

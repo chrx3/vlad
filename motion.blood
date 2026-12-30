@@ -226,6 +226,8 @@ pub struct State {
     unsaved: bool = false
     /// A newer Vlad: see update.blood.
     newer: Newer = Newer {}
+    /// The quicker translator of macOS: see faster.blood.
+    faster: Faster = Faster {}
 
     /// Accessibility settings: less motion, less transparency.
     calm: bool = false
@@ -332,6 +334,8 @@ pub enum Order {
     Improved { id: u64, keep: bool }
     /// Looks for a newer Vlad, or brings it: see update.blood.
     Update { want: u64 }
+    /// The quicker translator of macOS: see faster.blood.
+    Tongues { want: u64 }
 }
 
 /// An image ready to be drawn: a copied one, or the picture of a text with emoji.

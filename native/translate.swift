@@ -5,6 +5,7 @@
 //
 //   vlad-tongue es|en
 //   vlad-tongue es|en get FROM TO
+//   vlad-tongue es|en ready FROM TO
 //
 // The language is that of the interface. In: a JSON list of texts. What is in
 // another language goes to that one; if hardly anything is, all goes from it to
@@ -20,6 +21,10 @@
 // With "get" it asks macOS for that pair of languages, the quick ones if it has them:
 // a window with the sheet of the system, where one chooses what to download. That is
 // the only thing here that uses the network, and nothing of the screen goes in it.
+//
+// With "ready" it says how that pair stands, and asks nobody:
+//   {"ready": "here"|"there"|"old"}  the quick ones are on this Mac; there is
+//                                    something to download; this macOS has none quicker
 import AppKit
 import Foundation
 import NaturalLanguage
@@ -83,6 +88,19 @@ func quicker(_ from: String, _ to: String) async -> Bool {
     guard #available(macOS 26.4, *) else { return false }
     return await LanguageAvailability(preferredStrategy: .lowLatency)
         .status(from: Locale.Language(identifier: from), to: Locale.Language(identifier: to)) == .supported
+}
+
+/// How a pair stands: see "ready" above.
+func ready(_ from: String, _ to: String) async -> String {
+    let a = Locale.Language(identifier: from), b = Locale.Language(identifier: to)
+    if #available(macOS 26.4, *) {
+        switch await LanguageAvailability(preferredStrategy: .lowLatency).status(from: a, to: b) {
+        case .installed: return "here"
+        case .supported: return "there"
+        default: break
+        }
+    }
+    return await LanguageAvailability().status(from: a, to: b) == .supported ? "there" : "old"
 }
 
 /// The quick one if its languages are here, and if not the one that is; an error if
@@ -156,6 +174,10 @@ struct Getting: View {
         let said = CommandLine.arguments
         if said.count == 5, said[2] == "get" {
             Window.open(said[3], said[4], spanish: said[1] == "es")
+            return
+        }
+        if said.count == 5, said[2] == "ready" {
+            tell(["ready": await ready(said[3], said[4])])
             return
         }
         let home = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "en"

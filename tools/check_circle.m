@@ -552,8 +552,13 @@ static void piecing(void) {
 }
 
 static NSString *foot(void) {
-    for (NSView *one in view.subviews) for (NSView *in in one.subviews) if ([in isKindOfClass:NSTextField.class]) return ((NSTextField *)in).stringValue;
+    for (NSView *in in [[view valueForKey:@"_hint"] subviews]) if ([in isKindOfClass:NSTextField.class]) return ((NSTextField *)in).stringValue;
     return @"";
+}
+static NSView *offer(void) { return [view valueForKey:@"_offer"]; }
+static NSButton *offers(NSString *label) {
+    for (NSView *in in offer().subviews) if ([in isKindOfClass:NSButton.class] && [in.accessibilityLabel isEqualToString:label]) return (NSButton *)in;
+    return nil;
 }
 static CGFloat shown(NSString *key) { return ((CALayer *)[view valueForKey:key]).opacity; }
 
@@ -573,6 +578,12 @@ static void translating(void) {
     expect(![foot() containsString:@"D:"], "with the quick one there is nothing to download");
     tell(@{@"slow": @"en"});
     expect([foot() containsString:@"D: download"], "with the slow one, it says that there is a quicker one as one waits");
+    expect(offer() && heard(VLAD_TONGUES, &a, &b) && a == VLAD_TONGUES_OFFERED && offers(@"Download") && offers(@"Not Now"), "the first time a card offers it, and that is told");
+    BOOL inside = NSContainsRect(view.bounds, offer().frame) && !NSIntersectsRect(offer().frame, [[view valueForKey:@"_hint"] frame]);
+    for (NSView *in in offer().subviews) inside = inside && NSContainsRect(offer().bounds, in.frame);
+    expect(inside, "whole, and over the foot without hiding it");
+    [offers(@"Not Now") performClick:nil];
+    expect(!offer() && !over() && [foot() containsString:@"D: download"], "Not Now takes only the card away");
     tell(@{@"at": @0, @"text": @"El murciélago más pequeño"});
     tell(@{@"done": @YES});
     expect([foot() containsString:@"English"] && shown(@"_other") == 1 && shown(@"_dim") == 1, "its words take the place of those there were, and it says from what");
@@ -606,6 +617,16 @@ static void translating(void) {
     expect([foot() containsString:@"French"] && [foot() containsString:@"D: download"] && [foot() containsString:@"W"], "one that is not on the Mac can be downloaded, or go to the web");
     type(@"d", 2, 0);
     expect(over() && [got_from isEqualToString:@"fr"] && [got_to isEqualToString:@"es"] && !heard(VLAD_CIRCLE, &a, &b), "D asks macOS for it, with the screen out of the way");
+    got_from = nil;
+    begin(light);
+    type(@"t", 17, 0);
+    tell(@{@"from": @"fr", @"to": @"es"});
+    tell(@{@"slow": @"fr"});
+    expect(!offer() && !heard(VLAD_TONGUES, &a, &b) && [foot() containsString:@"D: download"], "it is not offered again, but D is still there");
+    type(@"d", 2, 0);
+    expect(over() && [got_from isEqualToString:@"fr"], "and does it");
+    vlad_tongues(1);
+    expect([got_from isEqualToString:@"en"] && [got_to isEqualToString:@"es"], "the button of the settings asks for English and Spanish");
     vlad_translate_get_pretend(nil);
     begin(light);
     type(@"t", 17, 0);
@@ -622,6 +643,15 @@ static void translating(void) {
         printf("--   VLAD_TONGUE is not set: the languages were not checked\n");
         return;
     }
+    vlad_tongues_pretend(tongue);
+    __block uint64_t stands = 0, with = 0;
+    vlad_tongues(0);
+    wait_for(20, ^BOOL { return heard(VLAD_TONGUES, &stands, &with); });
+    expect(stands >= VLAD_TONGUES_HERE && stands <= VLAD_TONGUES_OLD, "how the quicker one stands is told to the settings");
+    vlad_tongues_pretend(@"/nowhere/vlad-tongue");
+    vlad_tongues(0);
+    expect(heard(VLAD_TONGUES, &a, &b) && a == VLAD_TONGUES_OLD, "and where its program does not open, that it needs a newer macOS");
+    vlad_tongues_pretend(nil);
     __block NSMutableDictionary<NSNumber *, NSString *> *got = [NSMutableDictionary dictionary];
     __block NSString *from, *wrong;
     __block BOOL ended = NO;
@@ -1303,6 +1333,9 @@ static void pictures(NSString *folder) {
             type(@"t", 17, 0);
             wait_for(60, ^BOOL { return done; });
             picture(folder, called(@"translated"));
+            vlad_tongues_pretend(nil);
+            [view performSelector:@selector(quicker)];
+            picture(folder, called(@"offer"));
         }
         begin(mail);
         drag(over_word(@"thanks"), over_word(@"figures"));

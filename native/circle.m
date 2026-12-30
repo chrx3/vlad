@@ -660,6 +660,8 @@ static CGPathRef circle_boxes(NSArray<NSValue *> *places, CGFloat wider, CGFloat
     // The one it goes to, and the one that can be downloaded: it is not on this Mac,
     // or there is a quicker one.
     NSString *_into, *_lacks;
+    // What says once that there is a quicker one.
+    NSView *_offer;
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -1096,7 +1098,7 @@ static dispatch_queue_t circle_line(void) {
     VladSpot *one = [_page at:p];
     return one.link || one.code ? NSCursor.pointingHandCursor : one ? NSCursor.IBeamCursor : NSCursor.crosshairCursor;
 }
-- (void)point:(NSPoint)at { [[self cursorAt:at] set]; }
+- (void)point:(NSPoint)at { [_offer && NSPointInRect(at, _offer.frame) ? NSCursor.arrowCursor : [self cursorAt:at] set]; }
 - (NSPoint)at:(NSEvent *)e {
     NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
     return NSMakePoint(circle_within(p.x, 0, NSWidth(self.bounds)), circle_within(p.y, 0, NSHeight(self.bounds)));
@@ -1117,6 +1119,7 @@ static dispatch_queue_t circle_line(void) {
     else if (!held && ([key isEqualToString:@"t"] || e.keyCode == 17)) [self translate];
     else if (!held && _refused && ([key isEqualToString:@"w"] || e.keyCode == 13)) [self to_the_web];
     else if (!held && _lacks && ([key isEqualToString:@"d"] || e.keyCode == 2)) [self download];
+    else if (!held && _offer && ([key isEqualToString:@"n"] || e.keyCode == 45)) [self no_offer];
 }
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
     // Neither ⌘W nor ⌘Q are for what is behind.
@@ -1151,6 +1154,7 @@ static dispatch_queue_t circle_line(void) {
     if (!circle_panels) return;
     for (VladAside *p in circle_panels) if (p != self.window) [(VladCircle *)p.contentView put_away];
     [self unhint];
+    [self no_offer];
     // Out of the way while the hand is at work; it comes back when it lets go.
     [circle_card orderOut:nil];
     circle_card = nil;
@@ -1364,6 +1368,65 @@ static dispatch_queue_t circle_line(void) {
     }
 }
 
+// The first time that the slow one is used, and never again: the foot has little
+// room to say what it is about. Nothing waits for it.
+- (void)quicker {
+    if (!vlad_tongues_offer()) return;
+    CGFloat wide = CARD_W - 2 * PAD, y = PAD, half = (wide - BETWEEN) / 2;
+    VladCircleRoot *all = [[VladCircleRoot alloc] initWithFrame:NSMakeRect(0, 0, CARD_W, 10)];
+    all.wantsLayer = YES;
+    all.layer.cornerRadius = 22;
+    all.layer.cornerCurve = kCACornerCurveContinuous;
+    all.layer.backgroundColor = [NSColor colorWithSRGBRed:0.05 green:0.02 blue:0.03 alpha:0.94].CGColor;
+    all.layer.borderWidth = 1;
+    all.layer.borderColor = circle_white(circle_sharp() ? 0.6 : 0.18).CGColor;
+    NSArray<NSString *> *said = @[vlad_say(@"There is a much faster translation", @"Hay una traducción mucho más rápida"),
+        vlad_say(@"macOS downloads its languages once, and what you translate still never leaves your Mac. It's in Settings too.",
+            @"macOS descarga sus idiomas una sola vez, y lo que traduces sigue sin salir de tu Mac. También está en Ajustes.")];
+    for (NSString *each in said) {
+        BOOL title = each == said[0];
+        NSTextField *words = [NSTextField wrappingLabelWithString:each];
+        words.selectable = NO;
+        words.font = [NSFont systemFontOfSize:WORDS weight:title ? NSFontWeightSemibold : NSFontWeightRegular];
+        words.textColor = circle_white(title ? 1 : 0.86);
+        words.frame = NSMakeRect(PAD, y, wide, ceil([words sizeThatFits:NSMakeSize(wide, CGFLOAT_MAX)].height));
+        [all addSubview:words];
+        y = NSMaxY(words.frame) + (title ? 4 : 12);
+    }
+    VladCircleDo *yes = [[VladCircleDo alloc] initWithFrame:NSMakeRect(PAD, y, half, ROW)];
+    yes.symbol = @"arrow.down.circle", yes.words = vlad_say(@"Download", @"Descargar"), yes.cap = @"D", yes.leads = YES;
+    yes.target = self, yes.action = @selector(download);
+    VladCircleDo *no = [[VladCircleDo alloc] initWithFrame:NSMakeRect(PAD + half + BETWEEN, y, half, ROW)];
+    no.symbol = @"xmark", no.words = vlad_say(@"Not Now", @"Ahora no"), no.cap = @"N";
+    no.target = self, no.action = @selector(no_offer);
+    [all addSubview:yes];
+    [all addSubview:no];
+    CGFloat tall = y + ROW + PAD;
+    // Over the foot, which goes on saying how it is going.
+    all.frame = NSMakeRect(round((NSWidth(self.bounds) - CARD_W) / 2), round(NSHeight(self.bounds) * 0.86) - 12 - tall, CARD_W, tall);
+    all.accessibilityElement = YES;
+    all.accessibilityRole = NSAccessibilityGroupRole;
+    all.accessibilityLabel = [said componentsJoinedByString:@". "];
+    _offer = all;
+    [self addSubview:all];
+    if (!circle_still()) {
+        CABasicAnimation *comes = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        comes.fromValue = @0;
+        comes.duration = 0.2;
+        [all.layer addAnimation:comes forKey:@"comes"];
+    }
+    if (circle_unseen) return;
+    NSAccessibilityPostNotificationWithUserInfo(self.window, NSAccessibilityAnnouncementRequestedNotification,
+        @{NSAccessibilityAnnouncementKey: all.accessibilityLabel, NSAccessibilityPriorityKey: @(NSAccessibilityPriorityMedium)});
+}
+- (void)no_offer {
+    if (!_offer) return;
+    [_offer removeFromSuperview];
+    _offer = nil;
+    // Its button may have had the keys.
+    [self.window makeFirstResponder:self];
+}
+
 // macOS asks in a window of its own, which would be under this one.
 - (void)download {
     NSString *from = _lacks, *to = _into;
@@ -1428,6 +1491,7 @@ static dispatch_queue_t circle_line(void) {
         if (told[@"slow"] && it->_into && !it->_lacks) {
             it->_lacks = told[@"slow"];
             [it tell_tongue];
+            [it quicker];
         }
         if (at && at.unsignedIntegerValue < fresh.count && [told[@"text"] isKindOfClass:NSString.class]) [it put:fresh[at.unsignedIntegerValue] as:told[@"text"]];
         if (told[@"error"]) {

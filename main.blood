@@ -137,6 +137,7 @@ extern service Native {
     fn ring(what: u64) -> u64 = "vlad_chime";
     fn circle_text(mut out: [u8]) -> u64 = "vlad_circle_text";
     fn update(want: u64) -> u64 = "vlad_update";
+    fn tongues(want: u64) -> u64 = "vlad_tongues";
     // The timers: see timers.blood.
     fn timer_now() -> u64 = "vlad_timer_now";
     fn timer_arm(tick: u64, end: u64) -> u64 = "vlad_timer_arm";
@@ -337,6 +338,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
     s.beat_fd = Native.beat_ready()
     let _ = Native.read_start()
     let _ = Native.update(updates_want(s))
+    if s.faster.offered { let _ = Native.tongues(TONGUES_SAID) }
     for i in 0u64..CHORDS { if s.chords.taken & (1u64 << i) != 0u64 { std.sys.Stdio.eprintln("vlad: the shortcut ${chord_sign(s.tongue, chord_of(s, i))} is taken") } }
     if s.hotkey_state != HOTKEY_FINE { std.sys.Stdio.eprintln("vlad: the shortcut of the launcher is taken") }
     place(mut r, s)

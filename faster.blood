@@ -1,0 +1,53 @@
+namespace vlad
+
+// The quicker translator of macOS, for the screen in its place: how it stands in
+// the settings, with its button, and that it is offered over the screen only once.
+// Pure: looking and asking for it is in native/translate.m.
+
+/// What the native side tells, as in native/vlad.h.
+pub const HEARD_TONGUES: u64 = 48u64
+const TONGUES_HERE: u64 = 1u64
+const TONGUES_THERE: u64 = 2u64
+const TONGUES_OLD: u64 = 3u64
+const TONGUES_OFFERED: u64 = 4u64
+
+// What is asked of it.
+pub const TONGUES_LOOK: u64 = 0u64
+const TONGUES_GET: u64 = 1u64
+pub const TONGUES_SAID: u64 = 2u64
+
+pub struct Faster {
+    /// How it stood when last looked at; zero before that.
+    now: u64 = 0u64
+    offered: bool = false
+}
+
+pub fn faster_heard(mut s: State, what: u64) {
+    if what == TONGUES_OFFERED {
+        if !s.faster.offered { s.choices += 1u64 }
+        s.faster.offered = true
+    } else if what >= TONGUES_HERE && what <= TONGUES_OLD {
+        s.faster.now = what
+    }
+    s.woke = true
+}
+
+/// The button: macOS asks in a window of its own.
+pub fn faster_pressed(mut s: State) { s.orders.push(Order.Tongues { want: TONGUES_GET }) }
+
+/// Its row in the settings.
+pub fn faster_row(s: State, mut out: str) {
+    let t = s.tongue
+    let title = say(t, "Faster Translation", "Traducción más rápida")
+    if s.faster.now == TONGUES_THERE {
+        let spoken = say(t, "Download the faster translation", "Descargar la traducción más rápida")
+        row(mut out, ["button", "${SHEET_FASTER}", say(t, "Download", "Descargar"), spoken, title, say(t, "macOS downloads English and Spanish once.", "macOS descarga inglés y español una sola vez.")])
+        return
+    }
+    let about = match s.faster.now {
+        TONGUES_HERE => say(t, "English and Spanish are on this Mac.", "El inglés y el español están en este Mac.")
+        TONGUES_OLD => say(t, "Needs macOS 26.4 or later.", "Necesita macOS 26.4 o posterior.")
+        _ => say(t, "Looking…", "Buscando…")
+    }
+    row(mut out, ["note", title, about])
+}

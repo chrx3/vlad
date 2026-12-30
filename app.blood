@@ -232,6 +232,7 @@ pub fn show_settings(mut s: State) {
     drop_keys(mut s)
     // It may have been changed in System Settings.
     s.orders.push(Order.AskLogin)
+    s.orders.push(Order.Tongues { want: TONGUES_LOOK })
     s.woke = true
 }
 

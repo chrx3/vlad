@@ -238,6 +238,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - History has that of "Search Text in Images", on as it comes. Off, only the
   image in the preview is read, and none of it is kept; what had been read is
   forgotten, in memory and on disk. **[test]**
+- General has a row for the quicker translator of macOS (§19), which says how it
+  stands and has its button only while there is something to download. It is looked
+  at on opening the settings and once the window of macOS closes. **[test]**
 - The version goes at the foot of General, discreet. Above it, "Updates": a
   switch to stop asking and one row that says how it stands, with its button.
   **[test]**
@@ -1377,6 +1380,9 @@ checks the ones marked **[test]**; the rest are checked by looking.
   or the quicker translator of macOS where only the slow one is, said already while
   one waits. The launcher has it too, once typed. macOS asks and downloads, in a
   window of its own; Vlad never does by itself. **[test]**
+- The first time that the slow one is used a card over the foot says it with words,
+  with Download and Not Now. It holds nothing up, a press on the screen takes it
+  away, and it never comes again. **[test]**
 - Only the text leaves the Mac, and only with Search, as in the launcher, or with
   that W. The picture never does:
   the reader gets it in a file only this user can read, gone as soon as it is

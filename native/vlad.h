@@ -43,7 +43,12 @@ enum { VLAD_MENU_AT = 1, VLAD_MENU_DONE = 2, VLAD_DRAG_DONE = 3, VLAD_READ_DONE 
     // Dictation: one of those below, see dictate.m.
     VLAD_DICTATE = 44,
     // The processes were read again: see process.m.
-    VLAD_PROCESS = 47 };
+    VLAD_PROCESS = 47,
+    // The quicker translator of macOS: one of those below, see translate.m.
+    VLAD_TONGUES = 48 };
+// Its languages are on this Mac, they can be downloaded, this macOS has none
+// quicker, and that it was offered over the screen.
+enum { VLAD_TONGUES_HERE = 1, VLAD_TONGUES_THERE = 2, VLAD_TONGUES_OLD = 3, VLAD_TONGUES_OFFERED = 4 };
 // It listens, the words changed, how loud it is (0 to 100), the words are ready
 // to be pasted, and it ended with none.
 enum { VLAD_DICTATE_ON = 1, VLAD_DICTATE_WORDS = 2, VLAD_DICTATE_LEVEL = 3, VLAD_DICTATE_DONE = 4, VLAD_DICTATE_NONE = 5,
@@ -383,6 +388,12 @@ NSString *vlad_translate_tongue(void);
 NSTask *vlad_translate(NSString *tongue, NSArray<NSString *> *texts, BOOL spanish, void (^line)(NSDictionary *told));
 /// Asks macOS to download a pair of languages, the quick ones if there are.
 uint64_t vlad_translate_get(NSString *from, NSString *to);
+/// 0 looks at how they stand, told as VLAD_TONGUES; 1 asks for them; 2 says that they
+/// were offered already.
+uint64_t vlad_tongues(uint64_t want);
+/// Whether to offer them: only the first time it is asked.
+BOOL vlad_tongues_offer(void);
+void vlad_tongues_pretend(NSString *program);
 void vlad_translate_get_pretend(void (^with)(NSString *from, NSString *to));
 void vlad_translate_pretend(NSTask *(^with)(NSArray<NSString *> *texts, void (^line)(NSDictionary *told)));
 
