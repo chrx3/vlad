@@ -1,6 +1,6 @@
 cask "vlad" do
-  version "0.6.0"
-  sha256 "69bf4470f14abfdb4f220ac1cd76cdc03466bf94af263023de0b4e1539507a75"
+  version "0.6.1"
+  sha256 "1251e7f74d726de3a9bb9ef36b4b1a90ff2ad589f4b49511b5974f3fb67c4b6c"
 
   url "https://github.com/chrx3/vlad/releases/download/v#{version}/Vlad_#{version}_arm64.dmg"
   name "Vlad"
