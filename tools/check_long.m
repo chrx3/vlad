@@ -370,6 +370,29 @@ static void small(void) {
     check(lost <= 5 && !wrong && tall == 700 + TALL && join.seen == TALL, "of a small part of a window, only what was in it goes in, and all the window tells where it is");
 }
 
+// With Shift held the wheel of a mouse goes sideways, and here it must not.
+static void straight(void) {
+    CGEventRef turn = CGEventCreateScrollWheelEvent2(NULL, kCGScrollEventUnitLine, 2, -3, 0, 0);
+    CGEventSetFlags(turn, kCGEventFlagMaskShift | kCGEventFlagMaskCommand);
+    CGEventRef fresh = CGEventCreateCopy(turn);
+    vlad_wheel_straight(fresh);
+    NSEvent *first = [NSEvent eventWithCGEvent:fresh];
+    check(first.scrollingDeltaY == -3 && !first.scrollingDeltaX, "taken off before anyone reads it, it scrolls");
+    CFRelease(fresh);
+    NSEvent *was = [NSEvent eventWithCGEvent:turn];
+    check(!was.scrollingDeltaY && was.scrollingDeltaX == -3 && vlad_wheel_turned(was) == -3, "macOS turns the wheel sideways with Shift, and it is read as it was turned");
+    vlad_wheel_straight(turn);
+    NSEvent *now = [NSEvent eventWithCGEvent:turn];
+    check(now.scrollingDeltaY == -3 && !now.scrollingDeltaX && now.modifierFlags & NSEventModifierFlagCommand, "and so it does once it was turned, and what else is held stays");
+    CFRelease(turn);
+    CGEventRef pad = CGEventCreateScrollWheelEvent2(NULL, kCGScrollEventUnitPixel, 2, 0, -3, 0);
+    CGEventSetFlags(pad, kCGEventFlagMaskShift);
+    vlad_wheel_straight(pad);
+    NSEvent *swipe = [NSEvent eventWithCGEvent:pad];
+    check(swipe.scrollingDeltaX == -3 && !swipe.scrollingDeltaY && !vlad_wheel_turned(swipe) && CGEventGetFlags(pad) & kCGEventFlagMaskShift, "a trackpad goes where the fingers do");
+    CFRelease(pad);
+}
+
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -377,6 +400,7 @@ int main(void) {
         plays();
         small();
         goes();
+        straight();
         printf("%s\n", failed ? "long: failed" : "long: all ok");
     }
     return failed != 0;

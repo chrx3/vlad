@@ -267,6 +267,12 @@ static void choosing(void) {
     NSPoint where = [v.window convertPointFromScreen:NSEvent.mouseLocation];
     [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:where modifierFlags:NSEventModifierFlagShift timestamp:0 windowNumber:v.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
     check(times == 1 && vlad_picked_long(), "with Shift as one ends, what one scrolls");
+    v = start();
+    [v mouseDown:mouse(NSEventTypeLeftMouseDown, v, 0, 0)];
+    NSPoint to = NSMakePoint(where.x + dx, where.y + dy);
+    [v mouseDragged:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDragged location:to modifierFlags:NSEventModifierFlagShift timestamp:0 windowNumber:v.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
+    [v mouseUp:mouse(NSEventTypeLeftMouseUp, v, dx, dy)];
+    check(times == 1 && vlad_picked_long(), "or only in the middle of the drag");
     // From one screen into the next one, wherever it is.
     NSScreen *next = nil;
     for (NSScreen *s in NSScreen.screens) if (!NSEqualRects(s.frame, all) && !next) next = s;

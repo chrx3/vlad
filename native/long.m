@@ -340,6 +340,11 @@ static NSMutableDictionary<NSNumber *, id> *long_came;
 static CFTimeInterval long_moved, long_fresh, long_touched;
 static uint64_t long_turn;
 static id long_wheel;
+// Shift is often still held from choosing, and then a mouse scrolls nothing: with
+// Accessibility it is taken off the wheel, and without it the foot says so.
+static CFMachPortRef long_tap;
+static CFRunLoopSourceRef long_tapped;
+static BOOL long_sideways;
 static NSArray *long_watch;
 static CGImageRef long_first;
 static CGFloat long_scale;
@@ -350,6 +355,47 @@ static CGImageRef (^long_instead)(void);
 void vlad_long_pretend(CGImageRef (^take)(void)) { long_instead = [take copy]; }
 
 BOOL vlad_long_on(void) { return long_over != nil; }
+
+static BOOL wheel_sideways(NSEvent *e) { return (e.modifierFlags & NSEventModifierFlagShift) && !e.hasPreciseScrollingDeltas && !e.scrollingDeltaY && e.scrollingDeltaX; }
+CGFloat vlad_wheel_turned(NSEvent *e) { return wheel_sideways(e) ? e.scrollingDeltaX : e.scrollingDeltaY; }
+void vlad_wheel_straight(CGEventRef e) {
+    // A trackpad goes where the fingers do.
+    if (CGEventGetIntegerValueField(e, kCGScrollWheelEventIsContinuous) || !(CGEventGetFlags(e) & kCGEventFlagMaskShift)) return;
+    CGEventSetFlags(e, CGEventGetFlags(e) & ~(CGEventFlags)kCGEventFlagMaskShift);
+    int64_t lines = CGEventGetIntegerValueField(e, kCGScrollWheelEventDeltaAxis2), points = CGEventGetIntegerValueField(e, kCGScrollWheelEventPointDeltaAxis2);
+    double part = CGEventGetDoubleValueField(e, kCGScrollWheelEventFixedPtDeltaAxis2);
+    // Whoever read it before has turned it already.
+    if (CGEventGetDoubleValueField(e, kCGScrollWheelEventFixedPtDeltaAxis1) || !part) return;
+    // The lines go first: they change the other two.
+    CGEventSetIntegerValueField(e, kCGScrollWheelEventDeltaAxis1, lines);
+    CGEventSetDoubleValueField(e, kCGScrollWheelEventFixedPtDeltaAxis1, part);
+    CGEventSetIntegerValueField(e, kCGScrollWheelEventPointDeltaAxis1, points);
+    CGEventSetIntegerValueField(e, kCGScrollWheelEventDeltaAxis2, 0);
+    CGEventSetDoubleValueField(e, kCGScrollWheelEventFixedPtDeltaAxis2, 0);
+    CGEventSetIntegerValueField(e, kCGScrollWheelEventPointDeltaAxis2, 0);
+}
+static CGEventRef long_straight(CGEventTapProxy proxy, CGEventType type, CGEventRef e, void *with) {
+    if (type == kCGEventScrollWheel) vlad_wheel_straight(e);
+    else if (type == kCGEventTapDisabledByTimeout && long_tap) CGEventTapEnable(long_tap, true);
+    return e;
+}
+static void long_let_go(void) {
+    if (!long_tap) return;
+    CFRunLoopRemoveSource(CFRunLoopGetMain(), long_tapped, kCFRunLoopCommonModes);
+    CFMachPortInvalidate(long_tap);
+    CFRelease(long_tapped);
+    CFRelease(long_tap);
+    long_tapped = NULL, long_tap = NULL;
+}
+static void long_hold(void) {
+    long_let_go();
+    // Without it macOS would ask for it, in the middle of this.
+    if (!vlad_reaches()) return;
+    long_tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, CGEventMaskBit(kCGEventScrollWheel), long_straight, NULL);
+    if (!long_tap) return;
+    long_tapped = CFMachPortCreateRunLoopSource(NULL, long_tap, 0);
+    CFRunLoopAddSource(CFRunLoopGetMain(), long_tapped, kCFRunLoopCommonModes);
+}
 
 static dispatch_queue_t long_line(void) {
     static dispatch_queue_t line;
@@ -377,7 +423,7 @@ static dispatch_queue_t long_line(void) {
 
 // What there is so far, small, beside what is being taken; and how tall it is.
 - (void)show:(VladJoin *)join tall:(CGFloat)tall lost:(BOOL)lost {
-    NSString *said = lost ? vlad_say(@"That was too fast: scroll back a little  ·  ↩: done  ·  Esc: cancel", @"Eso fue muy rápido: vuelve un poco atrás  ·  ↩: listo  ·  Esc: cancelar")
+    NSString *said = long_sideways ? vlad_say(@"Let go of ⇧ to scroll  ·  ↩: done  ·  Esc: cancel", @"Suelta ⇧ para desplazarte  ·  ↩: listo  ·  Esc: cancelar") : lost ? vlad_say(@"That was too fast: scroll back a little  ·  ↩: done  ·  Esc: cancel", @"Eso fue muy rápido: vuelve un poco atrás  ·  ↩: listo  ·  Esc: cancelar")
         : [NSString stringWithFormat:vlad_say(@"Scroll up or down to where you want  ·  %.0f points  ·  ↩: done  ·  Esc: cancel", @"Desplázate arriba o abajo, hasta donde quieras  ·  %.0f puntos  ·  ↩: listo  ·  Esc: cancelar"), tall];
     if (![said isEqualToString:_said]) {
         _said = said;
@@ -447,6 +493,7 @@ static void long_finish(BOOL keep) {
     long_watch = nil;
     if (long_wheel) [NSEvent removeMonitor:long_wheel];
     long_wheel = nil;
+    long_let_go();
     long_came = nil;
     long_last = 0;
     long_unseen();
@@ -605,6 +652,7 @@ BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloa
     long_came = [NSMutableDictionary dictionary];
     long_scale = 1;
     long_touched = 0;
+    long_sideways = NO;
     long_moved = long_fresh = CACurrentMediaTime();
     long_join = [VladJoin new];
     long_join.over = (NSMaxY(frame) - NSMaxY(r)) / NSHeight(frame);
@@ -633,7 +681,11 @@ BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloa
         button.fire = ^{ vlad_long_end(YES); };
         long_button.contentView = button;
         [long_button orderFrontRegardless];
-        long_wheel = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskScrollWheel | NSEventMaskLeftMouseDragged handler:^(NSEvent *e) { long_turned(); }];
+        long_wheel = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskScrollWheel | NSEventMaskLeftMouseDragged handler:^(NSEvent *e) {
+            if (e.type == NSEventTypeScrollWheel) long_sideways = wheel_sideways(e);
+            long_turned();
+        }];
+        long_hold();
         NSNotificationCenter *space = NSWorkspace.sharedWorkspace.notificationCenter;
         void (^done)(NSNotification *) = ^(NSNotification *note) { long_finish(YES); };
         long_watch = @[

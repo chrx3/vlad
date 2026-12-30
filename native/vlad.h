@@ -315,6 +315,10 @@ BOOL vlad_parts_stays(CGRect lit, CGRect now, CGPoint p);
 BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloat scale));
 void vlad_long_end(BOOL keep);
 BOOL vlad_long_on(void);
+/// With Shift held the wheel of a mouse goes sideways. How far it turned, whichever
+/// way it went; and an event of it without its Shift.
+CGFloat vlad_wheel_turned(NSEvent *e);
+void vlad_wheel_straight(CGEventRef e);
 void vlad_long_pretend(CGImageRef (^take)(void));
 
 // circle.m: "Read the Screen". Asked for again while it is on show, it goes.

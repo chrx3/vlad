@@ -473,7 +473,7 @@ static const CGFloat PICK_GRIP = 9;
 - (void)scrollWheel:(NSEvent *)e {
     if (e.momentumPhase != NSEventPhaseNone) return;
     if (e.phase == NSEventPhaseBegan) pick_wheel = 0;
-    pick_wheel += e.scrollingDeltaY;
+    pick_wheel += vlad_wheel_turned(e);
     CGFloat step = e.hasPreciseScrollingDeltas ? 30 : 1;
     if (fabs(pick_wheel) < step) return;
     [self grow:pick_wheel > 0 ? 1 : -1];
@@ -519,13 +519,14 @@ static const CGFloat PICK_GRIP = 9;
     // Off what is lit, the press is on what was about to be.
     if (_waits && !NSPointInRect(NSEvent.mouseLocation, self.part)) _waits();
     _waits = nil;
-    // Held as one starts or as one ends: either will do.
+    // Held at any moment of it will do.
     pick_shift = !pick_words && (e.modifierFlags & NSEventModifierFlagShift);
     _from = _to = [self.window convertPointToScreen:e.locationInWindow];
     pick_dragging = YES;
 }
 - (void)mouseDragged:(NSEvent *)e {
     if (!pick_over || !pick_dragging) return;
+    if (!pick_words && (e.modifierFlags & NSEventModifierFlagShift)) pick_shift = YES;
     NSPoint p = [self.window convertPointToScreen:e.locationInWindow];
     // With Space held it moves whole.
     if (_held) _from.x += p.x - _to.x, _from.y += p.y - _to.y;

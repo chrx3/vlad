@@ -1068,8 +1068,10 @@ checks the ones marked **[test]**; the rest are checked by looking.
   screens. It goes from one screen to another, and so does what lights up; one of
   them says its size. **[test]** The frame goes on the outside and the dye leaves before the picture
   is taken: neither is ever in it.
-- What scrolls is taken with ⇧, held as the click or the drag starts or ends, or with
-  its command. **One scrolls it, never Vlad**, up or down from where it
+- What scrolls is taken with ⇧, held at any moment of the click or the drag, or with
+  its command. It may stay held: macOS turns the wheel of a mouse sideways with it, so
+  meanwhile Vlad takes it off the wheel, or, without Accessibility, the foot asks to
+  let it go. **[test]** **One scrolls it, never Vlad**, up or down from where it
   began, as far and as fast as one likes. The pieces are joined by what they look like, to the pixel; what stays still, as a bar
   on top or at the foot, is there once. Where one had already been adds nothing. **[test]**
   (`tools/check_long.m`)
