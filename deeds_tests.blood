@@ -49,6 +49,7 @@ test "the new commands are found by words of both languages, and not on an empty
         ("screen saver", "saver"), ("protector", "saver"), ("hide other", "hide"), ("ocultar las", "hide"), ("awake", "awake.1")
         ("café", "awake.1"), ("coffee", "awake.1"), ("despierto 4", "awake.4"), ("restart", "restart"), ("reiniciar", "restart")
         ("reboot", "restart"), ("shut down", "shutdown"), ("apagar el", "shutdown"), ("log out", "logout"), ("cerrar ses", "logout")
+        ("faster trans", "tongues"), ("traducción más", "tongues"), ("idiomas", "tongues")
     ] {
         let d = asked(typed)
         let found = commands_in(d.s)

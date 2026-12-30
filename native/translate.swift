@@ -4,6 +4,7 @@
 // opens it for each screen, and its model is let go with it.
 //
 //   vlad-tongue es|en
+//   vlad-tongue es|en get FROM TO
 //
 // The language is that of the interface. In: a JSON list of texts. What is in
 // another language goes to that one; if hardly anything is, all goes from it to
@@ -11,10 +12,18 @@
 //   {"from": "en", "to": "es"}
 //   {"at": 3, "text": "…"}          the text 3 of the list, in the order given; one
 //                                   that is in that language already never comes
+//   {"slow": "en"}                 there is a quicker one for that language, that is
+//                                   not on this Mac yet
 //   {"error": "missing"|"unsupported"|"failed", "tongue": "fr"}
 //   {"done": true}
+//
+// With "get" it asks macOS for that pair of languages, the quick ones if it has them:
+// a window with the sheet of the system, where one chooses what to download. That is
+// the only thing here that uses the network, and nothing of the screen goes in it.
+import AppKit
 import Foundation
 import NaturalLanguage
+import SwiftUI
 import Translation
 
 func tell(_ what: [String: Any]) {
@@ -69,6 +78,13 @@ func plan(_ texts: [String], home: String) -> (from: [String?], to: String) {
     return (texts.map { _ in home }, other)
 }
 
+/// Whether macOS has a quicker one for them that is not on this Mac.
+func quicker(_ from: String, _ to: String) async -> Bool {
+    guard #available(macOS 26.4, *) else { return false }
+    return await LanguageAvailability(preferredStrategy: .lowLatency)
+        .status(from: Locale.Language(identifier: from), to: Locale.Language(identifier: to)) == .supported
+}
+
 /// The quick one if its languages are here, and if not the one that is; an error if
 /// there is none.
 func session(_ from: String, _ to: String) async -> (TranslationSession?, String) {
@@ -83,8 +99,65 @@ func session(_ from: String, _ to: String) async -> (TranslationSession?, String
     }
 }
 
+/// What is asked for, under the sheet of the system.
+struct Getting: View {
+    let from: String, to: String, spanish: Bool
+    @State private var wanted: TranslationSession.Configuration?
+    @State private var said = ""
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(spanish ? "Traducción en este Mac" : "Translation on this Mac").font(.headline)
+            Text(said).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(24)
+        .frame(width: 380, height: 130)
+        .task { await ask() }
+        .translationTask(wanted) { session in
+            try? await session.prepareTranslation()
+            NSApplication.shared.terminate(nil)
+        }
+    }
+
+    func ask() async {
+        let a = Locale.Language(identifier: from), b = Locale.Language(identifier: to)
+        said = spanish ? "Descarga los dos idiomas. Lo que traduces no sale de tu Mac." : "Download both languages. What you translate never leaves your Mac."
+        if #available(macOS 26.4, *), await quicker(from, to) {
+            wanted = .init(source: a, target: b, preferredStrategy: .lowLatency)
+        } else if await LanguageAvailability().status(from: a, to: b) == .supported {
+            wanted = .init(source: a, target: b)
+        } else {
+            said = spanish ? "No queda nada que descargar: ya se usa la más rápida que hay para estos idiomas." : "There is nothing left to download: the fastest there is for these languages is in use."
+        }
+    }
+}
+
+@MainActor final class Window: NSObject, NSWindowDelegate {
+    func windowWillClose(_ note: Notification) { NSApplication.shared.terminate(nil) }
+
+    static func open(_ from: String, _ to: String, spanish: Bool) {
+        let app = NSApplication.shared, keeper = Window()
+        app.setActivationPolicy(.accessory)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 130), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.title = "Vlad"
+        window.isReleasedWhenClosed = false
+        window.delegate = keeper
+        window.level = .floating
+        window.contentView = NSHostingView(rootView: Getting(from: from, to: to, spanish: spanish))
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        app.activate()
+        withExtendedLifetime(keeper) { app.run() }
+    }
+}
+
 @main struct Tongue {
     static func main() async {
+        let said = CommandLine.arguments
+        if said.count == 5, said[2] == "get" {
+            Window.open(said[3], said[4], spanish: said[1] == "es")
+            return
+        }
         let home = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "en"
         guard let texts = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String], !texts.isEmpty else {
             tell(["done": true])
@@ -103,6 +176,7 @@ func session(_ from: String, _ to: String) async -> (TranslationSession?, String
                     continue
                 }
                 open[tongue] = one
+                if await quicker(tongue, to) { tell(["slow": tongue]) }
             }
             do {
                 // What is several times on a screen is only put once.

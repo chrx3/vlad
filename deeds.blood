@@ -95,6 +95,7 @@ fn system_deeds(t: Tongue) -> Vec<SystemDeed> {
         SystemDeed { code: "trash", icon: "symbol:trash", english: "Open Trash", spanish: "Abrir la Papelera", also: "bin basura", about: say(t, "Only opens it", "Solo la abre") }
         SystemDeed { code: "saver", icon: "symbol:photo.tv", english: "Start Screen Saver", spanish: "Iniciar el protector de pantalla", also: "screensaver salvapantallas", about: say(t, "Starts now", "Empieza ahora") }
         SystemDeed { code: "hide", icon: "symbol:eye.slash", english: "Hide Other Apps", spanish: "Ocultar las demás apps", also: "windows ventanas", about: say(t, "All but the one in front", "Todas menos la de delante") }
+        SystemDeed { code: "tongues", icon: "symbol:arrow.down.circle", english: "Faster Translation", spanish: "Traducción más rápida", also: "translate traducir languages idiomas descargar", about: say(t, "Apple's languages, on your Mac", "Los idiomas de Apple, en tu Mac") }
         SystemDeed { code: "awake.1", icon: "symbol:cup.and.saucer", english: "Keep Awake for 1 Hour", spanish: "Mantener despierto 1 hora", also: "coffee café caffeinate", about: screen.clone() }
         SystemDeed { code: "awake.4", icon: "symbol:cup.and.saucer", english: "Keep Awake for 4 Hours", spanish: "Mantener despierto 4 horas", also: "coffee café caffeinate", about: screen.clone() }
         SystemDeed { code: "awake.on", icon: "symbol:cup.and.saucer.fill", english: "Keep Awake Until Stopped", spanish: "Mantener despierto sin límite", also: "coffee café caffeinate", about: screen }
@@ -137,7 +138,7 @@ pub fn add_system(mut s: State) {
 fn turns_off(code: str) -> bool { code == "restart" || code == "shutdown" || code == "logout" }
 
 /// What has nothing to tell: it is seen.
-fn seen(code: str) -> bool { code == "trash" || code == "saver" || code == "hide" }
+fn seen(code: str) -> bool { code == "trash" || code == "saver" || code == "hide" || code == "tongues" }
 
 /// The armed row says what a second choice does. Its place was decided by its
 /// own name, so it does not move.

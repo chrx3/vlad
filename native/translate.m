@@ -232,6 +232,24 @@ CALayer *vlad_piece_layer(VladPhrase *one, CGFloat scale) {
 static NSTask *(^instead)(NSArray<NSString *> *, void (^)(NSDictionary *));
 void vlad_translate_pretend(NSTask *(^with)(NSArray<NSString *> *texts, void (^line)(NSDictionary *told))) { instead = [with copy]; }
 
+// macOS asks for them in a window of that program: one at a time, and the last one
+// asked for is the one.
+static void (^instead_get)(NSString *, NSString *);
+void vlad_translate_get_pretend(void (^with)(NSString *from, NSString *to)) { instead_get = [with copy]; }
+uint64_t vlad_translate_get(NSString *from, NSString *to) {
+    static NSTask *getting;
+    if (instead_get) {
+        instead_get(from, to);
+        return 1;
+    }
+    if (getting.running) [getting terminate];
+    getting = [NSTask new];
+    getting.executableURL = [NSURL fileURLWithPath:vlad_translate_tongue()];
+    getting.arguments = @[vlad_in_spanish() ? @"es" : @"en", @"get", from, to];
+    getting.standardOutput = getting.standardError = NSFileHandle.fileHandleWithNullDevice;
+    return [getting launchAndReturnError:nil];
+}
+
 NSString *vlad_translate_tongue(void) {
     return [NSBundle.mainBundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"vlad-tongue"];
 }

@@ -381,6 +381,9 @@ CALayer *vlad_piece_layer(VladPhrase *one, CGFloat scale);
 /// translate.swift.
 NSString *vlad_translate_tongue(void);
 NSTask *vlad_translate(NSString *tongue, NSArray<NSString *> *texts, BOOL spanish, void (^line)(NSDictionary *told));
+/// Asks macOS to download a pair of languages, the quick ones if there are.
+uint64_t vlad_translate_get(NSString *from, NSString *to);
+void vlad_translate_get_pretend(void (^with)(NSString *from, NSString *to));
 void vlad_translate_pretend(NSTask *(^with)(NSArray<NSString *> *texts, void (^line)(NSDictionary *told)));
 
 // shot_more.m: what can be done with what a picture of the screen holds, under it

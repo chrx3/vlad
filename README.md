@@ -109,7 +109,10 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Update | The notch tells you: open the panel and click **Update**. Or Settings → General → Updates |
 | Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); click the section that lights up (the wheel makes it larger or smaller, up to the whole screen), drag an area, or Space for a window. It hangs from the notch for a few seconds: drag it anywhere, or use the buttons under it for its text and links |
 | Draw on an image | The pencil on a screenshot that hangs from the notch, or right click a card and Edit |
+| Take a screenshot longer than the screen | ⌃⌥S and Shift + click a section, or drag with Shift. Scroll it yourself, up or down, and click **Done** or press Enter |
 | Read the screen | Control + Option + F (⌃⌥F), then select text as on a page (double click a word, triple a paragraph, ⌘A all), or drag from an empty spot around an area. Then Enter or ⌘C copies, S searches, T translates, I copies the image of the area and O opens the link |
+| Translate the screen in its place | ⌃⌥F and then T: with nothing selected, all of it. It is translated on your Mac; T again shows the original |
+| Translate faster | D while it translates, or type `faster translation` in the launcher: macOS asks to download its quick languages (macOS 26.4 or later) |
 | Copy a colour as RGB, HSL or SwiftUI | Right click its card → Copy As |
 | Go back to the start | The four squares at the top, or Esc |
 | Open or close the launcher | Option + Space (⌥Space) |

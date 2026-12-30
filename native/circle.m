@@ -657,6 +657,9 @@ static CGPathRef circle_boxes(NSArray<NSValue *> *places, CGFloat wider, CGFloat
     BOOL _shows, _whole, _wants, _back;
     int _asked;
     NSString *_tongue, *_refused;
+    // The one it goes to, and the one that can be downloaded: it is not on this Mac,
+    // or there is a quicker one.
+    NSString *_into, *_lacks;
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -1113,6 +1116,7 @@ static dispatch_queue_t circle_line(void) {
     else if (held && [key isEqualToString:@"a"]) [self all];
     else if (!held && ([key isEqualToString:@"t"] || e.keyCode == 17)) [self translate];
     else if (!held && _refused && ([key isEqualToString:@"w"] || e.keyCode == 13)) [self to_the_web];
+    else if (!held && _lacks && ([key isEqualToString:@"d"] || e.keyCode == 2)) [self download];
 }
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
     // Neither ⌘W nor ⌘Q are for what is behind.
@@ -1341,16 +1345,30 @@ static dispatch_queue_t circle_line(void) {
 - (void)tell_tongue {
     if (circle_card) return;
     NSString *of = _tongue ? [[NSLocale localeWithLocaleIdentifier:vlad_in_spanish() ? @"es" : @"en"] localizedStringForLanguageCode:_tongue] : nil;
-    if (_refused) {
+    // Said while one waits, which is when it matters.
+    if (_refused && _lacks) {
+        [self hint:[NSString stringWithFormat:vlad_say(@"This Mac doesn't have %@ yet  ·  D: download it  ·  W: on the web  ·  Esc: close", @"Este Mac aún no tiene %@  ·  D: descargarlo  ·  W: en la web  ·  Esc: cerrar"), of ?: vlad_say(@"it", @"ese idioma")]];
+    } else if (_refused) {
         [self hint:[NSString stringWithFormat:vlad_say(@"This Mac can't translate %@  ·  W: on the web  ·  Esc: close", @"Este Mac no puede traducir %@  ·  W: en la web  ·  Esc: cerrar"), of ?: vlad_say(@"this", @"esto")]];
+    } else if (_asked && _lacks) {
+        [self hint:vlad_say(@"Translating on this Mac…  ·  D: download a faster one  ·  Esc: close", @"Traduciendo en este Mac…  ·  D: descargar una más rápida  ·  Esc: cerrar")];
     } else if (_asked) {
         [self hint:vlad_say(@"Translating on this Mac…  ·  Esc: close", @"Traduciendo en este Mac…  ·  Esc: cerrar")];
     } else if (!_shows) {
         [self hint:vlad_say(@"The original  ·  T: translated  ·  Esc: close", @"El original  ·  T: traducido  ·  Esc: cerrar")];
+    } else if (of && _lacks) {
+        [self hint:[NSString stringWithFormat:vlad_say(@"Translated from %@ on this Mac  ·  T: the original  ·  D: download a faster one  ·  Esc: close", @"Traducido del %@ en este Mac  ·  T: el original  ·  D: descargar una más rápida  ·  Esc: cerrar"), of]];
     } else {
         [self hint:of ? [NSString stringWithFormat:vlad_say(@"Translated from %@ on this Mac  ·  T: the original  ·  ⌘A: select all  ·  Esc: close", @"Traducido del %@ en este Mac  ·  T: el original  ·  ⌘A: seleccionar todo  ·  Esc: cerrar"), of]
             : vlad_say(@"Nothing here to translate  ·  Esc: close", @"Aquí no hay nada que traducir  ·  Esc: cerrar")];
     }
+}
+
+// macOS asks in a window of its own, which would be under this one.
+- (void)download {
+    NSString *from = _lacks, *to = _into;
+    vlad_circle_end();
+    vlad_translate_get(from, to);
 }
 
 - (void)to_the_web {
@@ -1387,7 +1405,7 @@ static dispatch_queue_t circle_line(void) {
         return;
     }
     _whole = _whole || all;
-    _refused = nil;
+    _refused = _lacks = nil;
     [self turn:YES];
     // What is by the pointer goes first.
     NSPoint from = circle_unseen ? NSMakePoint(0, MAX(0, self.near)) : [self convertPoint:[self.window convertPointFromScreen:NSEvent.mouseLocation] fromView:nil];
@@ -1406,10 +1424,15 @@ static dispatch_queue_t circle_line(void) {
         VladCircle *it = me;
         if (!it || over || turn != circle_turn) return;
         NSNumber *at = [told isKindOfClass:NSDictionary.class] ? told[@"at"] : nil;
-        if (told[@"from"]) it->_tongue = told[@"from"];
+        if (told[@"from"]) it->_tongue = told[@"from"], it->_into = told[@"to"];
+        if (told[@"slow"] && it->_into && !it->_lacks) {
+            it->_lacks = told[@"slow"];
+            [it tell_tongue];
+        }
         if (at && at.unsignedIntegerValue < fresh.count && [told[@"text"] isKindOfClass:NSString.class]) [it put:fresh[at.unsignedIntegerValue] as:told[@"text"]];
         if (told[@"error"]) {
             if (told[@"tongue"]) it->_tongue = told[@"tongue"];
+            it->_lacks = it->_into && [told[@"error"] isEqual:@"missing"] ? told[@"tongue"] : nil;
             it->_refused = [[fresh valueForKey:@"text"] componentsJoinedByString:@"\n"];
         }
         if (told && !told[@"done"]) return;

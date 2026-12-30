@@ -1373,6 +1373,10 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - T again shows the original, and back, with nothing asked again. What is selected
   over a translation is the translation. Where the Mac does not know a language, or
   has not downloaded it, the foot says so and W takes it to the web. **[test]**
+- What can be downloaded is offered there with D: a language that is not on the Mac,
+  or the quicker translator of macOS where only the slow one is, said already while
+  one waits. The launcher has it too, once typed. macOS asks and downloads, in a
+  window of its own; Vlad never does by itself. **[test]**
 - Only the text leaves the Mac, and only with Search, as in the launcher, or with
   that W. The picture never does:
   the reader gets it in a file only this user can read, gone as soon as it is
