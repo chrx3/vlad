@@ -112,7 +112,10 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Actualizar | Te avisa el notch: abre el panel y haz clic en **Actualizar**. O en Ajustes → General → Actualizaciones |
 | Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); haz clic en la sección que se ilumina (la rueda la agranda o achica, hasta la pantalla entera), arrastra un área, o Espacio para una ventana. Queda unos segundos colgando del notch: arrástrala adonde quieras, o usa los botones de debajo para su texto y sus enlaces |
 | Dibujar en una imagen | El lápiz de la captura que cuelga del notch, o clic derecho en una tarjeta → Editar |
+| Hacer una captura más larga que la pantalla | ⌃⌥S y Mayúsculas + clic en una sección, o arrastra con Mayúsculas. Te desplazas tú, arriba o abajo, y haces clic en **Listo** o pulsas Enter |
 | Leer la pantalla | Control + Opción + F (⌃⌥F) y selecciona texto como en una página (doble clic una palabra, triple el párrafo, ⌘A todo), o arrastra desde un hueco para tomar una zona. Después Enter o ⌘C copia, S busca, T traduce, I copia la imagen de la zona y O abre el enlace |
+| Traducir la pantalla en su lugar | ⌃⌥F y luego T: sin nada seleccionado, toda. Se traduce en tu Mac; T de nuevo muestra el original |
+| Traducir más rápido | D mientras traduce, Ajustes › General › Traducción más rápida, o escribe `traducción más rápida` en el lanzador: macOS pide descargar sus idiomas rápidos (macOS 26.4 o posterior) |
 | Copiar un color como RGB, HSL o SwiftUI | Clic derecho en su tarjeta → Copiar como |
 | Volver al inicio | Los cuatro cuadrados de arriba, o Esc |
 | Abrir o cerrar el lanzador | Opción + Espacio (⌥Espacio) |
