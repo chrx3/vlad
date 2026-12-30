@@ -2062,6 +2062,7 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
     if (typed.length && caps.count) then = [NSString stringWithFormat:vlad_say(@"and type “%@”", @"y escribe «%@»"), typed];
     else if (typed.length) then = [NSString stringWithFormat:vlad_say(@"In the launcher, type “%@”", @"En el lanzador, escribe «%@»"), typed];
     else if (!caps.count && tool.chord != BY_HAND) then = vlad_say(@"Choose a shortcut for it in Settings", @"Elige su atajo en Ajustes");
+    else if (caps.count && tool.then) then = tool.then;
     if (then) {
         NSTextField *words = [self write:then size:MAX(11.5, 13.5 * k) weight:NSFontWeightRegular alpha:0.86 at:NSMakePoint(end, y + 7 * k) wide:NSMaxX(_about) - end after:wait + 0.08];
         // Beside the keys, in their middle, on one line or two.
@@ -2132,6 +2133,8 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
         else if (demo == FORMATS) paint_formats(p, r);
         else if (demo == DONE) paint_done(p, r);
         else if (demo == AREA) paint_area(p, r);
+        else if (demo == LONG) paint_long(p, r);
+        else if (demo == TONGUE) paint_tongue(p, r);
         else if (demo == PILL) paint_pill(p, r);
         else if (demo == HALVES) paint_halves(p, r);
         else if (demo == STICKER) paint_sticker(p, r, subject, edge);
@@ -2152,6 +2155,11 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
     } else if (demo == AREA) {
         [self draw:pane from:0 to:1 at:t for:0.8];
         [self draw:pane from:1 to:2 at:t + 1.1 for:0.7];
+    } else if (demo == LONG) {
+        [self draw:pane from:0 to:1 at:t for:0.7];
+        [self draw:pane from:1 to:2 at:t + 1.0 for:2.4];
+    } else if (demo == TONGUE) {
+        for (int i = 0; i < PHRASES; i++) [self draw:pane from:i to:i + 1 at:t + 0.4 + 0.5 * i for:0.5];
     } else if (demo == PILL) {
         // Calm, the pill is simply out.
         [self draw:pane from:0 to:2 at:t for:1.3];
@@ -2211,10 +2219,10 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
 
 // With the arrows, by columns; past the first and the last, as in any other step.
 - (void)walk:(unsigned short)key {
-    NSInteger column = _chosen / TOOL_COLUMN, at = _chosen % TOOL_COLUMN;
-    if (key == 125 || key == 126) [self choose:column * TOOL_COLUMN + (at + (key == 125 ? 1 : TOOL_COLUMN - 1)) % TOOL_COLUMN];
+    NSInteger column = _chosen / TOOL_COLUMN, at = _chosen % TOOL_COLUMN, rows = MIN(TOOL_COLUMN, TOOLS - column * TOOL_COLUMN);
+    if (key == 125 || key == 126) [self choose:column * TOOL_COLUMN + (at + (key == 125 ? 1 : rows - 1)) % rows];
     else if (key == 123) column ? [self choose:_chosen - TOOL_COLUMN] : [self show:MORE - 1];
-    else column < TOOL_COLUMNS - 1 ? [self choose:_chosen + TOOL_COLUMN] : [self go_on];
+    else column < TOOL_COLUMNS - 1 ? [self choose:MIN(TOOLS - 1, _chosen + TOOL_COLUMN)] : [self go_on];
 }
 
 // A real shortcut was pressed: here it shows its tool.

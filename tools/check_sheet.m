@@ -579,7 +579,7 @@ static void gallery(void) {
         // The one of the step before has the same name while it fades.
         NSView *on = [w.contentView valueForKey:@"next"];
         free = free && [on.accessibilityLabel isEqual:i % 2 ? @"Continuar" : @"Continue"] && !vlad_tour_tried(w) && [[on valueForKey:@"kind"] integerValue] == 0;
-        seen = seen && rows.count == 33 && vlad_tour_tools() == 33;
+        seen = seen && rows.count == 35 && vlad_tour_tools() == 35;
         for (NSView *one in rows) {
             id tool = [one valueForKey:@"tool"];
             seen = seen && [[tool valueForKey:@"name"] length] && [[tool valueForKey:@"line"] length] && [one.accessibilityHelp length] && NSContainsRect(w.contentView.bounds, one.frame);
@@ -592,7 +592,7 @@ static void gallery(void) {
                 printf("     no symbol %s\n", symbol.UTF8String);
             }
         }
-        for (int n = 0; n < 33; n++) {
+        for (int n = 0; n < 35; n++) {
             vlad_tour_choose(w, n);
             goes = goes && vlad_tour_chosen(w) == n && vlad_tour_tried(w);
             for (NSView *v in [w.contentView valueForKey:@"told"]) {
@@ -614,11 +614,11 @@ static void gallery(void) {
     NSWindow *w = at_step(NSMakeSize(1470, 956), 8, NO);
     void (^key)(unsigned short) = ^(unsigned short code) { [w.contentView keyDown:typed(w, code, @"", 0)]; };
     key(125);
-    BOOL walks = vlad_tour_chosen(w) == 14;
+    BOOL walks = vlad_tour_chosen(w) == 15;
     key(126), key(123);
     walks = walks && vlad_tour_chosen(w) == 2;
     key(124), key(124);
-    walks = walks && vlad_tour_chosen(w) == 24 && vlad_tour_step(w) == 8;
+    walks = walks && vlad_tour_chosen(w) == 26 && vlad_tour_step(w) == 8;
     key(124);
     walks = walks && vlad_tour_step(w) == 9;
     key(123), key(123), key(123), key(123);
@@ -627,7 +627,15 @@ static void gallery(void) {
     [w.contentView keyDown:typed(w, 1, @"s", NSEventModifierFlagControl | NSEventModifierFlagOption)];
     BOOL shows = vlad_tour_chosen(w) == 5;
     [w.contentView keyDown:typed(w, 49, @" ", NSEventModifierFlagOption)];
-    expect(shows && vlad_tour_chosen(w) == 14, "a real shortcut shows its tool");
+    expect(shows && vlad_tour_chosen(w) == 15, "a real shortcut shows its tool");
+    // The last column is shorter: from the foot of the one before, to its last one.
+    vlad_tour_choose(w, 23);
+    key(124);
+    BOOL last = vlad_tour_chosen(w) == 34;
+    key(125);
+    last = last && vlad_tour_chosen(w) == 24;
+    key(126);
+    expect(last && vlad_tour_chosen(w) == 34, "and there is no hole at the end of the list");
     vlad_tour_do(w, 2);
 }
 
@@ -694,7 +702,7 @@ static void speaking(void) {
     if (!w || !calm) return;
     vlad_tour_pass(w, 2.4);
     vlad_tour_pass(calm, 1);
-    BOOL first = vlad_tour_chosen(w) == 13 && said(w).length > 5 && !vlad_tour_listens(w);
+    BOOL first = vlad_tour_chosen(w) == 14 && said(w).length > 5 && !vlad_tour_listens(w);
     expect(first, "dictation speaks with a voice that is made up, and listens to nobody");
     expect([said(calm) hasSuffix:@"café"], "with Reduce Motion its words are all there");
     // Their own, with its levels and its words written here.
@@ -718,7 +726,7 @@ static void speaking(void) {
     vlad_tour_pass(w, 1);
     expect(listens && words && [said(w) isEqualToString:@"uno dos tres cuatro"] && !vlad_tour_listens(w) && named(w, @"Probar con mi voz"), "one's own is only listened to when asked for, and its words stay there");
     void (^again)(void) = ^{
-        vlad_tour_choose(w, 13);
+        vlad_tour_choose(w, 14);
         vlad_tour_pass(w, 1);
         [w.contentView keyDown:typed(w, 46, @"m", NSEventModifierFlagControl | NSEventModifierFlagOption)];
     };

@@ -3,15 +3,15 @@
 // What the launcher answers here is what it answers: see shots.blood.
 
 // What is painted of a tool.
-enum { LAUNCH, PAST, WHOLE_ONE, ON_TOP, IN_IMAGE, PILL, AREA, EDIT, BACKDROP, ANSWER, STICKER, FORMATS, DONE, VOICE, HALVES };
+enum { LAUNCH, PAST, WHOLE_ONE, ON_TOP, IN_IMAGE, PILL, AREA, LONG, EDIT, BACKDROP, ANSWER, TONGUE, STICKER, FORMATS, DONE, VOICE, HALVES };
 // The shortcuts, in the order of chords.blood, and that of the launcher.
 enum { CHORD_OPEN, CHORD_SHOOT, CHORD_READ, CHORD_DICTATE, CHORDS, BY_LAUNCHER = CHORDS, BY_HAND = -1 };
 
 @interface VladTourTool : NSObject
 @property NSString *symbol, *name, *line, *more;
 @property int demo, chord;
-// Keys of its own, inside Vlad.
-@property NSString *keys;
+// Keys of its own, inside Vlad; and what is done after those of its shortcut.
+@property NSString *keys, *then;
 // What is typed, one thing after the other: the words, what is found with them
 // and, with no words, what the field says.
 @property NSArray<NSArray *> *scenes;
@@ -25,10 +25,11 @@ static VladTourTool *tour_tool(NSString *symbol, int demo, int chord, NSString *
     return t;
 }
 static VladTourTool *tour_keys(VladTourTool *t, NSString *keys) { t.keys = keys; return t; }
+static VladTourTool *tour_then(VladTourTool *t, NSString *then) { t.then = then; return t; }
 
-// Three columns of eleven, each of two groups.
-enum { TOOL_COLUMN = 11, TOOL_COLUMNS = 3, TOOLS = TOOL_COLUMN * TOOL_COLUMNS, TOOL_DICTATE = 13 };
-static const int GROUPS[] = {0, 5, 11, 14, 22, 27};
+// Three columns of twelve, each of two groups; the last one is a tool shorter.
+enum { TOOL_COLUMN = 12, TOOL_COLUMNS = 3, TOOLS = 35, TOOL_DICTATE = 14 };
+static const int GROUPS[] = {0, 5, 12, 15, 24, 29};
 static NSArray<NSString *> *tour_groups(void) {
     return @[vlad_say(@"Your Copies", @"Tus copias"), vlad_say(@"Screen and Images", @"Pantalla e imágenes"), vlad_say(@"Files and Voice", @"Archivos y voz"),
         vlad_say(@"Launcher", @"Lanzador"), vlad_say(@"Launcher: Your Day", @"Lanzador: tu día"), vlad_say(@"Launcher: Your Mac", @"Lanzador: tu Mac")];
@@ -52,18 +53,18 @@ static NSArray<VladTourTool *> *tour_tools(void) {
         // ---- screen and images ----
         tour_tool(@"camera.viewfinder", AREA, CHORD_SHOOT, vlad_say(@"Screenshots", @"Capturas"), vlad_say(@"An area, a window or all of it", @"Un área, una ventana o todo"),
             vlad_say(@"Click the section that lights up, or drag. It hangs from the notch to be dragged anywhere, with buttons for its text and links.", @"Haz clic en la sección que se ilumina, o arrastra. Queda colgando del notch para llevarla donde quieras, con botones para su texto y sus enlaces."), nil),
+        tour_then(tour_tool(@"arrow.down.doc", LONG, CHORD_SHOOT, vlad_say(@"Scrolling Screenshot", @"Captura con desplazamiento"), vlad_say(@"Longer than the screen", @"Más larga que la pantalla"),
+            vlad_say(@"Hold ⇧ as you click or drag. Then you scroll, up or down, and it all ends up in one picture.", @"Mantén ⇧ al hacer clic o arrastrar. Después te desplazas tú, arriba o abajo, y todo queda en una sola imagen."), nil), vlad_say(@"and ⇧ as you click", @"y ⇧ al hacer clic")),
         tour_keys(tour_tool(@"pencil.and.outline", EDIT, BY_HAND, vlad_say(@"Image Editor", @"Editor de imágenes"), vlad_say(@"Arrows, text, steps and a cover", @"Flechas, texto, pasos y tapar"),
             vlad_say(@"Press ⌘E on any image, or the pencil of a screenshot. What you cover can't be recovered from what you share.", @"Pulsa ⌘E en una imagen, o el lápiz de una captura. Lo que tapas no se puede recuperar de lo que compartes."), nil), @"⌘E"),
         tour_tool(@"wand.and.stars", BACKDROP, BY_HAND, vlad_say(@"Improve an Image", @"Mejorar una imagen"), vlad_say(@"Backdrop, no background, smaller", @"Con fondo, sin fondo, más liviana"),
             vlad_say(@"Right-click an image: put a backdrop behind it, remove its background, resize it or make its file smaller.", @"Clic derecho en una imagen: ponle un fondo, quítale el suyo, cambia su tamaño o haz más liviano el archivo."), nil),
-        tour_tool(@"doc.text.viewfinder", ANSWER, CHORD_READ, vlad_say(@"Read the Screen", @"Leer la pantalla"), vlad_say(@"Select, search and translate", @"Selecciona, busca y traduce"),
-            vlad_say(@"The screen freezes, and any text on it can be selected. It is read on this Mac, and only goes out if you search or translate it.", @"La pantalla se congela y puedes seleccionar cualquier texto. Se lee en este Mac, y solo sale si lo buscas o lo traduces."), nil),
+        tour_tool(@"doc.text.viewfinder", ANSWER, CHORD_READ, vlad_say(@"Read the Screen", @"Leer la pantalla"), vlad_say(@"Select, copy and search", @"Selecciona, copia y busca"),
+            vlad_say(@"The screen freezes, and any text on it can be selected. It is read on this Mac, and only goes out if you send it to the web.", @"La pantalla se congela y puedes seleccionar cualquier texto. Se lee en este Mac, y solo sale si lo envías a la web."), nil),
+        tour_then(tour_tool(@"translate", TONGUE, CHORD_READ, vlad_say(@"Translate the Screen", @"Traducir la pantalla"), vlad_say(@"In its place, on this Mac", @"En su sitio, en este Mac"),
+            vlad_say(@"The words change where they are, and T again shows the original. A faster translator can be downloaded in Settings › General.", @"Las palabras cambian en su sitio, y T de nuevo muestra el original. En Ajustes › General puedes descargar una traducción más rápida."), nil), vlad_say(@"and then T", @"y luego T")),
         tour_tool(@"person.and.background.dotted", STICKER, BY_HAND, vlad_say(@"Lift a Subject", @"Recortar un sujeto"), vlad_say(@"Hold on it: it is a sticker", @"Mantenlo presionado: es un sticker"),
             vlad_say(@"Hold on a person, an animal or a thing in a picture: it comes off its background, to be copied, searched for or dragged out.", @"Mantén presionada una persona, un animal o una cosa en una imagen: sale de su fondo para copiarla, buscarla o arrastrarla."), nil),
-        tour_tool(@"eyedropper", LAUNCH, BY_LAUNCHER, vlad_say(@"Pick a Color", @"Tomar un color"), @"HEX, RGB, HSL, SwiftUI",
-            vlad_say(@"From any point of the screen. Type a color, or right-click its card, to copy it another way.", @"De cualquier punto de la pantalla. Escribe un color, o haz clic derecho en su tarjeta, para copiarlo de otra forma."),
-            @[@[vlad_say(@"pick", @"tomar"), @[@[@"symbol:eyedropper", vlad_say(@"Pick a Color", @"Tomar un color"), command]]],
-              @[@"#FF5733", @[@[@"#FF5733", @"#FF5733", @"Color"], @[@"#FF5733", @"rgb(255, 87, 51)", @"Color"], @[@"#FF5733", @"hsl(11, 100%, 60%)", @"Color"]]]]),
         // ---- files and voice ----
         tour_tool(@"arrow.triangle.2.circlepath", FORMATS, BY_HAND, vlad_say(@"Convert Files", @"Convertir archivos"), vlad_say(@"Images, documents, audio, video", @"Imágenes, documentos, audio, video"),
             vlad_say(@"Drop one or more on the island and choose a format. The originals stay as they are, and it all happens on this Mac.", @"Suelta uno o varios sobre la isla y elige un formato. Los originales quedan como estaban, y todo pasa en este Mac."), nil),
@@ -84,6 +85,10 @@ static NSArray<VladTourTool *> *tour_tools(void) {
             vlad_say(@"Write it as you would ask it. Nothing is sent anywhere to answer.", @"Escríbelo como lo preguntarías. No se envía nada a ninguna parte para responder."),
             @[@[vlad_say(@"1.5 GB in MB", @"1,5 GB en MB"), @[@[@"→", vlad_say(@"1.5 GB", @"1,5 GB"), @"Gigabytes", @"1500 MB", @"Megabytes"]]],
               @[vlad_say(@"5pm london in santiago", @"17:00 Londres en Santiago"), @[@[@"→", @"17:00", vlad_say(@"London", @"Londres"), @"14:00", @"Santiago"]]]]),
+        tour_tool(@"eyedropper", LAUNCH, BY_LAUNCHER, vlad_say(@"Pick a Color", @"Tomar un color"), @"HEX, RGB, HSL, SwiftUI",
+            vlad_say(@"From any point of the screen. Type a color, or right-click its card, to copy it another way.", @"De cualquier punto de la pantalla. Escribe un color, o haz clic derecho en su tarjeta, para copiarlo de otra forma."),
+            @[@[vlad_say(@"pick", @"tomar"), @[@[@"symbol:eyedropper", vlad_say(@"Pick a Color", @"Tomar un color"), command]]],
+              @[@"#FF5733", @[@[@"#FF5733", @"#FF5733", @"Color"], @[@"#FF5733", @"rgb(255, 87, 51)", @"Color"], @[@"#FF5733", @"hsl(11, 100%, 60%)", @"Color"]]]]),
         tour_tool(@"hand.thumbsup", LAUNCH, BY_LAUNCHER, vlad_say(@"Emoji and Symbols", @"Emoji y símbolos"), vlad_say(@"Type : and a word", @"Escribe : y una palabra"),
             vlad_say(@"Only the colon shows them all by group. Arrows, signs and currencies are there too.", @"Con solo los dos puntos salen todos, por grupos. También hay flechas, signos y monedas."),
             @[@[vlad_say(@":fire", @":fuego"), @[@[@"🔥"], @[@"❤️‍🔥"], @[@"💥"], @[@"🎆"], @[@"🎇"], @[@"🧨"]]]]),
@@ -287,6 +292,122 @@ static void paint_area(VladTourPane *pane, NSRect r) {
         double fine = NSWidth(now) / NSWidth(all);
         paint_view(NSMakeRect(NSMinX(now) - (NSMinX(all) - NSMinX(p)) * fine, NSMinY(now) - (NSMinY(all) - NSMinY(p)) * fine, NSWidth(p) * fine, NSHeight(p) * fine), 0);
         [NSGraphicsContext restoreGraphicsState];
+    }
+    [NSGraphicsContext restoreGraphicsState];
+}
+
+// A page longer than its window, as wide as "wide": only its paper, its words as
+// bars and its pictures, to be told apart as it goes by.
+enum { PAGE_W = 250, PAGE_H = 620, PAGE_SEEN = 226 };
+static void paint_page(NSPoint at, CGFloat wide) {
+    CGFloat k = wide / PAGE_W;
+    NSRect (^in)(CGFloat, CGFloat, CGFloat, CGFloat) = ^(CGFloat x, CGFloat y, CGFloat w, CGFloat h) { return NSMakeRect(at.x + x * k, at.y + y * k, w * k, h * k); };
+    tour_pad(in(0, 0, PAGE_W, PAGE_H), 0, [NSColor colorWithSRGBRed:0.985 green:0.965 blue:0.955 alpha:1]);
+    [vlad_say(@"Three days of hills", @"Tres días de colinas") drawAtPoint:in(18, 14, 0, 0).origin withAttributes:tour_look(17 * k, NSFontWeightBold, tour_ink(1))];
+    void (^rows)(CGFloat, int) = ^(CGFloat y, int n) {
+        for (int i = 0; i < n; i++) tour_pad(in(18, y + 14 * i, 214 * (i == n - 1 ? 0.55 : i % 2 ? 0.9 : 1), 6), 3 * k, [tour_ink(1) colorWithAlphaComponent:0.16]);
+    };
+    rows(46, 3);
+    paint_view(in(18, 94, 214, 104), 8 * k);
+    rows(214, 4);
+    // Two together, so that it is not the same twice.
+    paint_view(in(18, 280, 103, 82), 8 * k);
+    paint_view(in(129, 280, 103, 82), 8 * k);
+    tour_pad(in(129, 280, 103, 82), 8 * k, [NSColor colorWithSRGBRed:0.36 green:0.01 blue:0.05 alpha:0.5]);
+    rows(378, 5);
+    paint_view(in(18, 460, 214, 134), 8 * k);
+    tour_pad(in(18, 460, 214, 134), 8 * k, [NSColor colorWithSRGBRed:0.36 green:0.01 blue:0.05 alpha:0.34]);
+}
+
+// Up to 1 it is chosen, and up to 2 it goes by and what there is of it grows beside
+// it, as in long.m.
+static void paint_long(VladTourPane *pane, NSRect r) {
+    CGFloat g = pane.unit, side = 82 * g;
+    NSRect p = paint_screen(pane, r), seen = NSMakeRect(NSMinX(p) + 62 * g, NSMinY(p) + 20 * g, PAGE_W * g, PAGE_SEEN * g);
+    double on = tour_smooth(pane.far), gone = tour_smooth(pane.far - 1), past = gone * (PAGE_H - PAGE_SEEN);
+    [NSGraphicsContext saveGraphicsState];
+    NSRectClip(seen);
+    paint_page(NSMakePoint(NSMinX(seen), NSMinY(seen) - past * g), PAGE_W * g);
+    [NSGraphicsContext restoreGraphicsState];
+    if (on > 0) {
+        NSBezierPath *rest = [NSBezierPath bezierPathWithRect:p];
+        [rest appendBezierPathWithRect:seen];
+        rest.windingRule = NSWindingRuleEvenOdd;
+        [[NSColor colorWithSRGBRed:0 green:0 blue:0 alpha:0.34 * on] setFill];
+        [rest fill];
+        [tour_white(on) setStroke];
+        NSBezierPath *edge = [NSBezierPath bezierPathWithRect:NSInsetRect(seen, -g, -g)];
+        edge.lineWidth = 2 * g;
+        [edge stroke];
+    }
+    CGContextRef c = NSGraphicsContext.currentContext.CGContext;
+    double beside = tour_smooth(pane.far * 2 - 1);
+    if (beside > 0) {
+        CGFloat x = NSMaxX(seen) + 15 * g;
+        CGContextSaveGState(c);
+        CGContextSetAlpha(c, beside);
+        CGContextBeginTransparencyLayer(c, NULL);
+        NSRect done = NSMakeRect(x, NSMinY(seen), side, 26 * g);
+        tour_pad(done, 13 * g, vlad_rgb(VLAD_RED, 1));
+        NSDictionary *look = tour_look(12 * g, NSFontWeightSemibold, NSColor.whiteColor);
+        NSString *said = vlad_say(@"Done", @"Listo");
+        NSSize s = [said sizeWithAttributes:look];
+        [said drawAtPoint:NSMakePoint(NSMidX(done) - s.width / 2, NSMidY(done) - s.height / 2) withAttributes:look];
+        // All of it fits under the button.
+        CGFloat small = 78 * g, k = small / PAGE_W;
+        NSRect strip = NSMakeRect(x + (side - small) / 2, NSMaxY(done) + 7 * g, small, (PAGE_SEEN + past) * k);
+        [NSGraphicsContext saveGraphicsState];
+        [[NSBezierPath bezierPathWithRoundedRect:strip xRadius:6 * g yRadius:6 * g] addClip];
+        paint_page(strip.origin, small);
+        [NSGraphicsContext restoreGraphicsState];
+        [tour_white(0.75) setStroke];
+        NSBezierPath *edge = [NSBezierPath bezierPathWithRoundedRect:strip xRadius:6 * g yRadius:6 * g];
+        edge.lineWidth = 1.2 * g;
+        [edge stroke];
+        CGContextEndTransparencyLayer(c);
+        CGContextRestoreGState(c);
+    }
+    paint_pointer(NSMakePoint(NSMidX(seen) + 44 * g, NSMidY(seen) + 30 * g), g);
+    [NSGraphicsContext restoreGraphicsState];
+}
+
+// Each piece waits under a light and is then in the other language, where it was:
+// "far" says how many are. As in circle.m, into the language of the interface.
+enum { PHRASES = 4 };
+static void paint_tongue(VladTourPane *pane, NSRect r) {
+    CGFloat g = pane.unit;
+    NSRect p = paint_screen(pane, r), page = NSMakeRect(NSMinX(p) + 58 * g, NSMinY(p) + 20 * g, NSWidth(p) - 116 * g, 198 * g);
+    tour_pad(page, 12 * g, [NSColor colorWithSRGBRed:0.985 green:0.965 blue:0.955 alpha:1]);
+    NSArray<NSArray<NSString *> *> *all = @[@[@"The night market", @"El mercado nocturno"], @[@"Every Friday until midnight,\nby the old harbor", @"Cada viernes hasta medianoche,\njunto al puerto antiguo"],
+        @[@"Bring a bag and some change", @"Trae una bolsa y algo de cambio"], @[@"Plan your visit", @"Planifica tu visita"]];
+    static const CGFloat top[] = {18, 56, 104, 144}, size[] = {23, 14, 14, 13};
+    for (int i = 0; i < PHRASES; i++) {
+        double k = MIN(1, MAX(0, pane.far - i)), now = tour_smooth(k * 2 - 1), light = MIN(1, k * 4) * (1 - now);
+        BOOL button = i == PHRASES - 1;
+        NSColor *ink = button ? NSColor.whiteColor : tour_ink(1);
+        NSRect was = NSZeroRect;
+        // The button is as wide as the longer one: neither goes over its edge.
+        CGFloat wide = 0;
+        for (NSString *one in all[i]) wide = MAX(wide, [one sizeWithAttributes:tour_look(size[i] * g, NSFontWeightSemibold, ink)].width);
+        if (button) tour_pad(NSMakeRect(NSMinX(page) + 22 * g, NSMinY(page) + (top[i] - 8) * g, wide + 28 * g, 34 * g), 10 * g, vlad_rgb(VLAD_RED, 1));
+        for (int other = 0; other < 2; other++) {
+            double seen = other ? now : 1 - now;
+            NSString *said = all[i][vlad_in_spanish() ? other : 1 - other];
+            NSDictionary *look = tour_look(size[i] * g, !i ? NSFontWeightBold : button ? NSFontWeightSemibold : NSFontWeightRegular, [ink colorWithAlphaComponent:seen]);
+            NSPoint at = NSMakePoint(NSMinX(page) + (button ? 36 : 22) * g, NSMinY(page) + top[i] * g);
+            if (!other) was = (NSRect){at, [said sizeWithAttributes:look]};
+            if (seen > 0) [said drawAtPoint:at withAttributes:look];
+        }
+        if (light > 0) tour_pad(NSInsetRect(was, -4 * g, -2 * g), 5 * g, button ? tour_white(0.4 * light) : vlad_rgb(VLAD_RED, 0.3 * light));
+    }
+    double told = tour_smooth(pane.far - PHRASES + 0.6);
+    if (told > 0) {
+        NSString *said = vlad_say(@"Translated from Spanish on this Mac  ·  T: the original", @"Traducido del inglés en este Mac  ·  T: el original");
+        NSDictionary *look = tour_look(11.5 * g, NSFontWeightMedium, tour_white(told));
+        NSSize s = [said sizeWithAttributes:look];
+        NSRect chip = NSMakeRect(NSMidX(p) - s.width / 2 - 14 * g, NSMaxY(p) - 38 * g, s.width + 28 * g, 27 * g);
+        tour_pad(chip, 13.5 * g, [NSColor colorWithSRGBRed:0.07 green:0.01 blue:0.02 alpha:0.9 * told]);
+        [said drawAtPoint:NSMakePoint(NSMidX(chip) - s.width / 2, NSMidY(chip) - s.height / 2) withAttributes:look];
     }
     [NSGraphicsContext restoreGraphicsState];
 }
