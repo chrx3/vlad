@@ -1,5 +1,5 @@
 // Checks a picture longer than the screen (native/long.m): that what is joined from
-// pieces of a page made here is the page, whoever scrolls it, with what stays still
+// pieces of a page made here is the page, however it is scrolled, with what stays still
 // on it only once. Nothing is taken from the screen nor scrolled on it.
 //
 //   sh tools/check.sh
@@ -42,6 +42,7 @@ static void page(CGContextRef c, CGFloat from) {
 }
 // What is seen of it with so much scrolled: a bar on top, one at the foot, that of
 // the scroll at its side and a cursor that comes and goes.
+static BOOL corners;
 static CGImageRef seen(CGFloat at, BOOL bars, BOOL extras) CF_RETURNS_RETAINED {
     CGContextRef c = paper(W, H);
     CGFloat top = bars ? HEAD : 0;
@@ -55,6 +56,12 @@ static CGImageRef seen(CGFloat at, BOOL bars, BOOL extras) CF_RETURNS_RETAINED {
     if (extras) {
         fill(c, 0.5, W - 8, top + at * 0.18, 6, 60);
         if ((int)at % 2) fill(c, 0, 300, 200, 2, 14);
+    }
+    // Those of a window, at its foot, are not of the page.
+    for (int i = 0; corners && i < 40; i++) {
+        CGFloat in = 40 - sqrt(1600 - i * i);
+        CGContextClearRect(c, CGRectMake(0, H - 40 + i, in, 1));
+        CGContextClearRect(c, CGRectMake(W - in, H - 40 + i, in, 1));
     }
     CGImageRef image = CGBitmapContextCreateImage(c);
     CGContextRelease(c);
@@ -121,6 +128,18 @@ static void joins(void) {
     check(joined(@[@0, @200, @200, @100, @40, @300, @500], YES), "nor going back up, which adds nothing");
 
     VladJoin *join = [VladJoin new];
+    corners = YES;
+    for (int at = 0; at <= 1500; at += 150) add(join, at, NO, NO);
+    corners = NO;
+    CGImageRef round = [join image];
+    NSData *all = pixels(round);
+    CGImageRelease(round);
+    int holes = 0;
+    for (size_t y = 0; y + 40 < join.height; y++) holes += ((const uint8_t *)all.bytes)[y * W * 4 + 3] != 255 || ((const uint8_t *)all.bytes)[(y * W + W - 1) * 4 + 3] != 255;
+    if (holes) printf("     %d rows with a hole\n", holes);
+    check(join.height == H + 1500 && !holes, "the round corners of the window are not left where the pieces meet");
+
+    join = [VladJoin new];
     check(add(join, 0, YES, YES) == H && add(join, 0, YES, YES) == 0 && add(join, 1, YES, YES) == 1, "still, there is nothing new");
     check(add(join, 2000, YES, YES) == -1 && join.height == H + 1, "what does not follow is not joined");
     BOOL follows = YES;
@@ -154,39 +173,69 @@ static void pump(double most, BOOL (^done)(void)) {
     while (!done() && end.timeIntervalSinceNow > 0) [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
 }
 
-// By itself, down to the end of a page.
+// One scrolls it, and it is over when one says so.
 static void goes(void) {
-    __block _Atomic int at = 0;
-    __block int times = 0, taken = 0;
-    __block BOOL right = NO, over = NO;
-    vlad_long_pretend(^CGImageRef { taken++; return seen(at, YES, YES); }, ^(CGFloat by) { at = (int)MAX(0, MIN(1500, at + by)); });
+    __block _Atomic int at = 0, taken = 0, slow = 0;
+    __block int times = 0;
+    __block BOOL over = NO;
+    __block size_t tall = 0, seen_first = 0;
+    vlad_long_pretend(^CGImageRef {
+        int now = at;
+        // They do not come in the order they were asked for.
+        if (slow && taken++ % 3 == 0) usleep(60000);
+        else if (!slow) taken++;
+        return seen(now, YES, YES);
+    });
     void (^got)(CGImageRef, CGImageRef, CGFloat) = ^(CGImageRef all, CGImageRef first, CGFloat scale) {
         times++, over = YES;
-        right = all && first && CGImageGetHeight(all) == H + 1500 && CGImageGetHeight(first) == H && scale == 1;
+        tall = all ? CGImageGetHeight(all) : 0, seen_first = first ? CGImageGetHeight(first) : 0;
     };
-    check(vlad_long(NSMakeRect(0, 0, W, H), got) && vlad_long_on(), "it starts");
-    pump(20, ^BOOL { return over; });
-    check(right && times == 1 && !vlad_long_on(), "it goes down to the end by itself, and gives all of it once");
+    NSRect part = NSMakeRect(0, 0, W, H);
+    check(vlad_long(part, got) && vlad_long_on(), "it starts");
+    pump(3, ^BOOL { return over; });
+    check(!over && at == 0 && vlad_long_on(), "with nobody scrolling it waits, and does not scroll by itself");
+    for (int i = 0; i < 40; i++) { at += 25; pump(0.02, ^BOOL { return NO; }); }
+    pump(1.5, ^BOOL { return over; });
+    check(!over, "nor does it end as one stops");
+    at += 137;
+    vlad_long_end(YES);
+    vlad_long_end(YES);
+    pump(5, ^BOOL { return over; });
+    if (tall != H + 1137) printf("     %zu tall\n", tall);
+    check(times == 1 && tall == H + 1137 && seen_first == H && !vlad_long_on(), "ended, it has all down to what is seen at that moment, once");
 
-    at = 0, over = NO, right = YES, times = 0;
-    __block BOOL nothing = NO;
-    vlad_long(NSMakeRect(0, 0, W, H), ^(CGImageRef all, CGImageRef first, CGFloat scale) { times++, over = YES, nothing = !all; });
+    at = 0, over = NO, slow = 1;
+    vlad_long(part, got);
+    for (int i = 0; i < 40; i++) { at += 25; pump(0.02, ^BOOL { return NO; }); }
+    vlad_long_end(YES);
+    pump(5, ^BOOL { return over; });
+    if (tall != H + 1000) printf("     %zu tall\n", tall);
+    check(tall == H + 1000, "whichever comes first, they are joined in their order");
+
+    at = 0, over = NO, slow = 0;
+    vlad_long(part, got);
+    pump(0.5, ^BOOL { return NO; });
+    at = 1200;
+    pump(1.5, ^BOOL { return over; });
+    BOOL waits = !over;
+    at = 300;
+    pump(0.7, ^BOOL { return NO; });
+    for (int i = 0; i < 20; i++) { at += 50; pump(0.05, ^BOOL { return NO; }); }
+    vlad_long_end(YES);
+    pump(5, ^BOOL { return over; });
+    if (tall != H + 1300) printf("     %zu tall\n", tall);
+    check(waits && tall == H + 1300, "too fast to be joined it does not end, and back up a little it goes on");
+
+    at = 0, over = NO, times = 0;
+    vlad_long(part, got);
     pump(0.1, ^BOOL { return NO; });
     vlad_long_end(NO);
     pump(0.3, ^BOOL { return NO; });
     int now = taken;
-    pump(0.3, ^BOOL { return NO; });
-    check(nothing && times == 1 && now == taken, "given up it gives nothing, and takes no more");
-
-    at = 0, over = NO;
-    __block size_t tall = 0;
-    vlad_long(NSMakeRect(0, 0, W, H), ^(CGImageRef all, CGImageRef first, CGFloat scale) { over = YES, tall = CGImageGetHeight(all); });
-    pump(5, ^BOOL { return at > 500; });
-    vlad_long_end(YES);
-    pump(5, ^BOOL { return over; });
-    check(tall > H && tall < H + 1500, "ended before, it gives what there was");
+    pump(0.5, ^BOOL { return NO; });
+    check(!tall && times == 1 && now == taken, "given up it gives nothing, and takes no more");
     check(!vlad_long(NSMakeRect(0, 0, 20, 20), got) && !vlad_long_on(), "and what is that small does not scroll");
-    vlad_long_pretend(nil, nil);
+    vlad_long_pretend(nil);
 }
 
 int main(void) {

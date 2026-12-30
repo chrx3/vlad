@@ -131,7 +131,7 @@ static void shot_take(NSString *what, NSRect r, uint32_t window, NSInteger asked
     });
 }
 
-// As far down as it goes. What flies is what was seen first, and what is copied, all.
+// As far as one scrolls it. What flies is what was seen first, and what is copied, all.
 static BOOL shot_long(NSRect r) {
     vlad_pick_through();
     return vlad_long(r, ^(CGImageRef whole, CGImageRef first, CGFloat scale) {

@@ -148,7 +148,7 @@ NSView *vlad_foot_hint(NSString *said, NSSize all) {
 static NSMutableArray<VladAside *> *pick_panels;
 static NSArray *pick_watch;
 static void (^pick_over)(NSRect r, uint32_t window);
-// "pick_tall": of what scrolls, all of it; "pick_shift" is for this time only.
+// "pick_tall": what one scrolls to goes in it; "pick_shift" is for this time only.
 static BOOL pick_tall, pick_shift;
 static BOOL pick_windows, pick_dragging, pick_lent, pick_words;
 // How much larger or smaller than what is offered the wheel has asked for.
@@ -345,10 +345,10 @@ static const CGFloat PICK_GRIP = 9;
     // For its text, not for a picture: the hint says which of the two it is.
     if (pick_words) return pick_windows ? vlad_say(@"Click a window to copy its text  ·  Space: an area  ·  Esc: cancel", @"Clic en una ventana para copiar su texto  ·  Espacio: un área  ·  Esc: cancelar")
         : vlad_say(@"Click what lights up, or drag over text  ·  Scroll: more or less  ·  Space: a window  ·  Esc: cancel", @"Clic en lo que se ilumina, o arrastra sobre un texto  ·  Rueda: más o menos  ·  Espacio: una ventana  ·  Esc: cancelar");
-    if (pick_tall) return pick_windows ? vlad_say(@"Click a window to take all it scrolls  ·  Space: an area  ·  Esc: cancel", @"Clic en una ventana para tomar todo lo que se desplaza  ·  Espacio: un área  ·  Esc: cancelar")
-        : vlad_say(@"Click what scrolls, or drag over it: all of it is taken  ·  Scroll: more or less  ·  Esc: cancel", @"Clic en lo que se desplaza, o arrastra sobre ello: se toma entero  ·  Rueda: más o menos  ·  Esc: cancelar");
+    if (pick_tall) return pick_windows ? vlad_say(@"Click a window, and then scroll it yourself  ·  Space: an area  ·  Esc: cancel", @"Clic en una ventana, y luego te desplazas tú  ·  Espacio: un área  ·  Esc: cancelar")
+        : vlad_say(@"Click what scrolls, or drag over it, and then scroll it yourself  ·  Scroll: more or less  ·  Esc: cancel", @"Clic en lo que se desplaza, o arrastra sobre ello, y luego te desplazas tú  ·  Rueda: más o menos  ·  Esc: cancelar");
     return pick_windows ? vlad_say(@"Click a window  ·  Space: an area  ·  Esc: cancel", @"Clic en una ventana  ·  Espacio: un área  ·  Esc: cancelar")
-        : vlad_say(@"Click what lights up, or drag over an area  ·  Scroll: more or less  ·  With ⇧: all it scrolls  ·  Space: a window  ·  Esc: cancel", @"Clic en lo que se ilumina, o arrastra un área  ·  Rueda: más o menos  ·  Con ⇧: todo lo que se desplaza  ·  Espacio: una ventana  ·  Esc: cancelar");
+        : vlad_say(@"Click what lights up, or drag over an area  ·  Scroll: more or less  ·  With ⇧: scrolling  ·  Space: a window  ·  Esc: cancel", @"Clic en lo que se ilumina, o arrastra un área  ·  Rueda: más o menos  ·  Con ⇧: con desplazamiento  ·  Espacio: una ventana  ·  Esc: cancelar");
 }
 
 // What can be done, at the foot, until something is.
@@ -519,6 +519,8 @@ static const CGFloat PICK_GRIP = 9;
     // Off what is lit, the press is on what was about to be.
     if (_waits && !NSPointInRect(NSEvent.mouseLocation, self.part)) _waits();
     _waits = nil;
+    // Held as one starts or as one ends: either will do.
+    pick_shift = !pick_words && (e.modifierFlags & NSEventModifierFlagShift);
     _from = _to = [self.window convertPointToScreen:e.locationInWindow];
     pick_dragging = YES;
 }
@@ -535,7 +537,7 @@ static const CGFloat PICK_GRIP = 9;
 }
 - (void)mouseUp:(NSEvent *)e {
     if (!pick_over) return;
-    pick_shift = !pick_words && (e.modifierFlags & NSEventModifierFlagShift);
+    if (!pick_words && (e.modifierFlags & NSEventModifierFlagShift)) pick_shift = YES;
     if (pick_windows) {
         if (!_window) return;
         pick_show(_around, NO, NO);

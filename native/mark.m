@@ -69,9 +69,6 @@ static void edit_symbol(NSString *name, NSRect in, CGFloat size, NSFontWeight we
 - (id)accessibilityValue { return @(self.marked); }
 @end
 
-// What ends it all, in the colour of Vlad: white is always read on it.
-@interface VladDone : VladButton
-@end
 @implementation VladDone
 - (void)drawRect:(NSRect)dirty {
     VladSkin skin = vlad_skin_now();

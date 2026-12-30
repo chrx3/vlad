@@ -266,7 +266,7 @@ static void choosing(void) {
     [v mouseDown:mouse(NSEventTypeLeftMouseDown, v, 0, 0)];
     NSPoint where = [v.window convertPointFromScreen:NSEvent.mouseLocation];
     [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:where modifierFlags:NSEventModifierFlagShift timestamp:0 windowNumber:v.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
-    check(times == 1 && vlad_picked_long(), "with Shift, all it scrolls");
+    check(times == 1 && vlad_picked_long(), "with Shift as one ends, what one scrolls");
     // From one screen into the next one, wherever it is.
     NSScreen *next = nil;
     for (NSScreen *s in NSScreen.screens) if (!NSEqualRects(s.frame, all) && !next) next = s;

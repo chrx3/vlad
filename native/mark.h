@@ -5,6 +5,10 @@
 // each, and none needs to know the others.
 #import "sheet.h"
 
+// What ends it all, in the colour of Vlad: white is always read on it.
+@interface VladDone : VladButton
+@end
+
 // ---- mark_model.m ----
 
 // The tools, in their order in the row. All but the last leave a mark.

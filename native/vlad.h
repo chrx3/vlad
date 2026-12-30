@@ -263,7 +263,7 @@ BOOL vlad_is_aside(NSWindow *window);
 void vlad_pick(BOOL words, void (^over)(NSRect r, uint32_t window));
 void vlad_pick_end(void);
 BOOL vlad_picking(void);
-/// To be taken as far down as it goes: asked for from the start, or with Shift.
+/// To be taken as far as one scrolls it: asked for from the start, or with Shift.
 void vlad_pick_long(void (^over)(NSRect r, uint32_t window));
 BOOL vlad_picked_long(void);
 /// What was chosen stays framed, and all presses go to what is behind.
@@ -302,7 +302,7 @@ BOOL vlad_parts_stays(CGRect lit, CGRect now, CGPoint p);
 BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloat scale));
 void vlad_long_end(BOOL keep);
 BOOL vlad_long_on(void);
-void vlad_long_pretend(CGImageRef (^take)(void), void (^scroll)(CGFloat by));
+void vlad_long_pretend(CGImageRef (^take)(void));
 
 // circle.m: "Read the Screen". Asked for again while it is on show, it goes.
 uint64_t vlad_circle(void);

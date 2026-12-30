@@ -1,10 +1,12 @@
 // A picture longer than the screen: a part of a window is taken again and again
-// while it scrolls, and each time only what is new goes under what there was. Where
-// one follows the other is told by what they look like, so it does not matter who
-// scrolls nor by how much. What stays still, as a bar on top or at the foot, is
+// while one scrolls it, and each time only what is new goes under what there was.
+// Where one follows the other is told by what they look like, so it does not matter
+// by how much. What stays still, as a bar on top or at the foot, is
 // there once. The window is taken by itself: what is over it is not in the picture.
 #import "vlad.h"
 #import <QuartzCore/QuartzCore.h>
+
+#import "mark.h"
 
 // ---- joining: see tools/check_long.m ----
 
@@ -14,6 +16,9 @@ enum { PARTS = 64, SAME = 3 };
 static const double MOST_PARTS = 0.9, MOST_ROWS = 0.92;
 // No taller than what the Mac draws in one piece.
 enum { TALLEST = 16000 };
+// So much of what was there is put again: the round corners of the window, at the
+// foot of the one before, go under it.
+enum { CORNERS = 64 };
 
 @implementation VladJoin {
     size_t _w, _h, _at;
@@ -136,10 +141,11 @@ static size_t join_shift(const uint8_t *a, const uint8_t *b, size_t from, size_t
     if (_at + h <= _height) return 0;
     size_t fresh = _at + h - _height, foot = h - (last + 1);
     // What stays at the foot goes down with it: it covers where it was.
-    CGImageRef part = CGImageCreateWithImageInRect(image, CGRectMake(0, h - foot - fresh, w, foot + fresh));
+    size_t again = MIN((size_t)CORNERS, last + 1 - first > fresh ? last + 1 - first - fresh : 0);
+    CGImageRef part = CGImageCreateWithImageInRect(image, CGRectMake(0, h - foot - fresh - again, w, foot + fresh + again));
     if (!part) return -1;
     [_strips addObject:(__bridge_transfer id)part];
-    [_tops addObject:@(_height - foot)];
+    [_tops addObject:@(_height - foot - again)];
     _height += fresh;
     return (NSInteger)fresh;
 }
@@ -167,36 +173,39 @@ static size_t join_shift(const uint8_t *a, const uint8_t *b, size_t from, size_t
 
 // ---- taking it ----
 
-// So much of what is seen goes by each time: what is left tells where it follows.
-static const double STEP = 0.4;
-static const CGFloat STEP_MOST = 500, SIDE = 120;
-// So many times with nothing new, or that do not follow, and it is over. Scrolled by
-// hand, it waits this many seconds.
-enum { STILL = 4, LOST = 5 };
-static const double PATIENCE = 60;
+static const CGFloat SIDE = 120, DONE = 30;
+// Each picture takes its time, so while it moves several are on their way at once:
+// what goes by between two of them could not be joined. In seconds: from one to the
+// next, the same with nothing moving, and how long it goes on as if it were.
+enum { AT_ONCE = 3, LOST = 3, BLIND = 5 };
+static const double SOON = 0.03, LATER = 0.3, MOVING = 1;
+// Forgotten, it ends by itself with what there is.
+static const double PATIENCE = 180;
 
 @interface VladLongView : NSView
 @end
 
-static VladAside *long_panel;
+static VladAside *long_panel, *long_button;
 static VladJoin *long_join;
 static NSRect long_part, long_window_at;
 static uint32_t long_window;
-static int long_still, long_lost;
-static CFTimeInterval long_moved;
+static int long_lost, long_blind;
+// The pictures by their number: the next one, the one to be joined, those that came
+// before their turn, and the one that ends it, 0 while it goes on.
+static uint64_t long_asked, long_due, long_last;
+static int long_under;
+static NSMutableDictionary<NSNumber *, id> *long_came;
+static CFTimeInterval long_moved, long_fresh;
 static uint64_t long_turn;
+static id long_wheel;
 static NSArray *long_watch;
 static CGImageRef long_first;
 static CGFloat long_scale;
 static void (^long_over)(CGImageRef whole, CGImageRef first, CGFloat scale);
 static CGImageRef (^long_instead)(void);
-static void (^long_scrolled)(CGFloat by);
 
-// For tools/check_long.m: what there is to be taken, and what is scrolled.
-void vlad_long_pretend(CGImageRef (^take)(void), void (^scroll)(CGFloat by)) {
-    long_instead = [take copy];
-    long_scrolled = [scroll copy];
-}
+// For tools/check_long.m: what there is to be taken.
+void vlad_long_pretend(CGImageRef (^take)(void)) { long_instead = [take copy]; }
 
 BOOL vlad_long_on(void) { return long_over != nil; }
 
@@ -209,31 +218,42 @@ static dispatch_queue_t long_line(void) {
 
 @implementation VladLongView {
     NSView *_hint;
+    NSString *_said;
     CALayer *_shelf, *_page;
     NSUInteger _shown;
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 
-// What there is so far, small, beside what is being taken; and how tall it is.
-- (void)show:(VladJoin *)join tall:(CGFloat)tall alone:(BOOL)alone {
-    [_hint removeFromSuperview];
-    NSString *said = alone ? vlad_say(@"%.0f points  ·  Leave the pointer there  ·  ↩: done  ·  Esc: cancel", @"%.0f puntos  ·  Deja el puntero ahí  ·  ↩: listo  ·  Esc: cancelar")
-        : vlad_say(@"%.0f points  ·  Scroll down slowly  ·  ↩: done  ·  Esc: cancel", @"%.0f puntos  ·  Desplázate hacia abajo, lento  ·  ↩: listo  ·  Esc: cancelar");
-    _hint = vlad_foot_hint([NSString stringWithFormat:said, tall], self.bounds.size);
-    [self addSubview:_hint];
-    if (!join.width) return;
+// Where the button that ends it goes: beside what is taken, or on it if there is no
+// room. What there is goes under it.
+- (NSRect)done {
     NSRect part = [self convertRect:[self.window convertRectFromScreen:long_part] fromView:nil];
+    CGFloat x = NSMaxX(part) + 16 + SIDE < NSWidth(self.bounds) ? NSMaxX(part) + 16 : NSMinX(part) - 16 - SIDE > 0 ? NSMinX(part) - 16 - SIDE : NSMaxX(part) - 16 - SIDE;
+    return NSMakeRect(x, MAX(40, NSMinY(part)), SIDE, DONE);
+}
+
+// What there is so far, small, beside what is being taken; and how tall it is.
+- (void)show:(VladJoin *)join tall:(CGFloat)tall lost:(BOOL)lost {
+    NSString *said = lost ? vlad_say(@"That was too fast: scroll back up a little  ·  ↩: done  ·  Esc: cancel", @"Eso fue muy rápido: vuelve un poco hacia arriba  ·  ↩: listo  ·  Esc: cancelar")
+        : [NSString stringWithFormat:vlad_say(@"Scroll down to where you want  ·  %.0f points  ·  ↩: done  ·  Esc: cancel", @"Desplázate hasta donde quieras  ·  %.0f puntos  ·  ↩: listo  ·  Esc: cancelar"), tall];
+    if (![said isEqualToString:_said]) {
+        _said = said;
+        [_hint removeFromSuperview];
+        _hint = vlad_foot_hint(said, self.bounds.size);
+        [self addSubview:_hint];
+    }
+    if (!join.width) return;
     CGFloat k = SIDE / join.width, high = join.height * k, most = NSHeight(self.bounds) * 0.6;
     [CATransaction begin];
     [CATransaction setDisableActions:!_page];
     [CATransaction setAnimationDuration:0.2];
     if (!_page) {
         self.wantsLayer = YES;
-        CGFloat x = NSMaxX(part) + 16 + SIDE < NSWidth(self.bounds) ? NSMaxX(part) + 16 : NSMinX(part) - 16 - SIDE > 0 ? NSMinX(part) - 16 - SIDE : NSMaxX(part) - 16 - SIDE;
+        NSRect done = self.done;
         _shelf = [CALayer layer];
         _shelf.anchorPoint = CGPointZero;
-        _shelf.position = CGPointMake(x, MAX(40, NSMinY(part)));
+        _shelf.position = CGPointMake(NSMinX(done), NSMaxY(done) + 8);
         _shelf.cornerRadius = 8;
         _shelf.masksToBounds = YES;
         _shelf.borderWidth = 1;
@@ -265,8 +285,14 @@ static dispatch_queue_t long_line(void) {
 }
 @end
 
+static void long_unseen(void) {
+    [long_button orderOut:nil];
+    [long_panel orderOut:nil];
+    long_button = long_panel = nil;
+}
+
 // Over: what there is goes, unless it is given up.
-void vlad_long_end(BOOL keep) {
+static void long_finish(BOOL keep) {
     if (!long_over) return;
     long_turn++;
     void (^over)(CGImageRef, CGImageRef, CGFloat) = long_over;
@@ -276,8 +302,11 @@ void vlad_long_end(BOOL keep) {
         [NSNotificationCenter.defaultCenter removeObserver:one];
     }
     long_watch = nil;
-    [long_panel orderOut:nil];
-    long_panel = nil;
+    if (long_wheel) [NSEvent removeMonitor:long_wheel];
+    long_wheel = nil;
+    long_came = nil;
+    long_last = 0;
+    long_unseen();
     VladJoin *join = long_join;
     long_join = nil;
     CGImageRef first = long_first;
@@ -323,75 +352,92 @@ static CGImageRef long_cut(NSString *file, NSRect part, NSRect window) CF_RETURN
     return cut;
 }
 
-static BOOL long_alone(void) { return long_scrolled || vlad_reaches(); }
-
-static void long_scroll(CGFloat by) {
-    if (long_scrolled) {
-        long_scrolled(by);
-        return;
-    }
-    CGEventRef e = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 1, (int32_t)-by);
-    if (!e) return;
-    CGEventPost(kCGSessionEventTap, e);
-    CFRelease(e);
-}
-
-static void long_next(void);
-static void long_joined(uint64_t mine, NSInteger fresh, CGImageRef image) {
+static void long_joined(uint64_t mine, uint64_t number, NSInteger fresh, CGImageRef image) {
     if (mine != long_turn || !long_over) return;
+    long_under--;
     if (!long_first && image) {
         long_first = CGImageRetain(image);
         long_scale = CGImageGetWidth(image) / NSWidth(long_part);
     }
-    if (fresh > 0) long_still = long_lost = 0, long_moved = CACurrentMediaTime();
-    else if (fresh < 0) long_lost++;
-    else long_still++, long_lost = 0;
-    BOOL alone = long_alone(), there = long_scrolled || NSPointInRect(NSEvent.mouseLocation, NSInsetRect(long_part, -2, -2));
-    // Waiting for the pointer to come back is not being at the end.
-    if (!there) long_still = 0;
-    [(VladLongView *)long_panel.contentView show:long_join tall:long_join.height / MAX(long_scale, 1) alone:alone];
-    if (!long_first || long_join.full || (alone && (long_still >= STILL || long_lost >= LOST)) || CACurrentMediaTime() - long_moved > PATIENCE) {
-        vlad_long_end(YES);
+    if (fresh > 0) long_moved = long_fresh = CACurrentMediaTime();
+    long_blind = image ? 0 : long_blind + 1;
+    if (image) long_lost = fresh < 0 ? long_lost + 1 : 0;
+    // The window may be gone, and then what there was is what there is.
+    if (!long_first || long_join.full || long_blind >= BLIND || (long_last && number >= long_last) || CACurrentMediaTime() - long_fresh > PATIENCE) {
+        long_finish(YES);
         return;
     }
-    if (alone && there) {
-        CGFloat step = MIN(STEP_MOST, MAX(20, NSHeight(long_part) * STEP));
-        // It went too far to tell: back a little.
-        long_scroll(long_lost ? -step / 2 : step);
-    }
-    // What was asked for takes a frame or two to be seen.
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((long_scrolled ? 0 : 0.05) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (mine == long_turn) long_next(); });
+    [(VladLongView *)long_panel.contentView show:long_join tall:long_join.height / MAX(long_scale, 1) lost:long_lost >= LOST];
 }
 
-static void long_next(void) {
-    uint64_t mine = long_turn;
-    VladJoin *join = long_join;
-    NSRect part = long_part, window = long_window_at;
-    void (^take)(CGImageRef (^)(void)) = ^(CGImageRef (^get)(void)) {
+// They are joined in the order they were asked for, whichever comes first.
+static void long_arrived(uint64_t mine, uint64_t number, CGImageRef image) {
+    if (mine != long_turn || !long_over) return;
+    long_came[@(number)] = image ? (__bridge id)image : NSNull.null;
+    for (id one; (one = long_came[@(long_due)]); long_due++) {
+        [long_came removeObjectForKey:@(long_due)];
+        uint64_t its = long_due;
+        VladJoin *join = long_join;
         dispatch_async(long_line(), ^{
             @autoreleasepool {
-                CGImageRef image = get();
-                NSInteger fresh = image ? [join add:image] : -1;
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    long_joined(mine, fresh, image);
-                    CGImageRelease(image);
-                });
+                CGImageRef it = one == NSNull.null ? NULL : (__bridge CGImageRef)one;
+                NSInteger fresh = it ? [join add:it] : -1;
+                dispatch_async(dispatch_get_main_queue(), ^{ long_joined(mine, its, fresh, one == NSNull.null ? NULL : (__bridge CGImageRef)one); });
             }
         });
-    };
-    if (long_instead) {
-        CGImageRef (^get)(void) = long_instead;
-        take(^CGImageRef { return get(); });
-        return;
     }
-    vlad_shot_into(NSZeroRect, long_window, ^(NSString *file) { take(^CGImageRef { return long_cut(file, part, window); }); });
 }
 
-// Takes a part of the window that is there, from the bottom left, as far down as it
-// goes. "over" gets all of it, what was seen first, and how many pixels a point has;
-// nothing if it was given up. NO if there is no window.
+static uint64_t long_take(void) {
+    uint64_t mine = long_turn, number = ++long_asked;
+    NSRect part = long_part, window = long_window_at;
+    void (^get)(CGImageRef (^)(void)) = ^(CGImageRef (^from)(void)) {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            CGImageRef image = from();
+            dispatch_async(dispatch_get_main_queue(), ^{
+                long_arrived(mine, number, image);
+                CGImageRelease(image);
+            });
+        });
+    };
+    long_under++;
+    CGImageRef (^instead)(void) = long_instead;
+    if (instead) get(^CGImageRef { return instead(); });
+    else vlad_shot_into(NSZeroRect, long_window, ^(NSString *file) { get(^CGImageRef { return long_cut(file, part, window); }); });
+    return number;
+}
+
+static void long_next(uint64_t mine) {
+    if (mine != long_turn || !long_over || long_last) return;
+    BOOL moves = CACurrentMediaTime() - long_moved < MOVING;
+    if (long_under < (moves ? AT_ONCE : 1)) long_take();
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((moves ? SOON : LATER) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ long_next(mine); });
+}
+
+// The wheel turned: what waited for it does not wait any longer.
+static void long_turned(void) {
+    BOOL still = CACurrentMediaTime() - long_moved >= MOVING;
+    long_moved = CACurrentMediaTime();
+    if (still && long_under < AT_ONCE) long_take();
+}
+
+// Kept, it ends with what is seen right now, which may not have been taken yet.
+void vlad_long_end(BOOL keep) {
+    if (!long_over || (keep && long_last)) return;
+    if (!keep) {
+        long_finish(NO);
+        return;
+    }
+    long_unseen();
+    long_last = long_take();
+}
+
+// Takes a part of the window that is there, from the bottom left, and what comes into
+// it as one scrolls, until it is ended. "over" gets all of it, what was seen first,
+// and how many pixels a point has; nothing if it was given up. NO if there is no
+// window.
 BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloat scale)) {
-    vlad_long_end(NO);
+    long_finish(NO);
     NSRect frame = r;
     pid_t pid = 0;
     long_window = long_instead ? 1 : vlad_window_at(NSMakePoint(NSMidX(r), NSMidY(r)), &frame, &pid);
@@ -399,9 +445,11 @@ BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloa
     if (!long_window || NSWidth(r) < 40 || NSHeight(r) < 80) return NO;
     long_turn++;
     long_part = r, long_window_at = frame;
-    long_still = long_lost = 0;
+    long_lost = long_blind = long_under = 0;
+    long_asked = long_last = 0, long_due = 1;
+    long_came = [NSMutableDictionary dictionary];
     long_scale = 1;
-    long_moved = CACurrentMediaTime();
+    long_moved = long_fresh = CACurrentMediaTime();
     long_join = [VladJoin new];
     long_over = [over copy];
     if (!long_instead) {
@@ -416,11 +464,20 @@ BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloa
         VladLongView *view = [[VladLongView alloc] initWithFrame:(NSRect){NSZeroPoint, on.frame.size}];
         long_panel.contentView = view;
         long_panel.initialFirstResponder = view;
-        [view show:long_join tall:NSHeight(r) alone:long_alone()];
+        [view show:long_join tall:NSHeight(r) lost:NO];
         [long_panel orderFrontRegardless];
         [long_panel makeKeyWindow];
+        NSRect at = [long_panel convertRectToScreen:[view convertRect:view.done toView:nil]];
+        long_button = [[VladAside alloc] initWithFrame:at];
+        long_button.level = long_panel.level + 1;
+        VladDone *button = [[VladDone alloc] initWithFrame:(NSRect){NSZeroPoint, at.size}];
+        button.title = vlad_say(@"Done", @"Listo");
+        button.fire = ^{ vlad_long_end(YES); };
+        long_button.contentView = button;
+        [long_button orderFrontRegardless];
+        long_wheel = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskScrollWheel handler:^(NSEvent *e) { long_turned(); }];
         NSNotificationCenter *space = NSWorkspace.sharedWorkspace.notificationCenter;
-        void (^done)(NSNotification *) = ^(NSNotification *note) { vlad_long_end(YES); };
+        void (^done)(NSNotification *) = ^(NSNotification *note) { long_finish(YES); };
         long_watch = @[
             // Its keys stay here though what is behind is clicked.
             [space addObserverForName:NSWorkspaceDidActivateApplicationNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { [long_panel makeKeyWindow]; }],
@@ -428,6 +485,6 @@ BOOL vlad_long(NSRect r, void (^over)(CGImageRef whole, CGImageRef first, CGFloa
             [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:done],
         ];
     }
-    long_next();
+    long_next(long_turn);
     return YES;
 }
