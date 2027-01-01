@@ -27,7 +27,9 @@
 //      levels (0: nobody speaks), and where in a wave it is
 // a[27…30] how long ago the last level was taken, from 0 to 1, and how loud the
 //      voice was, the newest first: fifteen of them
-export const LOOK = 31
+// a[31] the drops beside the bar of the launcher: center x of each, and y
+// a[32] how big each is (0: not there), and how much they run together
+export const LOOK = 33
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -298,9 +300,17 @@ uniform sampler2D scene, words;
 uniform float tall;
 out vec4 to;
 float notch(vec2 p) { return box(p, vec4(a[3].x, a[4].x, a[3].yz), a[3].w, vec2(1, 0)); }
+// The drops of the launcher, one beside the other.
+float drops(vec2 p) {
+  vec4 x = a[31], r = a[32];
+  if (r.x < 1.) return 1e5;
+  vec3 d = vec3(length(p - x.xw) - r.x, r.y < 1. ? 1e5 : length(p - x.yw) - r.y, r.z < 1. ? 1e5 : length(p - x.zw) - r.z);
+  return join(join(d.x, d.y, r.w), d.z, r.w);
+}
 float pieces(vec2 p) {
   float d = join(piece(p, 0), piece(p, 1), a[2].y);
   if (a[2].w > .001) d = mix(d, wings(p), a[2].w);
+  if (a[32].x >= 1.) d = join(d, drops(p), a[32].w);
   return join(d, piece(p, 2), a[2].z);
 }
 float solid(vec2 p) {
@@ -382,6 +392,11 @@ void main() {
       deep += w * min(bend * .62, .55 * min(a[6 + 2 * i].z, a[6 + 2 * i].w));
       hung += w * (i == 0 ? a[1].x : i == 2 ? 1. : 0.);
       all += w;
+    }
+    if (a[32].x >= 1.) {
+      // As dark as the bar they come from.
+      float w = exp(-max(drops(p) + bend, 0.) / 8.);
+      ink += w * a[7].w; deep += w * min(bend * .62, .55 * a[32].x); all += w;
     }
     // Not all black: a trace of its colour stays in what is dark.
     g = mix(g, a[25].xyz * mix(.055, .20, other) + vec3(.012, .004, .006), ink / max(all, 1.) * ramp(0., max(deep / all, 1.), -d));

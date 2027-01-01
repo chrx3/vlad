@@ -6,6 +6,9 @@ import { clamp, smooth, RED } from './stage.js'
 const svg = (inside, size = 16) => `<svg viewBox="0 0 ${size} ${size}" aria-hidden="true">${inside}</svg>`
 const SIGNS = {
   search: svg('<circle cx="6.800" cy="6.800" r="4.600"/><path d="m10.300 10.300 3.700 3.700"/>'),
+  face: svg('<circle cx="8" cy="8" r="6"/><path d="M5.500 9.600a2.900 2.900 0 0 0 5 0M6 6.200v.3M10 6.200v.3"/>'),
+  files: svg('<path d="M1.800 12V4.300a1.300 1.300 0 0 1 1.300-1.300h2.700l1.500 1.700h5.600a1.300 1.300 0 0 1 1.300 1.300V12a1.300 1.300 0 0 1-1.300 1.300H3.100A1.300 1.300 0 0 1 1.800 12z"/>'),
+  past: svg('<path d="M2.300 8a5.800 5.800 0 1 0 1.700-4.100L2.300 5.600M2.300 2.600v3h3M8 4.900V8l2.200 1.400"/>'),
   close: svg('<path d="m4 4 8 8m0-8-8 8"/>'),
   camera: svg('<path d="M2 5.500V3.800A1.800 1.800 0 0 1 3.800 2h1.700M10.500 2h1.700A1.800 1.800 0 0 1 14 3.800v1.700M14 10.500v1.700a1.800 1.800 0 0 1-1.800 1.800h-1.700M5.500 14H3.800A1.800 1.800 0 0 1 2 12.200v-1.700"/><circle cx="8" cy="8" r="2.400"/>'),
   float: svg('<rect x="1.500" y="2.500" width="10" height="7.500" rx="1.800"/><rect class="full" x="7" y="7" width="7.500" height="6" rx="1.600"/>'),
@@ -80,6 +83,24 @@ export function sum(text) {
   } catch { return null }
 }
 
+// A measure in another one, or nothing: "10 km in miles".
+const UNITS = [
+  { m: 1, km: 1000, cm: .01, mm: .001, mi: 1609.344, ft: .3048, in: .0254 },
+  { kg: 1, g: .001, lb: .45359237, oz: .028349523 },
+  { l: 1, ml: .001, gal: 3.785411784 },
+]
+const NAMED = { mile: 'mi', miles: 'mi', milla: 'mi', millas: 'mi', feet: 'ft', foot: 'ft', pie: 'ft', pies: 'ft', inch: 'in', inches: 'in', pulgada: 'in', pulgadas: 'in', pound: 'lb', pounds: 'lb', libra: 'lb', libras: 'lb', lbs: 'lb', kilo: 'kg', kilos: 'kg', meters: 'm', metros: 'm', litros: 'l', liters: 'l', celsius: 'c', fahrenheit: 'f' }
+export function change(text) {
+  const m = /^(-?[\d.,]+)\s*°?([a-z]+)\s+(?:in|to|en|a)\s+°?([a-z]+)$/.exec(plain(text))
+  if (!m) return null
+  const v = parseFloat(m[1].replace(',', '.')), [from, to] = [m[2], m[3]].map((u) => NAMED[u] ?? u)
+  if (!Number.isFinite(v) || from === to) return null
+  if (from + to === 'cf') return [v * 1.8 + 32, '°F']
+  if (from + to === 'fc') return [(v - 32) / 1.8, '°C']
+  const of = UNITS.find((k) => Object.hasOwn(k, from) && Object.hasOwn(k, to))
+  return of ? [v * of[from] / of[to], to] : null
+}
+
 // The last step, where it lives.
 const HOME = 5
 
@@ -91,7 +112,8 @@ export function live(s, said, heard) {
   isle.innerHTML = `<button class="knob" type="button" aria-expanded="false">${svg(BOARD, 24)}</button>
   <div class="glance" aria-hidden="true"></div>
   <div class="inside past"><div class="head"><label>${SIGNS.search}<input type="search" autocomplete="off" spellcheck="false" enterkeyhint="go"></label><span></span><button class="shoot" type="button">${SIGNS.camera}</button><button class="loose" type="button"></button><button class="shut" type="button">${SIGNS.close}</button></div><div class="list" tabindex="-1"></div></div>
-  <div class="inside find"><label class="field">${SIGNS.search}<input type="search" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="true" aria-controls="rows" aria-autocomplete="list"></label><div class="list" id="rows" role="listbox"></div><div class="foot"><span></span><b></b><kbd>↵</kbd></div></div>
+  <div class="inside find"><label class="field">${SIGNS.search}<input type="search" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="rows" aria-autocomplete="list"></label><div class="list" id="rows" role="listbox"></div><div class="foot"><span></span><b></b><kbd>↵</kbd></div></div>
+  <div class="orbs" role="group"></div>
   <div class="tabs" role="group"></div>
   <div class="catch" hidden><img alt=""><button type="button">${SIGNS.close}</button></div>
   <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div><p class="said" aria-hidden="true"></p>
@@ -103,7 +125,6 @@ export function live(s, said, heard) {
   const [field, rows, foot] = ['input', '.list', '.foot'].map((q) => find.querySelector(q))
   input.placeholder = said.search
   input.setAttribute('aria-label', said.search)
-  field.placeholder = said.field
   field.setAttribute('aria-label', said.field)
   rows.setAttribute('aria-label', said.field)
   tabs.setAttribute('aria-label', said.filter)
@@ -324,15 +345,21 @@ export function live(s, said, heard) {
     const typed = field.value.trim(), q = plain(typed), groups = []
     const deed = (d) => ({ ...d, says: said.kinds.command, key: said.run, found: q, run: d.run ? () => deeds[d.run]() : null })
     const all_deeds = said.deeds.map((d) => { const r = deed(d); r.run ??= away(r); return r })
+    const files = only === 'files'
+    field.placeholder = files ? said.seek : wide.w < 480 ? said.search : said.field
     const fits = (t) => plain(t).split(/\s+/).some((w) => w.startsWith(q)) || plain(t).includes(q)
-    if (!q) {
+    if (typed.startsWith(':')) return show_faces(q.slice(1).trim())
+    if (files) {
+      const some = said.things.filter((t) => (t.kind === 'file' || t.kind === 'folder') && fits(t.name)).map((t) => thing(t, q))
+      groups.push([q ? '' : said.lately, some])
+    } else if (!q) {
       groups.push([said.recent, said.things.filter((t) => t.kind === 'app').slice(0, 2).map((t) => thing(t, ''))])
       groups.push([said.commands, all_deeds])
     } else {
-      const v = sum(typed), site = /^(https?:\/\/)?[\w-]+(\.[\w-]+)*\.(com|org|net|io|dev|cl|es|app|ai|co|edu|gov|info|me|uk|de|fr)(\/\S*)?$/i.test(typed)
+      const other = change(typed), v = other ? other[0] : sum(typed), site = /^(https?:\/\/)?[\w-]+(\.[\w-]+)*\.(com|org|net|io|dev|cl|es|app|ai|co|edu|gov|info|me|uk|de|fr)(\/\S*)?$/i.test(typed)
       if (v !== null) {
-        const text = said.lang === 'es' ? say_number(v).replace('.', ',') : say_number(v)
-        const r = { icon: 'sum', name: text, about: typed, says: said.kinds.sum, key: said.copy, big: true }
+        const number = other ? +v.toPrecision(6) + '' : say_number(v), text = (said.lang === 'es' ? number.replace('.', ',') : number) + (other ? ' ' + other[1] : '')
+        const r = { icon: 'sum', name: text, about: typed, says: other ? said.kinds.unit : said.kinds.sum, key: said.copy, big: true }
         r.run = async (b) => {
           const ok = await copy({ text })
           b.querySelector('em').textContent = ok ? said.copied : said.failed
@@ -370,9 +397,41 @@ export function live(s, said, heard) {
         hits.push([r, b])
       }
     }
-    mark(0)
+    if (hits.length) mark(0)
+    else {
+      rows.append(make('p', 'none', said.none))
+      field.removeAttribute('aria-activedescendant')
+      foot.children[0].textContent = foot.children[1].textContent = ''
+    }
+  }
+  // Signs by a word of theirs, in the language of the page.
+  const show_faces = (q) => {
+    const wall = make('div', 'faces')
+    rows.replaceChildren(wall)
+    rows.scrollTop = 0
+    hits = []
+    for (const [face, name] of said.faces.filter(([, name]) => plain(name).split(' ').some((w) => w.startsWith(q)))) {
+      const b = make('button', '', face), r = { says: name, key: said.copy }
+      b.type = 'button'
+      b.id = 'row' + hits.length
+      b.tabIndex = -1
+      b.setAttribute('role', 'option')
+      b.setAttribute('aria-label', name)
+      r.run = async () => {
+        const ok = await copy({ text: face })
+        foot.children[0].textContent = ok ? said.copied : said.failed
+        tell(foot.children[0].textContent)
+        if (ok) { heard('bead', .45); keep({ text: face, app: 'Vlad' }, true) }
+      }
+      b.addEventListener('click', () => { mark(hits.findIndex((h) => h[1] === b)); r.run() })
+      wall.append(b)
+      hits.push([r, b])
+    }
+    if (hits.length) mark(0)
+    else wall.replaceWith(make('p', 'none', said.none))
   }
   const mark = (i) => {
+    if (!hits.length) return
     hits[first]?.[1].classList.remove('picked')
     hits[first]?.[1].setAttribute('aria-selected', 'false')
     first = (i + hits.length) % hits.length
@@ -385,13 +444,14 @@ export function live(s, said, heard) {
     foot.children[0].textContent = r.says
     foot.children[1].textContent = r.key
   }
-  field.addEventListener('input', () => { quiet(); search() })
+  field.addEventListener('input', () => { quiet(); search(); field.value ? unfold() : s.after(.45, fold) })
   // What the page does by itself stops as soon as somebody takes over.
   let demo = []
   const quiet = () => { for (const t of demo) s.never(t); demo = []; fall_silent() }
   const type = () => {
-    let t = .5
-    const put = (text) => { demo.push(s.after(t, () => { field.value = text; search() })) }
+    // The bar and its drops are seen first.
+    let t = 2.3
+    const put = (text) => { demo.push(s.after(t, () => { field.value = text; search(); if (text) unfold() })) }
     const [word, was] = [said.type, '127*24']
     for (let i = 1; i <= word.length; i++, t += .13) put(word.slice(0, i))
     t += 2.1
@@ -415,12 +475,16 @@ export function live(s, said, heard) {
     columns = Math.max(2, Math.floor((w - 24) / 196))
     past.style.width = big.w + 'px'
     past.style.height = big.h + 'px'
-    find.style.width = wide.w + 'px'
-    find.style.height = wide.h + 'px'
+    low = wide.w < 480 ? 23 : 28
+    gap = wide.w < 480 ? 6 : 10
+    dress()
     if (was !== columns) fill(true)
   }
   const shape = () => {
-    if (view === 'find') return { x: s.cx, y: Math.round((s.notch.h + room()) / 2), w: wide.w / 2, h: wide.h / 2, r: 26, ink: .66 }
+    if (view === 'find') {
+      const y = Math.round((s.notch.h + room()) / 2), w = line_w() / 2
+      return bare ? { x: s.cx - wide.w / 2 + w, y: y - wide.h / 2 + 6 + low, w, h: low, r: low, ink: .66 } : { x: s.cx, y, w: wide.w / 2, h: wide.h / 2, r: 26, ink: .66 }
+    }
     if (docked) {
       const top = s.pill ? 6 : -40, low = (s.pill ? 6 : 0) + big.h + tug * .55
       return { x: s.cx, y: (top + low) / 2, w: big.w / 2 - tug * .06, h: (low - top) / 2, r: 32, ink: .66 }
@@ -445,6 +509,95 @@ export function live(s, said, heard) {
     s.move(G.HANG, hung ? 1 : 0, 170, 26)
     s.move(G.EDGE, hung ? 30 : 12, 120, 20)
   }
+
+  // ---- the bar and its drops ----
+  // The launcher opens as a bar, and out of its end come three drops, each from the
+  // one before it. The first letter drinks them, and then it is all of it. As
+  // "strip.blood" in the app and "bud" in native/tour.m.
+  let bare = false, out = false, only = '', low = 28, gap = 10, growing = false
+  const line_w = () => wide.w - 3 * (2 * low + gap), DX = [G.DX0, G.DX1, G.DX2], DR = [G.DR0, G.DR1, G.DR2], orbs = []
+  const dress = () => {
+    find.classList.toggle('bare', bare)
+    find.style.width = (bare ? line_w() : wide.w) + 'px'
+    find.style.height = (bare ? 2 * low : wide.h) + 'px'
+    field.setAttribute('aria-expanded', String(!bare))
+  }
+  const orb_at = (i) => { const b = shape(); return b.x + b.w + gap + low + i * (2 * low + gap) }
+  const dry = () => { out = false; for (const o of DR) s.put(o, 0) }
+  const bud = () => {
+    const b = shape(), end = P[0].x.x + P[0].w.x
+    out = true
+    s.put(G.DY, P[0].y.x)
+    s.move(G.DY, b.y, 105, 15.5)
+    s.put(G.DJ, low)
+    for (const i of [0, 1, 2]) {
+      s.put(DX[i], end - low)
+      s.put(DR[i], low * .82)
+      s.move(DR[i], low, 120, 12)
+      s.after(.085 * i, () => { if (out) for (let n = i; n < 3; n++) s.move(DX[n], orb_at(i), 190, 17) })
+    }
+    // Once apart they are drops, and nothing ties them.
+    s.after(.34, () => { if (out) s.move(G.DJ, 8, 120, 20) })
+  }
+  const sip = (end) => {
+    if (!out) return
+    out = false
+    s.move(G.DJ, low, 300, 34)
+    for (const i of [0, 1, 2]) { s.move(DX[i], end - 2.4 * low, 300, 27); s.move(DR[i], low * .55, 260, 28) }
+    s.after(.3, () => { if (!out) dry() })
+  }
+  const unfold = () => {
+    if (view !== 'find' || !bare) return
+    bare = false
+    growing = true
+    // What has the keys keeps them while it is not seen.
+    if (find.contains(document.activeElement)) eager = find
+    sip(s.cx + wide.w / 2)
+    dress()
+    s.piece(0, shape(), 210, 23)
+    s.after(.5, () => { growing = false })
+  }
+  // With nothing typed it is a bar again.
+  const fold = () => {
+    if (view !== 'find' || bare || only || field.value) return
+    bare = true
+    growing = false
+    dress()
+    s.piece(0, shape(), 210, 25)
+    s.after(.3, () => { if (view === 'find' && bare && !out) bud() })
+  }
+  const orb_does = [
+    () => { field.value = ':'; search(); unfold(); field.focus({ preventScroll: true }) },
+    () => { only = 'files'; search(); unfold(); field.focus({ preventScroll: true }) },
+    () => open('past', true),
+  ]
+  for (const [i, name] of said.orbs.entries()) {
+    const b = make('button', 'orb')
+    b.type = 'button'
+    b.innerHTML = [SIGNS.face, SIGNS.files, SIGNS.past][i]
+    b.setAttribute('aria-label', name)
+    b.title = name
+    b.addEventListener('click', () => { quiet(); orb_does[i]() })
+    const swell = (on) => { if (out) { s.move(DR[i], low + (on ? 3.5 : 0), 260, 17); s.wake() } }
+    b.addEventListener('pointerenter', () => swell(true))
+    b.addEventListener('pointerleave', () => swell(false))
+    b.addEventListener('focus', () => swell(true))
+    b.addEventListener('blur', () => swell(false))
+    b.addEventListener('pointerdown', () => quiet())
+    b.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') orbs[Math.min(i + 1, 2)].focus()
+      else if (e.key === 'ArrowLeft') (orbs[i - 1] ?? field).focus()
+      else if (e.key === 'ArrowDown') { unfold(); field.focus({ preventScroll: true }) }
+      // A letter goes where letters go.
+      else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) return field.focus({ preventScroll: true })
+      else return
+      e.preventDefault()
+    })
+    orbs.push(b)
+    $('.orbs').append(b)
+  }
+  $('.orbs').setAttribute('aria-label', said.field)
+
   const mark_state = () => {
     knob.setAttribute('aria-expanded', String(!!view))
     knob.setAttribute('aria-label', said.start)
@@ -462,7 +615,8 @@ export function live(s, said, heard) {
     hush()
     view = what
     if (what === 'past') fill(true)
-    else { field.value = ''; search() }
+    else { field.value = only = ''; bare = true; growing = false; dress(); search() }
+    if (was === 'find') sip(P[0].x.x + P[0].w.x)
     const v = s.isV
     if (v) s.merge()
     s.rest()
@@ -471,11 +625,9 @@ export function live(s, said, heard) {
     heard('open', what === 'past' ? .32 : .25)
     s.warm(5)
     if (what === 'find') {
-      // Its field first, and then all of it.
-      const b = shape()
-      const line = { ...b, h: 33, r: 33, y: b.y - b.h + 33 }
       if (was || !docked) go()
-      else { s.pour(0, line); s.after(.42, () => { if (view === 'find') s.piece(0, shape(), 210, 23) }) }
+      else s.pour(0, shape())
+      s.after(.4, () => { if (view === 'find' && bare && !out) bud() })
       s.move(G.HANG, 0)
       unbar()
     } else {
@@ -517,13 +669,16 @@ export function live(s, said, heard) {
     quiet()
     if (!view) return
     const had = isle.contains(document.activeElement)
+    const sips = out
     view = eager = null
     unbar()
+    // The bar drinks its drops, and goes.
+    sip(P[0].x.x + P[0].w.x)
     heard('close', .16)
     s.warm(4)
     s.move(G.HANG, 0, 120, 22)
     s.move(G.EDGE, 12, 120, 20)
-    if (docked) s.drain(0)
+    if (docked) s.after(sips ? .1 : 0, () => { if (!view) s.drain(0) })
     else { pos.x = P[0].x.to; pos.y = P[0].y.to - P[0].h.to; go(130, 16) }
     mark_state()
     if (had) { follow(); knob.focus({ preventScroll: true }) }
@@ -849,7 +1004,19 @@ export function live(s, said, heard) {
     }
     const hung = docked && !s.pill, full = hung ? big.h + 40 : big.h
     place(past, b.x.x - big.w / 2, hung ? 0 : b.y.x - b.h.x, view === 'past' && s.there[0] ? fits(0, big.w - tug * .12, full) : 0)
-    place(find, b.x.x - wide.w / 2, b.y.x - b.h.x, view === 'find' && s.there[0] ? fits(0, wide.w, wide.h) : 0)
+    if (view === 'find' && growing && !s.calm.matches) {
+      // What is typed stays where it is, and the rest shows as far as the glass goes.
+      place(find, b.x.x - b.w.x, b.y.x - b.h.x, 1)
+      find.style.clipPath = `inset(0 ${Math.max(0, wide.w - 2 * b.w.x)}px ${Math.max(0, wide.h - 2 * b.h.x)}px 0)`
+    } else {
+      const [w, h] = bare ? [line_w(), 2 * low] : [wide.w, wide.h]
+      if (view === 'find') find.style.clipPath = ''
+      place(find, b.x.x - w / 2, b.y.x - b.h.x, view === 'find' && s.there[0] ? fits(0, w, h) : 0)
+    }
+    for (const [i, el] of orbs.entries()) {
+      el.style.width = el.style.height = 2 * low + 'px'
+      place(el, DX[i].x - low, G.DY.x - low, out ? smooth((DR[i].x / low - .9) / .08) * smooth(1.4 - Math.abs(DX[i].to - DX[i].x) / 16) : 0)
+    }
     place(tabs, P[1].x.x - tabs.offsetWidth / 2, P[1].y.x - BAR, view === 'past' && inBar ? fits(1, tabs.offsetWidth, 2 * BAR) : 0)
     const gw = glance.offsetWidth
     place(glance, s.cx - gw / 2, G.NOTCH_H.x - 38, glance.dataset.on && gw ? smooth((G.NOTCH_W.x * 2 / gw - .93) / .055) : 0)
@@ -961,8 +1128,15 @@ export function live(s, said, heard) {
     e.preventDefault()
   })
   find.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown') mark(first + 1)
-    else if (e.key === 'ArrowUp') mark(first - 1)
+    const wall = rows.querySelector('.faces'), many = wall ? getComputedStyle(wall).gridTemplateColumns.split(' ').length : 1
+    if (bare) {
+      if (e.key === 'ArrowRight' && !field.value && out) orbs[0].focus()
+      else if (e.key === 'ArrowDown' || e.key === 'Enter') unfold()
+      else return
+    } else if (e.key === 'ArrowDown') mark(first + many)
+    else if (e.key === 'ArrowUp') mark(first - many)
+    else if (wall && e.key === 'ArrowRight') mark(first + 1)
+    else if (wall && e.key === 'ArrowLeft') mark(first - 1)
     else if (e.key === 'Enter') hits[first]?.[1].click()
     else return
     quiet()
@@ -976,7 +1150,7 @@ export function live(s, said, heard) {
     if (e.key === 'Escape') {
       if (picking) { unpick(); rest_v() } else if (view && (isle.contains(document.activeElement) || document.activeElement === document.body)) {
         const box = view === 'past' ? input : field
-        if (box.value) { box.value = ''; view === 'past' ? fill() : search() } else close()
+        if (box.value || (view === 'find' && only)) { box.value = only = ''; view === 'past' ? fill() : (search(), fold()) } else close()
       }
       return
     }
@@ -1080,7 +1254,8 @@ export function live(s, said, heard) {
     heard('heart', .7)
     s.after(.42, () => { if (nothing() && !over && !saying) s.rest() })
   }
-  s.onsize = () => { size(); if (talk) { const { x, y, r } = mouth(); s.piece(0, { x, y, w: r, h: r, r, ink: .7 }) } if (view || !docked) { go(); if (docked && !view) s.drain(0) } }
+  s.onsize = () => { size(); if (talk) { const { x, y, r } = mouth(); s.piece(0, { x, y, w: r, h: r, r, ink: .7 }) } if (view || !docked) { go(); if (docked && !view) s.drain(0) }
+    if (out) { s.move(G.DY, shape().y); for (const i of [0, 1, 2]) { s.move(DX[i], orb_at(i)); s.move(DR[i], low) } } }
 
   size()
   fill(true)

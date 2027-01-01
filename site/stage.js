@@ -16,7 +16,7 @@ const BEAT = .12, LEVELS = 15
 // glass is plain: the same pieces, drawn by the browser.
 function plain(stage) {
   const add = (name) => { const el = document.createElement('i'); el.className = name; stage.append(el); return el }
-  const pool = add('pool'), bodies = [add('body'), add('body'), add('body')], vee = add('vee'), pad = add('pad'), notch = add('hole')
+  const pool = add('pool'), bodies = [add('body'), add('body'), add('body')], drops = [add('body'), add('body'), add('body')], vee = add('vee'), pad = add('pad'), notch = add('hole')
   // The V of the icon, as in tools/icon.m.
   vee.innerHTML = '<svg viewBox="202 262 620 510"><path d="M492 526 456 436 430 512 316 330 202 262 443.5 705.3A78 78 0 0 0 580.5 705.3L822 262 708 330 594 512 568 436 532 526Z"/><path d="M512 540C523 583 552 626 559.5 646.9A52 52 0 1 1 464.5 646.9C472 626 501 583 512 540Z"/></svg>'
   const put = (el, x, y, w, h, r, cos = 1, sin = 0) => {
@@ -33,6 +33,14 @@ function plain(stage) {
         el.style.opacity = i < 2 ? 1 - a[11] : 1
         el.style.setProperty('--dark', a[b + 7])
         el.style.setProperty('--hung', i ? 0 : a[4])
+        el.style.setProperty('--tint', `rgb(${[100, 101, 102].map((k) => Math.round(a[k] * 255))})`)
+      })
+      drops.forEach((el, i) => {
+        const r = a[128 + i]
+        put(el, a[124 + i], a[127], r, r, r)
+        el.hidden = r < 1
+        el.style.setProperty('--dark', a[31])
+        el.style.setProperty('--hung', 0)
         el.style.setProperty('--tint', `rgb(${[100, 101, 102].map((k) => Math.round(a[k] * 255))})`)
       })
       put(vee, a[20], a[21] + 4 * a[28] / 93, a[28] / .3, a[28] * 255 / 93, 0)
@@ -83,7 +91,7 @@ export async function open(root, heard) {
   await paint()
 
   const s = { root, stage, calm, W: 0, H: 0, cx: 0, g: 1, mid: 0, notch: { w: 92, h: 32, r: 10 }, pill: false, step: -1, shown: false, tint: RED }
-  const G = s.G = Object.fromEntries(['POOL', 'TOP', 'LATE', 'JOIN', 'NECK', 'CROSS', 'NOTCH_W', 'NOTCH_T', 'NOTCH_H', 'NOTCH_R', 'BLACK', 'HANG', 'EDGE', 'DRINK', 'BAR_X', 'BAR_W', 'LENS', 'RED', 'GREEN', 'BLUE'].map((n) => [n, spring(0)]))
+  const G = s.G = Object.fromEntries(['POOL', 'TOP', 'LATE', 'JOIN', 'NECK', 'CROSS', 'NOTCH_W', 'NOTCH_T', 'NOTCH_H', 'NOTCH_R', 'BLACK', 'HANG', 'EDGE', 'DRINK', 'BAR_X', 'BAR_W', 'LENS', 'RED', 'GREEN', 'BLUE', 'DX0', 'DX1', 'DX2', 'DY', 'DR0', 'DR1', 'DR2', 'DJ'].map((n) => [n, spring(0)]))
   const P = s.P = [0, 1, 2].map(() => Object.fromEntries(['x', 'y', 'w', 'h', 'r', 't', 'ink'].map((n) => [n, spring(0)])))
   const all = [...Object.values(G), ...P.flatMap((o) => Object.values(o))]
   // More of what moves, for others: it takes the same steps.
@@ -403,6 +411,15 @@ export async function open(root, heard) {
       end[2] = Math.max(end[2], o.x.x + x)
       end[3] = Math.max(end[3], o.y.x + y)
     })
+    // The drops of the launcher: see "the bar and its drops" in island.js.
+    const big = Math.max(0, G.DR0.x)
+    a.set([G.DX0.x, G.DX1.x, G.DX2.x, G.DY.x, big, Math.max(0, G.DR1.x), Math.max(0, G.DR2.x), Math.max(0, G.DJ.x)], 124)
+    if (big >= 1) {
+      end[0] = Math.min(end[0], G.DX0.x - big - 170)
+      end[1] = Math.min(end[1], G.DY.x - big - 170)
+      end[2] = Math.max(end[2], Math.max(G.DX0.x, G.DX1.x, G.DX2.x) + big + 170)
+      end[3] = Math.max(end[3], G.DY.x + big + 170)
+    }
     a.set(end, 92)
     a[60] = hand.x
     a[61] = hand.y
