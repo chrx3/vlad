@@ -18,6 +18,10 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
   <img src="docs/assets/movimiento.webp" alt="La isla se abre desde el notch, se despega como una gota, se abre flotando y vuelve al borde" width="620">
 </p>
 
+<p align="center">
+  <img src="docs/assets/lanzador.webp" alt="El lanzador sale del notch como una barra de vidrio, de su extremo nacen tres gotas, y con la primera letra se las bebe y muestra lo que encontró" width="620">
+</p>
+
 ## Qué hace
 
 - **Historial sin límite** de textos, imágenes, enlaces, colores y archivos, en una cuadrícula
@@ -33,7 +37,8 @@ copiar. Vive en una isla de vidrio fundida con el notch, o flotando donde la dej
 - **Encuentra lo que sea en tu Mac** desde el mismo buscador: apps, carpetas, archivos, lo
   escrito dentro de los documentos y los ajustes del sistema.
 - **Lanza lo que sea** con Opción + Espacio: apps, archivos, copias, cálculos, comandos y
-  la web, en un solo campo.
+  la web, en una barra con tres gotas para los emoji, tus últimos archivos y el historial. Los
+  videos y GIF se reproducen junto a la lista.
 - **Captura la pantalla** con Control + Opción + S, o solo el texto que se ve: vuela al
   notch, queda ahí un momento para arrastrarla y se guarda en el historial. Si trae texto o
   un código, debajo salen botones para copiar el texto, buscarlo, traducirlo o abrir su enlace.
@@ -108,6 +113,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Esconder la isla hasta que la necesites | Ajustes → Apariencia → Píldora flotante; sale al acercar el puntero |
 | Cambiar un atajo | Ajustes → Atajos: haz clic en él y pulsa el nuevo. Esc lo deja como estaba y Borrar lo quita |
 | Oír una gota suave al copiar, abrir o cerrar | Ajustes → General → Sonidos (apagados hasta que los enciendas) |
+| Ver las novedades | Tras actualizar, la píldora del panel; después, Ajustes → General → Novedades |
 | Ver de nuevo la bienvenida | Ajustes → General → Bienvenida; tiene sonido, y M lo silencia |
 | Actualizar | Te avisa el notch: abre el panel y haz clic en **Actualizar**. O en Ajustes → General → Actualizaciones |
 | Capturar la pantalla | La cámara de arriba, o Control + Opción + S (⌃⌥S); haz clic en la sección que se ilumina (la rueda la agranda o achica, hasta la pantalla entera), arrastra un área, o Espacio para una ventana. Queda unos segundos colgando del notch: arrástrala adonde quieras, o usa los botones de debajo para su texto y sus enlaces |
@@ -123,7 +129,7 @@ Vlad parte en inglés. Para verlo en español, elige **Español** en Settings �
 | Poner un temporizador | En el lanzador, `10 min pasta`, `temporizador 5` o `1:30`; el notch cuenta lo que queda y avisa al terminar. `temporizador` lista los que corren |
 | Poner un recordatorio | `recuérdame llamar a Ana mañana a las 9`: la fila dice cuándo antes de apretar Enter, hasta a un año, sin permisos ni otra app. `recordatorios` los lista |
 | Dictar | Control + Opción + M (⌃⌥M), habla, y otra vez para terminar; o mantenlo mientras hablas. Las palabras salen en el notch y se pegan donde estabas escribiendo. Esc las descarta. macOS las convierte en texto en tu Mac, gratis y sin enviar tu voz a ninguna parte |
-| Ver tu próxima reunión | Con el calendario permitido, encabeza el lanzador: Enter entra a la videollamada y ⌘⏎ copia su enlace. `Mi agenda` lista hoy y mañana, y es lo único que pide permiso |
+| Ver tu próxima reunión | Con el calendario permitido, encabeza el lanzador (pulsa ↓ sin escribir nada): Enter entra a la videollamada y ⌘⏎ copia su enlace. `Mi agenda` lista hoy y mañana, y es lo único que pide permiso |
 | Copiar de nuevo | Clic en una tarjeta |
 | Borrar una copia | ✕, al pasar el puntero; «Deshacer» dura 6 s |
 | Fijar o soltar | El alfiler, al pasar el puntero, o clic derecho |
@@ -159,8 +165,10 @@ que haces clic en «Buscar». Al cerrar lo devuelve, así que ⌘V pega donde es
 
 ## El lanzador
 
-Opción + Espacio abre la isla como lanzador, con las últimas apps que usaste, tres cosas
-para probar y los comandos. Escribe `?` para ver todo lo que sabe hacer, por grupos y con
+Opción + Espacio abre la isla como lanzador: una barra con tres botones al lado, para los
+emojis (⌘1), los últimos archivos que usaste (⌘2) y el historial de copias (⌘3); → y ← van a ellos y Enter abre el elegido. Al escribir
+crece y muestra los resultados; ↓ muestra las últimas apps que usaste, tres cosas para
+probar y los comandos. Escribe `?` para ver todo lo que sabe hacer, por grupos y con
 un ejemplo de cada cosa. Escribe y aprieta Enter:
 
 | Lo que escribes | Lo que hace Enter |
@@ -205,7 +213,7 @@ igual. Hasta 200, de hasta 10.000 caracteres, guardados solo en tu Mac. Nada se 
 mientras escribes en otras apps: Vlad nunca escucha el teclado.
 
 ↑ y ↓ (o Tab) eligen, ⌘1 a ⌘9 abren una de las que están a la vista, ⌘Y es la vista
-rápida, ⌘⌥C copia la ruta y Esc borra el texto y después cierra. ⌘C copia la fila elegida
+rápida (o haz clic en la imagen junto a la lista, donde los videos y GIF ya se mueven, sin sonido), ⌘⌥C copia la ruta y Esc borra el texto y después cierra. ⌘C copia la fila elegida
 y deja el panel abierto: el archivo o la app, el resultado de un cálculo, una copia, o la
 dirección de un sitio o de una búsqueda (con texto seleccionado en el campo, ese texto).
 ⌃⌥V pasa del lanzador al historial.

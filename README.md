@@ -18,6 +18,10 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
   <img src="docs/assets/movimiento.webp" alt="The island opens from the notch, comes loose as a drop, opens floating and goes back to the edge" width="620">
 </p>
 
+<p align="center">
+  <img src="docs/assets/launcher.webp" alt="The launcher pours out of the notch as a bar of glass, three drops come out of its end, and with the first letter it drinks them and shows what it found" width="620">
+</p>
+
 ## What it does
 
 - **Unlimited history** of texts, images, links, colours and files, in an even grid, with
@@ -33,7 +37,8 @@ lives in a glass island fused with the notch, or floats wherever you leave it.
 - **Find anything on your Mac** from the same search: apps, folders, files, what is
   written inside documents, and system settings.
 - **Launch things** with Option + Space: apps, files, copies, sums, commands and the web,
-  in a single field.
+  in a bar with three drops for emoji, your last files and the history. Videos and GIFs play
+  beside the list.
 - **Take screenshots** with Control + Option + S, or just the text in them: they fly to the
   notch, hang there for you to drag, and stay in the history. If one holds text or a code,
   buttons under it copy the text, search it, translate it or open its link.
@@ -105,6 +110,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Hide the island until you need it | Settings → Appearance → Floating Pill; it comes out when the pointer goes up to it |
 | Change a shortcut | Settings → Shortcuts: click it and press the new one. Esc leaves it as it was and Delete takes it off |
 | Hear a soft drop when you copy, open or close | Settings → General → Sounds (off until you turn it on) |
+| See what is new | After an update, the pill of the panel; later, Settings → General → What's New |
 | See the welcome tour again | Settings → General → Welcome Tour; it has sound, and M mutes it |
 | Update | The notch tells you: open the panel and click **Update**. Or Settings → General → Updates |
 | Take a screenshot | The camera at the top, or Control + Option + S (⌃⌥S); click the section that lights up (the wheel makes it larger or smaller, up to the whole screen), drag an area, or Space for a window. It hangs from the notch for a few seconds: drag it anywhere, or use the buttons under it for its text and links |
@@ -120,7 +126,7 @@ already open and you open it again, it shows its panel. To start it with your Ma
 | Set a timer | In the launcher, `10 min pasta`, `timer 5` or `1:30`; the notch counts it down and says when it is up. `timer` lists those running |
 | Set a reminder | `remind me to call Ana tomorrow at 9`: the row says when before you press Enter, up to a year ahead, with no permission and no other app. `reminders` lists them |
 | Dictate | Control + Option + M (⌃⌥M), speak, and again to finish; or hold it while you speak. The words show in the notch and are pasted where you were typing. Esc drops them. macOS turns them into text on your Mac, free and without sending your voice anywhere |
-| See your next meeting | With the calendar allowed, it tops the launcher: Enter joins the call, ⌘⏎ copies its link. `My Schedule` lists today and tomorrow, and is the only thing that asks for permission |
+| See your next meeting | With the calendar allowed, it tops the launcher (press ↓ with nothing typed): Enter joins the call, ⌘⏎ copies its link. `My Schedule` lists today and tomorrow, and is the only thing that asks for permission |
 | Copy again | Click a card |
 | Delete a copy | ✕, when the pointer is over it; you have 6 s to undo |
 | Pin or unpin | The pin, when the pointer is over it, or right click |
@@ -156,8 +162,9 @@ click the search field. Closing gives it back, so ⌘V pastes where you were.
 
 ## The launcher
 
-Option + Space opens the island as a launcher, with your last used apps, three things to
-try and the commands. Type `?` to see all it can do, by group and with an example of each.
+Option + Space opens the island as a launcher: a bar with three buttons beside it, for emoji
+(⌘1), your last used files (⌘2) and the clipboard history (⌘3); → and ← go to them and Enter opens one. Type and it grows into the
+results; ↓ shows your last used apps, three things to try and the commands. Type `?` to see all it can do, by group and with an example of each.
 Type and press Enter:
 
 | What you type | What Enter does |
@@ -201,7 +208,7 @@ is used; anything else between braces stays. Up to 200, of up to 10,000 characte
 on your Mac only. Nothing expands while you type in other apps: Vlad never listens to the
 keyboard.
 
-↑ and ↓ (or Tab) choose, ⌘1 to ⌘9 open one of those in view, ⌘Y is Quick Look, ⌘⌥C copies
+↑ and ↓ (or Tab) choose, ⌘1 to ⌘9 open one of those in view, ⌘Y is Quick Look (or click the picture beside the list, where videos and GIFs already play, silent), ⌘⌥C copies
 the path and Esc clears the text and then closes. ⌘C copies the chosen row and leaves the
 panel open: a file or an app itself, the answer of a sum, a copy, or the address of a site
 or a search (with text selected in the field, that text). ⌃⌥V goes from the launcher to
