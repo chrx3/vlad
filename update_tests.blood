@@ -150,7 +150,7 @@ test "having taken the place of the other, it says which one it is" {
     let s = at_rest(notched(), 5u64)
     s.version = "0.5.0"
     hears(mut s, UPDATE_DONE, 0x50000u64)
-    assert word_of(s) == "Vlad is now 0.5.0" && offered(s) == ""
+    assert word_of(s) == "Vlad is now 0.5.0" && offered(s) == "What's new in Vlad · See"
     s.tongue = Tongue.Spanish
     assert word_of(s) == "Vlad ya es la 0.5.0"
 }
@@ -213,4 +213,46 @@ test "VoiceOver hears each step once, without how much is left" {
     assert news_of(s, mut told) == ""
     hears(mut s, UPDATE_FAILED)
     assert news_of(s, mut told) == "Couldn't update."
+}
+
+test "what is new is a pill until it is seen, and then only in Settings" {
+    let s = varied(notched(), false, 5u64)
+    s.welcomed = true
+    set_open(mut s, false)
+    s.version = "0.6.2"
+    home_up(mut s)
+    assert pill_says(s) == ("What's new in Vlad", "See") && pill_acts(s)
+    // A newer one that is out goes first, and so does what can be undone.
+    s.newer.out = 0xA000A000Au64
+    assert pill_says(s).1 == "Update"
+    s.newer.out = 0u64
+    // Not over the launcher, which opens as a bar.
+    s.launch = true
+    assert pill_says(s).0.is_empty()
+    s.launch = false
+    // Read and left for later, it comes back another day.
+    set_open(mut s, false)
+    home_up(mut s)
+    assert pill_says(s).0.is_empty() && s.newer.shown.is_empty()
+    s.newer.passed = false
+    let before = kept_of(s)
+    s.orders.clear()
+    send(mut s, Msg.Update)
+    assert s.touring && !s.want_open && s.orders.len() == 1u64 && s.orders[0u64] is .News
+    assert s.newer.shown == NEWS && kept_of(s) != before
+    s.touring = false
+    home_up(mut s)
+    assert pill_says(s).0.is_empty()
+    let p = parse_prefs("")
+    keep_choices(mut p, s)
+    let again = varied(notched(), false, 0u64)
+    restore_choices(mut again, p)
+    assert again.newer.shown == NEWS
+}
+
+test "whoever has just come has no news" {
+    let s = varied(notched(), false, 0u64)
+    s.version = "0.6.2"
+    tour_on(mut s)
+    assert s.newer.shown == NEWS
 }

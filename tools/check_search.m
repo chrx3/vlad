@@ -5,6 +5,7 @@
 //
 //   sh tools/check.sh
 #import <AppKit/AppKit.h>
+#import <AVFoundation/AVFoundation.h>
 #import <Carbon/Carbon.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
 #include <mach/mach.h>
@@ -27,7 +28,6 @@ NSString *vlad_mac_escape(NSString *word);
 uint64_t vlad_heard(uint64_t *out, size_t cap);
 uint64_t vlad_beside(const uint8_t *path, size_t n, uint64_t w, uint64_t h, uint64_t *info, size_t room, uint8_t *out, size_t cap);
 uint64_t vlad_beside_forget(void);
-BOOL vlad_beside_reads(NSString *path, uint32_t flags);
 
 static int failed;
 static void check(BOOL ok, const char *what) {
@@ -227,6 +227,14 @@ static void launcher(void) {
     }
     printf("     only apps: first results %.0f ms, done %.0f ms, %lu with a date\n", first, end, (unsigned long)used);
     check(end > 0 && !others, "asked for the apps, it brings no files");
+    found = results(answer(@"\x02", &first, &end));
+    NSUInteger apps = 0, never = 0;
+    for (NSArray<NSString *> *f in found) {
+        apps += f[0].intValue < 2;
+        never += f[1].longLongValue <= 0;
+    }
+    printf("     last files: first results %.0f ms, done %.0f ms, %lu of them\n", first, end, (unsigned long)found.count);
+    check(end > 0 && !apps && !never, "asked for the last files, it brings no apps, and all with a date");
 }
 
 static void pure(NSString *work) {
@@ -648,6 +656,120 @@ static void beside(NSString *work) {
         "of other apps, other disks and the cloud only the icon");
 }
 
+// A square of one grey, and a moving picture of two of them.
+static CGImageRef square(CGFloat grey) CF_RETURNS_RETAINED {
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef to = CGBitmapContextCreate(NULL, 64, 64, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    CGContextSetRGBFillColor(to, grey, grey, grey, 1);
+    CGContextFillRect(to, CGRectMake(0, 0, 64, 64));
+    CGImageRef made = CGBitmapContextCreateImage(to);
+    CGContextRelease(to);
+    return made;
+}
+
+static void moving(NSString *path, size_t frames) {
+    CGImageDestinationRef to = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], CFSTR("com.compuserve.gif"), frames, NULL);
+    NSDictionary *lasts = @{(id)kCGImagePropertyGIFDictionary: @{(id)kCGImagePropertyGIFDelayTime: @0.05}};
+    for (size_t i = 0; i < frames; i++) {
+        CGImageRef one = square(i % 2 ? 1 : 0);
+        CGImageDestinationAddImage(to, one, (__bridge CFDictionaryRef)lasts);
+        CGImageRelease(one);
+    }
+    CGImageDestinationFinalize(to);
+    CFRelease(to);
+}
+
+// Half a second of video, silent.
+static BOOL filmed(NSString *path) {
+    AVAssetWriter *writer = [AVAssetWriter assetWriterWithURL:[NSURL fileURLWithPath:path] fileType:AVFileTypeQuickTimeMovie error:nil];
+    AVAssetWriterInput *in = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo
+        outputSettings:@{AVVideoCodecKey: AVVideoCodecTypeH264, AVVideoWidthKey: @64, AVVideoHeightKey: @64}];
+    AVAssetWriterInputPixelBufferAdaptor *by = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:in sourcePixelBufferAttributes:nil];
+    [writer addInput:in];
+    if (![writer startWriting]) return NO;
+    [writer startSessionAtSourceTime:kCMTimeZero];
+    for (int i = 0; i < 15; i++) {
+        double until = now_ms() + 3000;
+        while (!in.readyForMoreMediaData && now_ms() < until) pump(0.005);
+        CVPixelBufferRef frame = NULL;
+        CVPixelBufferCreate(NULL, 64, 64, kCVPixelFormatType_32BGRA, NULL, &frame);
+        CVPixelBufferLockBaseAddress(frame, 0);
+        memset(CVPixelBufferGetBaseAddress(frame), i * 16, CVPixelBufferGetDataSize(frame));
+        CVPixelBufferUnlockBaseAddress(frame, 0);
+        [by appendPixelBuffer:frame withPresentationTime:CMTimeMake(i, 30)];
+        CVPixelBufferRelease(frame);
+    }
+    [in markAsFinished];
+    __block BOOL over = NO;
+    [writer finishWritingWithCompletionHandler:^{ over = YES; }];
+    double until = now_ms() + 5000;
+    while (!over && now_ms() < until) pump(0.01);
+    return writer.status == AVAssetWriterStatusCompleted;
+}
+
+static BOOL moves(NSView *root, NSString *path, double seconds) {
+    const float at[4] = {20, 30, 64, 64};
+    double until = now_ms() + seconds * 1000;
+    while (now_ms() < until) {
+        vlad_film_in(root, path, at, YES);
+        if (vlad_film_state() == 2) return YES;
+        pump(0.02);
+    }
+    return NO;
+}
+
+// What moves over the picture of the panel (native/film.m), in a window that is
+// never on screen, with files made here.
+static void films(NSString *work) {
+    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 200, 200) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+    window.releasedWhenClosed = NO;
+    NSView *root = window.contentView;
+    root.wantsLayer = YES;
+    NSUInteger had = root.subviews.count;
+    NSString *gif = [work stringByAppendingPathComponent:@"baile.gif"], *still = [work stringByAppendingPathComponent:@"quieta.gif"];
+    NSString *video = [work stringByAppendingPathComponent:@"corto.mov"];
+    moving(gif, 4);
+    moving(still, 1);
+    const float at[4] = {20, 30, 64, 64};
+    vlad_film_in(root, gif, at, NO);
+    check(vlad_film_state() == 0, "nothing is opened before it can be seen");
+    check(moves(root, gif, 5), "a GIF moves");
+    NSView *film = root.subviews.lastObject;
+    check(NSEqualRects(film.frame, NSMakeRect(20, 106, 64, 64)) && ![film hitTest:NSMakePoint(50, 130)], "where its picture is, and presses go through it");
+    NSMutableSet *seen = [NSMutableSet set];
+    double until = now_ms() + 1000;
+    while (now_ms() < until && seen.count < 3) {
+        id now = film.layer.sublayers.firstObject.contents;
+        if (now) [seen addObject:[NSValue valueWithNonretainedObject:now]];
+        pump(0.01);
+    }
+    check(seen.count > 1, "one frame after another");
+    vlad_film_in(root, gif, at, NO);
+    pump(0.15);
+    id was = film.layer.sublayers.firstObject.contents;
+    pump(0.3);
+    check(film.hidden && vlad_film_state() == 1 && film.layer.sublayers.firstObject.contents == was, "out of sight it waits");
+    check(moves(root, gif, 1) && root.subviews.lastObject == film, "and goes on, the same one");
+    check(!moves(root, still, 0.6), "one of a single frame does not");
+    check(filmed(video), "a video is made");
+    check(moves(root, video, 8), "a video moves");
+    AVPlayer *player = [root.subviews.lastObject valueForKey:@"player"];
+    BOOL back = NO;
+    double last = 0;
+    until = now_ms() + 4000;
+    while (now_ms() < until && !back) {
+        double now = CMTimeGetSeconds(player.currentTime);
+        back = now < last - 0.1;
+        last = now;
+        pump(0.02);
+    }
+    check(player.muted && back, "without a sound, round and round");
+    vlad_film_in(root, @"", at, NO);
+    check(root.subviews.count == had && vlad_film_state() == 0 && player.rate == 0, "let go of, nothing is left");
+    [window close];
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc > 1) return gone();
@@ -664,6 +786,7 @@ int main(int argc, char **argv) {
         zones();
         glyphs();
         beside(work);
+        films(work);
         check(!apart(@(argv[0]), work), "an app taken away is not offered");
         printf("     memory: %.1f MB before, %.1f MB after searching\n", before, resident_mb());
         pump(1.0);

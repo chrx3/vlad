@@ -74,7 +74,13 @@ pub fn edge_fall(s: State, l: Layout) -> [f32; 6] {
 pub fn drop_fall(s: State, l: Layout) -> [f32; 6] {
     let b = l.drop
     let kept = 1.0 - smooth(s.reach.x * 1.2)
-    [b.y, b.y, b.y + falls(s, b.h * 0.92), 1.0, if s.plain { 0.92 } else { 0.0 }, most(kept, clamp01(s.open.x))]
+    // So low, it keeps some down to its edge, as the edge does.
+    [b.y, b.y, b.y + falls(s, b.h * 0.92), 1.0, if s.plain { 0.92 } else { 0.6 * strip_much(s) }, most(kept, clamp01(s.open.x))]
+}
+
+/// The same for a drop beside the bar.
+pub fn orb_fall(s: State, l: Layout, z: Pane, i: u64) -> [f32; 6] {
+    [z.y, z.y, z.y + falls(s, z.h * 0.92), 1.0, if s.plain { 0.92 } else { 0.6 }, orb_tint(s, l, i)]
 }
 
 /// The pads: search, settings, float or dock, quit, camera, and the lens over the chosen
@@ -85,8 +91,27 @@ pub fn pads_of(s: State, l: Layout) -> [f32; 36] {
     let at = spots(s, b)
     let y = b.y + at.y
     let (lens_x, lens_y, lens_w, lens_h) = lens_box(s, l.bar)
+    // The bar alone is all of it the pad of its field.
+    let k = strip_much(s)
+    let left = whole(mix(at.search_x, 0.0, k))
+    let top = whole(mix(at.search_y, 0.0, k))
+    let field = Pane { x: b.x + left, y: b.y + top, w: whole(mix(at.search_w, b.w, k)), h: whole(mix(at.search_h, least(b.h, STRIP_H), k)), r: 0.0 }
+    // Its drops take the places of the buttons it does not have.
+    if s.launch && at.tools <= 0.0 {
+        let (p, q, r) = (orb_pane(s, l, 0u64), orb_pane(s, l, 1u64), orb_pane(s, l, 2u64))
+        return [
+            field.x, field.y, field.w, field.h, at.show,
+            p.x, p.y, p.w, p.h, orb_tint(s, l, 0u64),
+            q.x, q.y, q.w, q.h, orb_tint(s, l, 1u64),
+            r.x, r.y, r.w, r.h, orb_tint(s, l, 2u64),
+            0.0, 0.0, 0.0, 0.0, 0.0,
+            0.0, 0.0, 0.0, 0.0, 0.0,
+            lens_x, lens_y, lens_w, lens_h, if covered(s) { 0.0 } else { tabs_show(s) }
+            if s.plain { 0.0 } else { clamp01(s.lens.glass.x) }
+        ]
+    }
     [
-        b.x + at.search_x, b.y + at.search_y, at.search_w, at.search_h, at.show,
+        field.x, field.y, field.w, field.h, at.show,
         b.x + at.gear, y, ACTION, ACTION, at.gears,
         b.x + at.hub, y, ACTION, ACTION, at.tools,
         b.x + at.mode, y, ACTION, ACTION, at.tools,
@@ -120,11 +145,13 @@ const ICON_BACK: f32 = 6.0
 const ICON_COPY: f32 = 7.0
 const ICON_CAMERA: f32 = 8.0
 const ICON_HUB: f32 = 9.0
+const ICON_EMOJI: f32 = 10.0
+const ICON_FILES: f32 = 11.0
 
 /// The icons: the one of the closed drop, search, settings, float or dock, quit,
 /// the back and copy of the preview, and the camera. Each is symbol, center, point size and
 /// strength.
-pub fn icons_of(s: State, l: Layout) -> [f32; 45] {
+pub fn icons_of(s: State, l: Layout) -> [f32; 48] {
     let edge = on_edge(s)
     let b = if edge { l.edge } else { l.drop }
     let at = spots(s, b)
@@ -138,16 +165,20 @@ pub fn icons_of(s: State, l: Layout) -> [f32; 45] {
     let foot = b.y + head_of(s) + box.y + box.h - 36.0 + half
     let back = b.x + box.x + 8.0 + half
     let copy = b.x + box.x + box.w - 8.0 - half
+    let orbs = s.launch && at.tools <= 0.0
+    let (p, q, r) = (orb_pane(s, l, 0u64), orb_pane(s, l, 1u64), orb_pane(s, l, 2u64))
     [
         ICON_CLIPS, b.x + b.w / 2.0, b.y + b.h / 2.0, 18.0, alone,
         ICON_SEARCH, b.x + at.search_x + whole(mix(15.0, 21.0, turn_down(s))), b.y + at.search_y + at.search_h / 2.0, whole(mix(12.0, 15.0, turn_down(s))), at.show,
-        ICON_GEAR, b.x + at.gear + half, row, 13.0, at.gears,
-        if s.mode == Mode.Docked || s.lent { ICON_FLOAT } else { ICON_DOCK }, b.x + at.mode + half, row, 13.0, at.tools,
-        ICON_QUIT, b.x + at.quit + half, row, 13.0, at.tools,
+        if orbs { ICON_EMOJI } else { ICON_GEAR }, if orbs { p.x + p.w / 2.0 } else { b.x + at.gear + half }, if orbs { p.y + p.h / 2.0 } else { row }, if orbs { 17.0 } else { 13.0 }, if orbs { orb_holds(s, 0u64) } else { at.gears },
+        if orbs { ICON_FILES } else if s.mode == Mode.Docked || s.lent { ICON_FLOAT } else { ICON_DOCK }, if orbs { q.x + q.w / 2.0 } else { b.x + at.mode + half }, if orbs { q.y + q.h / 2.0 } else { row }, if orbs { 17.0 } else { 13.0 }, if orbs { orb_holds(s, 1u64) } else { at.tools },
+        if orbs { ICON_CLIPS } else { ICON_QUIT }, if orbs { r.x + r.w / 2.0 } else { b.x + at.quit + half }, if orbs { r.y + r.h / 2.0 } else { row }, if orbs { 17.0 } else { 13.0 }, if orbs { orb_holds(s, 2u64) } else { at.tools },
         ICON_BACK, back, foot, 13.0, seen,
         ICON_COPY, copy, foot, 12.0, seen,
         ICON_CAMERA, b.x + at.camera + half, row, 13.0, at.snaps,
         if on_hub(s) { ICON_CLIPS } else { ICON_HUB }, b.x + at.hub + half, row, 13.0, at.tools
+        // How large the third to the fifth are drawn.
+        if orbs { orb_grown(s, 0u64) } else { 1.0 }, if orbs { orb_grown(s, 1u64) } else { 1.0 }, if orbs { orb_grown(s, 2u64) } else { 1.0 }
     ]
 }
 

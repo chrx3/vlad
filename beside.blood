@@ -73,6 +73,8 @@ pub struct BesideShown {
     iw: f32 = 0.0
     ih: f32 = 0.0
     coming: bool = false
+    /// The picture is of what is in the file, and not its icon.
+    thumb: bool = false
     /// The pictures of the lines with emoji.
     pics: Vec<Pic> = []
 }
@@ -483,6 +485,58 @@ fn beside_picture(mut v: ui.View<Msg>, shown: BesideShown, x: f32, y: f32) {
     }
 }
 
+/// Where the picture is, in a body "width" wide with "tall" under its head:
+/// left, top, width and height. None while there is none to look into.
+fn beside_picture_box(s: State, width: f32, tall: f32) -> Option<(f32, f32, f32, f32)> {
+    let shown = s.beside.shown
+    if shown.key == 0u64 || shown.key != s.beside.key || shown.image.is_none() { return .None }
+    if shown.look != BesideLook.Picture && !(shown.look == BesideLook.File && shown.thumb) { return .None }
+    let (x, w, high) = beside_box(s, width, tall)
+    let inner = w - BESIDE_AIR - 2.0
+    let room = beside_content(high, shown.facts.len())
+    let over = if shown.look == BesideLook.File { most(room - BESIDE_NAME - 6.0, 0.0) } else { room }
+    .Some((x + BESIDE_AIR + 2.0 + whole((inner - shown.iw) / 2.0), BESIDE_AIR + whole((over - shown.ih) / 2.0), shown.iw, shown.ih))
+}
+
+/// A press on the picture shows it large, as ⌘Y does.
+fn beside_large(s: State, mut v: ui.View<Msg>, width: f32, tall: f32) {
+    let .Some((x, y, w, h)) = beside_picture_box(s, width, tall) else { return }
+    if s.actions.on || !s.beside.on || beside_sliding(s) { return }
+    let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.11)), pressed_bg: .Some(veil(0.2)), radius: 8.0 }
+    v.col("large-at", place_at(x, y)) { mut v => named(mut v, "large", say(s.tongue, "Quick Look", "Vista rápida"), w, h, face, Msg.Look) }
+}
+
+// ---- what moves ----
+
+/// The file whose video or moving picture may go over its still one, where it is
+/// from the top left of the window, and whether it shows now. With Reduce Motion
+/// there is none: it is played in Quick Look.
+pub fn film_place(s: State) -> Option<(str, [f32; 4], bool)> {
+    if !s.want_open || !s.launch || !s.beside.on || s.calm { return .None }
+    if s.beside.shown.look != BesideLook.File { return .None }
+    let l = layout(s)
+    let b = if on_edge(s) { l.edge } else { l.drop }
+    let head = head_of(s)
+    let .Some((x, y, w, h)) = beside_picture_box(s, b.w, b.h - head) else { return .None }
+    let still = !beside_sliding(s) && size_settled(s) && turn_show(s) >= 1.0
+    // It would be over the menu of ⌘K, and twice with Quick Look.
+    let shows = still && !s.actions.on && !s.mac.looking && !s.settings && !s.menu && !s.carrying
+    .Some((s.beside.shown.path.clone(), [b.x + x, b.y + head + y, w, h], shows))
+}
+
+/// Tells native/film.m what it is and where.
+pub fn feed_film(s: State) needs { Native } {
+    let path = ""
+    let at: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    let shows = false
+    if film_place(s) is .Some((file, place, now)) {
+        path = file.clone()
+        at = place
+        shows = now
+    }
+    let _ = Native.film(std.bytes.of_str(path), at, if shows { 1u64 } else { 0u64 })
+}
+
 // ---- the loader ----
 
 fn beside_release(mut s: State, mut w: ui.Window) needs { ui.WindowHost } {
@@ -515,6 +569,7 @@ fn beside_take_file(mut s: State, scale: u64, wide: f32, high: f32, mut w: ui.Wi
         s.beside.shown.image = w.upload_image(rgba, bw, bh)
         s.beside.shown.iw = (bw / scale).to_f32()
         s.beside.shown.ih = (bh / scale).to_f32()
+        s.beside.shown.thumb = info[2u64] == 1u64
     }
     // A copy of files says what the history knows of it, not the file.
     if mac_hit(s, s.beside.key) is .Some(i) && is_file(s.mac.hits[i].kind) {

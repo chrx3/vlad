@@ -19,6 +19,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Nothing slow happens between two steps. Images are read elsewhere, and Blood
   only takes those that are ready (`vlad_thumb_ask`). **[test]**
 - Edges fall on whole points. Between pixels they shimmer.
+- Glass and colour that have not changed since the last step are not set again
+  (`vlad_glass`, `vlad_fall`).
 
 ## 2. There are two bodies, and they melt into each other
 
@@ -36,6 +38,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
   the edge for it and goes back in: it is still a docked island. Called with the
   history open, the edge closes as the drop leaves with it, or the floating panel
   slides there; what they hold changes hands unseen. **[test]**
+- The bar of the launcher has three drops of its own at its end, which come off
+  it and go back in as the filter bar does (see §14). **[test]**
 - The history called from the launcher stays in the middle until it closes.
   **[test]**
 - Pulled by a side it stays where it is until it closes; dragged, the drop goes
@@ -304,6 +308,12 @@ checks the ones marked **[test]**; the rest are checked by looking.
   closes and comes back another day. **[test]**
 - It gives way to undoing and to "Couldn't save", and does not show over the
   preview, the converter or the welcome. **[test]**
+- What a version brought is offered by the same pill, "What's new in Vlad · See",
+  until it is seen: it opens nothing by itself and takes no keyboard from
+  anybody. It goes when the panel closes and comes back another day; a newer
+  version goes before it, and it never shows over the launcher, which opens as a
+  bar. Whoever has just come has no news. Settings → General has it for later.
+  **[test]**
 - Nothing is brought or installed without a click. Then the pill says how much of
   it is here, with the panel free to use or to close; Vlad closes by itself, asks
   about the images with something to lose, opens again and the notch says which
@@ -335,7 +345,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
 ## 9. What is remembered
 
 - In `ajustes`, inside the folder of the history: a `key=value` per line
-  (`ancho`, `alto`, `modo`, `gota_x`, `gota_y`, `latido`, `bienvenida`,
+  (`ancho`, `alto`, `modo`, `gota_x`, `gota_y`, `latido`, `bienvenida`, `novedades_vistas`,
   `sonidos`, `idioma` (`en` or `es`), an `ignorar.<bundle>=<name>` per app and, from
   Appearance, `color`, `intensidad`, `degradado`, `vidrio`, `oscurecido`,
   `letra`, `movimiento` and `isla` (`pildora`); `lanzador`, the shortcut of §14; `marca`,
@@ -417,7 +427,8 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - Nothing searched for here is saved or leaves the Mac (the launcher learns: see
   §14), and Vlad does not open files to read them. Of one, the panel beside the
   launcher's list (§14) only asks macOS for its thumbnail or icon, size, date
-  and, of an image, pixels. Quick Look only when asked.
+  and, of an image, pixels; and one that moves, it plays. Quick Look only when
+  asked.
 
 ## 12. Converting
 
@@ -428,10 +439,14 @@ checks the ones marked **[test]**; the rest are checked by looking.
   close while they are there. The empty part of the window lets them through, as
   it does clicks. A photo with no file, as from Photos or a web page, counts as
   one, and what comes out goes to Downloads. A card of Vlad's dropped on the panel does nothing. **[test]**
-- While an image or a file of Vlad's is dragged, or a picture of the screen, a
-  black plate comes out of the island with "Drop to Convert", and takes the
-  colour of Vlad under the pointer. It goes when the button is let go. A text, or
-  what has no other format, brings none out. **[test]** (`tools/check_convert.m`)
+- A picture of the screen carried back to the docked island is as any file over it:
+  the same panel opens, closes if it leaves, and stays once it is dropped. Blood does
+  not run meanwhile, so it opens unseen before and `native/stage.m` plays how it did.
+  It has to leave the island first. Nothing else black stays over it. **[test]**
+- While an image or a file of Vlad's is dragged, or a picture of the screen with the
+  island floating, a black plate comes out of the island with "Drop to Convert", and
+  takes the colour of Vlad under the pointer. It goes when the button is let go. A
+  text, or what has no other format, brings none out. **[test]** (`tools/check_convert.m`)
 - The formats are pills of 96×40 in centred rows; all of them fit at 460×320.
   **[test]**
 - What loses something says so in the pill itself. What cannot be done is not
@@ -560,7 +575,36 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - ⌥Space opens the same island as a launcher; again, or Esc, closes it. ⌃⌥V
   opens the history as always, and with the launcher open goes to it without
   closing. **[test]**
-- It is one list of rows, with a large field above (40 pt) and a foot (36 pt).
+- It opens as a bar: only its field, 442×56, and at its end three drops of glass
+  of 56 pt, 10 pt apart: emoji, files and the history. Together they are as wide
+  as the whole launcher and are where its top will be. What Vlad has to say opens
+  it whole. **[test]**
+- The end of the bar swells and lets go of a string of glass that parts into the
+  three drops, each born from the one before. They get longer the faster they go,
+  losing in height what they gain, and tremble as they stop; the bar springs back
+  as the first is torn off. What they hold grows with them. While they move,
+  glass melts from further away. **[test]**
+- A drop has no glass over the body nor colour over the one it comes from: the two
+  would add up. **[test]**
+- They go in without a wobble, and the launcher takes them one by one as it grows
+  over them. With less motion they are there or are not. **[test]**
+- Closing is the same backwards: the bar waits where it is, less than a tenth of a
+  second, while it takes the string of drops in, and only then goes. Called again
+  meanwhile, it opens again. **[test]**
+- Past closed, a body is a drop that trembles, thinner and as much taller: the
+  bounce of its panel never flattens it. **[test]**
+- Under the pointer or the arrows a drop swells 4 pt. **[test]**
+- The first letter makes it grow down and to the right, without its field moving,
+  and take the drops in; erased, it is a bar again. The arrows bring the whole of
+  it with nothing typed. As a bar no row is chosen, so Enter in the field does nothing.
+  **[test]**
+- As a bar, → and ← go from the field to the drops and back, and Enter opens the
+  one they are on, which has the frame of a chosen card. Typing goes back to the
+  field. VoiceOver says each. **[test]**
+- Each drop answers a click, and ⌘1 to ⌘3 while it is a bar. The one of the files
+  lists the last ones used, without apps or what is in a Library, and only looks
+  for files; Esc goes back to the bar. **[test]**
+- Grown, it is one list of rows, with a large field above (40 pt) and a foot (36 pt).
   No cards, filter bar, buttons or grips. Under a notch, the field goes below
   it. **[test]**
 - A row is one line of 34 pt, so that about ten show at its own size: the icon
@@ -580,7 +624,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
   field goes down first and the buttons leave, and then it widens, never over a
   button nor behind the notch. What the body holds changes while it cannot be
   seen. It can turn back halfway. **[test]**
-- Empty: the five last used apps, few enough for what follows to show under them
+- Empty and whole: the five last used apps, few enough for what follows to show under them
   without scrolling; **Try…**, and the commands. **[test]**
 - **Try…** holds three examples as they would be typed, others each day and as
   unlike as they can be, and the way to all of them. Enter writes one in the field and
@@ -821,7 +865,7 @@ checks the ones marked **[test]**; the rest are checked by looking.
 
 ### The calendar
 
-- With the calendar allowed, the empty launcher is topped by "Next Meeting": one
+- With the calendar allowed, the empty launcher, once whole, is topped by "Next Meeting": one
   row with the title, the time and how long is left, or "now, until 11:00". It is
   what starts within 15 minutes; if not, what is going on; if not, the first of
   the next 12 hours. All day, canceled and declined events do not count. With
@@ -883,10 +927,17 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - A copy shows what the history already holds. What is of other apps, on another
   disk or not yet downloaded shows its icon: asking for a thumbnail could bring
   a question of macOS or a download. **[test]** (`tools/check_search.m`)
+- A video, a GIF or another picture that moves plays over its thumbnail, in the
+  same place: by itself, silent and round and round. It fades in once its first
+  frame is ready, waits under the menu of ⌘K and with Quick Look, and goes with
+  its row or as the panel closes. With Reduce Motion it stays still. What only
+  gets its icon is not opened. **[test]** (`tools/check_search.m`)
+- A press on the picture shows it large in Quick Look, as ⌘Y does, with its
+  controls and its sound. A copied image too, and ⌘K lists it. **[test]**
 - Pictures are asked for off the main thread, one at a time, never while
   typing, and are let go of when the row changes and when it closes.
 - It is one description for a screen reader, of its data: the row already said
-  its name. **[test]**
+  its name. **[test]** Its picture is a button, "Quick Look".
 
 ### Emoji and signs
 
@@ -1192,6 +1243,15 @@ checks the ones marked **[test]**; the rest are checked by looking.
 - The glass is red and bends the water that is behind it. What is written on it
   shows only once it is all inside (§1).
 - Skip, Esc and ⌘Q leave at once and open nothing. **[test]**
+- The launcher comes as it does in the app (§14): a bar, its three drops, each out
+  of the one before it, and with the first letter it drinks them and grows. The
+  drops are two numbers more for the glass, in `native/tour_ink.h` and in
+  `site/ink.js`, and cost nothing while there are none.
+- **What is new is told here too**: the same water with only the steps of this
+  version, three at most, in `native/tour_news.h`. Each shows by itself after a
+  moment, and can be tried. Every version with something to see changes that list
+  and `NEWS` in `update.blood`; one that only mends things changes neither. It has
+  its sounds, but not the music. **[test]**
 - With Reduce Motion nothing falls, flows or flies: the ink only comes up, the
   glass is in its place and the words fade.
 - It has its own sound, whatever the switch of §17. When the drop breaks the

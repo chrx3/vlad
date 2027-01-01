@@ -11,6 +11,8 @@ extern service Native {
     fn pointer(mut out: [f32]) -> u64 = "vlad_pointer";
     fn screen(x: f32, y: f32, want_notch: u64, mut out: [f32]) -> u64 = "vlad_screen";
     fn glass(mut panes: [f32]) -> u64 = "vlad_glass";
+    // How the panel opens, kept for when Blood does not run: see native/stage.m.
+    fn stage(what: u64) -> u64 = "vlad_stage";
     fn fall(which: u64, pts: [f32], look: [f32]) -> u64 = "vlad_fall";
     fn pads(pads: [f32]) -> u64 = "vlad_pads";
     fn icons(icons: [f32]) -> u64 = "vlad_icons";
@@ -83,6 +85,7 @@ extern service Native {
     // What a file is, for the panel beside the list: see beside.blood.
     fn beside(path: [u8], w: u64, h: u64, mut info: [u64], mut rgba: [u8]) -> u64 = "vlad_beside";
     fn beside_forget() -> u64 = "vlad_beside_forget";
+    fn film(path: [u8], at: [f32], show: u64) -> u64 = "vlad_film";
     fn paste() -> u64 = "vlad_paste";
     fn front_app(mut out: [u8]) -> u64 = "vlad_front_app";
     // The windows and the menus of other apps: see reach.blood.
@@ -205,19 +208,29 @@ fn place(mut r: ui.app.Runner<ui.app.Main, Msg>, s: State) needs { ui.WindowHost
         let _ = w.set_glass(clear_window())
     }
     let _ = Native.move_to(f.x, f.y)
+    glaze(s, l)
+}
+
+/// The native layers, in their places inside the window.
+fn glaze(s: State, l: Layout) needs { Native } {
     let edge: f32 = if edge_shows(s) { heat_of(s) } else { 0.0 }
     let bar: f32 = if s.bar.x > 0.02 { 1.0 } else { 0.0 }
     let takes_edge: f32 = if s.mode == Mode.Docked { 1.0 } else { 0.0 }
     // Loose glass melts from further away than glass that is meant to stay apart.
-    let spacing = mix(BAR_GAP - 2.0, 44.0, clamp01(s.reach.x * 4.0))
+    let spacing = most(mix(BAR_GAP - 2.0, 44.0, clamp01(s.reach.x * 4.0)), mix(BAR_GAP - 2.0, 24.0, strip_melts(s)))
+    let (o, p, q) = (orb_pane(s, l, 0u64), orb_pane(s, l, 1u64), orb_pane(s, l, 2u64))
+    let (o_on, p_on, q_on) = (orb_glass(s, l, 0u64), orb_glass(s, l, 1u64), orb_glass(s, l, 2u64))
     let plain: f32 = if s.plain { 1.0 } else { 0.0 }
     // Its upper corners stay out of sight above the screen, but for a pill.
     let above: f32 = if l.loose { 0.0 } else { 60.0 }
     let call = calling(s, l)
-    let panes: [f32; 27] = [
+    let panes: [f32; 48] = [
         l.edge.x, l.edge.y - above, l.edge.w, l.edge.h + above, l.edge.r, edge, takes_edge,
         l.drop.x, l.drop.y, l.drop.w, l.drop.h, l.drop.r, clamp01(s.mass.x * 4.0), 1.0 - takes_edge,
         l.bar.x, l.bar.y, l.bar.w, l.bar.h, l.bar.r, bar, bar,
+        o.x, o.y, o.w, o.h, o.r, o_on, o_on,
+        p.x, p.y, p.w, p.h, p.r, p_on, p_on,
+        q.x, q.y, q.w, q.h, q.r, q_on, q_on,
         spacing, plain
         call.x, call.y, call.w, call.h
     ]
@@ -230,11 +243,37 @@ fn place(mut r: ui.app.Runner<ui.app.Main, Msg>, s: State) needs { ui.WindowHost
     pts.clear()
     if s.mode == Mode.Floating { drop_outline(l.drop, mut pts) }
     let _ = Native.fall(1u64, pts.view_of(), drop_fall(s, l))
+    for i in 0u64..ORBS {
+        pts.clear()
+        let z = orb_pane(s, l, i)
+        if orb_tint(s, l, i) > 0.01 { drop_outline(z, mut pts) }
+        let _ = Native.fall(2u64 + i, pts.view_of(), orb_fall(s, l, z, i))
+    }
     let _ = Native.shade(back_of(s, l))
     let _ = Native.pads(pads_of(s, l))
     let _ = Native.icons(icons_of(s, l))
     let _ = Native.mark(mark_of(s, l))
     let _ = Native.cursor(cursor_of(s))
+}
+
+/// A picture of the screen that hangs is about to be carried, and nothing here runs
+/// until it is let go of. The island opens now, unseen, as with files over it, and
+/// each step of it is kept: see native/stage.m.
+fn rehearse(mut r: ui.app.Runner<ui.app.Main, Msg>, mut s: State) needs { ui.WindowHost, Native } {
+    if !carried_over(mut s, read_input(mut s).screen) {
+        let _ = Native.stage(0u64)
+        return
+    }
+    let _ = Native.stage(1u64)
+    glaze(s, layout(s))
+    for _i in 0u64..REHEARSED {
+        rehearse_step(mut s)
+        glaze(s, layout(s))
+        if !animating(s) { break }
+    }
+    let _ = Native.stage(2u64)
+    place(mut r, s)
+    r.invalidate(ui.app.MAIN)
 }
 
 /// Puts back what was chosen last time. VLAD_FLOAT still has the last word.
@@ -393,6 +432,10 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
             take_copies(mut s, home)
             // Placed again: news can close the panel without any movement.
             if hear_native(mut r, mut s) { place(mut r, s) }
+            if s.rehearse {
+                s.rehearse = false
+                rehearse(mut r, mut s)
+            }
             if s.mac.fresh {
                 s.mac.fresh = false
                 let _ = read_mac(mut s)
@@ -443,6 +486,7 @@ pub fn run(floating: bool) -> u8 needs { ui.WindowHost, Native, std.sys.Fs, std.
         if read_sheet(mut s, home) { r.invalidate(ui.app.MAIN) }
         feed_reading(mut s, home)
         feed_lift(mut s, home)
+        feed_film(s)
         if turn_timers(mut s, home) { r.invalidate(ui.app.MAIN) }
         let fitted = fit_text(mut s)
         if glancing(s) { s.now = Native.now() }

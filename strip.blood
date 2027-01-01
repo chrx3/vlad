@@ -1,0 +1,347 @@
+namespace vlad
+
+// The launcher as it opens: its field alone, a bar of glass, and three drops that
+// come off its end, one after another: emoji, files and the history. With the
+// first letter the bar grows into the whole launcher and takes them back in. How
+// far that has gone is the size of the body and nothing else, so it can be caught
+// halfway. Also here, what the drop of the files opens: the last ones used.
+
+/// The bar, a drop, and what is between two of them.
+pub const STRIP_H: f32 = 56.0
+pub const ORB: f32 = 56.0
+pub const ORB_GAP: f32 = 10.0
+pub const ORBS: u64 = 3u64
+const ORB_EMOJI: u64 = 0u64
+const ORB_FILES: u64 = 1u64
+/// The size of one still inside the bar, and how far the one before has to be
+/// out for the next to follow.
+const ORB_SMALL: f32 = 34.0
+const ORB_AFTER: f32 = 0.35
+/// Where one is torn off from what it is born of, how much the bar swells before
+/// that, and one under the pointer.
+const ORB_TORN: f32 = 0.6
+const ORB_BULGE: f32 = 7.0
+const ORB_LIFT: f32 = 4.0
+/// Asks the native side for the last files used, and no more.
+pub const ONLY_FILES: str = "\u{2}"
+const FILES_MOST: u64 = 40u64
+
+pub struct Strip {
+    /// The launcher is only its bar while nothing is typed.
+    on: bool = false
+    /// How far out each drop is.
+    orbs: [Spring; 3] = [Spring {}, Spring {}, Spring {}]
+    /// How much longer than round each is, and how much it swells.
+    jelly: [Spring; 3] = [Spring {}, Spring {}, Spring {}]
+    lift: [Spring; 3] = [Spring {}, Spring {}, Spring {}]
+    /// What the end of the bar moves as they leave it and come back.
+    bulge: Spring = Spring {}
+    /// The one under the pointer, from 1.
+    over: u64 = 0u64
+    /// It lists files and nothing else.
+    files: bool = false
+    /// The drop the arrows are on, from 1; 0 is the field.
+    at: u64 = 0u64
+}
+
+// ---- when it is only a bar ----
+
+/// The launcher was called: it opens as a bar, unless there is something to say
+/// that only the whole of it shows.
+pub fn strip_fold(mut s: State) {
+    if !pill_says(s).0.is_empty() { return }
+    s.strip.on = true
+    s.strip.at = 0u64
+    if openness(s) < 0.02 { snap_size(mut s) }
+    rearrange(mut s)
+}
+
+pub fn strip_bare(s: State) -> bool {
+    s.launch && s.strip.on && !s.strip.files && s.query.is_empty() && !s.reached.on && !s.meet.on && !s.procs.on && !s.uninstall.on
+}
+
+/// The arrows bring the whole of it with nothing typed: what was used last, the
+/// favorites and the commands. Says whether that is what they did.
+pub fn strip_unfold(mut s: State) -> bool {
+    if !strip_bare(s) { return false }
+    s.strip.on = false
+    s.strip.at = 0u64
+    s.keys.finding = true
+    rearrange(mut s)
+    true
+}
+
+/// The drop the arrows are on, from 1, while there is one to be on.
+pub fn strip_at(s: State) -> u64 { if s.want_open && strip_bare(s) { s.strip.at } else { 0u64 } }
+
+/// With nothing typed, right and left go from the field to the drops and back.
+pub fn strip_arrows(s: State, mut v: ui.View<Msg>, owned: bool) {
+    if !strip_bare(s) { return }
+    bind(mut v, owned, ui.KeyIn.Left, ui.Mods {}, Msg.Nav(Way.Left))
+    bind(mut v, owned, ui.KeyIn.Right, ui.Mods {}, Msg.Nav(Way.Right))
+}
+
+/// Says whether the arrow was one of theirs.
+pub fn strip_move(mut s: State, way: Way) -> bool {
+    if !strip_bare(s) || (way != Way.Left && way != Way.Right) { return false }
+    if way == Way.Right { if s.strip.at < ORBS { s.strip.at += 1u64 } } else if s.strip.at > 0u64 { s.strip.at -= 1u64 }
+    true
+}
+
+/// The launcher whole, on this screen.
+pub fn launch_full(s: State) -> (f32, f32) {
+    let k = limits(s.screen, s.mode == Mode.Docked)
+    (clamp(LAUNCH_W, k.lo_w, k.hi_w), clamp(LAUNCH_H, k.lo_h, k.hi_h))
+}
+
+/// The bar alone: with its drops it is as wide as the launcher.
+pub fn strip_w(s: State) -> f32 { launch_full(s).0 - ORBS.to_f32() * (ORB + ORB_GAP) }
+
+/// How much of a bar it is, by how tall it is: 1 the bar, 0 from a few rows up.
+pub fn strip_much(s: State) -> f32 {
+    let full = launch_full(s).1
+    turn_down(s) * smooth(1.0 - (panel_h(s) - STRIP_H) / most((full - STRIP_H) * 0.35, 1.0))
+}
+
+/// How far the body goes to the left of the middle: its left edge stays where that
+/// of the whole launcher is.
+pub fn strip_aside(s: State) -> f32 { most(launch_full(s).0 - panel_w(s), 0.0) / 2.0 * clamp01(s.turn.x) }
+
+/// As tall as it is placed for: its top does not move as it grows either.
+pub fn strip_tall(s: State) -> f32 { mix(panel_h(s), most(panel_h(s), launch_full(s).1), clamp01(s.turn.x)) }
+
+// ---- the drops ----
+
+/// They come off once the bar is there, each after the one before, and go all at
+/// once.
+fn orb_goal(s: State, i: u64) -> f32 {
+    if !s.want_open || !strip_bare(s) || on_edge(s) || s.open.x < 0.8 || s.turn.x < 0.9 { return 0.0 }
+    if panel_w(s) > strip_w(s) + 24.0 || panel_h(s) > STRIP_H + 60.0 { return 0.0 }
+    if i > 0u64 && s.strip.orbs[i - 1u64].x < ORB_AFTER { 0.0 } else { 1.0 }
+}
+
+pub fn strip_step(mut s: State, dt: f32) {
+    if s.calm {
+        for i in 0u64..ORBS {
+            s.strip.orbs[i] = Spring { x: orb_goal(s, i) }
+            s.strip.jelly[i] = Spring {}
+            s.strip.lift[i] = Spring { x: lift_goal(s, i) }
+        }
+        s.strip.bulge = Spring {}
+        return
+    }
+    // The end of the bar swells before the first one leaves.
+    let swells: f32 = if orb_goal(s, 0u64) > 0.5 && s.strip.orbs[0u64].x < 0.4 { ORB_BULGE } else { 0.0 }
+    for i in 0u64..ORBS {
+        let to = orb_goal(s, i)
+        let now = s.strip.orbs[i]
+        // Out with a wobble, and in without one.
+        let next = if to > 0.5 { settle(s, now, to, 250.0, 19.0, dt) } else if s.want_open { pull_to(now, to, 460.0, 43.0, dt) } else { pull_to(now, to, 1000.0, 50.0, dt) }
+        s.strip.orbs[i] = if resting(next, to, 0.003) { Spring { x: to } } else { next }
+        // Torn off, what it leaves springs back; taken in, it is a gulp.
+        if now.x < ORB_TORN && next.x >= ORB_TORN {
+            if i == 0u64 { s.strip.bulge.v -= 170.0 } else { s.strip.jelly[i - 1u64].v -= 3.2 }
+        }
+        if now.x >= ORB_TORN && next.x < ORB_TORN { s.strip.bulge.v += 80.0 }
+        // Longer the faster it goes, and it goes on trembling once it stops.
+        let long = settle(s, s.strip.jelly[i], clamp(next.v * 0.045, -0.24, 0.3), 480.0, 15.0, dt)
+        s.strip.jelly[i] = if resting(long, 0.0, 0.004) && s.strip.orbs[i].v == 0.0 { Spring {} } else { long }
+        let up = lift_goal(s, i)
+        let lifted = settle(s, s.strip.lift[i], up, 420.0, 22.0, dt)
+        s.strip.lift[i] = if resting(lifted, up, 0.005) { Spring { x: up } } else { lifted }
+    }
+    let bulge = settle(s, s.strip.bulge, swells, 380.0, 17.0, dt)
+    s.strip.bulge = if resting(bulge, swells, 0.1) { Spring { x: swells } } else { bulge }
+}
+
+/// Closing, the bar waits where it is until it has pulled the string of drops
+/// most of the way in: a few hundredths of a second.
+pub fn strip_sips(s: State) -> bool {
+    !s.want_open && s.launch && !s.calm && s.mode == Mode.Floating && s.open.x > 0.7 && s.strip.orbs[0u64].x > 0.35
+}
+
+pub fn strip_moving(s: State) -> bool {
+    for i in 0u64..ORBS {
+        if s.strip.orbs[i].x != orb_goal(s, i) || s.strip.orbs[i].v != 0.0 { return true }
+        if s.strip.jelly[i].x != 0.0 || s.strip.jelly[i].v != 0.0 { return true }
+        if s.strip.lift[i].x != lift_goal(s, i) || s.strip.lift[i].v != 0.0 { return true }
+    }
+    s.strip.bulge.x != 0.0 || s.strip.bulge.v != 0.0
+}
+
+/// The one under the pointer or the arrows swells a little.
+fn lift_goal(s: State, i: u64) -> f32 {
+    if orb_goal(s, i) > 0.5 && (strip_at(s) == i + 1u64 || s.strip.over == i + 1u64) { 1.0 } else { 0.0 }
+}
+
+/// Which one is under the pointer, from 1.
+pub fn strip_feel(mut s: State, px: f32, py: f32) {
+    s.strip.over = 0u64
+    if !s.hover || !strip_bare(s) || s.strip.orbs[0u64].x < 0.5 { return }
+    let l = layout(s)
+    let x = px - l.frame.x
+    let y = l.frame.y + l.frame.h - py
+    for i in 0u64..ORBS {
+        let z = orb_pane(s, l, i)
+        if x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h { s.strip.over = i + 1u64 }
+    }
+}
+
+/// How much further than its place the end of the bar is.
+pub fn strip_bulge(s: State) -> f32 { s.strip.bulge.x * strip_much(s) * clamp01(s.open.x) }
+
+/// How much of a drop shows, and of what it holds.
+pub fn orb_shows(s: State, i: u64) -> f32 { if on_edge(s) { 0.0 } else { smooth(s.strip.orbs[i].x * 40.0) } }
+pub fn orb_holds(s: State, i: u64) -> f32 { orb_shows(s, i) * smooth((s.strip.orbs[i].x - 0.55) / 0.35) }
+
+/// Where the first one comes out of: the end of the bar, wherever it is by then.
+fn orb_source(s: State, b: Pane) -> f32 { b.x + least(b.w, strip_w(s)) - STRIP_H / 2.0 }
+
+/// The middle of a drop. Each is born from the one before, and the first from the
+/// end of the bar: they come off as a string and go back in as one.
+fn orb_middle(s: State, b: Pane, i: u64) -> f32 {
+    let x = orb_source(s, b)
+    for j in 0u64..=i {
+        let place = b.x + strip_w(s) + ORB_GAP + ORB / 2.0 + j.to_f32() * (ORB + ORB_GAP)
+        x = mix(x, place, s.strip.orbs[j].x)
+    }
+    x
+}
+
+/// Where a drop is. What it gains in length it loses in height.
+pub fn orb_pane(s: State, l: Layout, i: u64) -> Pane {
+    let b = l.drop
+    let long = s.strip.jelly[i].x
+    let size = mix(ORB_SMALL, ORB, clamp01(s.strip.orbs[i].x)) + ORB_LIFT * most(s.strip.lift[i].x, 0.0)
+    let hw = whole(size * (1.0 + long) / 2.0)
+    let hh = whole(size * (1.0 - long * 0.7) / 2.0)
+    let cx = whole(orb_middle(s, b, i))
+    Pane { x: cx - hw, y: b.y + STRIP_H / 2.0 - hh, w: hw * 2.0, h: hh * 2.0, r: if hw < hh { hw } else { hh } }
+}
+
+/// How much of it is out of the bar, or of the launcher that grows over it.
+fn orb_apart(s: State, l: Layout, i: u64) -> f32 {
+    let z = orb_pane(s, l, i)
+    clamp01((z.x + z.w - l.drop.x - l.drop.w) / z.w)
+}
+
+/// Its glass is there from the moment it peeks out: before, it is the bar's.
+pub fn orb_glass(s: State, l: Layout, i: u64) -> f32 { if orb_apart(s, l, i) > 0.0 { orb_shows(s, i) } else { 0.0 } }
+
+/// How much colour of its own it has: none over the body or over the one it is
+/// born from, or the two would add up.
+pub fn orb_tint(s: State, l: Layout, i: u64) -> f32 {
+    let from = if i == 0u64 { orb_source(s, l.drop) } else { orb_middle(s, l.drop, i - 1u64) }
+    orb_shows(s, i) * smooth(orb_apart(s, l, i) * 1.4) * smooth((magnitude(orb_middle(s, l.drop, i) - from) / ORB - 0.15) / 0.65)
+}
+
+/// What it holds grows with it, and bounces with it.
+pub fn orb_grown(s: State, i: u64) -> f32 { most(mix(0.4, 1.0, s.strip.orbs[i].x) * (1.0 + s.strip.jelly[i].x * 0.4), 0.0) }
+
+/// While they come off or go in, glass melts from further away.
+pub fn strip_melts(s: State) -> f32 {
+    let far: f32 = 0.0
+    for i in 0u64..ORBS {
+        let k = clamp01(s.strip.orbs[i].x)
+        far = most(far, 4.0 * k * (1.0 - k))
+    }
+    far
+}
+
+pub fn orb_name(t: Tongue, i: u64) -> str {
+    if i == ORB_EMOJI { "Emoji" } else if i == ORB_FILES { say(t, "Files", "Archivos") } else { say(t, "Clipboard History", "Historial de copias") }
+}
+
+/// What answers on each: its glass, its icon and its colour are native.
+pub fn strip_view(s: State, mut v: ui.View<Msg>, l: Layout) {
+    if !s.launch { return }
+    for i in 0u64..ORBS {
+        let show = orb_holds(s, i)
+        if show <= 0.02 { continue }
+        let z = orb_pane(s, l, i)
+        // The one of the arrows has the frame of a chosen card.
+        let on = strip_at(s) == i + 1u64
+        let face = ui.Style { bg: .Some(veil(if on { 0.07 } else { 0.0 })), border_w: if on { 1.5 } else { 0.0 }, border: .Some(veil(if on { 0.92 } else { 0.0 })), hover_bg: .Some(veil(0.16)), pressed_bg: .Some(veil(0.26)), corners: .Capsule }
+        let fade = v.style(ui.Style { opacity: show })
+        v.col("orb${i}-at", place_at(z.x, z.y)) { mut v =>
+            v.stack("orb${i}", ui.Box { style: fade, w: .Fixed(z.w), h: .Fixed(z.h) }) { mut v =>
+                named(mut v, "press", orb_name(s.tongue, i), z.w, z.h, face, Msg.Orb { at: i })
+            }
+        }
+    }
+}
+
+/// Whether a point of the window is on one, or between them.
+pub fn strip_over(s: State, l: Layout, x: f32, y: f32) -> bool {
+    if !s.launch || s.strip.orbs[0u64].x < 0.5 { return false }
+    let last = orb_pane(s, l, ORBS - 1u64)
+    x >= l.drop.x && x <= last.x + last.w + 4.0 && y >= l.drop.y - 4.0 && y <= l.drop.y + STRIP_H + 4.0
+}
+
+/// One was pressed, or its number with ⌘.
+pub fn orb_pressed(mut s: State, at: u64, mut cmds: ui.Cmds<Msg>) {
+    if !strip_bare(s) || at >= ORBS { return }
+    if at == ORB_EMOJI {
+        s.query = ":"
+        s.keys.finding = true
+        show_from_the_top(mut s)
+    } else if at == ORB_FILES {
+        s.strip.files = true
+        s.keys.finding = true
+        show_from_the_top(mut s)
+    } else {
+        launch_off(mut s)
+    }
+    take_keys(mut s)
+    if s.launch { s.keys.finding = true }
+    cmds.focus(search_id())
+}
+
+// ---- the files ----
+
+/// Back from them to the bar.
+pub fn files_back(mut s: State) {
+    s.strip.files = false
+    s.strip.on = true
+    s.strip.at = 0u64
+    s.keys.finding = true
+    show_from_the_top(mut s)
+}
+
+pub fn files_wanted(s: State) -> str {
+    if letters_in(s.query.trim()) >= MAC_LETTERS { s.query.trim().clone() } else { ONLY_FILES.clone() }
+}
+
+/// What the system keeps for itself is nobody's last file.
+fn files_shows(h: MacHit) -> bool { is_file(h.kind) && h.kind != MacKind.App && !h.path.contains("/Library/") }
+
+/// The last ones used, or those that answer what is typed.
+pub fn files_compose(mut s: State) -> f32 {
+    let t = s.tongue
+    let y: f32 = 4.0
+    let typed = !s.query.trim().is_empty()
+    let order: Vec<u64> = []
+    if typed {
+        for i in mac_order(s) { if i < s.mac.found && files_shows(s.mac.hits[i]) { order.push(i) } }
+    } else if s.mac.asked == ONLY_FILES {
+        let keys: Vec<(u64, u64)> = []
+        for i in 0u64..s.mac.found { if files_shows(s.mac.hits[i]) && s.mac.hits[i].used > 0u64 { keys.push((s.mac.hits[i].used, i)) } }
+        keys.sort()
+        let i = keys.len()
+        while i > 0u64 {
+            i -= 1u64
+            order.push(keys[i].1)
+        }
+    }
+    if order.is_empty() {
+        s.mac.note = if s.mac.state == MAC_OFF { mac_note(s, 1u64) } else if s.mac.state != MAC_DONE || s.mac.asked != mac_wanted(s) { searching_words(t) } else { say(t, "No files", "Ningún archivo") }
+        s.mac.note_y = y
+        return y + MAC_LINE
+    }
+    if !typed { put_head(mut s, say(t, "Recent Files", "Archivos recientes"), mut y) }
+    for k in 0u64..order.len() {
+        if k == FILES_MOST { break }
+        put_row(mut s, order[k], mut y)
+    }
+    y
+}

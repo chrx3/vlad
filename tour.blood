@@ -22,6 +22,18 @@ pub fn tour_chord(s: State, which: u64) -> u64 {
 
 /// Starts it, the first time or asked for in Settings. The island waits closed.
 pub fn tour_on(mut s: State) {
+    // Whoever has just come has no news.
+    if !s.welcomed { news_seen(mut s) }
+    tour_up(mut s, Order.Tour)
+}
+
+/// The same with only what is new: from the pill of the panel or from Settings.
+pub fn news_on(mut s: State) {
+    news_seen(mut s)
+    tour_up(mut s, Order.News)
+}
+
+fn tour_up(mut s: State, move order: Order) {
     if s.touring { return }
     // First, so that the island closes for it without a sound.
     s.touring = true
@@ -33,7 +45,7 @@ pub fn tour_on(mut s: State) {
         s.welcomed = true
         s.choices += 1u64
     }
-    s.orders.push(Order.Tour)
+    s.orders.push(move order)
 }
 
 /// It could not be shown: the welcome of the panel says the same with words.

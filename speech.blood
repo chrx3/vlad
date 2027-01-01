@@ -72,6 +72,7 @@ pub struct Told {
     unsaved: bool = false
     picked: u64 = 0u64
     row: u64 = 0u64
+    orb: u64 = 0u64
     armed: u64 = 0u64
     words: u64 = 0u64
     converted: str = ""
@@ -116,6 +117,9 @@ pub fn news_of(s: State, mut t: Told) -> str {
         add(mut out, mac_spoken(s.tongue, s.mac.hits[i], s.mac.home, s.now))
     }
     t.row = row
+    let orb = strip_at(s)
+    if orb != 0u64 && orb != t.orb { add(mut out, orb_name(s.tongue, orb - 1u64)) }
+    t.orb = orb
     // The row that asks to be chosen again is the same one, with new words.
     let armed = s.deeds.armed
     if armed != 0u64 && armed != t.armed && mac_hit(s, armed) is .Some(i) { add(mut out, "${s.mac.hits[i].name}.") }

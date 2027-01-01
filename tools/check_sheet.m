@@ -470,6 +470,28 @@ static void touring(void) {
         vlad_tour_do(w, 2);
         vlad_tour_pass(w, 1.2);
     }
+    // What is new: only its steps, which show by themselves, and then it is over.
+    for (int i = 0; i < 3; i++) {
+        vlad_tongue(i % 2);
+        NSWindow *w = vlad_news_unseen(i ? NSMakeSize(1024, 640) : NSMakeSize(1470, 956), NSMakeSize(185, 32), 0.25, i == 2);
+        vlad_tour_pass(w, 5);
+        BOOL goes = vlad_tour_step(w) == 0 && named(w, i % 2 ? @"Ver" : @"Show Me"), fits = YES, shows = YES;
+        NSInteger steps[] = {3, 10, 7};
+        for (int n = 0; n < 3; n++) {
+            vlad_tour_do(w, 1);
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
+            vlad_tour_pass(w, 2.2);
+            goes = goes && vlad_tour_step(w) == steps[n];
+            shows = shows && vlad_tour_tried(w) == (n < 2);
+            for (NSView *v in w.contentView.subviews) if (v.alphaValue > 0.01 && NSMinY(v.frame) > NSHeight(w.contentView.bounds) * 0.6) fits = fits && NSContainsRect(w.contentView.bounds, v.frame);
+        }
+        goes = goes && named(w, i % 2 ? @"Listo" : @"Done");
+        expect(goes, "what is new goes through its steps and ends, in each language");
+        expect(shows, "each shows by itself, but what is done with the hand");
+        expect(fits, "and its words fit");
+        vlad_tour_do(w, 1);
+        vlad_tour_pass(w, 1.2);
+    }
     vlad_tongue(1);
     BOOL sounds = YES;
     double lasts;

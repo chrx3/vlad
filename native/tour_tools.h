@@ -43,7 +43,7 @@ static NSArray<VladTourTool *> *tour_tools(void) {
         tour_tool(@"doc.on.clipboard", PAST, CHORD_OPEN, vlad_say(@"Clipboard History", @"Historial de copias"), vlad_say(@"Everything you copy, with no limit", @"Todo lo que copias, sin límite"),
             vlad_say(@"Texts, images, links and files. Type to search them; click one, or press Enter, to copy it again.", @"Textos, imágenes, enlaces y archivos. Escribe para buscar; haz clic en una, o pulsa Enter, y se copia de nuevo."), nil),
         tour_keys(tour_tool(@"eye", WHOLE_ONE, BY_HAND, vlad_say(@"Preview", @"Vista completa"), vlad_say(@"The whole copy, large", @"La copia entera, en grande"),
-            vlad_say(@"Choose a card and press the space bar: a long text, code or an image opens over the rest.", @"Elige una tarjeta y pulsa Espacio: un texto largo, código o una imagen se abre sobre las demás."), nil), @" "),
+            vlad_say(@"Choose a card and press the space bar: a long text, code or an image opens over the rest. In the launcher, videos and GIFs play.", @"Elige una tarjeta y pulsa Espacio: un texto largo, código o una imagen se abre sobre las demás. En el lanzador, los videos y GIF se reproducen."), nil), @" "),
         tour_keys(tour_tool(@"pin", ON_TOP, BY_HAND, vlad_say(@"Pin", @"Fijar"), vlad_say(@"What you always use, on top", @"Lo que siempre usas, arriba"),
             vlad_say(@"Pinned cards go before the rest. The pin also shows when the pointer is over a card.", @"Las tarjetas fijadas van antes que las demás. El alfiler también sale al pasar el puntero por una."), nil), @"⌘P"),
         tour_tool(@"text.viewfinder", IN_IMAGE, BY_HAND, vlad_say(@"Text in Images", @"Texto en imágenes"), vlad_say(@"Search it, select it, copy it", @"Búscalo, selecciónalo, cópialo"),
@@ -74,7 +74,7 @@ static NSArray<VladTourTool *> *tour_tools(void) {
             vlad_say(@"Press it, speak and press it again, or hold it while you speak. macOS turns your voice into text on this Mac, where you were typing.", @"Púlsalo, habla y púlsalo otra vez, o mantenlo mientras hablas. macOS convierte tu voz en texto en este Mac, donde estabas escribiendo."), nil),
         // ---- the launcher ----
         tour_tool(@"square.grid.2x2", LAUNCH, BY_LAUNCHER, vlad_say(@"Apps and Files", @"Apps y archivos"), vlad_say(@"And folders and settings", @"Y carpetas y ajustes"),
-            vlad_say(@"Two or three letters are enough. It learns which one you choose, and looks inside documents too.", @"Bastan dos o tres letras. Aprende cuál eliges, y también busca dentro de los documentos."),
+            vlad_say(@"Two or three letters are enough. It learns which one you choose and looks inside documents. The folder next to the bar has the last files you used.", @"Bastan dos o tres letras. Aprende cuál eliges y busca dentro de los documentos. La carpeta junto a la barra tiene tus últimos archivos."),
             @[@[@"cal", @[@[@"com.apple.calculator", vlad_say(@"Calculator", @"Calculadora"), @"App"], @[@"com.apple.iCal", vlad_say(@"Calendar", @"Calendario"), @"App"],
                 @[@"symbol:doc", vlad_say(@"Calendar 2027.pdf", @"Calendario 2027.pdf"), vlad_say(@"Document", @"Documento"), vlad_say(@"Downloads", @"Descargas")]]]]),
         tour_tool(@"plus.forwardslash.minus", LAUNCH, BY_LAUNCHER, vlad_say(@"Sums", @"Cálculos"), vlad_say(@"Percentages, tips and days too", @"También porcentajes, propinas y días"),

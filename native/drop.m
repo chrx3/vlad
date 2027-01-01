@@ -62,8 +62,9 @@ BOOL vlad_carries(NSPasteboard *board, NSInteger settled) {
 }
 
 static BOOL vlad_welcomes(NSView *view, id<NSDraggingInfo> info) {
-    // A card of Vlad's own dropped back on it does nothing.
-    if (info.draggingSource) return NO;
+    // A card of Vlad's own dropped back on it does nothing; a picture of the screen
+    // that hung from it does.
+    if (info.draggingSource && !vlad_stage_takes()) return NO;
     if (!vlad_takes(info.draggingPasteboard)) return NO;
     NSPoint at = info.draggingLocation;
     if (view.window) at = [view.window convertPointToScreen:at];
@@ -72,7 +73,7 @@ static BOOL vlad_welcomes(NSView *view, id<NSDraggingInfo> info) {
 
 static NSDragOperation vlad_drag_at(NSView *self, SEL _cmd, id<NSDraggingInfo> info) {
     BOOL ours = vlad_welcomes(self, info);
-    vlad_hover(ours);
+    if (!info.draggingSource) vlad_hover(ours);
     // The empty part of the window lets the drag through, as it does clicks.
     if (!ours && !info.draggingSource) self.window.ignoresMouseEvents = YES;
     return ours ? NSDragOperationCopy : NSDragOperationNone;
@@ -146,7 +147,13 @@ static BOOL vlad_drag_dropped(NSView *self, SEL _cmd, id<NSDraggingInfo> info) {
         return promised.count ? vlad_drop_promised(promised, picture, type) : vlad_drop_picture(picture, type);
     }
     vlad_hovering = NO;
-    vlad_select_files(paths);
+    if (info.draggingSource) {
+        // Its file is in a folder of Vlad's, not in one of the person's.
+        vlad_select_loose(paths);
+        vlad_stage_dropped();
+    } else {
+        vlad_select_files(paths);
+    }
     vlad_tell(VLAD_DROPPED, paths.count, 0);
     return YES;
 }

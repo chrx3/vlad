@@ -94,7 +94,8 @@ uint64_t vlad_hold(uint64_t on) {
     return 1;
 }
 
-enum { PANES = 3, PANE = 7, PADS = 7, PAD = 5, GIVEN = PANES * PANE + 6 };
+// The edge, the drop, the bar of the filters and the three beside the launcher.
+enum { PANES = 6, FALLS = 5, PANE = 7, PADS = 7, PAD = 5, GIVEN = PANES * PANE + 6 };
 
 // The panes on screen, as last given to vlad_glass.
 static float vlad_panes[PANES * PANE];
@@ -120,9 +121,10 @@ NSRect vlad_body(void) {
     return NSMakeRect(NSMinX(f) + g[0], NSMaxY(f) - g[1] - g[3], g[2], g[3]);
 }
 
-// Its body is never this tall but when it is open.
+// Its body is never this tall but when it is open, nor the drop this wide: the
+// launcher opens as a bar.
 BOOL vlad_is_open(void) {
-    for (int i = 0; i < 2; i++) if (vlad_panes[i * PANE + 6] > 0.5f && vlad_panes[i * PANE + 3] > 120) return YES;
+    for (int i = 0; i < 2; i++) if (vlad_panes[i * PANE + 6] > 0.5f && (vlad_panes[i * PANE + 3] > 120 || (i && vlad_panes[i * PANE + 2] > 300))) return YES;
     return NO;
 }
 
@@ -264,6 +266,16 @@ uint64_t vlad_glass(float *in, size_t cap) {
     if (!in || cap < GIVEN) return 0;
     NSView *root = vlad_panel().contentView;
     if (!root) return 0;
+    if (vlad_staged()) {
+        NSData *kept = [NSData dataWithBytes:in length:cap * sizeof *in];
+        if (vlad_stage_keep(YES, in[2], in[1] + in[3], ^{ vlad_glass((float *)kept.bytes, cap); })) return 1;
+    }
+    // Most turns move what is inside and not the glass: then it is left alone.
+    static float last[2];
+    static CGFloat tall = -1;
+    BOOL same = tall == root.bounds.size.height && !memcmp(vlad_panes, in, sizeof vlad_panes) && !memcmp(last, in + PANES * PANE, sizeof last);
+    tall = root.bounds.size.height;
+    memcpy(last, in + PANES * PANE, sizeof last);
     memcpy(vlad_panes, in, sizeof vlad_panes);
     memcpy(vlad_call, in + PANES * PANE + 2, sizeof vlad_call);
     vlad_watch();
@@ -304,6 +316,7 @@ uint64_t vlad_glass(float *in, size_t cap) {
                 }
             }
         }
+        if (same) return 1;
         box.spacing = in[PANES * PANE];
         CGFloat height = root.bounds.size.height;
         for (int i = 0; i < PANES; i++) {
@@ -320,22 +333,27 @@ uint64_t vlad_glass(float *in, size_t cap) {
 }
 
 // The colour that falls over a body, clipped to its outline: 0 the edge, 1 the
-// drop. It is drawn here because it must match the glass exactly.
+// drop, and then those beside the launcher. It is drawn here because it must
+// match the glass exactly.
 // pts: x, y of each corner from the top left; empty hides it.
 // f: top of the shape, end of the black, end of the colour, heat (0 is all
 // black), how much colour is left at the end, and strength.
 uint64_t vlad_fall(uint64_t which, const float *pts, size_t n, const float *f, size_t m) {
-    static CAGradientLayer *fills[2];
-    static CAShapeLayer *shapes[2];
+    static CAGradientLayer *fills[FALLS];
+    static CAShapeLayer *shapes[FALLS];
     NSPanel *panel = vlad_panel();
     NSView *root = panel.contentView;
-    if (!root || which > 1 || !f || m < 6) return 0;
+    if (!root || which >= FALLS || !f || m < 6) return 0;
+    if (vlad_staged()) {
+        NSData *line = [NSData dataWithBytes:pts length:pts ? n * sizeof *pts : 0], *look = [NSData dataWithBytes:f length:m * sizeof *f];
+        if (vlad_stage_keep(NO, 0, 0, ^{ vlad_fall(which, line.bytes, line.length / sizeof(float), look.bytes, m); })) return 1;
+    }
     [CATransaction setDisableActions:YES];
     if (!vlad_colour) {
         vlad_colour = [[NSView alloc] initWithFrame:root.bounds];
         vlad_colour.wantsLayer = YES;
         // The drop goes in from below: the edge covers it.
-        for (int i = 1; i >= 0; i--) {
+        for (int i = FALLS - 1; i >= 0; i--) {
             fills[i] = [CAGradientLayer layer];
             fills[i].startPoint = CGPointMake(0.5, 1);
             fills[i].endPoint = CGPointMake(0.5, 0);
@@ -347,8 +365,18 @@ uint64_t vlad_fall(uint64_t which, const float *pts, size_t n, const float *f, s
     vlad_layer(vlad_colour, root, vlad_back ?: vlad_glasses ?: root.subviews.firstObject);
     CAGradientLayer *fill = fills[which];
     CAShapeLayer *shape = shapes[which];
-    fill.hidden = !pts || n < 6 || f[5] <= 0.004f;
-    if (fill.hidden) return 1;
+    BOOL none = !pts || n < 6 || f[5] <= 0.004f;
+    if (fill.hidden != none) fill.hidden = none;
+    if (none) return 1;
+    // The path and its colours are made again only if something of them changed.
+    static NSData *lines[FALLS];
+    static float looks[FALLS][10];
+    VladSkin worn = vlad_skin_now();
+    float look[10] = {f[0], f[1], f[2], f[3], f[4], worn.red, worn.green, worn.blue, worn.tint, root.bounds.size.height + panel.backingScaleFactor / 16};
+    fill.opacity = f[5];
+    if (!memcmp(looks[which], look, sizeof look) && lines[which].length == n * sizeof *pts && !memcmp(lines[which].bytes, pts, n * sizeof *pts)) return 1;
+    memcpy(looks[which], look, sizeof look);
+    lines[which] = [NSData dataWithBytes:pts length:n * sizeof *pts];
 
     CGFloat height = root.bounds.size.height;
     fill.frame = shape.frame = root.bounds;
@@ -363,7 +391,7 @@ uint64_t vlad_fall(uint64_t which, const float *pts, size_t n, const float *f, s
     CGPathRelease(path);
 
     enum { STOPS = 16 };
-    VladSkin skin = vlad_skin_now();
+    VladSkin skin = worn;
     // 1 under a notch, and less as a body without one lets go of its black.
     CGFloat held = MIN(MAX((f[1] - f[0]) / 8, 0), 1);
     CGFloat span = MAX(f[2] - f[1], 1);
@@ -386,7 +414,6 @@ uint64_t vlad_fall(uint64_t which, const float *pts, size_t n, const float *f, s
     }
     fill.colors = colors;
     fill.locations = places;
-    fill.opacity = f[5];
     return 1;
 }
 
@@ -425,6 +452,10 @@ uint64_t vlad_shade(const float *in, size_t cap) {
     enum { EDGE = 26 };
     NSView *root = vlad_panel().contentView;
     if (!root || !in || cap < 7) return 0;
+    if (vlad_staged()) {
+        NSData *kept = [NSData dataWithBytes:in length:cap * sizeof *in];
+        if (vlad_stage_keep(NO, 0, 0, ^{ vlad_shade(kept.bytes, cap); })) return 1;
+    }
     [CATransaction setDisableActions:YES];
     if (!vlad_back) {
         vlad_back = [[NSView alloc] initWithFrame:root.bounds];
@@ -511,6 +542,10 @@ uint64_t vlad_pads(const float *in, size_t cap) {
     enum { BAR = 36 };
     NSView *root = vlad_panel().contentView;
     if (!root || !in || cap < PADS * PAD + 1) return 0;
+    if (vlad_staged()) {
+        NSData *kept = [NSData dataWithBytes:in length:cap * sizeof *in];
+        if (vlad_stage_keep(NO, 0, 0, ^{ vlad_pads(kept.bytes, cap); })) return 1;
+    }
     [CATransaction setDisableActions:YES];
     if (!vlad_frost) {
         vlad_frost = [[NSView alloc] initWithFrame:root.bounds];
@@ -604,12 +639,16 @@ uint64_t vlad_icons(const float *in, size_t cap) {
     static NSString *const names[] = {
         @"doc.on.clipboard", @"magnifyingglass", @"gearshape.fill",
         @"pip.exit", @"arrow.up.to.line", @"power", @"chevron.left", @"doc.on.doc",
-        @"camera.viewfinder", @"square.grid.2x2.fill",
+        @"camera.viewfinder", @"square.grid.2x2.fill", @"face.smiling", @"folder",
     };
     static CALayer *layers[ICONS];
     static float shown[ICONS][3];
     NSPanel *panel = vlad_panel();
-    if (!panel || !vlad_frost || !in || cap < ICONS * ICON) return 0;
+    if (!panel || !vlad_frost || !in || cap < ICONS * ICON + 3) return 0;
+    if (vlad_staged()) {
+        NSData *kept = [NSData dataWithBytes:in length:cap * sizeof *in];
+        if (vlad_stage_keep(NO, 0, 0, ^{ vlad_icons(kept.bytes, cap); })) return 1;
+    }
     CGFloat scale = panel.backingScaleFactor, height = panel.contentView.bounds.size.height;
     [CATransaction setDisableActions:YES];
     for (int i = 0; i < ICONS; i++) {
@@ -651,6 +690,9 @@ uint64_t vlad_icons(const float *in, size_t cap) {
             shown[i][1] = p[3];
             shown[i][2] = scale;
         }
+        // Those that change size as they move are drawn once, and stretched.
+        CGFloat grown = i >= 2 && i < 5 ? in[ICONS * ICON + i - 2] : 1;
+        layer.transform = grown == 1 ? CATransform3DIdentity : CATransform3DMakeScale(grown, grown, 1);
         CGSize size = layer.bounds.size;
         CGFloat x = round((p[1] - size.width / 2) * scale) / scale;
         CGFloat y = round((height - p[2] - size.height / 2) * scale) / scale;
@@ -668,6 +710,10 @@ uint64_t vlad_mark(const float *in, size_t cap) {
     static float shown = 0;
     NSPanel *panel = vlad_panel();
     if (!panel || !vlad_frost || !in || cap < 5) return 0;
+    if (vlad_staged()) {
+        NSData *kept = [NSData dataWithBytes:in length:cap * sizeof *in];
+        if (vlad_stage_keep(NO, 0, 0, ^{ vlad_mark(kept.bytes, cap); })) return 1;
+    }
     [CATransaction setDisableActions:YES];
     if (!arc) {
         arc = [CAShapeLayer layer];

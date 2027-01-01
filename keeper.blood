@@ -368,6 +368,15 @@ pub fn put_back(mut s: State, home: str, id: u64) -> bool needs { Native, std.sy
     false
 }
 
+/// The tour (1) or what is new (3), with the shortcuts that were chosen and not
+/// those it came with. Says whether it could be shown.
+fn show_tour(s: State, what: u64) -> bool needs { Native } {
+    for which in 0u64..CHORDS {
+        let _ = Native.tour_chord(which, tour_chord(s, which), std.bytes.of_str(chord_key(s.tongue, chord_of(s, which))))
+    }
+    Native.tour(what, if s.hotkey == HOTKEY_NONE { 0u64 } else { hotkey_bits(s.hotkey) }) == 1u64
+}
+
 /// Does what the view asked for.
 pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio } {
     let orders = std.mem.replace(mut s.orders, [])
@@ -408,6 +417,7 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                     complain("could not drag")
                 }
             }
+            .Look { id } => s.mac.looking = Native.mac_look(std.bytes.of_str(image_path(home, id))) == 1u64
             .Menu { id } => {
                 let .Some(i) = find(s.history, id) else {
                     s.menu = false
@@ -489,13 +499,9 @@ pub fn obey(mut s: State, home: str) needs { Native, std.sys.Fs, std.sys.Stdio }
                 let .Some(address) = circle_address(s.tongue, how, std.text.from_utf8_lossy(raw.view_of()[0u64..n])) else { continue }
                 if Native.open(std.bytes.of_str(address)) != 1u64 { complain("could not open the browser") }
             }
-            .Tour => {
-                // With the shortcuts that were chosen, and not those it came with.
-                for which in 0u64..CHORDS {
-                    let _ = Native.tour_chord(which, tour_chord(s, which), std.bytes.of_str(chord_key(s.tongue, chord_of(s, which))))
-                }
-                if Native.tour(1u64, if s.hotkey == HOTKEY_NONE { 0u64 } else { hotkey_bits(s.hotkey) }) != 1u64 { tour_failed(mut s) }
-            }
+            .Tour => if !show_tour(s, 1u64) { tour_failed(mut s) }
+            // Nothing is lost if it cannot be shown.
+            .News => if !show_tour(s, 3u64) { s.touring = false }
             .TourKey { step } => {
                 let _ = Native.tour(2u64, step)
             }

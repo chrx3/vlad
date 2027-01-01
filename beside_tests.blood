@@ -206,3 +206,89 @@ test "the panel is one description, and its rows stay as they were" {
         assert low.facts.len() < 3u64
     }
 }
+
+/// A video chosen, with its picture on the panel at rest.
+fn beside_film() -> Desk needs { Native } {
+    let d = beside_desk()
+    beside_choose(mut d.s, "lo-1.pdf")
+    still(mut d)
+    let l = layout(d.s)
+    let b = if on_edge(d.s) { l.edge } else { l.drop }
+    let (_x, w, tall) = beside_box(d.s, b.w, b.h - head_of(d.s))
+    let made = beside_read(d.s, d.s.beside.key, w, tall)
+    // Any but none: nothing is drawn here.
+    made.image = ui.ImageId.external(ui.ExternalSlot { raw: 1u32 })
+    made.iw = 200.0
+    made.ih = 100.0
+    made.thumb = true
+    made.coming = false
+    d.s.beside.shown = move made
+    show_it(mut d)
+    d
+}
+
+test "what moves goes over its picture, inside the glass, and only at rest" {
+    provide { Native } {
+        let d = beside_film()
+        let .Some((path, at, shows)) = film_place(d.s) else { assert false; return }
+        assert path == "${HOME_A}/Documents/lo-1.pdf" && shows && at[2u64] == 200.0 && at[3u64] == 100.0
+        let l = layout(d.s)
+        let b = if on_edge(d.s) { l.edge } else { l.drop }
+        assert at[0u64] >= b.x + BESIDE_X && at[0u64] + at[2u64] <= b.x + b.w
+        assert at[1u64] >= b.y + head_of(d.s) && at[1u64] + at[3u64] <= b.y + b.h - foot_of(d.s)
+        // Under the menu of ⌘K and with Quick Look it waits.
+        d.s.actions.on = true
+        assert film_place(d.s) is .Some((_, _, false))
+        d.s.actions.on = false
+        d.s.mac.looking = true
+        assert film_place(d.s) is .Some((_, _, false))
+        d.s.mac.looking = false
+        // With Reduce Motion, over an icon, with another row or closing, there is none.
+        d.s.calm = true
+        assert film_place(d.s) is .None
+        d.s.calm = false
+        d.s.beside.shown.thumb = false
+        assert film_place(d.s) is .None
+        d.s.beside.shown.thumb = true
+        beside_choose(mut d.s, "lo-2.pdf")
+        beside_run(mut d.s, 0.01)
+        assert film_place(d.s) is .None
+        let e = beside_film()
+        set_open(mut e.s, false)
+        assert film_place(e.s) is .None
+    }
+}
+
+test "a press on the picture shows it large, and leaves the row chosen" {
+    provide { Native } {
+        let d = beside_film()
+        let .Some((_, at, _)) = film_place(d.s) else { assert false; return }
+        let key = d.s.mac.picked
+        click_at(mut d, at[0u64] + 100.0, at[1u64] + 50.0)
+        assert d.s.mac.orders.len() == 1u64 && d.s.mac.picked == key && d.s.want_open
+        let MacOrder.Look { key: asked } = d.s.mac.orders[0u64] else { assert false; return }
+        assert asked == key
+    }
+}
+
+test "a copied image has Quick Look, and a copied text has not" {
+    let d = launched(3u64)
+    types(mut d, "d e f")
+    let clip = 0u64
+    for i in 0u64..d.s.mac.rows.len() { if row_kind(d.s, i) == MacKind.Clip && clip == 0u64 { clip = d.s.mac.hits[d.s.mac.rows[i].hit].key } }
+    assert clip != 0u64
+    d.s.mac.picked = clip
+    d.s.keys.finding = false
+    command(mut d, ui.KeyIn.Char { ch: 121u32 })
+    assert d.s.orders.is_empty() && d.s.mac.orders.is_empty()
+    let .Some(i) = mac_hit(d.s, clip) else { assert false; return }
+    let h = d.s.mac.hits[i].clone()
+    let .Some(at) = find(d.s.history, number(h.path)) else { assert false; return }
+    d.s.history.clips[at].kind = Kind.Image
+    let has = false
+    for a in actions_of(d.s, h) { if a.code == ACT_MAC_LOOK { has = true } }
+    assert has
+    command(mut d, ui.KeyIn.Char { ch: 121u32 })
+    let Order.Look { id } = d.s.orders[0u64] else { assert false; return }
+    assert id == d.s.history.clips[at].id && d.s.mac.orders.is_empty() && d.s.want_open
+}

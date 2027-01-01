@@ -1,0 +1,272 @@
+namespace vlad
+
+// The launcher as it opens: its bar and the three drops beside it.
+
+/// Called and still, as it opens.
+fn barred() -> Desk {
+    let d = desk(closed(3u64, PANEL_W))
+    launch_key(mut d)
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    still(mut d)
+    d
+}
+
+fn orbs_out(s: State) -> bool {
+    for i in 0u64..ORBS { if s.strip.orbs[i].x != 1.0 { return false } }
+    true
+}
+fn orbs_in(s: State) -> bool {
+    for i in 0u64..ORBS { if s.strip.orbs[i].x != 0.0 { return false } }
+    true
+}
+
+fn orb_click(mut d: Desk, i: u64) {
+    let z = orb_pane(d.s, layout(d.s), i)
+    click_at(mut d, z.x + z.w / 2.0, z.y + z.h / 2.0)
+}
+
+test "the launcher opens as a bar with its three drops, as wide as all of it" {
+    let d = barred()
+    let l = layout(d.s)
+    assert strip_bare(d.s) && l.drop.w == LAUNCH_W - 198.0 && l.drop.h == STRIP_H && l.drop.r == STRIP_H / 2.0
+    assert orbs_out(d.s)
+    let end = l.drop.x + l.drop.w
+    for i in 0u64..ORBS {
+        let z = orb_pane(d.s, l, i)
+        assert z.w == ORB && z.h == ORB && z.y == l.drop.y && z.x == end + ORB_GAP
+        assert strip_over(d.s, l, z.x + 28.0, z.y + 28.0)
+        end = z.x + z.w
+    }
+    assert end == l.drop.x + LAUNCH_W && end <= l.frame.w && l.drop.x >= 0.0
+    // Nothing that cannot be seen is chosen: Enter opens nothing.
+    assert d.s.mac.picked == 0u64
+    press(mut d, ui.KeyIn.Enter)
+    assert d.s.want_open && d.s.mac.orders.is_empty()
+    press(mut d, ui.KeyIn.Escape)
+    assert !d.s.want_open
+    still(mut d)
+    assert orbs_in(d.s)
+}
+
+test "the drops come off one after another and never leave the window" {
+    let d = desk(closed(3u64, PANEL_W))
+    launch_key(mut d)
+    let seen = false
+    for _i in 0u64..400u64 {
+        step(mut d.s, Input { px: 0.0, py: 0.0, down: false, screen: d.s.screen }, 0.0083)
+        let l = layout(d.s)
+        let (a, b, c) = (d.s.strip.orbs[0u64].x, d.s.strip.orbs[1u64].x, d.s.strip.orbs[2u64].x)
+        if a > 0.3 && b == 0.0 && c == 0.0 { seen = true }
+        if c > 0.0 && c < 0.3 { assert b > c && a > b }
+        for i in 0u64..ORBS {
+            let z = orb_pane(d.s, l, i)
+            if orb_glass(d.s, l, i) > 0.0 { assert z.x >= l.drop.x && z.x + z.w <= l.frame.w && z.y >= 0.0 && z.y + z.h <= l.frame.h }
+        }
+    }
+    assert seen && orbs_out(d.s) && !animating(d.s)
+}
+
+test "typing grows it down from where it is and takes the drops in, and erasing brings them back" {
+    let d = barred()
+    let was = layout(d.s)
+    let (left, top) = (was.frame.x + was.drop.x, was.frame.y + was.frame.h - was.drop.y)
+    types(mut d, "saf")
+    launch_answer(mut d.s, MAC_DONE, some_apps())
+    assert !strip_bare(d.s) && chosen_name(d.s) == "Safari"
+    for _i in 0u64..300u64 {
+        step(mut d.s, Input { px: 0.0, py: 0.0, down: false, screen: d.s.screen }, 0.0083)
+        let l = layout(d.s)
+        assert magnitude(l.frame.x + l.drop.x - left) <= 1.0 && magnitude(l.frame.y + l.frame.h - l.drop.y - top) <= 1.0
+    }
+    assert orbs_in(d.s) && !animating(d.s) && panel_w(d.s) == LAUNCH_W && panel_h(d.s) == LAUNCH_H
+    press(mut d, ui.KeyIn.Escape)
+    still(mut d)
+    assert d.s.want_open && strip_bare(d.s) && orbs_out(d.s) && panel_h(d.s) == STRIP_H
+}
+
+test "an arrow brings the whole launcher with nothing typed" {
+    let d = barred()
+    press(mut d, ui.KeyIn.Down)
+    assert !strip_bare(d.s) && d.s.query.is_empty() && chosen_name(d.s) == "Safari"
+    still(mut d)
+    assert orbs_in(d.s) && panel_h(d.s) == LAUNCH_H
+    // The next one already goes down the list, and it opens as a bar again.
+    press(mut d, ui.KeyIn.Down)
+    assert chosen_name(d.s) == "Mail"
+    launch_key(mut d)
+    still(mut d)
+    launch_key(mut d)
+    assert strip_bare(d.s)
+}
+
+test "each drop opens its own, with a click or with its number" {
+    for by_key in [false, true] {
+        for i in 0u64..ORBS {
+            let d = barred()
+            if by_key { command(mut d, ui.KeyIn.Char { ch: [49u32, 50u32, 51u32][i] }) } else { orb_click(mut d, i) }
+            assert d.s.want_open && d.s.typing
+            still(mut d)
+            assert orbs_in(d.s)
+            if i == 0u64 { assert d.s.launch && d.s.query == ":" && panel_h(d.s) == LAUNCH_H }
+            if i == 1u64 { assert d.s.launch && d.s.strip.files && mac_wanted(d.s) == ONLY_FILES }
+            if i == 2u64 { assert !d.s.launch && d.s.mosaic.cards.len() == 3u64 && panel_h(d.s) == PANEL_H }
+        }
+    }
+}
+
+test "the files are the last ones used, without apps or what the system keeps" {
+    let d = barred()
+    orb_click(mut d, 1u64)
+    let at = 20810u64 * DAY
+    let lines = "0\t${at + 9000u64}\t0\t0\tSafari\tSafari\t/Applications/Safari.app\n"
+    lines.push("3\t${at + 100u64}\t0\t0\told.pdf\told.pdf\t${HOME_A}/old.pdf\n")
+    lines.push("3\t${at + 500u64}\t0\t0\tnew.pdf\tnew.pdf\t${HOME_A}/new.pdf\n")
+    lines.push("3\t${at + 700u64}\t0\t0\tkept.db\tkept.db\t${HOME_A}/Library/kept.db\n")
+    launch_answer(mut d.s, MAC_DONE, lines)
+    still(mut d)
+    assert d.s.mac.rows.len() == 2u64 && row_name(d.s, 0u64) == "new.pdf" && row_name(d.s, 1u64) == "old.pdf"
+    assert d.s.mac.heads[0u64].text == "Recent Files" && chosen_name(d.s) == "new.pdf"
+    // Escape goes back to the bar, and then closes.
+    press(mut d, ui.KeyIn.Escape)
+    assert strip_bare(d.s) && d.s.want_open
+    still(mut d)
+    assert orbs_out(d.s)
+    press(mut d, ui.KeyIn.Escape)
+    assert !d.s.want_open
+}
+
+test "with less motion the drops are there or are not" {
+    let s = closed(1u64, PANEL_W)
+    s.calm = true
+    let d = desk(move s)
+    launch_key(mut d)
+    for _i in 0u64..200u64 {
+        step(mut d.s, Input { px: 0.0, py: 0.0, down: false, screen: d.s.screen }, 0.0083)
+        for i in 0u64..ORBS { assert d.s.strip.orbs[i].x == 0.0 || d.s.strip.orbs[i].x == 1.0 }
+    }
+    assert orbs_out(d.s) && !animating(d.s)
+}
+
+test "right and left go through the drops and Enter opens the one they are on" {
+    for i in 0u64..ORBS {
+        let d = barred()
+        let told = Told {}
+        let _ = news_of(d.s, mut told)
+        for _k in 0u64..=i { press(mut d, ui.KeyIn.Right) }
+        assert strip_bare(d.s) && strip_at(d.s) == i + 1u64
+        assert news_of(d.s, mut told).contains(orb_name(d.s.tongue, i))
+        press(mut d, ui.KeyIn.Enter)
+        assert d.s.want_open && strip_at(d.s) == 0u64
+        if i == 0u64 { assert d.s.query == ":" }
+        if i == 1u64 { assert d.s.strip.files }
+        if i == 2u64 { assert !d.s.launch }
+    }
+    // The ends stay, and back in the field Enter does nothing.
+    let d = barred()
+    for _k in 0u64..5u64 { press(mut d, ui.KeyIn.Right) }
+    assert strip_at(d.s) == ORBS
+    for _k in 0u64..5u64 { press(mut d, ui.KeyIn.Left) }
+    assert strip_at(d.s) == 0u64
+    press(mut d, ui.KeyIn.Enter)
+    assert strip_bare(d.s) && d.s.want_open
+    // Typing goes back to the field, and down still brings the list.
+    press(mut d, ui.KeyIn.Right)
+    types(mut d, "saf")
+    assert d.s.query == "saf"
+    press(mut d, ui.KeyIn.Escape)
+    assert strip_bare(d.s) && strip_at(d.s) == 0u64
+    press(mut d, ui.KeyIn.Right)
+    press(mut d, ui.KeyIn.Down)
+    assert !strip_bare(d.s) && chosen_name(d.s) == "Safari"
+}
+
+test "the arrows choose among the files and among the emoji of the drops" {
+    let d = barred()
+    orb_click(mut d, 1u64)
+    let at = 20810u64 * DAY
+    launch_answer(mut d.s, MAC_DONE, "3\t${at + 500u64}\t0\t0\tnew.pdf\tnew.pdf\t${HOME_A}/new.pdf\n3\t${at + 100u64}\t0\t0\told.pdf\told.pdf\t${HOME_A}/old.pdf\n")
+    still(mut d)
+    press(mut d, ui.KeyIn.Down)
+    assert chosen_name(d.s) == "old.pdf"
+    press(mut d, ui.KeyIn.Up)
+    assert chosen_name(d.s) == "new.pdf"
+    let e = barred()
+    orb_click(mut e, 0u64)
+    still(mut e)
+    let first = e.s.mac.picked
+    press(mut e, ui.KeyIn.Right)
+    assert first != 0u64 && e.s.mac.picked != first
+    press(mut e, ui.KeyIn.Left)
+    assert e.s.mac.picked == first
+}
+
+test "a drop is born from the one before, never apart from it, and has no colour over it" {
+    let d = desk(closed(3u64, PANEL_W))
+    launch_key(mut d)
+    let long = false
+    for _i in 0u64..400u64 {
+        step(mut d.s, Input { px: 0.0, py: 0.0, down: false, screen: d.s.screen }, 0.0083)
+        let l = layout(d.s)
+        let end = l.drop.x + l.drop.w
+        for i in 0u64..ORBS {
+            let z = orb_pane(d.s, l, i)
+            // It has just peeked out: it touches what it comes from.
+            if orb_glass(d.s, l, i) > 0.0 && d.s.strip.orbs[i].x < 0.5 { assert z.x <= end + 1.0 }
+            if z.x + z.w <= l.drop.x + l.drop.w { assert orb_glass(d.s, l, i) == 0.0 && orb_tint(d.s, l, i) == 0.0 }
+            if z.w > z.h + 6.0 && orb_glass(d.s, l, i) > 0.0 { long = true }
+            end = z.x + z.w
+        }
+    }
+    assert long && strip_bulge(d.s) == 0.0
+}
+
+test "a drop swells under the pointer and at rest nothing moves" {
+    let d = barred()
+    let l = layout(d.s)
+    let z = orb_pane(d.s, l, 1u64)
+    let px = l.frame.x + z.x + z.w / 2.0
+    let py = l.frame.y + l.frame.h - z.y - z.h / 2.0
+    for _i in 0u64..200u64 { step(mut d.s, Input { px, py, down: false, screen: d.s.screen }, 0.0083) }
+    assert orb_pane(d.s, layout(d.s), 1u64).w == ORB + 4.0 && orb_pane(d.s, layout(d.s), 0u64).w == ORB
+    assert !animating(d.s)
+    for _i in 0u64..200u64 { step(mut d.s, Input { px: 0.0, py: 0.0, down: false, screen: d.s.screen }, 0.0083) }
+    assert orb_pane(d.s, layout(d.s), 1u64).w == ORB && !animating(d.s)
+}
+
+test "closing, the bar takes the drops in before it leaves, and ends as a round drop" {
+    for docked in [true, false] {
+        let s = closed(3u64, PANEL_W)
+        if !docked { float_at(mut s, 600.0, 500.0) }
+        let d = desk(move s)
+        launch_key(mut d)
+        still(mut d)
+        launch_key(mut d)
+        let waited = 0u64
+        for i in 0u64..400u64 {
+            step(mut d.s, Input { px: 0.0, py: 0.0, down: false, screen: d.s.screen }, 0.0083)
+            let l = layout(d.s)
+            if strip_sips(d.s) { waited = i }
+            // None is left behind in the open: each touches what is before it, or nearly.
+            let end = l.drop.x + l.drop.w
+            for k in 0u64..ORBS {
+                let z = orb_pane(d.s, l, k)
+                if orb_glass(d.s, l, k) > 0.0 { assert z.x - end <= 24.0 }
+                end = most(end, z.x + z.w)
+            }
+            // The bounce does not flatten it.
+            if d.s.mode == Mode.Floating && d.s.open.x < 0.0 && l.drop.h > 10.0 { assert l.drop.w > l.drop.h * 0.7 }
+        }
+        // It is hardly a wait.
+        assert waited > 0u64 && waited < 10u64
+        assert orbs_in(d.s) && !animating(d.s)
+    }
+}
+
+test "called again while it takes them in, it opens again" {
+    let d = barred()
+    launch_key(mut d)
+    for _i in 0u64..4u64 { step(mut d.s, Input { px: 0.0, py: 0.0, down: false, screen: d.s.screen }, 0.0083) }
+    launch_key(mut d)
+    still(mut d)
+    assert d.s.want_open && strip_bare(d.s) && orbs_out(d.s)
+}

@@ -1497,6 +1497,18 @@ static void check_drop(void) {
     expect([to draggingEntered:info] == NSDragOperationNone && ![to performDragOperation:info] && !vlad_heard(news, 3),
         @"a card of Vlad's own dropped on the island does nothing");
 
+    // How the island opens is kept, and nothing of it is done meanwhile.
+    __block int done = 0;
+    expect(!vlad_stage_keep(YES, 100, 30, ^{ done++; }), @"what lays the panel out is done as it comes");
+    vlad_stage(1);
+    expect(vlad_staged() && vlad_stage_keep(YES, 100, 30, ^{ done++; }) && vlad_stage_keep(NO, 0, 0, ^{ done++; }) && !done, @"or kept for when a picture is carried");
+    vlad_stage(2);
+    expect(!vlad_staged() && vlad_heard(news, 3) && news[0] == VLAD_SHOT && news[1] == VLAD_SHOT_BACK, @"if nobody waits for it any more, it is left as it was");
+    double at = 0;
+    for (int i = 0; i < 30; i++) at = vlad_stage_next(at, 1.0 / 60, YES, 24, 40);
+    expect(fabs(at - 30) < 0.01 && vlad_stage_next(39, 1, YES, 24, 40) == 39, @"it opens at its pace and stays open");
+    expect(vlad_stage_next(39, 1.0 / 60, NO, 24, 40) < 24 && vlad_stage_next(1, 1, NO, 24, 40) == 0, @"and closes without going over its bounce");
+
     // While it is carried, there is a place for it.
     NSString *shot = [work stringByAppendingPathComponent:@"de-png/foto.png"];
     NSPasteboardItem *card = [NSPasteboardItem new], *words = [NSPasteboardItem new];

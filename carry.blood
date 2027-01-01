@@ -238,6 +238,39 @@ fn vanish(mut s: State) {
     s.hover = false
 }
 
+/// The most steps kept of how the panel opens, at 60 a second.
+pub const REHEARSED: u64 = 120u64
+
+/// Opens the closed island of that screen as files over it do, in silence, for a
+/// picture of the screen that is about to be carried. Not one that floats or is
+/// open.
+pub fn carried_over(mut s: State, there: Screen) -> bool {
+    if s.mode != Mode.Docked || s.trip != Trip.None || s.want_open || s.pressed || s.carrying || s.menu || s.dictate.on || s.edge.x > 0.02 { return false }
+    meet(mut s, there)
+    if !loose(s.screen) { s.stub = Spring { x: 1.0 } }
+    s.hover = false
+    s.swell = Spring {}
+    s.glance = Spring {}
+    let rings = std.mem.replace(mut s.rings, [])
+    convert_heard(mut s, HEARD_DROP_OVER, 1u64, 0u64)
+    s.rings = move rings
+    true
+}
+
+pub fn rehearse_step(mut s: State) {
+    // The pointer is nowhere near.
+    step(mut s, Input { px: -100000.0, py: -100000.0, down: false, screen: s.screen, covered: true }, 1.0 / 60.0)
+}
+
+/// Let go of anywhere else: closed at once, which is how it is seen.
+fn carried_back(mut s: State) {
+    if !s.convert.over { return }
+    let rings = std.mem.replace(mut s.rings, [])
+    convert_heard(mut s, HEARD_DROP_OVER, 0u64, 0u64)
+    vanish(mut s)
+    s.rings = move rings
+}
+
 /// Takes in the news from the native side.
 pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
     if what == HEARD_MENU_AT {
@@ -270,7 +303,8 @@ pub fn hear(mut s: State, what: u64, a: u64, b: u64, mut cmds: ui.Cmds<Msg>) {
         s.unsaved = true
     } else if what == HEARD_SHOT {
         // Clicked while it hangs from the notch: the panel, as a click there does.
-        if a != SHOT_OPEN { shot_heard(mut s, a) } else if !s.want_open { update(mut s, Msg.Toggle, mut cmds) }
+        if a == SHOT_CARRIED { s.rehearse = true } else if a == SHOT_BACK { carried_back(mut s) }
+            else if a != SHOT_OPEN { shot_heard(mut s, a) } else if !s.want_open { update(mut s, Msg.Toggle, mut cmds) }
     } else if what == HEARD_NEAR {
         // On another screen, the closed island goes to meet the pointer. 3 is that
         // the screens changed: see "native/clips.m". 4 is a press outside.

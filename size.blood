@@ -85,7 +85,8 @@ pub fn rubber(v: f32, lo: f32, hi: f32) -> f32 {
 pub fn fitted(s: State) -> (f32, f32) {
     let k = limits(s.screen, s.mode == Mode.Docked)
     // The launcher has a size of its own, and leaves the chosen one alone.
-    if s.launch { return (clamp(LAUNCH_W, k.lo_w, k.hi_w), clamp(LAUNCH_H, k.lo_h, k.hi_h)) }
+    if strip_bare(s) { return (strip_w(s), STRIP_H) }
+    if s.launch { return launch_full(s) }
     if on_hub(s) { return (clamp(HUB_W, k.lo_w, k.hi_w), clamp(hub_h(s), k.lo_h, k.hi_h)) }
     chosen_size(s)
 }

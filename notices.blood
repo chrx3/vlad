@@ -19,7 +19,8 @@ fn pill_says(s: State) -> (str, str) {
     if !s.trash.is_empty() { return (trash_words(s), undo_word(s.tongue)) }
     if s.unsaved { return (unsaved_words(s.tongue), "") }
     if !s.timers.pill.is_empty() && !s.welcome && !s.peek.on { return (s.timers.pill.clone(), "") }
-    update_says(s)
+    let (said, act) = update_says(s)
+    if said.is_empty() { news_says(s) } else { (said, act) }
 }
 
 /// It takes the click.

@@ -80,6 +80,8 @@ pub fn hub_step(mut s: State, dt: f32) {
 
 /// The width the cards are laid out for: on the hub, that of the history.
 pub fn cards_w(s: State) -> f32 {
+    // The rows of the launcher are laid out for the whole of it from its bar on.
+    if s.launch { return whole(launch_full(s).0 / 2.0) * 2.0 }
     if (on_hub(s) || s.from_hub) && !s.launch { whole(chosen_size(s).0 / 2.0) * 2.0 } else { panel_w(s) }
 }
 

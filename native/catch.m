@@ -64,7 +64,7 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     NSButton *_close, *_pencil;
     CFTimeInterval _last, _clock, _landed, _left;
     int _both;
-    BOOL _calm, _over, _pressed, _dragging, _leaving, _flying, _met, _editing;
+    BOOL _calm, _over, _pressed, _dragging, _leaving, _flying, _met, _editing, _carried;
     NSPoint _press;
     double _stays;
     CGFloat _points;
@@ -266,6 +266,10 @@ static id<MTLComputePipelineState> catch_painter(id<MTLDevice> card) {
     _clock += dt;
     if (!_flying && !_leaving && !_landed && _clock > 0.17) [self fly];
     if (_flying && !_landed) [self meet];
+    // Back where it came from, it is the island that is seen; and if that opens,
+    // it must not be under this black.
+    if ((_leaving || _carried) && _p[ALL].to > 0 && (vlad_stage_open() || vlad_is_open()
+        || (fabs(_p[BLACK_H].to - _p[BLACK_H].x) < 1 && fabs(_p[BLACK_W].to - _p[BLACK_W].x) < 1 && _p[SEEN].x < 0.02))) [self move:ALL to:0 pull:900 drag:60];
     for (int i = 0; i < MOVING; i++) {
         Spring *s = &_p[i];
         for (double left = dt; left > 1e-6; left -= 1.0 / 240) {
@@ -695,6 +699,17 @@ static VladCatch *catch_now;
     _pressed = NO;
     _dragging = YES;
     _close.hidden = _pencil.hidden = _more.hidden = YES;
+    // The island gets ready first, which takes a few frames.
+    vlad_stage_ask(^(BOOL staged) { [self carry:item event:e staged:staged]; });
+}
+
+- (void)carry:(NSPasteboardItem *)item event:(NSEvent *)e staged:(BOOL)staged {
+    if (staged) vlad_stage_begin();
+    // Let go of meanwhile, or taken away.
+    if (!([NSEvent pressedMouseButtons] & 1) || catch_now != self || _leaving) {
+        [self carried:NSDragOperationNone];
+        return;
+    }
     NSRect r = self.hanging;
     CGImageRef image = _image;
     NSImage *seen = [NSImage imageWithSize:_rest flipped:NO drawingHandler:^BOOL(NSRect all) {
@@ -706,8 +721,11 @@ static VladCatch *catch_now;
     }];
     NSDraggingItem *one = [[NSDraggingItem alloc] initWithPasteboardWriter:item];
     [one setDraggingFrame:r contents:seen];
+    // The island behind it is what takes the drop, and not its own window.
+    if (staged) _shelf.ignoresMouseEvents = YES;
     [self beginDraggingSessionWithItems:@[one] event:e source:self];
-    vlad_landing_show(@[item], YES, self.window.screen);
+    if (!staged) vlad_landing_show(@[item], YES, self.window.screen);
+    _carried = YES;
     // It is in the hand now: the black goes back without it.
     [self put:SEEN at:0];
     [self put:AROUND at:-8];
@@ -718,11 +736,13 @@ static VladCatch *catch_now;
 
 - (NSDragOperation)draggingSession:(NSDraggingSession *)session sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
     // Copy and nothing else: the Finder must never move what it is given. Inside
-    // Vlad only landing.m takes it.
+    // Vlad only the island takes it, or landing.m where that cannot.
     return NSDragOperationCopy;
 }
-- (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)operation {
+- (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)operation { [self carried:operation]; }
+- (void)carried:(NSDragOperation)operation {
     _dragging = _over = NO;
+    vlad_stage_end();
     vlad_landing_end();
     // Taken away while in the hand, by another picture.
     if (catch_now != self) {
@@ -737,6 +757,8 @@ static VladCatch *catch_now;
     _stays = STAYS;
     // Read while it was in the hand, they come now; if not, they are back.
     _more.hidden = !_shown;
+    if (_carried) [self put:ALL at:1];
+    _carried = NO;
     [self hold];
     if (_calm) for (int i = 0; i < MOVING; i++) [self put:i at:_p[i].to];
     [self wake];

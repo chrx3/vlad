@@ -237,7 +237,7 @@ pub fn mac_read(mut s: State, text: str) -> bool {
     // While a new question is being answered, its first batches bring only apps
     // and panes: the files already found stay until it ends, or they would leave
     // the list and come back with every letter.
-    if s.mac.state == MAC_SEARCHING && s.mac.asked != ONLY_APPS { keep_found(s, mut hits) }
+    if s.mac.state == MAC_SEARCHING && s.mac.asked != ONLY_APPS && s.mac.asked != ONLY_FILES { keep_found(s, mut hits) }
     s.mac.found = hits.len()
     s.mac.hits = move hits
     true
@@ -943,8 +943,16 @@ pub fn mac_copy(mut s: State, key: u64, path: bool, mut cmds: ui.Cmds<Msg>) {
     cmds.after(std.time.millis(1100), Msg.Forget)
 }
 
+/// The copy of a row, if it is an image.
+pub fn image_copy(s: State, h: MacHit) -> Option<u64> {
+    if h.kind != MacKind.Clip { return .None }
+    let .Some(i) = find(s.history, number(h.path)) else { return .None }
+    if s.history.clips[i].kind == Kind.Image { .Some(s.history.clips[i].id) } else { .None }
+}
+
 pub fn mac_look(mut s: State, key: u64) {
     let .Some(i) = mac_hit(s, key) else { return }
+    if image_copy(s, s.mac.hits[i]) is .Some(id) { s.orders.push(Order.Look { id }) }
     if !is_file(s.mac.hits[i].kind) { return }
     s.mac.orders.push(MacOrder.Look { key })
 }

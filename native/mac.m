@@ -401,6 +401,11 @@ static void mac_run_apps(uint64_t asked) {
     mac_start(asked, @"kMDItemContentTypeTree == \"com.apple.application-bundle\"", scopes, NO, MOST_NAMES);
 }
 
+// What the user opened lately, for the files of the launcher: see strip.blood.
+static void mac_run_files(uint64_t asked) {
+    mac_start(asked, @"kMDItemLastUsedDate >= $time.today(-21) && kMDItemContentTypeTree != \"com.apple.application-bundle\"", @[NSHomeDirectory()], NO, MOST_ALL);
+}
+
 static void mac_run(uint64_t asked, NSString *text) {
     if (!mac_queries) {
         mac_queries = [NSMutableArray array];
@@ -413,11 +418,12 @@ static void mac_run(uint64_t asked, NSString *text) {
     [mac_places removeAllObjects];
     // Only the apps: see "launch_wanted" in launch.blood.
     BOOL apps = [text isEqualToString:@"\x01"];
+    BOOL files = [text isEqualToString:@"\x02"];
     NSArray<NSString *> *words = mac_words(text);
     if (asked != atomic_load(&mac_asked) || !words.count) return;
 
     // Apps and settings first: they need no index and are what is wanted most.
-    for (NSString *line in mac_catalog()) {
+    if (!files) for (NSString *line in mac_catalog()) {
         // Its path, the last field, so that the index does not bring it twice.
         NSString *path = [[line substringToIndex:line.length - 1] componentsSeparatedByString:@"\t"].lastObject;
         // The list is made again only now and then: an app taken away since is left out.
@@ -435,6 +441,8 @@ static void mac_run(uint64_t asked, NSString *text) {
     NSArray *home = @[NSHomeDirectory()];
     NSArray *computer = @[(__bridge id)kMDQueryScopeComputer];
     if (apps) mac_run_apps(asked);
+    if (files) mac_run_files(asked);
+    apps = apps || files;
     // Names that start like this, in the user's folders: what is meant, mostly,
     // even when the question of the whole Mac has to leave some out.
     if (!apps) mac_start(asked, mac_by_name(words, YES), home, NO, MOST_HOME);

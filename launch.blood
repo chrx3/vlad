@@ -69,6 +69,8 @@ pub fn launch_on(mut s: State) {
     s.uninstall.ask = true
     s.uninstall.on = false
     s.front = Front { ask: true }
+    s.strip.on = false
+    s.strip.files = false
     s.keys.picked = 0u64
     s.scroll_goal = 0.0
     reset_peek(mut s)
@@ -87,6 +89,8 @@ pub fn launch_on(mut s: State) {
 pub fn launch_off(mut s: State) {
     if !s.launch { return }
     s.launch = false
+    s.strip.on = false
+    s.strip.files = false
     s.meet.on = false
     s.procs.on = false
     s.uninstall.on = false
@@ -125,7 +129,7 @@ pub fn turning(s: State) -> bool { s.want_open && s.turn.x != if s.launch { 1.0 
 
 /// Top of the field: under the notch, if there is one.
 pub fn launch_top(s: State) -> f32 {
-    if on_edge(s) && s.screen.notch_h > 0.0 { head_room(s.screen) + 4.0 } else { 14.0 }
+    if on_edge(s) && s.screen.notch_h > 0.0 { head_room(s.screen) + 4.0 } else { mix(14.0, (STRIP_H - LAUNCH_FIELD) / 2.0, strip_much(s)) }
 }
 
 /// What does not scroll at the foot of the body.
@@ -134,6 +138,7 @@ pub fn foot_of(s: State) -> f32 { whole(LAUNCH_FOOT * turn_down(s)) }
 // ---- what is asked ----
 
 pub fn launch_wanted(s: State) -> str {
+    if s.strip.files { return files_wanted(s) }
     // After ":" only emoji are looked for, and those are Vlad's own.
     // In "My Schedule", the processes and an app to uninstall the field only filters what was read.
     if s.meet.on || s.procs.on || s.uninstall.on { return ONLY_APPS }
@@ -351,6 +356,7 @@ pub fn launch_compose(mut s: State) -> f32 {
     if s.meet.on { return meet_compose(mut s) }
     if s.procs.on { return proc_compose(mut s) }
     if s.uninstall.on { return uninstall_compose(mut s) }
+    if s.strip.files { return files_compose(mut s) }
     let t = s.tongue
     let typed = s.query.trim().clone()
     let y: f32 = 4.0
@@ -460,7 +466,8 @@ pub fn launch_compose(mut s: State) -> f32 {
 /// when nothing else can come: nothing is sent out by surprise. A shortcut with
 /// its text was asked for by name.
 pub fn launch_first(s: State) -> u64 {
-    if s.mac.rows.is_empty() { return 0u64 }
+    // Of the bar alone nothing is seen to be chosen.
+    if s.mac.rows.is_empty() || strip_bare(s) { return 0u64 }
     let h = s.mac.hits[s.mac.rows[first_sure(s)].hit]
     if h.kind == MacKind.Web && h.key != named_key() && !launch_settled(s) { 0u64 } else { h.key }
 }
@@ -507,6 +514,7 @@ pub fn launch_keys(s: State, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Enter, none, Msg.Take)
     v.key(ui.KeyIn.Enter, cmd, Msg.MacReveal)
     launch_arrows(mut v, false)
+    strip_arrows(s, mut v, false)
     grid_arrows(s, mut v, false)
     v.key(ui.KeyIn.PageUp, none, Msg.Nav(Way.PageUp))
     v.key(ui.KeyIn.PageDown, none, Msg.Nav(Way.PageDown))

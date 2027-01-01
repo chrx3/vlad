@@ -23,7 +23,7 @@ fn kept_file(name: str, starred: bool, alias: str) -> Favourite {
 fn again(mut d: Desk) {
     launch_key(mut d)
     still(mut d)
-    launch_key(mut d)
+    launch_whole(mut d)
     launch_answer(mut d.s, MAC_DONE, some_apps())
     still(mut d)
 }

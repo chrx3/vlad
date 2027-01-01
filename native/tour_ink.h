@@ -25,13 +25,15 @@
 //      its levels (0: nobody speaks), and where in a wave it is
 // a[25…28] how long ago the last level was taken, from 0 to 1, and how loud the
 //      voice was, the newest first: fifteen of them
+// a[29] the drops beside the bar of the launcher: center x of each, and y
+// a[30] how big each is (0: not there), and how much they run together
 //
 // What is wide is worked out once, on few cells, and what is thin at every
 // pixel: "drift" the noises, "veils" and "dye" the ink as it is seen, and
 // "water" only the surface and the glass, reading the rest.
 #define INK(...) #__VA_ARGS__
 static const char *const VLAD_INK = "#include <metal_stdlib>\nusing namespace metal;\n" INK(
-struct Look { float4 a[29]; };
+struct Look { float4 a[31]; };
 
 constexpr sampler soft(coord::normalized, address::clamp_to_edge, filter::linear);
 
@@ -88,9 +90,18 @@ static float tear(float2 p, constant Look &u) {
     return d * u.a[7].x / 93;
 }
 
+// The drops of the launcher, one beside the other.
+static float drops(float2 p, constant Look &u) {
+    float4 x = u.a[29], r = u.a[30];
+    if (r.x < 1) return 1e5f;
+    float3 d = float3(length(p - x.xw) - r.x, r.y < 1 ? 1e5f : length(p - x.yw) - r.y, r.z < 1 ? 1e5f : length(p - x.zw) - r.z);
+    return join(join(d.x, d.y, r.w), d.z, r.w);
+}
+
 static float pieces(float2 p, constant Look &u) {
     float d = join(piece(p, u, 0), piece(p, u, 1), u.a[2].y);
     if (u.a[2].w > .001f) d = mix(d, wings(p, u), u.a[2].w);
+    if (u.a[30].x >= 1) d = join(d, drops(p, u), u.a[30].w);
     return join(d, piece(p, u, 2), u.a[2].z);
 }
 
@@ -370,6 +381,11 @@ kernel void water(texture2d<float, access::write> to [[texture(0)]], texture2d<f
             ink += w * u.a[7 + 2 * i].w;
             deep += w * min(bend * .62f, .55f * min(u.a[6 + 2 * i].z, u.a[6 + 2 * i].w));
             all += w;
+        }
+        if (u.a[30].x >= 1) {
+            // As dark as the bar they come from.
+            float w = exp(-max(drops(p, u) + bend, 0.f) / 8);
+            ink += w * u.a[7].w, deep += w * min(bend * .62f, .55f * u.a[30].x), all += w;
         }
         g = mix(g, float3(.060f, .008f, .016f), ink / max(all, 1.f) * smoothstep(0.f, max(deep / all, 1.f), -d));
         // The light comes from above, to the left, and some goes out below.

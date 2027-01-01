@@ -13,18 +13,24 @@
 // What Blood is told: see "tour_heard" in tour.blood.
 enum { SAY_TONGUE = 1, SAY_OVER = 2 };
 // The steps.
-enum { HELLO, COPY, OPEN, FIND, SHOOT, MARK, CIRCLE, CONVERT, MORE, READY, STEPS };
+enum { HELLO, COPY, OPEN, FIND, SHOOT, MARK, CIRCLE, CONVERT, MORE, READY,
+    // Only among the news: see tour_news.h.
+    PLAY, STEPS };
 // What moves. Each piece of glass is center, half its size, roundness, turn and
 // darkness, in a row.
 enum { FAR, DIM, LATE, POOL, TOP, DRINK, JOIN, NECK, CROSS, NOTCH_W, NOTCH_H, NOTCH_R,
-    A, AY, AW, AH, AR, AT, AI, B, BY, BW, BH, BR, BT, BI, C, CY, CW, CH, CR, CT, CI, MOVING };
+    A, AY, AW, AH, AR, AT, AI, B, BY, BW, BH, BR, BT, BI, C, CY, CW, CH, CR, CT, CI,
+    // The drops beside the bar of the launcher: where each is, how big, and how they run together.
+    DX, DX2, DX3, DY, DR, DR2, DR3, DJ, MOVING };
 enum { PIECE = B - A };
 
 typedef struct { double x, v, to, pull, drag; } Spring;
 // Ink that comes into the water for a while: where, how big, how much a second,
 // where to, and until when.
 typedef struct { double x, y, r, ink, vx, vy, until; } Jet;
-enum { JETS = 3, LOOK = 29 };
+enum { JETS = 3, LOOK = 31 };
+// What a pane is on, after the pieces and the notch: the drops.
+enum { DROPS = 4 };
 // The levels of a voice that are still in the water, and how often one is taken.
 enum { LEVELS = 15 };
 #define BEAT 0.12
@@ -256,20 +262,21 @@ static void paint_glance(NSRect r, CGFloat g, CGFloat top, NSString *words, NSSt
 }
 
 // A little landscape, as a copied image.
-static void paint_view(NSRect r, CGFloat round) {
+// An evening: with "t" from 0 to 1 the sun goes down and the hills sway.
+static void paint_dusk(NSRect r, CGFloat round, double t) {
     [NSGraphicsContext saveGraphicsState];
     [[NSBezierPath bezierPathWithRoundedRect:r xRadius:round yRadius:round] addClip];
     [[[NSGradient alloc] initWithStartingColor:[NSColor colorWithSRGBRed:0.96 green:0.62 blue:0.55 alpha:1]
         endingColor:[NSColor colorWithSRGBRed:0.99 green:0.88 blue:0.80 alpha:1]] drawInRect:r angle:90];
     CGFloat w = NSWidth(r), h = NSHeight(r);
     [NSColor.whiteColor setFill];
-    [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(NSMinX(r) + w * 0.62, NSMinY(r) + h * 0.20, h * 0.2, h * 0.2)] fill];
+    [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(NSMinX(r) + w * (0.62 - 0.22 * t), NSMinY(r) + h * (0.20 + 0.34 * t), h * 0.2, h * 0.2)] fill];
     for (int i = 0; i < 3; i++) {
         NSBezierPath *hill = [NSBezierPath bezierPath];
-        CGFloat y = NSMinY(r) + h * (0.56 + 0.15 * i);
+        CGFloat y = NSMinY(r) + h * (0.56 + 0.15 * i), sway = h * 0.05 * sin(t * 14 + i * 1.7) * MIN(1, t * 8);
         [hill moveToPoint:NSMakePoint(NSMinX(r), y)];
-        [hill curveToPoint:NSMakePoint(NSMaxX(r), y - h * 0.03) controlPoint1:NSMakePoint(NSMinX(r) + w * 0.35, y - h * (0.16 - 0.10 * i))
-            controlPoint2:NSMakePoint(NSMinX(r) + w * 0.6, y + h * (0.12 - 0.07 * i))];
+        [hill curveToPoint:NSMakePoint(NSMaxX(r), y - h * 0.03) controlPoint1:NSMakePoint(NSMinX(r) + w * 0.35, y - h * (0.16 - 0.10 * i) - sway)
+            controlPoint2:NSMakePoint(NSMinX(r) + w * 0.6, y + h * (0.12 - 0.07 * i) + sway)];
         [hill lineToPoint:NSMakePoint(NSMaxX(r), NSMaxY(r))];
         [hill lineToPoint:NSMakePoint(NSMinX(r), NSMaxY(r))];
         [[NSColor colorWithSRGBRed:0.78 - 0.18 * i green:0.36 - 0.14 * i blue:0.36 - 0.12 * i alpha:1] setFill];
@@ -277,6 +284,7 @@ static void paint_view(NSRect r, CGFloat round) {
     }
     [NSGraphicsContext restoreGraphicsState];
 }
+static void paint_view(NSRect r, CGFloat round) { paint_dusk(r, round, 0); }
 
 // With "up" from 0 to 1, the last card goes to the first place and the rest after it.
 static void paint_copies(VladTourPane *pane, NSRect r, double up) {
@@ -371,6 +379,23 @@ static void paint_rows(VladTourPane *pane, NSRect r, NSArray<NSArray *> *rows) {
         [rows[i][2] drawAtPoint:NSMakePoint(NSMaxX(c) - 14 * g - s.width, NSMidY(c) - s.height / 2) withAttributes:kind];
         if (rows[i].count > 3) [rows[i][3] drawAtPoint:NSMakePoint(c.origin.x + 62 * g + n.width, NSMidY(c) - s.height / 2 + g) withAttributes:kind];
     }
+}
+
+// What each drop beside the bar opens, as in the launcher: see strip.blood.
+static void paint_drop(VladTourPane *pane, NSRect r, int which) {
+    NSPoint middle = NSMakePoint(NSMidX(r), NSMidY(r));
+    if (which) return tour_symbol(which == 1 ? @"folder" : @"clock.arrow.circlepath", 21 * pane.unit, NSColor.whiteColor, middle);
+    // In one colour its face would be painted full.
+    NSImageSymbolConfiguration *how = [[NSImageSymbolConfiguration configurationWithPointSize:21 * pane.unit weight:NSFontWeightMedium]
+        configurationByApplyingConfiguration:NSImageSymbolConfiguration.configurationPreferringMonochrome];
+    NSImage *face = [[NSImage imageWithSystemSymbolName:@"face.smiling" accessibilityDescription:nil] imageWithSymbolConfiguration:how];
+    NSSize s = face.size;
+    tour_image([NSImage imageWithSize:s flipped:NO drawingHandler:^BOOL(NSRect all) {
+        [face drawInRect:all];
+        [NSColor.whiteColor setFill];
+        NSRectFillUsingOperation(all, NSCompositingOperationSourceIn);
+        return YES;
+    }], NSMakeRect(middle.x - s.width / 2, middle.y - s.height / 2, s.width, s.height));
 }
 
 static void paint_launcher(VladTourPane *pane, NSRect r) {
@@ -602,6 +627,7 @@ static void paint_formats(VladTourPane *pane, NSRect r) {
 }
 
 #include "tour_tools.h"
+#include "tour_news.h"
 
 // ---- what this Mac can do ----
 
@@ -794,6 +820,8 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
 @interface VladTourView : NSView
 @property BOOL calm;
 @property BOOL copies;
+// It only shows what is new.
+@property BOOL news;
 @property NSInteger step;
 @property NSUInteger combo;
 // What this step asks for was done.
@@ -1162,6 +1190,10 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
             int i = A + (int)pane.piece * PIECE;
             x = _p[i].x, y = _p[i + 1].x, w = _p[i + 2].x * 2, h = _p[i + 3].x * 2;
             off = hypot(_p[i].to - x, _p[i + 1].to - y) + 2 * MAX(0, fabs(_p[i + 3].to - _p[i + 3].x) - 6 * _g);
+        } else if (pane.piece >= DROPS) {
+            int i = (int)pane.piece - DROPS;
+            x = _p[DX + i].x, y = _p[DY].x, w = h = _p[DR + i].x * 2;
+            off = fabs(_p[DX + i].to - x);
         } else {
             w = _p[NOTCH_W].x * 2, h = _p[NOTCH_H].x, x = _cx, y = h / 2;
         }
@@ -1171,7 +1203,7 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
         double seen = tour_smooth((there - 0.93) / 0.055) * tour_smooth(1.15 - off / (14 * _g)) * (_leaving ? 0 : 1);
         if (pane.age < 0) seen = 0;
         pane.alphaValue = seen;
-        NSPoint at = NSMakePoint(round(x - s.width / 2), pane.piece < 3 ? round(y - s.height / 2) : 0);
+        NSPoint at = NSMakePoint(round(x - s.width / 2), pane.piece != 3 ? round(y - s.height / 2) : 0);
         // In the hand it goes as finely as its glass.
         if (pane.held) at = NSMakePoint(round((x - s.width / 2) * 2) / 2, round((y - s.height / 2) * 2) / 2);
         if (!NSEqualPoints(at, pane.frame.origin)) [pane setFrameOrigin:at];
@@ -1223,6 +1255,14 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
         if (!_there[n]) continue;
         float *b = all + 24 + n * 8, c = fabsf(all[50 + n * 4]), s = fabsf(all[51 + n * 4]), x = b[2] * c + b[3] * s + 170, y = b[2] * s + b[3] * c + 170;
         end[0] = MIN(end[0], b[0] - x), end[1] = MIN(end[1], b[1] - y), end[2] = MAX(end[2], b[0] + x), end[3] = MAX(end[3], b[1] + y);
+    }
+    if (_p[DR].x >= 1) {
+        float *drop = all + 116, r = _p[DR].x + 170;
+        for (int i = 0; i < 3; i++) {
+            drop[i] = _p[DX + i].x, drop[4 + i] = MAX(0, _p[DR + i].x);
+            end[0] = MIN(end[0], drop[i] - r), end[2] = MAX(end[2], drop[i] + r);
+        }
+        drop[3] = _p[DY].x, drop[7] = MAX(0, _p[DJ].x);
     }
     if (_mouth.x > 0 && !self.calm) {
         float *voice = all + 96;
@@ -1461,11 +1501,12 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
 }
 
 - (NSArray<NSString *> *)wordsOf:(NSInteger)step {
+    if (self.news) return news_words(step);
     switch (step) {
         case HELLO: return @[vlad_say(@"Hi, I'm Vlad", @"Hola, soy Vlad"), vlad_say(@"I keep everything you copy, for when you need it again.", @"Guardo todo lo que copias, para cuando lo vuelvas a necesitar.")];
         case COPY: return @[vlad_say(@"Copy something", @"Copia algo"), vlad_say(@"Press the keys. It works the same in any app.", @"Aprieta las teclas. Funciona igual en cualquier app.")];
         case OPEN: return @[vlad_say(@"Open me anytime", @"Ábreme cuando quieras"), vlad_say(@"Your copies are here: click one, then paste it with ⌘V.", @"Aquí están tus copias: haz clic en una y pégala con ⌘V.")];
-        case FIND: return @[vlad_say(@"Find anything", @"Encuentra lo que sea"), vlad_say(@"Apps, files, sums, your copies and my tools, in a single field.", @"Apps, archivos, cálculos, tus copias y mis herramientas, en un solo campo.")];
+        case FIND: return @[vlad_say(@"Find anything", @"Encuentra lo que sea"), vlad_say(@"Apps, files, sums and copies in one bar. Its drops: emoji, files and your history.", @"Apps, archivos, cálculos y copias en una barra. Sus gotas: emoji, archivos y tu historial.")];
         case SHOOT: return @[vlad_say(@"Capture the screen", @"Captura la pantalla"), vlad_say(@"Drag over what you want: it goes straight to your copies.", @"Arrastra sobre lo que quieras: queda directo en tus copias.")];
         case MARK: return @[vlad_say(@"Fix up your images", @"Arregla tus imágenes"), vlad_say(@"Choose one and point, write, cover what's private or change its backdrop.", @"Elige una y señala, escribe, tapa lo privado o cámbiale el fondo.")];
         case CIRCLE: return @[vlad_say(@"Read the screen", @"Leer la pantalla"), vlad_say(@"Select any text on screen, as on a page.", @"Selecciona cualquier texto de la pantalla, como en una página.")];
@@ -1505,11 +1546,12 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
         [self addSubview:_keys];
         [self enter:_keys after:0.26 rise:22 * _g];
     }
-    NSString *title = step == HELLO ? vlad_say(@"Start", @"Empezar") : step == READY ? vlad_say(@"Open Vlad", @"Abrir Vlad") : vlad_say(@"Continue", @"Continuar");
+    BOOL last = self.news && news_beside(step, 1) < 0;
+    NSString *title = last ? vlad_say(@"Done", @"Listo") : step == HELLO ? self.news ? vlad_say(@"Show Me", @"Ver") : vlad_say(@"Start", @"Empezar") : step == READY ? vlad_say(@"Open Vlad", @"Abrir Vlad") : vlad_say(@"Continue", @"Continuar");
     NSPoint at = NSMakePoint(_cx, ends ? top + 146 * _g : h * 0.905);
     // The keys are what is asked for: until then, going on is second to them. Of
     // the tools nothing is asked.
-    _next = [self button:title kind:ends || step == MORE ? 0 : 1 middle:at fire:^{ [me go_on]; }];
+    _next = [self button:title kind:ends || step == MORE || step == PLAY ? 0 : 1 middle:at fire:^{ [me go_on]; }];
     [self enter:_next after:ends ? 0.26 : 0.5 rise:14 * _g];
     for (VladTourButton *b in _always) [b removeFromSuperview];
     [_always removeAllObjects];
@@ -1584,6 +1626,7 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
     [_timers removeAllObjects];
     // What was cut short is where it was going.
     for (int i = 0; i < 3; i++) if (_there[i] && _p[A + i * PIECE + 1].to == 0) [self tuck:i];
+    [self drain_drops];
     _frame.hidden = YES;
     vlad_catch_off();
     if (_pressed && (self.step == OPEN || self.step == FIND || self.step == CIRCLE)) [self sound:@"close" loud:0.16];
@@ -1594,7 +1637,7 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
     [self drop_panes];
     CGFloat h = NSHeight(self.bounds), g = _g;
     // Down to where the water is still clear: at the end, nowhere.
-    const double pools[STEPS] = {0.555, 0.50, 0.44, 0.37, 0.29, 0.21, 0.13, 0.05, -0.08, -0.30}, lates[STEPS] = {0, 0.07, 0.15, 0.25, 0.36, 0.48, 0.60, 0.74, 0.87, 1};
+    const double pools[STEPS] = {0.555, 0.50, 0.44, 0.37, 0.29, 0.21, 0.13, 0.05, -0.08, -0.30, 0.21}, lates[STEPS] = {0, 0.07, 0.15, 0.25, 0.36, 0.48, 0.60, 0.74, 0.87, 1, 0.48};
     [self move:POOL to:h * pools[step] pull:3.2 drag:3.4];
     [self move:LATE to:lates[step] pull:5 drag:4.5];
     [self quiet_notch];
@@ -1626,6 +1669,8 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
     }
     [self dress:step];
     if (step == MORE) [self play];
+    // What is new shows by itself to whoever does not try it.
+    if (step == PLAY || (self.news && step == FIND)) [self after:step == PLAY ? 0.7 : 1.8 do:^{ [self press]; }];
 }
 
 // Up here: the notch swells now and then.
@@ -1661,6 +1706,7 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
     else if (self.step == MARK) [self do_mark];
     else if (self.step == CIRCLE) [self do_circle];
     else if (self.step == CONVERT) [self do_convert];
+    else if (self.step == PLAY) [self do_play];
     else return;
     _pressed = YES;
     _keys.done = YES;
@@ -1691,7 +1737,7 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
         [self tell:tour_phrase() symbol:@"text.alignleft" when:vlad_say(@"now", @"ahora")];
     }];
     [self after:1.1 do:^{ [self tuck:0]; [self tuck:2]; }];
-    [self after:3.2 do:^{ if (self.step == COPY) [self show:OPEN]; }];
+    [self after:3.2 do:^{ if (self.step == COPY) [self go_on]; }];
 }
 
 - (void)pour:(int)n w:(CGFloat)w h:(CGFloat)h y:(CGFloat)y r:(CGFloat)r ink:(double)ink {
@@ -1718,24 +1764,82 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
     }];
 }
 
+// The drops come out of the end of the bar, each from the one before it.
+- (void)bud:(CGFloat)end y:(CGFloat)y r:(CGFloat)r {
+    CGFloat step = 2 * r + 11 * _g;
+    for (int i = 0; i < 3; i++) {
+        [self put:DX + i at:end - r];
+        [self put:DR + i at:r * 0.82];
+        [self move:DR + i to:r pull:120 drag:12];
+        [self pane:DROPS + i size:NSMakeSize(r * 2, r * 2) paint:^(VladTourPane *p, NSRect all) { paint_drop(p, all, i); }];
+    }
+    [self put:DY at:y];
+    [self put:DJ at:30 * _g];
+    for (int n = 0; n < 3; n++) {
+        [self after:self.calm ? 0 : 0.085 * n do:^{
+            for (int i = n; i < 3; i++) [self move:DX + i to:end + 11 * self->_g + r + step * n pull:190 drag:17];
+        }];
+    }
+    // Once apart they are drops, and nothing ties them.
+    [self after:0.34 do:^{ [self move:DJ to:9 * self->_g pull:120 drag:20]; }];
+}
+
+// And the bar drinks them as it grows.
+- (void)sip:(CGFloat)end {
+    for (VladTourPane *pane in _panes.copy) {
+        if (pane.piece < DROPS) continue;
+        [_panes removeObject:pane];
+        [self leave:pane];
+    }
+    if (_p[DR].x < 1) return;
+    [self move:DJ to:30 * _g pull:300 drag:34];
+    for (int i = 0; i < 3; i++) {
+        [self move:DX + i to:end - 2.4 * _p[DR + i].to pull:300 drag:27];
+        [self move:DR + i to:_p[DR + i].to * 0.55 pull:260 drag:28];
+    }
+    [self after:self.calm ? 0 : 0.30 do:^{ [self dry]; }];
+}
+// Or the notch does, with what they came from.
+- (void)drain_drops {
+    if (_p[DR].x < 1) return;
+    if (_p[DY].to == 0) return [self dry];
+    [self move:DY to:0 pull:120 drag:22];
+    [self move:DJ to:30 * _g pull:120 drag:20];
+    for (int i = 0; i < 3; i++) {
+        [self move:DX + i to:_cx pull:120 drag:22];
+        [self move:DR + i to:_notchH * 0.5 pull:120 drag:22];
+    }
+    [self after:self.calm ? 0 : 0.62 do:^{ [self dry]; }];
+}
+- (void)dry {
+    for (int i = 0; i < 3; i++) [self put:DR + i at:0];
+}
+
 - (void)do_find {
-    CGFloat g = _g, w = 300 * g, low = 33 * g, top = _mid - 74 * g;
+    CGFloat g = _g, w = 300 * g, low = 33 * g, top = _mid - 74 * g, tall = 106 * g;
+    // A bar with its three drops, together as wide as what it grows into.
+    CGFloat bar = w - 3 * low - 16.5 * g, x = _cx - w + bar;
     [self sound:@"open" loud:0.25];
-    [self pour:0 w:w h:low y:top r:low ink:0.62];
-    CGFloat tall = 106 * g;
+    [self pour:0 w:bar h:low y:top r:low ink:0.62];
+    [self move:A to:x pull:74 drag:13];
+    VladTourPane *line = [self pane:0 size:NSMakeSize(bar * 2, low * 2) paint:^(VladTourPane *p, NSRect r) { paint_field(p); }];
+    line.hint = vlad_say(@"Search, calculate, or convert", @"Busca, calcula o convierte");
+    [self after:self.calm ? 0.05 : 0.42 do:^{ [self bud:x + bar y:top r:low]; }];
     VladTourPane *pane = [self pane:0 size:NSMakeSize(w * 2, tall * 2) paint:^(VladTourPane *p, NSRect r) { paint_launcher(p, r); }];
-    // Its field shows with only the first line of it out.
+    // All of it shows once something is typed.
     pane.age = -1;
-    void (^grow)(CGFloat) = ^(CGFloat half) {
-        [self move:AH to:half pull:210 drag:23];
-        [self move:AY to:top - low + half pull:210 drag:23];
-        [self move:AR to:half > low ? 26 * g : low pull:210 drag:23];
-    };
-    [self after:self.calm ? 0.05 : 0.55 do:^{
+    double t = self.calm ? 1.2 : 2.5;
+    [self after:t - 0.05 do:^{
+        [self sip:self->_cx + w];
+        [self->_panes removeObject:line];
+        [self leave:line];
         pane.age = 0;
-        grow(tall);
+        [self move:A to:self->_cx pull:210 drag:23];
+        [self move:AW to:w pull:210 drag:23];
+        [self move:AH to:tall pull:210 drag:23];
+        [self move:AY to:top - low + tall pull:210 drag:23];
+        [self move:AR to:26 * g pull:210 drag:23];
     }];
-    double t = self.calm ? 0.2 : 0.95;
     for (NSString *so in @[@"c", @"ca", @"cal"]) {
         [self after:t do:^{ pane.typed = so; }];
         t += 0.13;
@@ -1750,6 +1854,16 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
         [self after:t do:^{ pane.typed = so; }];
         t += so.length ? 0.07 : 0.25;
     }
+}
+
+- (void)do_play {
+    CGFloat g = _g, w = 300 * g, h = 134 * g;
+    [self sound:@"open" loud:0.25];
+    [self pour:0 w:w h:h y:_mid r:26 * g ink:0.66];
+    VladTourPane *pane = [self pane:0 size:NSMakeSize(w * 2, h * 2) paint:^(VladTourPane *p, NSRect r) { paint_film(p, r); }];
+    // At an even pace, thirty times a second as a film. Calm, one picture of it.
+    int n = self.calm ? 1 : 210;
+    for (int i = 1; i <= n; i++) [self after:0.5 + i / 30.0 do:^{ pane.far = self.calm ? 0.3 : (double)i / n; }];
 }
 
 // What is painted in a part of it, as a picture of the screen would have it.
@@ -1790,7 +1904,7 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
         vlad_catch(image, [self.window convertRectToScreen:[self convertRect:r toView:nil]], NO);
         CGImageRelease(image);
     }];
-    [self after:0.12 + drag + (self.calm ? 3.2 : 3.9) do:^{ if (self.step == SHOOT) [self show:MARK]; }];
+    [self after:0.12 + drag + (self.calm ? 3.2 : 3.9) do:^{ if (self.step == SHOOT) [self go_on]; }];
 }
 
 - (void)lay_shot {
@@ -2425,7 +2539,11 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
 
 - (void)go_on {
     if (_leaving || !_shown) return;
-    if (self.step == READY) [self end:YES];
+    if (self.news) {
+        NSInteger next = news_beside(self.step, 1);
+        if (next < 0) [self end:NO];
+        else [self show:next];
+    } else if (self.step == READY) [self end:YES];
     else [self show:self.step + 1];
 }
 
@@ -2435,7 +2553,7 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
     CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds), g = _g;
     [self put:FAR at:hypot(w, h) * 2];
     if (self.calm) {
-        if (_metal) vlad_sound_song(NO);
+        if (_metal && !self.news) vlad_sound_song(NO);
         [self put:TOP at:-60];
         [self put:POOL at:h * 0.555];
         [self land];
@@ -2476,7 +2594,7 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
     // What was asleep wakes up.
     [self sound:@"wake" loud:0.8];
     [self sound:@"drop" loud:0.5];
-    if (_metal) vlad_sound_song(YES);
+    if (_metal && !self.news) vlad_sound_song(YES);
     [self move:NECK to:46 * g pull:60 drag:16];
     [self jet:0 x:_cx - 4 * g y:top + 18 * g r:17 * g ink:14 vx:-34 * g vy:560 * g for:0.75];
     // What was left hanging goes after it.
@@ -2505,7 +2623,7 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
     if (_shown || _leaving) return;
     [_timers removeAllObjects];
     [self quiet_notch];
-    if (_metal && _hit < 0) vlad_sound_song(NO);
+    if (_metal && !self.news && _hit < 0) vlad_sound_song(NO);
     [self move:TOP to:-80 pull:26 drag:10];
     [self put:POOL at:NSHeight(self.bounds) * 0.62];
     [self land];
@@ -2529,6 +2647,7 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
     [self drop_panes];
     [self quiet_notch];
     [self merge];
+    [self drain_drops];
     for (int i = 0; i < 3; i++) [self drain:i];
     // It all goes back into the notch.
     [self move:DRINK to:5200 pull:60 drag:15];
@@ -2594,7 +2713,7 @@ static NSString *tour_spoken(NSArray<NSArray *> *caps) {
     } else if (e.keyCode == 36 || e.keyCode == 76 || e.keyCode == 49 || e.keyCode == 124) {
         [self go_on];
     } else if (e.keyCode == 123) {
-        if (self.step > HELLO) [self show:self.step - 1];
+        if (self.step > HELLO) [self show:self.news ? news_beside(self.step, -1) : self.step - 1];
     } else if (e.keyCode == 48) {
         [super keyDown:e];
     }
@@ -2679,21 +2798,23 @@ static void tour_close(BOOL open) {
     if (open) vlad_ask_all();
 }
 
-static VladTourWindow *tour_new(NSRect frame, NSSize notch, CGFloat scale, NSUInteger combo, BOOL unseen) {
+static VladTourWindow *tour_new(NSRect frame, NSSize notch, CGFloat scale, NSUInteger combo, BOOL unseen, BOOL news) {
     VladTourWindow *window = [[VladTourWindow alloc] initWithFrame:frame];
     window.keys = YES;
     window.level = NSPopUpMenuWindowLevel;
-    window.title = vlad_say(@"Welcome to Vlad", @"Bienvenida a Vlad");
+    window.title = news ? vlad_say(@"What's New in Vlad", @"Novedades de Vlad") : vlad_say(@"Welcome to Vlad", @"Bienvenida a Vlad");
     VladTourView *view = [[VladTourView alloc] initWithFrame:(NSRect){NSZeroPoint, frame.size} notch:notch scale:scale unseen:unseen];
     if (!view) return nil;
     view.combo = combo;
+    view.news = news;
     window.contentView = view;
     window.initialFirstResponder = view;
     return window;
 }
 
 // what 1 shows it, "with" being the keys of the launcher as "hotkey_bits" says
-// them; 2 a shortcut was pressed, "with" being its step. Says 0 if it cannot be
+// them; 2 a shortcut was pressed, "with" being its step; 3 shows what is new,
+// "with" as in 1. Says 0 if it cannot be
 // shown: then the panel greets by itself.
 uint64_t vlad_tour(uint64_t what, uint64_t with) {
     @autoreleasepool {
@@ -2702,12 +2823,12 @@ uint64_t vlad_tour(uint64_t what, uint64_t with) {
             [now chord:with == MORE ? CHORD_DICTATE : [now chordOf:(NSInteger)with]];
             return now != nil;
         }
-        if (what != 1) return 0;
+        if (what != 1 && what != 3) return 0;
         if (now) return 1;
         // Where the island is: that is what everything comes out of.
         NSScreen *screen = vlad_panel().screen ?: NSScreen.mainScreen;
         if (!screen) return 0;
-        tour_window = tour_new(screen.frame, vlad_notch_of(screen), screen.backingScaleFactor, with, NO);
+        tour_window = tour_new(screen.frame, vlad_notch_of(screen), screen.backingScaleFactor, with, NO, what == 3);
         if (!tour_window) return 0;
         VladTourView *view = (VladTourView *)tour_window.contentView;
         view.calm = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
@@ -2733,13 +2854,16 @@ uint64_t vlad_tour(uint64_t what, uint64_t with) {
 
 // ---- for tools/check_sheet.m and the pictures: never put on screen ----
 
-NSWindow *vlad_tour_unseen(NSSize size, NSSize notch, CGFloat scale, BOOL calm) {
-    VladTourWindow *window = tour_new((NSRect){NSZeroPoint, size}, notch, scale, 2, YES);
+static NSWindow *tour_unseen(NSSize size, NSSize notch, CGFloat scale, BOOL calm, BOOL news) {
+    VladTourWindow *window = tour_new((NSRect){NSZeroPoint, size}, notch, scale, 2, YES, news);
     VladTourView *view = (VladTourView *)window.contentView;
     view.calm = calm;
     [view begin];
     return window;
 }
+
+NSWindow *vlad_tour_unseen(NSSize size, NSSize notch, CGFloat scale, BOOL calm) { return tour_unseen(size, notch, scale, calm, NO); }
+NSWindow *vlad_news_unseen(NSSize size, NSSize notch, CGFloat scale, BOOL calm) { return tour_unseen(size, notch, scale, calm, YES); }
 
 void vlad_tour_pass(NSWindow *window, double seconds) {
     for (double t = 0; t < seconds; t += 1.0 / 60) @autoreleasepool { [(VladTourView *)window.contentView pass:1.0 / 60]; }

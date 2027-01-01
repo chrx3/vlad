@@ -87,6 +87,7 @@ pub fn actions_of(s: State, h: MacHit) -> Vec<Action> {
     } else if h.kind == MacKind.Site || h.kind == MacKind.Web {
         out.push(action(ACT_MAC_COPY, say(t, "Copy Address", "Copiar dirección"), "⌘C", "link"))
     } else if copies_text(h.kind) {
+        if image_copy(s, h) is .Some(_) { out.push(action(ACT_MAC_LOOK, say(t, "Quick Look", "Vista rápida"), "⌘Y", "eye")) }
         out.push(action(ACT_MAC_COPY, say(t, "Copy Without Closing", "Copiar sin cerrar"), "⌘C", "doc.on.doc"))
         if enter_swapped(s, h) { out.push(action(ACT_ENTER_COPY, say(t, "Copy", "Copiar"), "⌘⏎", "doc.on.doc")) }
         else { out.push(action(ACT_PASTE, paste_words(t, s.front.app), "⌘⏎", "doc.on.clipboard")) }

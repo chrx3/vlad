@@ -20,6 +20,10 @@ pub const UPDATE_DAILY: u64 = 1u64
 const UPDATE_LOOK: u64 = 2u64
 const UPDATE_BRING: u64 = 3u64
 
+/// The last version that brought something to see: native/tour_news.h shows it.
+/// Both change together.
+pub const NEWS: str = "0.6.2"
+
 /// Nobody was waiting for this one: it is told for longer.
 const TELLING_NEWS: f32 = 5.0
 
@@ -48,6 +52,10 @@ pub struct Newer {
     seen: bool = false
     /// The last one the notch told about.
     told: str = ""
+    /// The last one whose news were seen, and whether the pill of the news was
+    /// there and the panel closed.
+    shown: str = ""
+    passed: bool = false
 }
 
 /// A version as it is written: see "vlad_update_number".
@@ -86,8 +94,28 @@ pub fn update_says(s: State) -> (str, str) {
     (out_words(s.tongue, s.newer.out), update_word(s.tongue))
 }
 
+/// What is new in this one, until it is seen. Not over the launcher, which would
+/// open whole only to say it.
+pub fn news_says(s: State) -> (str, str) {
+    if s.version.is_empty() || s.newer.shown == NEWS || s.newer.passed { return ("", "") }
+    if s.launch || s.welcome || (covered(s) && !(on_hub(s) && !s.convert.over)) || s.peek.on { return ("", "") }
+    (say(s.tongue, "What's new in Vlad", "Novedades de Vlad"), say(s.tongue, "See", "Ver"))
+}
+
+pub fn news_seen(mut s: State) {
+    if s.newer.shown == NEWS { return }
+    s.newer.shown = NEWS.clone()
+    s.choices += 1u64
+}
+
+/// The pill was pressed: what it says is what it does.
+pub fn pill_pressed(mut s: State) {
+    if update_says(s).0.is_empty() && !news_says(s).0.is_empty() { news_on(mut s) } else { update_pressed(mut s) }
+}
+
 /// The panel is closing: what its pill said was read.
 pub fn update_read(mut s: State) {
+    if s.trash.is_empty() && !s.unsaved && update_says(s).0.is_empty() && !news_says(s).0.is_empty() { s.newer.passed = true }
     let (said, _act) = update_says(s)
     if !said.is_empty() && s.trash.is_empty() && !s.unsaved { s.newer.seen = true }
 }

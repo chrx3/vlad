@@ -17,6 +17,8 @@ pub enum Msg {
     Launcher
     /// A shortcut that moves the window in front: see window_keys.blood.
     WindowKey { at: u64 }
+    /// A drop beside the bar of the launcher: see strip.blood.
+    Orb { at: u64 }
     /// Takes a picture of an area of the screen.
     Shoot
     /// The same from its button: the panel leaves first.
@@ -172,6 +174,8 @@ fn step_back(mut s: State) {
         s.keys.finding = s.launch
         show_from_the_top(mut s)
         follow_pick(mut s)
+    } else if s.strip.files {
+        files_back(mut s)
     } else if s.meet.on {
         meet_back(mut s)
     } else if s.procs.on {
@@ -295,9 +299,11 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.follow = !s.want_open
             open_out(mut s)
             launch_on(mut s)
+            strip_fold(mut s)
             cmds.focus(search_id())
         }
         .WindowKey { at } => window_key_pressed(mut s, at)
+        .Orb { at } => orb_pressed(mut s, at, mut cmds)
         .Arrived => s.arrived = true
         .Pick(filter) => pick_filter(mut s, filter, mut cmds)
         .TabDown(filter) => {
@@ -350,7 +356,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .Expire { seq } => if seq == s.trash_seq { lose(mut s) }
         .Update => {
-            update_pressed(mut s)
+            pill_pressed(mut s)
             refocus(s, mut cmds)
         }
         .Pin { id } => {
@@ -428,6 +434,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .Query(text) => {
             s.query = move text
+            s.strip.at = 0u64
             s.keys.finding = true
             s.keys.picked = 0u64
             s.mac.picked = 0u64
@@ -450,7 +457,11 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .Nav(way) => {
             by_hand(mut s)
-            if s.launch {
+            if strip_move(mut s, way) {
+                // From the field to the drops beside it.
+            } else if strip_unfold(mut s) {
+                // The first row is chosen: it does not go past it.
+            } else if s.launch {
                 launch_move(mut s, way)
             } else if s.peek.on {
                 peek_key(mut s, way)
@@ -462,6 +473,8 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .Take => if s.welcome {
             s.welcome = false
+        } else if strip_at(s) != 0u64 {
+            orb_pressed(mut s, s.strip.at - 1u64, mut cmds)
         } else if mac_taken(s) != 0u64 {
             mac_open(mut s, mac_taken(s))
         } else if copy_words(mut s, mut cmds) {
@@ -469,7 +482,9 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         } else {
             take_and_close(mut s, if s.peek.on { s.peek.id } else { taken(s) }, mut cmds)
         }
-        .Nth { n } => if s.launch {
+        .Nth { n } => if strip_bare(s) {
+            if n >= 1u64 { orb_pressed(mut s, n - 1u64, mut cmds) }
+        } else if s.launch {
             let keys = launch_numbered(s)
             if n >= 1u64 && n <= keys.len() { mac_open(mut s, keys[n - 1u64]) }
         } else if !s.peek.on {
@@ -1039,7 +1054,10 @@ fn clips_view(s: State, mut v: ui.View<Msg>, b: Pane) {
         }
     }
     peek_view(s, mut v, b)
-    if s.launch { beside_view(s, mut v, b.w, b.h - head) }
+    if s.launch {
+        beside_view(s, mut v, b.w, b.h - head)
+        beside_large(s, mut v, b.w, b.h - head)
+    }
     if s.actions.on { corner_view(s, mut v, b, b.h - head) }
     if s.launch { launch_foot(s, mut v, b.w, b.h - head) }
 }
@@ -1049,7 +1067,7 @@ fn clips_view(s: State, mut v: ui.View<Msg>, b: Pane) {
 fn body(s: State, mut v: ui.View<Msg>, key: str, b: Pane) {
     let show = shows(s)
     let head = head_of(s)
-    if show <= 0.0 || b.w < 60.0 || b.h < head + 20.0 { return }
+    if show <= 0.0 || b.w < 60.0 || b.h < head + if s.launch { LAUNCH_FOOT + 4.0 } else { 20.0 } { return }
     let at = spots(s, b)
     let clip = v.style(ui.Style { radius: b.r, clip_children: true })
     let below = v.style(ui.Style { clip_children: true, opacity: show * page_show(s) })
@@ -1104,7 +1122,7 @@ fn search(s: State, mut v: ui.View<Msg>, b: Pane) {
     let fade = v.style(ui.Style { opacity: most(at.show, 0.004) })
     v.stack("search-at", ui.Box { style: fade, pad: ui.Insets { left: b.x + at.search_x, top: b.y + at.search_y, right: 0.0, bottom: 0.0 } }) { mut v =>
         // The field of the launcher is the same, larger.
-        let empty = if s.reached.on { reach_hint(s) } else if s.meet.on { say(s.tongue, "Search today and tomorrow", "Busca en hoy y mañana") } else if s.procs.on { say(s.tongue, "Name, PID or port", "Nombre, PID o puerto") } else if s.launch { say(s.tongue, "Search, or type ? to see it all", "Busca, o escribe ? para ver todo") } else { say(s.tongue, "Search", "Buscar") }
+        let empty = if strip_bare(s) { say(s.tongue, "Search, calculate, or convert", "Busca, calcula o convierte") } else if s.strip.files { say(s.tongue, "Search files", "Busca archivos") } else if s.reached.on { reach_hint(s) } else if s.meet.on { say(s.tongue, "Search today and tomorrow", "Busca en hoy y mañana") } else if s.procs.on { say(s.tongue, "Name, PID or port", "Nombre, PID o puerto") } else if s.launch { say(s.tongue, "Search, or type ? to see it all", "Busca, o escribe ? para ver todo") } else { say(s.tongue, "Search", "Buscar") }
         let k = turn_down(s)
         // In half points: each size of a letter is drawn apart.
         let size = whole(mix(25.0, 34.0, k)) / 2.0
@@ -1112,14 +1130,16 @@ fn search(s: State, mut v: ui.View<Msg>, b: Pane) {
         let above = whole(mix(6.0, 9.0, k))
         let value = field_text(s)
         if s.typing {
+            // On the bar alone its whole glass is the field.
+            let plate = veil(0.08 * (1.0 - strip_much(s)))
             let ink = v.style(ui.Style {
                 pad: ui.Insets { left, top: above, right: 10.0, bottom: above }
-                bg: .Some(veil(0.08)), hover_bg: .Some(veil(0.08)), pressed_bg: .Some(veil(0.08)), corners: .Capsule
+                bg: .Some(plate), hover_bg: .Some(plate), pressed_bg: .Some(plate), corners: .Capsule
                 color: .Some(white(1.0)), font: ui.Font.sized(size, ui.FACE_REGULAR)
             })
             v.field("search", empty, value, ui.FieldSpec { w: .Fixed(at.search_w), h: .Fixed(at.search_h), style: ink }, |move text| Msg.Query(move text))
             // The field edits with these keys unless they are bound to it.
-            if s.want_open && !covered(s) { if s.launch { launch_arrows(mut v, true); grid_arrows(s, mut v, true) } else { edit_keys(s, mut v, true) } }
+            if s.want_open && !covered(s) { if s.launch { launch_arrows(mut v, true); strip_arrows(s, mut v, true); grid_arrows(s, mut v, true) } else { edit_keys(s, mut v, true) } }
             deed_field(s, mut v)
         } else {
             let face = ui.Style { bg: .Some(veil(0.0)), hover_bg: .Some(veil(0.12)), corners: .Capsule }
@@ -1240,6 +1260,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
         if roomy(s) {
             body(s, mut v, if edge { "edge" } else { "drop" }, b)
             search(s, mut v, b)
+            strip_view(s, mut v, l)
             filters(s, mut v, l.bar)
             grips(s, mut v, b)
         }

@@ -100,7 +100,7 @@ test "the menu scrolls on its own, and the arrows keep the chosen line in it" {
     let d = launched(0u64)
     d.s.favourites = [kept_file("a.pdf", true, "a"), kept_file("b.pdf", true, "")]
     launch_key(mut d)
-    launch_key(mut d)
+    launch_whole(mut d)
     launch_answer(mut d.s, MAC_DONE, some_apps())
     still(mut d)
     assert chosen_name(d.s) == "a.pdf"

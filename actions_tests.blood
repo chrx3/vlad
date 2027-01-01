@@ -128,7 +128,7 @@ test "the menu fits the smallest island and every action can be reached" {
     let s = closed(0u64, PANEL_W)
     s.screen = Screen { notch_w: 185.0, notch_h: 32.0, vw: MIN_W, vh: MIN_H, center_x: MIN_W / 2.0, top: MIN_H }
     let d = desk(move s)
-    launch_key(mut d)
+    launch_whole(mut d)
     launch_answer(mut d.s, MAC_DONE, some_apps())
     still(mut d)
     command_k(mut d)

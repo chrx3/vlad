@@ -38,14 +38,17 @@ uint64_t vlad_skin(const float *in, size_t cap) {
 // It goes right over the glass, under what is painted on it.
 void vlad_frost_bodies(NSView *root, NSView *glasses, const float *panes) {
     static NSView *box;
-    static NSVisualEffectView *frost[2];
+    // All but the bar of the filters, which has its own: see vlad_pads.
+    enum { BODIES = 6, FILTERS = 2 };
+    static NSVisualEffectView *frost[BODIES];
     CGFloat chosen = vlad_skin_kept.frost;
     // Nothing chosen: nothing is even built.
     if (!root || (!box && chosen <= 0)) return;
     if (!box) {
         box = [[NSView alloc] initWithFrame:root.bounds];
         box.wantsLayer = YES;
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < BODIES; i++) {
+            if (i == FILTERS) continue;
             NSVisualEffectView *v = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
             v.material = NSVisualEffectMaterialHUDWindow;
             v.blendingMode = NSVisualEffectBlendingModeBehindWindow;
@@ -64,7 +67,8 @@ void vlad_frost_bodies(NSView *root, NSView *glasses, const float *panes) {
     }
     box.hidden = chosen <= 0;
     CGFloat height = root.bounds.size.height;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < BODIES; i++) {
+        if (i == FILTERS) continue;
         const float *g = panes + i * 7;
         CGFloat strength = chosen * MIN(g[5], 1);
         frost[i].hidden = strength <= 0.01 || g[2] < 2 || g[3] < 2;

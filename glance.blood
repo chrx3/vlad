@@ -60,6 +60,9 @@ pub fn tell(mut s: State, word: Word) {
 /// It hangs from the notch, and it was clicked there: see native/vlad.h.
 const SHOT_HELD: u64 = 5u64
 pub const SHOT_OPEN: u64 = 6u64
+/// It is about to be carried, and it was let go of anywhere but on the island.
+pub const SHOT_CARRIED: u64 = 7u64
+pub const SHOT_BACK: u64 = 8u64
 
 /// How a picture of the screen went: see native/shot.m.
 pub fn shot_heard(mut s: State, how: u64) {

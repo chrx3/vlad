@@ -52,6 +52,8 @@ pub struct State {
     /// Go to the screen under the pointer on the next step.
     follow: bool = false
     hover: bool = false
+    /// A picture of the screen is about to be carried: see "rehearse".
+    rehearse: bool = false
     /// The pointer did something over an idle window.
     woke: bool = false
     visited: bool = false
@@ -241,6 +243,8 @@ pub struct State {
     zones: Zones = Zones {}
     /// The open panel is the launcher and not the history: see launch.blood.
     launch: bool = false
+    /// Its bar and the drops beside it: see strip.blood.
+    strip: Strip = Strip {}
     /// How far it has gone from one to the other.
     turn: Spring = Spring {}
     /// The launcher opens in the middle of its screen, until it is pulled or
@@ -280,6 +284,8 @@ pub enum Order {
     Delete { id: u64 }
     Drag { id: u64 }
     Menu { id: u64 }
+    /// Shows a copied image with Quick Look.
+    Look { id: u64 }
     /// An entry of the menu that needs the system.
     Act { id: u64, code: u64 }
     /// Draws on an image: "at" is where it shows on the screen.
@@ -328,6 +334,7 @@ pub enum Order {
     Send { how: u64, bytes: u64 }
     /// The tour, and a shortcut pressed while it is on show.
     Tour
+    News
     TourKey { step: u64 }
     /// Works on an image, and what to do with what came of it.
     Improve { id: u64, code: u64 }
@@ -490,7 +497,7 @@ pub fn roomy(s: State) -> bool { s.want_open || s.edge.x > 0.02 || s.open.x > 0.
 pub fn drift(s: State) -> (f32, f32) {
     let sc = s.screen
     let pw = panel_w(s)
-    let ph = panel_h(s)
+    let ph = strip_tall(s)
     let left = s.x.x - pw / 2.0
     let up = s.y.x + DROP / 2.0
     // The filters count, and the launcher has none.
@@ -519,7 +526,7 @@ pub fn layout(s: State) -> Layout {
     let in_x = whole(far_x * clamp01(o))
     let in_y = whole(far_y * clamp01(o))
     let big = roomy(s)
-    let (goal_w, goal_h) = fitted(s)
+    let (goal_w, goal_h) = if s.launch { launch_full(s) } else { fitted(s) }
     let win_w = if big { window_w(most(most(pw, goal_w), s.size.room_w)) } else { WIN_W }
     let roof = sc.top + sc.lower + OVER
     // The edge is seen going in while the panel leaves for the middle: one window
@@ -550,16 +557,19 @@ pub fn layout(s: State) -> Layout {
     // The drop, centered on its position; its panel hangs below it.
     let d = DROP * most(s.mass.x, 0.0) + if free { s.swell.x * 8.0 } else { 0.0 }
     // The bounce of closing goes past nothing when it is being swallowed.
-    let half = whole(most(mix(d * (1.0 + s.stretch_x.x), pw, o), 0.0) / 2.0)
-    let tall = most(mix(d * (1.0 + s.stretch_y.x), ph, o), 0.0)
+    // Nor does it take from the drop what it would from the panel: past closed it
+    // is a drop that trembles, thinner and as much taller.
+    let past = if o < 0.0 { o } else { 0.0 }
+    let half = whole(most(mix(d * (1.0 + s.stretch_x.x) * (1.0 + past * 2.5), pw, o - past), 0.0) / 2.0)
+    let tall = most(mix(d * (1.0 + s.stretch_y.x) * (1.0 - past * 1.5), ph, o - past), 0.0)
     let h = whole(tall)
     let smaller = if half * 2.0 < h { half * 2.0 } else { h }
     let drop = Pane {
-        x: px - fx + in_x - half
+        x: px - fx + in_x - half - whole(strip_aside(s) * clamp01(o))
         y: top - py - in_y - whole(mix(tall, DROP, clamp01(o)) / 2.0)
-        w: half * 2.0
+        w: half * 2.0 + if s.launch { whole(strip_bulge(s)) } else { 0.0 }
         h
-        r: mix(smaller / 2.0, 34.0, clamp01(o))
+        r: if smaller < 68.0 { smaller / 2.0 } else { mix(smaller / 2.0, 34.0, clamp01(o)) }
     }
     Layout { frame, edge, drop, bar: bar_pane(s, if on_edge(s) { edge } else { drop }), dock, loose: loose(sc) }
 }
@@ -629,7 +639,7 @@ pub fn spots(s: State, body: Pane) -> Spots {
 }
 
 /// Room for the controls, above the history.
-pub fn head_of(s: State) -> f32 { whole(mix(plain_head(s), launch_top(s) + LAUNCH_FIELD + 10.0, turn_down(s))) }
+pub fn head_of(s: State) -> f32 { whole(mix(plain_head(s), launch_top(s) + LAUNCH_FIELD + mix(10.0, (STRIP_H - LAUNCH_FIELD) / 2.0, strip_much(s)), turn_down(s))) }
 
 fn plain_head(s: State) -> f32 { if on_edge(s) { head_room(s.screen) } else { FLOAT_HEAD } }
 
@@ -660,7 +670,7 @@ pub fn scroll_by(mut s: State, dy: f32, precise: bool) {
 pub fn rearrange(mut s: State) {
     let was = flow_seen(s)
     // The launcher has rows and no cards.
-    s.mosaic = if s.launch { arrange_at(History {}, s.filter, "", panel_w(s)) } else { arrange_at(s.history, s.filter, fold(s.query.trim()), cards_w(s)) }
+    s.mosaic = if s.launch { arrange_at(History {}, s.filter, "", cards_w(s)) } else { arrange_at(s.history, s.filter, fold(s.query.trim()), cards_w(s)) }
     s.anchor = 0u64
     s.fit_for = 0.0
     mac_compose(mut s)
@@ -687,6 +697,7 @@ fn pointer_over(s: State, px: f32, py: f32) -> bool {
     let y = l.frame.y + l.frame.h - py
     let c = calling(s, l)
     if x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h { return true }
+    if strip_over(s, l, x, y) { return true }
     let low = most(b.y + b.h, l.bar.y + l.bar.h)
     x >= b.x - 4.0 && x <= b.x + b.w + 4.0 && y >= b.y - 4.0 && y <= low + 4.0
 }
@@ -1047,7 +1058,8 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     }
 
     let gap = gap_to_edge(s, s.x.x, s.y.x)
-    if s.mode == Mode.Floating {
+    let sips = strip_sips(s)
+    if s.mode == Mode.Floating && !sips {
         match s.trip {
             .Dock => {
                 s.x = pull_to(s.x, s.screen.center_x, 170.0, 24.0, dt)
@@ -1098,6 +1110,7 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     // A panel on its way to the middle only passes under the pointer.
     if s.hover && s.want_open && (on_edge(s) || s.open.x > 0.9) { s.visited = true }
     keys_pointer(mut s, io.px, io.py)
+    strip_feel(mut s, io.px, io.py)
     feel_grips(mut s, io)
     if s.beat_due && (s.stub.x > 0.8 || s.mode == Mode.Floating) {
         s.beat_due = false
@@ -1109,10 +1122,11 @@ pub fn step(mut s: State, io: Input, real_dt: f32) {
     // Only the body in use opens; the other one finishes closing.
     let docked = s.mode == Mode.Docked
     s.edge = settle(s, s.edge, if s.want_open && docked { 1.0 } else { 0.0 }, 230.0, 20.0, dt)
-    s.open = settle(s, s.open, if s.want_open && !docked { 1.0 } else { 0.0 }, 230.0, 20.0, dt)
+    s.open = settle(s, s.open, if (s.want_open && !docked) || sips { 1.0 } else { 0.0 }, 230.0, 20.0, dt)
     let out: f32 = if s.want_open && !s.launch && !on_hub(s) && openness(s) > 0.55 { 1.0 } else { 0.0 }
     s.bar = settle(s, s.bar, out, if out > 0.5 { 200.0 } else { 480.0 }, if out > 0.5 { 17.0 } else { 42.0 }, dt)
 
+    strip_step(mut s, dt)
     lens_step(mut s, io, dt)
     s.scroll = pull_to(s.scroll, s.scroll_goal, 320.0, 36.0, dt)
     // Before the mark, which follows the width of the list in the same frame.
@@ -1161,7 +1175,7 @@ pub fn animating(s: State) -> bool {
         || s.size.asked != Grip.None || s.size.held != Grip.None || (s.want_open && !size_settled(s))
         || !resting(s.open, if docked { 0.0 } else { wide }, 0.001) || !resting(s.edge, if docked { wide } else { 0.0 }, 0.001)
         || !resting(s.bar, if s.launch || on_hub(s) { 0.0 } else { wide }, 0.004)
-        || turning(s) || !resting(s.mid, if s.centered { 1.0 } else { 0.0 }, 0.0005)
+        || strip_moving(s) || turning(s) || !resting(s.mid, if s.centered { 1.0 } else { 0.0 }, 0.0005)
         || lens_moving(s) || !resting(s.scroll, s.scroll_goal, 0.3)
         || !resting(s.swell, swell_goal(s), 0.01) || !resting(s.mass, if docked { 0.0 } else { 1.0 }, 0.004)
         || !resting(s.stretch_x, 0.0, 0.004) || !resting(s.stretch_y, 0.0, 0.004)

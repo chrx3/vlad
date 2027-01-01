@@ -41,6 +41,53 @@ test "files over the island open it and keep it open until they leave" {
     assert !s.convert.over && !s.carrying
 }
 
+test "a picture of the screen carried back opens the island as files do, and Blood knows how before" {
+    for sc in [State {}.screen, Screen { center_x: 960.0, top: 1080.0, notch_w: 185.0, notch_h: 32.0, vw: 1920.0, vh: 1048.0 }] {
+        for pill in [false, true] {
+            let s = State {}
+            s.screen = resting_as(sc, pill)
+            let files = State {}
+            files.screen = resting_as(sc, pill)
+            files.stub = Spring { x: 1.0 }
+            s.stub = Spring { x: 1.0 }
+            let here = s.screen
+            assert carried_over(mut s, here) && s.rings.is_empty()
+            assert s.want_open && s.convert.over && s.carrying && s.edge.x == 0.0
+            told(mut files, HEARD_DROP_OVER, 1u64, 0u64)
+            // Every step is in the same window, or what is drawn once would not fit.
+            let frame = layout(s).frame
+            let steps = 0u64
+            while animating(s) && steps < REHEARSED {
+                rehearse_step(mut s)
+                rehearse_step(mut files)
+                assert layout(s).frame == frame
+                steps += 1u64
+            }
+            assert steps < REHEARSED && s.edge.x > 0.99 && s.convert.over
+            assert layout(s).edge.w == layout(files).edge.w && layout(s).edge.h == layout(files).edge.h
+            // Let go of on it, it goes on as with any file.
+            told(mut s, HEARD_DROPPED, 1u64, 0u64)
+            assert s.want_open && s.convert.on && !s.convert.over && !s.carrying
+        }
+    }
+}
+
+test "a picture let go of elsewhere leaves the island closed, and one that floats or is open does not get ready" {
+    let s = State {}
+    let here = s.screen
+    assert carried_over(mut s, here)
+    for _i in 0u64..REHEARSED { rehearse_step(mut s) }
+    told(mut s, HEARD_SHOT, SHOT_BACK, 0u64)
+    assert !s.want_open && !s.convert.over && !s.carrying && !s.convert.on && s.edge.x == 0.0 && s.rings.is_empty()
+    told(mut s, HEARD_SHOT, SHOT_CARRIED, 0u64)
+    assert s.rehearse && !s.want_open
+    set_open(mut s, true)
+    assert !carried_over(mut s, here)
+    let free = State {}
+    float_at(mut free, 700.0, 700.0)
+    assert !carried_over(mut free, here) && !free.want_open
+}
+
 test "a drop shows the view and asks for what was dropped" {
     let s = State {}
     s.settings = true

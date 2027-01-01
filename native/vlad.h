@@ -84,7 +84,9 @@ enum { VLAD_UPDATE_OUT = 1, VLAD_UPDATE_LATEST = 2, VLAD_UPDATE_UNREACHED = 3, V
 enum { VLAD_CIRCLE_SEARCH = 1, VLAD_CIRCLE_TRANSLATE = 2, VLAD_CIRCLE_BACK = 3 };
 // How a picture of the screen ended: see "shot_heard" in glance.blood. One that
 // was given up says nothing. HELD hangs from the notch, and OPEN is a click there.
-enum { VLAD_SHOT_DONE = 1, VLAD_SHOT_NO_TEXT = 2, VLAD_SHOT_NOT_ALLOWED = 3, VLAD_SHOT_FAILED = 4, VLAD_SHOT_HELD = 5, VLAD_SHOT_OPEN = 6 };
+enum { VLAD_SHOT_DONE = 1, VLAD_SHOT_NO_TEXT = 2, VLAD_SHOT_NOT_ALLOWED = 3, VLAD_SHOT_FAILED = 4, VLAD_SHOT_HELD = 5, VLAD_SHOT_OPEN = 6,
+    // It is about to be carried, and it was let go of anywhere but on the island: see stage.m.
+    VLAD_SHOT_CARRIED = 7, VLAD_SHOT_BACK = 8 };
 
 // How a reading of an image ended. ROUGHLY is with the simpler reader, and
 // NOT_NOW that the model failed, which says nothing about the image.
@@ -482,6 +484,8 @@ uint64_t vlad_tour(uint64_t what, uint64_t with);
 /// what is held from the bit 16, and how that key is written.
 uint64_t vlad_tour_chord(uint64_t which, uint64_t how, const uint8_t *sign, size_t len);
 NSWindow *vlad_tour_unseen(NSSize size, NSSize notch, CGFloat scale, BOOL calm);
+// The same with only what is new.
+NSWindow *vlad_news_unseen(NSSize size, NSSize notch, CGFloat scale, BOOL calm);
 void vlad_tour_pass(NSWindow *window, double seconds);
 // 0 presses the keys of the step, 1 goes on, 2 skips it all.
 void vlad_tour_do(NSWindow *window, int what);
@@ -612,6 +616,29 @@ void vlad_landing_end(void);
 /// For tools/check_convert.m too: nil if none of it can be converted.
 NSView *vlad_landing_new(NSArray<NSPasteboardItem *> *items, BOOL loose, NSSize size, CGFloat top, BOOL apart);
 BOOL vlad_landing_take(NSView *view);
+
+// stage.m: the island, while a picture of the screen is carried.
+/// Has it ready to open with the picture over it, and then says whether it is: not
+/// if it floats or is open.
+void vlad_stage_ask(void (^ready)(BOOL));
+void vlad_stage_begin(void);
+void vlad_stage_end(void);
+/// It is out, and takes what is dropped.
+BOOL vlad_stage_open(void);
+BOOL vlad_stage_takes(void);
+void vlad_stage_dropped(void);
+/// For pointer.m: what lays the panel out is kept, or left out, and not done now.
+BOOL vlad_staged(void);
+BOOL vlad_stage_keep(BOOL first, CGFloat w, CGFloat h, void (^again)(void));
+/// For tools/check_convert.m too.
+uint64_t vlad_stage(uint64_t what);
+double vlad_stage_next(double at, double seconds, BOOL out, int full, int count);
+
+// beside.m: whether what is in a file may be asked for, by its place and its flags.
+BOOL vlad_beside_reads(NSString *path, uint32_t flags);
+// film.m: the video or moving picture of that panel. For tools/check_search.m too.
+uint64_t vlad_film_in(NSView *root, NSString *path, const float *at, BOOL show);
+uint64_t vlad_film_state(void);
 
 // lift.m: holding on what a picture shows, it comes away from it (DESIGN.md §20).
 // What the host hears: OFF, nothing came away and the press is still its own; UP,

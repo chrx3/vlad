@@ -5,6 +5,13 @@ namespace vlad
 
 fn launch_key(mut d: Desk) { event(mut d, .Key { key: ui.KeyIn.Hotkey { id: 2u32 } }) }
 
+/// The same, and all of it: it opens as a bar, see strip_tests.blood.
+fn launch_whole(mut d: Desk) {
+    launch_key(mut d)
+    let _ = strip_unfold(mut d.s)
+    show_it(mut d)
+}
+
 /// What the native side would hand over for what is being asked now.
 fn launch_answer(mut s: State, state: u64, lines: str) {
     s.mac.number += 1u64
@@ -25,7 +32,7 @@ fn some_apps() -> str {
 /// The launcher open and still, with its apps, over a history of "n" copies.
 fn launched(n: u64) -> Desk {
     let d = desk(closed(n, PANEL_W))
-    launch_key(mut d)
+    launch_whole(mut d)
     launch_answer(mut d.s, MAC_DONE, some_apps())
     still(mut d)
     d
@@ -83,7 +90,7 @@ test "the shortcut of the history goes on opening the history" {
     still(mut d)
     assert panel_h(d.s) == PANEL_H && d.s.bar.x > 0.9
     // And from it, the launcher.
-    launch_key(mut d)
+    launch_whole(mut d)
     assert d.s.want_open && d.s.launch && d.s.mosaic.cards.is_empty()
     still(mut d)
     assert d.s.bar.x < 0.1 && panel_h(d.s) == LAUNCH_H
@@ -355,7 +362,7 @@ test "everything of the launcher stays inside its glass, on every screen" {
             s.screen = sc
             if floating { float_at(mut s, sc.center_x, sc.top - 200.0) }
             let d = desk(move s)
-            launch_key(mut d)
+            launch_whole(mut d)
             launch_answer(mut d.s, MAC_DONE, some_apps())
             still(mut d)
             let l = layout(d.s)
